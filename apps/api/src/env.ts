@@ -2,6 +2,7 @@ import type { IncomingMessage } from "node:http";
 import type { ApiKeyContext } from "./lib/apiKeys";
 import type { Db } from "./lib/supabase";
 import type { Permission, Role } from "@crewtavo/core";
+import type { Locale, Translate } from "@crewtavo/core/i18n";
 
 /**
  * Configuration, from the server's environment (server.ts). In a Crewtavo instance, lib/stack.ts
@@ -129,7 +130,7 @@ export interface Env {
   TURNSTILE_SITE_KEY?: string;
   TURNSTILE_SECRET_KEY?: string;
 
-  /** Error reporting: a Sentry DSN, or a self-hosted GlitchTip DSN. Unset turns reporting off. */
+  /** Error reporting: a self-hosted GlitchTip DSN, or a Sentry one. Unset turns reporting off. */
   CREWTAVO_SENTRY_DSN?: string;
   /** Send the web app's errors to a different project (defaults to CREWTAVO_SENTRY_DSN). */
   CREWTAVO_SENTRY_WEB_DSN?: string;
@@ -161,6 +162,10 @@ export interface Vars {
   subcontractorId: string | null;
   /** On /api/v1: the business's API key the request came with (lib/apiKeys.ts requireApiKey). */
   apiKey: ApiKeyContext;
+  /** The request's language, while people may choose one; English otherwise. */
+  locale: Locale;
+  /** Translates into the request's language. */
+  t: Translate;
 }
 
 /** A request to the app gets the settings and, from server.ts, the connection it came in on. */

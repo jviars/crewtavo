@@ -8,9 +8,11 @@
 import { reviewTrend, type ReviewMonth } from "@crewtavo/core/reviews";
 import { TrendChart } from "../finance/Charts";
 import styles from "./Presence.module.css";
+import { getLocale, t } from "@/lib/i18n";
+import { dateLocale } from "@/lib/format";
 
 export function ReviewTrend({ months, timeZone }: { months: ReviewMonth[]; timeZone: string }) {
-  const trend = reviewTrend(months, new Date(), timeZone);
+  const trend = reviewTrend(months, new Date(), timeZone, getLocale() === "en" ? "en-US" : dateLocale());
   const buckets = trend.map((m) => {
     const [year, month] = m.month.split("-").map(Number) as [number, number];
     const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
@@ -19,9 +21,9 @@ export function ReviewTrend({ months, timeZone }: { months: ReviewMonth[]; timeZ
   const rated = trend.filter((m) => m.average !== null);
   return (
     <div className={styles.trend}>
-      <TrendChart buckets={buckets} values={trend.map((m) => m.count)} format={(n) => `${n} ${n === 1 ? "review" : "reviews"}`} label="Google reviews each month" height={120} />
+      <TrendChart buckets={buckets} values={trend.map((m) => m.count)} format={(n) => t.plural(n, { one: "{count} review", other: "{count} reviews" }, { count: n })} label={t("Google reviews each month")} height={120} />
       {rated.length > 0 && (
-        <dl className={styles.averages} aria-label="Average stars each month">
+        <dl className={styles.averages} aria-label={t("Average stars each month")}>
           {rated.map((m) => (
             <div key={m.month}>
               <dt>{m.label}</dt>

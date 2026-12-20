@@ -12,7 +12,7 @@ import { featureOn } from "@/components/shell/nav";
 import { AnimatedNumber, MONEY_CENTS } from "@/components/ui/AnimatedNumber";
 import { ClientPreview } from "@/components/ui/ClientPreview";
 import { Button, cx } from "@/components/ui/Button";
-import { confirm } from "@/components/ui/Confirm";
+import { confirm, TYPE_DELETE } from "@/components/ui/Confirm";
 import { DetailColumns, DetailHeader } from "@/components/ui/DetailPage";
 import { Icon } from "@/components/ui/Icon";
 import { ListFoot, MetaLine } from "@/components/ui/InboxList";
@@ -30,6 +30,7 @@ import { useListAnimation } from "@/lib/motion";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { BookedOnlineFact } from "../booking/BookedOnline";
 import { AddWorkDialog } from "../invoices/AddWorkDialog";
 import { LineItems } from "../quotes/LineItems";
@@ -47,6 +48,7 @@ import { ShowcaseDialog } from "../marketing/ShowcaseDialog";
 import { JobChecklists } from "./FilledChecklists";
 import { PlansCard } from "../plans/PlansCard";
 import { WorksheetsCard } from "../paving/WorksheetsCard";
+import { weatherRisksText } from "../paving/weatherText";
 import { PropertyEquipment } from "../clients/PropertyEquipment";
 import { InvoiceJobDialog, JobDetailsDialog, PauseJobDialog, type JobRecord } from "./JobDialogs";
 import { JobDiscountNote } from "./JobDiscountNote";
@@ -62,16 +64,26 @@ import { CustomFieldFacts, useCustomFields } from "../customFields/CustomFields"
 import { JobNeedsFact } from "../dispatch/JobNeeds";
 import { memberName, useTeam } from "../requests/RequestsPage";
 import styles from "./jobs.module.css";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { msg, t } from "@/lib/i18n";
 
 /** The sections a job only shows once it uses them, offered under its line items until then. */
 type Extra = "materials" | "expenses" | "pay";
 
-/** When a one-off job's finished work is charged, in the words of Mark work complete's question. */
-function chargedWhen(s: Pick<AutopaySettings, "timing" | "days">): string {
-  if (s.timing === "now") return "right away";
-  if (s.timing !== "days") return "at the end of the day";
+/** How often a recurring job repeats, with the dates it runs between when it has them. */
+function repeatSpan(repeat: string, startsOn: string | null, endsOn: string | null): string {
+  if (startsOn && endsOn) return t("{repeat}, from {start} to {end}", { repeat, start: formatDate(startsOn), end: formatDate(endsOn) });
+  if (startsOn) return t("{repeat}, from {start}", { repeat, start: formatDate(startsOn) });
+  if (endsOn) return t("{repeat} to {end}", { repeat, end: formatDate(endsOn) });
+  return repeat;
+}
+
+/** What Mark work complete's question says about when the finished work is charged, as whole sentences. */
+function chargedSentence(who: string, card: string, s: Pick<AutopaySettings, "timing" | "days">): string {
+  if (s.timing === "now") return t("{who}'s {card} is charged automatically right away.", { who, card });
+  if (s.timing !== "days") return t("{who}'s {card} is charged automatically at the end of the day.", { who, card });
   const days = s.days ?? 1;
-  return `${days} ${days === 1 ? "day" : "days"} after the work is marked complete`;
+  return t.plural(days, { one: "{who}'s {card} is charged automatically {count} day after the work is marked complete.", other: "{who}'s {card} is charged automatically {count} days after the work is marked complete." }, { who, card });
 }
 
 export function JobPage() {
@@ -131,7 +143,7 @@ export function JobPage() {
           .order("sort", { referencedTable: "lines" })
           .order("scheduled_on", { referencedTable: "visits" })
           .maybeSingle(),
-        "This job",
+        t("This job"),
       ),
   });
   // With Snow installed: whether this job is a snow customer (the Snow page keeps its triggers).
@@ -141,7 +153,7 @@ export function JobPage() {
     queryFn: async () => (await supabase().from("snow_sites").select("trigger_in").eq("job_id", id!).maybeSingle()).data,
   }).data;
   const j = job.data;
-  useDocumentTitle(j ? `Job #${j.number}` : "Job");
+  useDocumentTitle(j ? t("Job #{number}", { number: j.number }) : t("Job"));
   const clientId = j?.client?.id ?? null;
   // Extra work on single visits of a repeating job: billed once with its visit, never part of the job's price.
   const extras = useJobExtras(id, j?.kind === "recurring");
@@ -173,7 +185,7 @@ export function JobPage() {
       };
     },
   });
-  useRememberRecent(session.company.id, j ? { kind: "job", id: j.id, title: j.title, subtitle: `Job #${j.number} · ${j.client?.display_name ?? ""}`, path: `/jobs/${j.id}` } : null);
+  useRememberRecent(session.company.id, j ? { kind: "job", id: j.id, title: j.title, subtitle: t("Job #{number} · {client}", { number: j.number, client: j.client?.display_name ?? "" }), path: `/jobs/${j.id}` } : null);
 
   const invoices = useQuery({
     queryKey: ["job", id, "invoices"],
@@ -187,7 +199,7 @@ export function JobPage() {
     queryFn: async () => unwrap(await supabase().from("due_invoices").select("month").eq("job_id", id).order("month")),
   });
   const invoiceMonth = useMutation({
-    meta: { success: "Invoice created as a draft", tone: "invoice" },
+    meta: { success: t("Invoice created as a draft"), tone: "invoice" },
     mutationFn: (month: string) => api.post<{ invoice_id: string }>(`/jobs/${id}/invoice`, { kind: j?.pricing === "fixed" ? "standard" : "visits", month }),
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["job", id] });
@@ -219,7 +231,7 @@ export function JobPage() {
     queryClient.invalidateQueries({ queryKey: ["jobs", session.company.id] });
   };
   const update = useMutation({
-    meta: { success: (_: unknown, p: TablesUpdate<"jobs">) => (p.status === "requires_invoicing" ? "Job marked complete" : p.status === "archived" ? "Job archived" : p.status === "active" ? "Job reopened" : p.status === "completed" ? "Job closed" : "Job saved"), tone: "job" },
+    meta: { success: (_: unknown, p: TablesUpdate<"jobs">) => (p.status === "requires_invoicing" ? t("Job marked complete") : p.status === "archived" ? t("Job archived") : p.status === "active" ? t("Job reopened") : p.status === "completed" ? t("Job closed") : t("Job saved")), tone: "job" },
     mutationFn: async (patch: TablesUpdate<"jobs">) => {
       unwrap(await supabase().from("jobs").update(patch).eq("id", id));
       // A recurring job reopened gets back the visits closing it took off (the server's, as when it's
@@ -247,7 +259,7 @@ export function JobPage() {
   });
   // Its visits are made again from today (the server's, as when the schedule changes; else the nightly run).
   const resume = useMutation({
-    meta: { success: "Job resumed", tone: "job" },
+    meta: { success: t("Job resumed"), tone: "job" },
     mutationFn: async () => {
       unwrap(await supabase().from("jobs").update({ paused_at: null }).eq("id", id));
       if (canDispatch) await api.post(`/jobs/${id}/generate-visits`);
@@ -255,12 +267,12 @@ export function JobPage() {
     onSuccess: refresh,
   });
   const completeVisit = useMutation({
-    meta: { success: "Visit completed", tone: "job" },
+    meta: { success: t("Visit completed"), tone: "job" },
     mutationFn: (visitId: string) => api.patch(`/visits/${visitId}`, { status: "completed" }),
     onSuccess: refresh,
   });
   const remove = useMutation({
-    meta: { success: "Job deleted", tone: "job" },
+    meta: { success: t("Job deleted"), tone: "job" },
     mutationFn: async () => unwrap(await supabase().from("jobs").delete().eq("id", id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["jobs", session.company.id] });
@@ -269,14 +281,14 @@ export function JobPage() {
   });
   const review = useMutation({
     mutationFn: (channel: "email" | "sms") => api.post<AskResult>("/reviews/request", { client_id: j!.client!.id, job_id: id, channel }),
-    onSuccess: (r) => toast[askToastKind(r)](r.detail),
+    onSuccess: (r) => toast[askToastKind(r)](translateError(t.locale, r.detail)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["review-requests", session.company.id] }),
   });
 
   const changeOrder = useStartChangeOrder({ id, title: j?.title ?? "", client: j?.client ?? null, property: j?.property ?? null });
 
   if (job.isPending) return <DetailSkeleton />;
-  if (job.error || !j) return <PageError error={job.error} onRetry={() => job.refetch()} back={<BackLink to="/jobs">Jobs</BackLink>} />;
+  if (job.error || !j) return <PageError error={job.error} onRetry={() => job.refetch()} back={<BackLink to="/jobs">{t("Jobs")}</BackLink>} />;
 
   const contract = Number(j.financials?.contract_total ?? 0);
   const visits = j.visits;
@@ -304,7 +316,7 @@ export function JobPage() {
   const depositInvoice = live.find((i) => i.kind === "deposit")?.number ?? null;
   // Work that repeats takes a once-per-job promo code off its first invoice only, which the job says.
   const repeats = j.kind === "recurring" || j.billing_mode === "per_visit";
-  const contractNote = repeats ? contractDiscountNote(j.lines) : null;
+  const contractNote = repeats ? contractDiscountNote(j.lines, t) : null;
   // By email, or by text when email can't reach them, as the client's page offers it: not to a client
   // who opted out or is archived. Marketing uninstalled, nobody's asked.
   const ready = { email: session.config.features.email, sms: session.config.features.sms };
@@ -312,18 +324,18 @@ export function JobPage() {
   // A charge is already waiting for this job's finished work: it bills itself, so nobody invoices it by hand.
   const charging = autopayOn && j.autopay && jobAutopay.data?.waiting ? jobAutopay.data.waiting : null;
   const autopayHint = !autopayAllowed(j.kind, j.billing_mode, j.pricing, j.invoice_schedule)
-    ? "Autopay works with recurring jobs billed per visit or at a fixed price monthly, or one-off jobs billed when the work is done."
+    ? t("Autopay works with recurring jobs billed per visit or at a fixed price monthly, or one-off jobs billed when the work is done.")
     : jobAutopay.data && !jobAutopay.data.ready && j.client
-      ? jobAutopay.data.paused ? `Autopay is paused for ${j.client.display_name}.`
-        : jobAutopay.data.checking ? `Charges start once ${j.client.display_name}'s bank account is checked.`
-          : jobAutopay.data.agreed ? `${j.client.display_name}'s card needs updating before it's charged.`
-            : `Charges start once ${j.client.display_name} agrees to autopay.`
+      ? jobAutopay.data.paused ? t("Autopay is paused for {name}.", { name: j.client.display_name })
+        : jobAutopay.data.checking ? t("Charges start once {name}'s bank account is checked.", { name: j.client.display_name })
+          : jobAutopay.data.agreed ? t("{name}'s card needs updating before it's charged.", { name: j.client.display_name })
+            : t("Charges start once {name} agrees to autopay.", { name: j.client.display_name })
       : null;
   /** Mark work complete: on an autopay job the office is told first that it's charged on its own. */
   const markComplete = async () => {
     const a = jobAutopay.data;
     if (autopayOn && j.autopay && a?.ready && j.client) {
-      const ok = await confirm({ title: "Mark work complete?", body: `${j.client.display_name}'s ${a.card ?? "saved card"} is charged automatically ${chargedWhen(autopay)}.`, confirmLabel: "Mark complete" });
+      const ok = await confirm({ title: t("Mark work complete?"), body: chargedSentence(j.client.display_name, a.card ?? t("saved card"), autopay), confirmLabel: t("Mark complete") });
       if (!ok) return;
     }
     update.mutate({ status: "requires_invoicing" });
@@ -338,7 +350,7 @@ export function JobPage() {
     if (question && !(await confirm(question))) return;
     update.mutate({ status });
   };
-  const newVisit = (): VisitInput => ({ job_id: j.id, property_id: j.property?.id ?? null, title: j.title, crew_id: j.default_crew_id, kind: "job", context: { label: `Job #${j.number} · ${j.client?.display_name ?? ""}`, to: `/jobs/${j.id}` } });
+  const newVisit = (): VisitInput => ({ job_id: j.id, property_id: j.property?.id ?? null, title: j.title, crew_id: j.default_crew_id, kind: "job", context: { label: t("Job #{number} · {client}", { number: j.number, client: j.client?.display_name ?? "" }), to: `/jobs/${j.id}` } });
 
   // Materials, expenses and sub pay take no room until they have something (or failed to load, to
   // say so). Until then they're small add buttons under the line items, each opening the same dialog
@@ -346,14 +358,14 @@ export function JobPage() {
   const used = (extra: Extra, rows: { data?: readonly unknown[]; error: unknown }) => Boolean(rows.data?.length) || Boolean(rows.error) || adding === extra;
   const shows = { materials: used("materials", materialRows), expenses: seesCosts && (used("expenses", expenseRows) || Boolean(receiptDrafts.data?.length)), pay: seesPay && used("pay", payRows) };
   const offers: Array<{ key: Extra; label: string; name: string }> = [];
-  if (materialRows.data?.length === 0 && !shows.materials) offers.push({ key: "materials", label: "Materials", name: "Log materials" });
-  if (seesCosts && expenseRows.data?.length === 0 && !shows.expenses) offers.push({ key: "expenses", label: "Expense", name: "Add an expense" });
+  if (materialRows.data?.length === 0 && !shows.materials) offers.push({ key: "materials", label: t("Materials"), name: t("Log materials") });
+  if (seesCosts && expenseRows.data?.length === 0 && !shows.expenses) offers.push({ key: "expenses", label: t("Expense"), name: t("Add an expense") });
   if (seesPay && j.status !== "archived" && payRows.data?.length === 0 && !shows.pay) {
-    const label = handlesSubPay(session) ? "Sub pay" : "Crew pay";
-    offers.push({ key: "pay", label, name: `Add ${label.toLowerCase()}` });
+    const subPay = handlesSubPay(session);
+    offers.push({ key: "pay", label: subPay ? t("Sub pay") : t("Crew pay"), name: subPay ? t("Add sub pay") : t("Add crew pay") });
   }
   const addButtons = offers.length > 0 && (
-    <div className={cx("add-chips", styles.adds)} role="group" aria-label="Add to this job">
+    <div className={cx("add-chips", styles.adds)} role="group" aria-label={t("Add to this job")}>
       {offers.map((o) => <Button key={o.key} size="sm" icon="plus" className="add-chip" aria-label={o.name} data-add={o.key} onClick={() => setAdding(o.key)}>{o.label}</Button>)}
     </div>
   );
@@ -363,45 +375,48 @@ export function JobPage() {
   const askable = (channel: "email" | "sms") => Boolean(j.client) && !askRefusal(j.client!, channel, ready);
   const timeZone = session.company.timezone;
   const doneCount = past.filter((v) => v.status === "completed").length;
-  const openVisit = (v: (typeof visits)[number]) => setVisit({ ...v, job_id: j.id, property_id: j.property?.id ?? null, assignee_ids: v.assignees.map((a) => a.user_id), context: { label: `Job #${j.number}`, to: `/jobs/${j.id}` } });
+  const openVisit = (v: (typeof visits)[number]) => setVisit({ ...v, job_id: j.id, property_id: j.property?.id ?? null, assignee_ids: v.assignees.map((a) => a.user_id), context: { label: t("Job #{number}", { number: j.number }), to: `/jobs/${j.id}` } });
   const place = j.property ? [j.property.line1, j.property.city].filter(Boolean).join(", ") : null;
 
   // Everything but the page's buttons: what it is, then what happens to it (danger last).
   const more: MenuEntry[] = [
-    { label: "Edit details and schedule", icon: "edit", kbd: "E", onSelect: () => setDialog("details") },
-    { label: "New change order", icon: "quote", hidden: !["active", "requires_invoicing"].includes(j.status) || !j.client, onSelect: () => changeOrder.mutate() },
+    { label: t("Edit details and schedule"), icon: "edit", kbd: "E", onSelect: () => setDialog("details") },
+    { label: t("New change order"), icon: "quote", hidden: !["active", "requires_invoicing"].includes(j.status) || !j.client, onSelect: () => changeOrder.mutate() },
     j.client?.reviewed_at
-      ? { label: "Already left a Google review", icon: "star", hidden: !marketingOn(session.company.settings), disabled: true, onSelect: () => undefined }
+      ? { label: t("Already left a Google review"), icon: "star", hidden: !marketingOn(session.company.settings), disabled: true, onSelect: () => undefined }
       : {
           // By email, or by text: only the ways an ask can go to this client.
-          label: "Ask for a review", icon: "star",
+          label: t("Ask for a review"), icon: "star",
           hidden: !marketingOn(session.company.settings) || !j.client, disabled: !reviewBy,
           items: [
-            { label: "By email", icon: "mail", hidden: !askable("email"), onSelect: () => review.mutate("email") },
-            { label: "By text", icon: "messages", hidden: !askable("sms"), onSelect: () => review.mutate("sms") },
+            { label: t("By email"), icon: "mail", hidden: !askable("email"), onSelect: () => review.mutate("email") },
+            { label: t("By text"), icon: "messages", hidden: !askable("sms"), onSelect: () => review.mutate("sms") },
           ],
         },
     {
       // A finished job's before and after photos, on a page to share (Marketing → Showcases).
-      label: "Make a showcase", icon: "image",
+      label: t("Make a showcase"), icon: "image",
       hidden: !marketingOn(session.company.settings) || !isOffice || !can(session, "marketing") || !(["requires_invoicing", "completed"].includes(j.status) || visits.some((v) => v.status === "completed")),
       onSelect: () => setDialog("showcase"),
     },
     { separator: true },
-    { label: "Pause job", icon: "pause", hidden: j.status !== "active" || j.kind !== "recurring" || Boolean(j.paused_at), onSelect: () => setDialog("pause") },
-    { label: "Resume job", icon: "play", hidden: !j.paused_at, onSelect: () => resume.mutate() },
-    { label: "Mark work complete", icon: "check", hidden: j.status !== "active" || j.kind === "one_off", onSelect: () => update.mutate({ status: "requires_invoicing" }) },
-    { label: "Close job", icon: "check", hidden: !["requires_invoicing"].includes(j.status), onSelect: () => closeJob("completed") },
-    { label: "Reopen job", icon: "undo", hidden: j.status === "active", onSelect: () => update.mutate({ status: "active" }) },
-    { label: "Archive job", icon: "archive", hidden: j.status === "archived", onSelect: () => closeJob("archived") },
+    { label: t("Pause job"), icon: "pause", hidden: j.status !== "active" || j.kind !== "recurring" || Boolean(j.paused_at), onSelect: () => setDialog("pause") },
+    { label: t("Resume job"), icon: "play", hidden: !j.paused_at, onSelect: () => resume.mutate() },
+    { label: t("Mark work complete"), icon: "check", hidden: j.status !== "active" || j.kind === "one_off", onSelect: () => update.mutate({ status: "requires_invoicing" }) },
+    { label: t("Close job"), icon: "check", hidden: !["requires_invoicing"].includes(j.status), onSelect: () => closeJob("completed") },
+    { label: t("Reopen job"), icon: "undo", hidden: j.status === "active", onSelect: () => update.mutate({ status: "active" }) },
+    { label: t("Archive job"), icon: "archive", hidden: j.status === "archived", onSelect: () => closeJob("archived") },
     { separator: true },
     {
-      label: "Delete job",
+      label: t("Delete job"),
       icon: "trash",
       danger: true,
       hidden: !isOffice || hasInvoices,
       onSelect: async () => {
-        if (await confirm({ title: `Delete job #${j.number}?`, body: "Its visits, line items and checklists are deleted too. Logged time and expenses are kept. This can't be undone.", confirmLabel: "Delete job", danger: true, typeToConfirm: visits.length > 5 ? "delete" : undefined })) remove.mutate();
+        // What goes with it, counted, and what stays, so the cost is read at a glance rather than in a paragraph.
+        const lines = j.lines.length ? [contract > 0 ? t.plural(j.lines.length, { one: "{count} line item, {total}", other: "{count} line items, {total}" }, { total: formatMoney(contract) }) : t.plural(j.lines.length, { one: "{count} line item", other: "{count} line items" })] : [];
+        const gone = [...(visits.length ? [t.plural(visits.length, { one: "{count} visit", other: "{count} visits" })] : []), ...lines, t("Its checklists")];
+        if (await confirm({ title: t("Delete job #{number}?", { number: j.number }), body: [j.title, j.client?.display_name].filter(Boolean).join(" · "), lists: [{ heading: t("Deleted with it"), items: gone }, { heading: t("Kept"), items: [t("Logged time and expenses")], kept: true }], permanent: true, confirmLabel: t("Delete job"), danger: true, typeToConfirm: visits.length > 5 ? TYPE_DELETE : undefined })) remove.mutate();
       },
     },
   ];
@@ -410,22 +425,22 @@ export function JobPage() {
     <>
       {/* The status (an active job's late, today, upcoming or unscheduled), its number, who it's for, where, and how often it repeats. */}
       <DetailHeader
-        crumb={{ to: "/jobs", label: "Jobs" }}
+        crumb={{ to: "/jobs", label: t("Jobs") }}
         title={j.title}
-        documentTitle={`Job #${j.number}`}
+        documentTitle={t("Job #{number}", { number: j.number })}
         status={<EntityStatus kind="job" status={j.job_state ?? j.status} />}
         meta={[
-          `Job #${j.number}`,
+          t("Job #{number}", { number: j.number }),
           j.client && <ClientPreview id={j.client.id}><Link to={`/clients/${j.client.id}`}>{j.client.display_name}</Link></ClientPreview>,
           place,
-          j.kind === "recurring" && (j.recurrence_rule ? repeatText(j.recurrence_rule) : "Recurring"),
+          j.kind === "recurring" && (j.recurrence_rule ? repeatText(j.recurrence_rule) : t("Recurring")),
           // Every client needs a card on file, and this one has none they agreed to that can be charged.
-          autopay.card_required && jobAutopay.data && !jobAutopay.data.onFile && !["completed", "archived"].includes(j.status) && <span className="chip chip-amber"><Icon name="card" size={12} />Card not set up</span>,
+          autopay.card_required && jobAutopay.data && !jobAutopay.data.onFile && !["completed", "archived"].includes(j.status) && <span className="chip chip-amber"><Icon name="card" size={12} />{t("Card not set up")}</span>,
         ]}
         actions={
           <>
-            {seesInvoices && j.status !== "archived" && <Button icon="invoice" variant={j.status === "requires_invoicing" && !charging ? "primary" : "secondary"} onClick={() => setDialog("invoice")}>Create invoice</Button>}
-            {canSell && j.status === "active" && j.kind === "one_off" && <Button variant="primary" icon="check" loading={update.isPending} onClick={markComplete}>Mark work complete</Button>}
+            {seesInvoices && j.status !== "archived" && <Button icon="invoice" variant={j.status === "requires_invoicing" && !charging ? "primary" : "secondary"} onClick={() => setDialog("invoice")}>{t("Create invoice")}</Button>}
+            {canSell && j.status === "active" && j.kind === "one_off" && <Button variant="primary" icon="check" loading={update.isPending} onClick={markComplete}>{t("Mark work complete")}</Button>}
           </>
         }
         more={canSell ? more : undefined}
@@ -435,36 +450,36 @@ export function JobPage() {
       {j.finished_by_visits_at && ["requires_invoicing", "completed"].includes(j.status) && (
         <div className={styles.note}>
           <Icon name="check" size={14} />
-          <span>Marked complete when its last visit was finished{canSell ? ". Reopen it if another visit is needed." : "."}</span>
-          {canSell && <Button size="sm" variant="ghost" icon="undo" loading={update.isPending && update.variables?.status === "active"} onClick={() => update.mutate({ status: "active" })}>Reopen job</Button>}
+          <span>{canSell ? t("Marked complete when its last visit was finished. Reopen it if another visit is needed.") : t("Marked complete when its last visit was finished.")}</span>
+          {canSell && <Button size="sm" variant="ghost" icon="undo" loading={update.isPending && update.variables?.status === "active"} onClick={() => update.mutate({ status: "active" })}>{t("Reopen job")}</Button>}
         </div>
       )}
       {/* At rest, not a problem: the quiet callout. */}
       {j.paused_at && j.status === "active" && (
         <div className="callout">
           <Icon name="pause" size={16} />
-          <div className="grow"><div>Paused since {formatDate(j.paused_at)}.</div>{j.resume_on ? `Visits start again on ${formatDate(j.resume_on)}.` : "No visits are scheduled until it's resumed."}</div>
-          {canSell && <Button size="sm" icon="play" loading={resume.isPending} onClick={() => resume.mutate()}>Resume</Button>}
+          <div className="grow"><div>{t("Paused since {date}.", { date: formatDate(j.paused_at) })}</div>{j.resume_on ? t("Visits start again on {date}.", { date: formatDate(j.resume_on) }) : t("No visits are scheduled until it's resumed.")}</div>
+          {canSell && <Button size="sm" icon="play" loading={resume.isPending} onClick={() => resume.mutate()}>{t("Resume")}</Button>}
         </div>
       )}
       {/* Requires invoicing needs no banner: the pill says so and Create invoice is the page's green button. */}
       {uninvoiced > 0 && seesInvoices && j.status === "active" && j.billing_mode === "per_visit" && !charging && (
         <div className="callout callout-good">
           <Icon name="invoice" size={16} />
-          <div className="grow">{uninvoiced} completed {uninvoiced === 1 ? "visit is" : "visits are"} ready to invoice.</div>
-          <Button size="sm" onClick={() => setDialog("invoice")}>Invoice visits</Button>
+          <div className="grow">{t.plural(uninvoiced, { one: "{count} completed visit is ready to invoice.", other: "{count} completed visits are ready to invoice." })}</div>
+          <Button size="sm" onClick={() => setDialog("invoice")}>{t("Invoice visits")}</Button>
         </div>
       )}
       {/* A monthly job's month that's due: its invoice, made here or with the others on Invoices. */}
       {seesInvoices && !charging && dueMonths.data?.map((d) => (
         <div key={d.month} className="callout callout-good">
           <Icon name="invoice" size={16} />
-          <div className="grow">{monthText(d.month!)} needs its invoice.</div>
-          <Button size="sm" loading={invoiceMonth.isPending && invoiceMonth.variables === d.month} onClick={() => invoiceMonth.mutate(d.month!)}>Invoice {monthText(d.month!).split(" ")[0]}</Button>
+          <div className="grow">{t("{month} needs its invoice.", { month: monthText(d.month!, t) })}</div>
+          <Button size="sm" loading={invoiceMonth.isPending && invoiceMonth.variables === d.month} onClick={() => invoiceMonth.mutate(d.month!)}>{t("Invoice {month}", { month: monthText(d.month!, t).split(" ")[0] })}</Button>
         </div>
       ))}
       {charging && j.status !== "archived" && (
-        <div className={styles.note}><Icon name="card" size={14} /><span>Charged automatically {autopayDueText(charging.due_at, session.company.timezone, undefined, companyCountry())}.</span></div>
+        <div className={styles.note}><Icon name="card" size={14} /><span>{t("Charged automatically {when}.", { when: autopayDueText(charging.due_at, session.company.timezone, undefined, companyCountry(), t) })}</span></div>
       )}
       {extras.data && extras.data.length > 0 && <ExtrasToReview jobId={j.id} extras={extras.data} visits={visits} />}
 
@@ -475,28 +490,28 @@ export function JobPage() {
             {/* How the quote it came from was priced (the paving calculator): the office's only, and fixed once sold. */}
             {canSell && j.quote && <WorksheetsCard quoteId={j.quote.id} editable={false} />}
             {seesCosts && (costs.isPending ? <SectionSkeleton rows={6} /> : (
-              <Section title="Job costing" className={styles.stacked}>
+              <Section title={t("Job costing")} className={styles.stacked}>
                 {belowLine && (
                   <div className="callout callout-warning" role="status">
                     <Icon name="alert" size={16} />
-                    <div className="grow">At {margin}% profit, this job is below your {profitLine}%.</div>
+                    <div className="grow">{t("At {margin}% profit, this job is below your {profit}%.", { margin, profit: profitLine })}</div>
                   </div>
                 )}
                 <ProfitBar price={contract + cost.extras} labor={labor} crew={crew} expenses={expenses} materials={materials} />
                 {/* The figures roll to their new values as line items, time and costs change. Each cost's dot is its color in the bar. */}
-                <Facts label="Job costing">
+                <Facts label={t("Job costing")}>
                   {/* What it brings in has no part of the bar: its label keeps the dots' column so all of them line up. */}
-                  <Fact label={<CostKey>Price</CostKey>}>
+                  <Fact label={<CostKey>{t("Price")}</CostKey>}>
                     <AnimatedNumber value={contract} format={MONEY_CENTS} />
                     {contractNote && <span className={styles.factNote}>{contractNote}</span>}
                   </Fact>
                   {/* Billed once each with its visit, on top of the price, which it doesn't change. */}
-                  {cost.extras !== 0 && <Fact label={<CostKey>Extra work on visits</CostKey>}><AnimatedNumber value={cost.extras} format={MONEY_CENTS} /></Fact>}
-                  <Fact label={<CostKey part="materials">{cost.actualLabor ? "Line item materials" : "Line item costs"}</CostKey>}><AnimatedNumber value={materials} format={MONEY_CENTS} /></Fact>
-                  <Fact label={<CostKey part="labor">Labor ({(costs.data?.hours ?? 0).toFixed(1)} h)</CostKey>}><AnimatedNumber value={labor} format={MONEY_CENTS} /></Fact>
-                  <Fact label={<CostKey part="crew">Sub and crew pay</CostKey>}><AnimatedNumber value={crew} format={MONEY_CENTS} /></Fact>
-                  <Fact label={<CostKey part="expenses">Expenses</CostKey>}><AnimatedNumber value={expenses} format={MONEY_CENTS} /></Fact>
-                  <Fact label={<CostKey part="profit"><strong>Profit</strong></CostKey>} tone={profitTone}>
+                  {cost.extras !== 0 && <Fact label={<CostKey>{t("Extra work on visits")}</CostKey>}><AnimatedNumber value={cost.extras} format={MONEY_CENTS} /></Fact>}
+                  <Fact label={<CostKey part="materials">{cost.actualLabor ? t("Line item materials") : t("Line item costs")}</CostKey>}><AnimatedNumber value={materials} format={MONEY_CENTS} /></Fact>
+                  <Fact label={<CostKey part="labor">{t("Labor ({hours} h)", { hours: (costs.data?.hours ?? 0).toFixed(1) })}</CostKey>}><AnimatedNumber value={labor} format={MONEY_CENTS} /></Fact>
+                  <Fact label={<CostKey part="crew">{t("Sub and crew pay")}</CostKey>}><AnimatedNumber value={crew} format={MONEY_CENTS} /></Fact>
+                  <Fact label={<CostKey part="expenses">{t("Expenses")}</CostKey>}><AnimatedNumber value={expenses} format={MONEY_CENTS} /></Fact>
+                  <Fact label={<CostKey part="profit"><strong>{t("Profit")}</strong></CostKey>} tone={profitTone}>
                     <AnimatedNumber value={profit} format={MONEY_CENTS} />{margin !== null ? ` (${margin}%)` : ""}
                   </Fact>
                 </Facts>
@@ -505,64 +520,64 @@ export function JobPage() {
                     {cost.note && <p>{cost.note}</p>}
                     {cost.materialNote && <p>{cost.materialNote}</p>}
                     {cost.expenseNote && <p>{cost.expenseNote}</p>}
-                    {labor === 0 && (costs.data?.hours ?? 0) > 0 && <p>Set labor rates in Settings → Team to cost tracked hours.</p>}
+                    {labor === 0 && (costs.data?.hours ?? 0) > 0 && <p>{t("Set labor rates in Settings → Team to cost tracked hours.")}</p>}
                   </div>
                 )}
               </Section>
             ))}
-            <Section title="Details" action={canSell && <button type="button" onClick={() => setDialog("details")}><Icon name="edit" size={14} />Edit</button>}>
-              <Facts label="Job details">
+            <Section title={t("Details")} action={canSell && <button type="button" onClick={() => setDialog("details")}><Icon name="edit" size={14} />{t("Edit")}</button>}>
+              <Facts label={t("Job details")}>
                 {canSell && (
-                  <Fact label="Contract">
+                  <Fact label={t("Contract")}>
                     <AnimatedNumber value={contract} format={MONEY_CENTS} />
                     {contractNote && <span className={styles.factNote}>{contractNote}</span>}
                   </Fact>
                 )}
-                <Fact label="Billing">{billingText(j)}</Fact>
+                <Fact label={t("Billing")}>{billingText(j, t)}</Fact>
                 <BookedOnlineFact jobId={j.id} />
                 {autopayOn && j.client && (
-                  <Fact label="Autopay">
+                  <Fact label={t("Autopay")}>
                     <label className="switch-row" style={{ fontWeight: 400 }}>
                       <input type="checkbox" className="switch" checked={j.autopay} disabled={!autopayAllowed(j.kind, j.billing_mode, j.pricing, j.invoice_schedule) || j.status === "archived"} onChange={(e) => setAutopay.mutate(e.target.checked)} />
-                      Charge their saved card
+                      {t("Charge their saved card")}
                     </label>
                     {autopayHint && <span className={styles.factNote}>{autopayHint}</span>}
                   </Fact>
                 )}
-                {j.kind === "recurring" && <Fact label="Repeats">{j.recurrence_rule ? repeatText(j.recurrence_rule) : "Recurring"}{j.starts_on ? `, from ${formatDate(j.starts_on)}` : ""}{j.ends_on ? ` to ${formatDate(j.ends_on)}` : ""}</Fact>}
-                <Fact label="Crew">{j.crew?.name}</Fact>
+                {j.kind === "recurring" && <Fact label={t("Repeats")}>{repeatSpan(j.recurrence_rule ? repeatText(j.recurrence_rule) : t("Recurring"), j.starts_on, j.ends_on)}</Fact>}
+                <Fact label={t("Crew")}>{j.crew?.name}</Fact>
                 <JobNeedsFact jobId={j.id} canEdit={canSell} />
-                {snowSite && featureOn(session.company.settings, "snow_app") && <Fact label="Snow"><Link to={`/snow?edit=${j.id}`}>Plows at {Number(snowSite.trigger_in)} in</Link></Fact>}
-                <Fact label="PO">{j.po_number}</Fact>
-                <Fact label="Permit">{j.permit_number}</Fact>
-                <Fact label="Retainage">{Number(j.retainage_pct) > 0 && `${Number(j.retainage_pct)}%`}</Fact>
-                <Fact label="Warranty">{j.warranty_until && `Until ${formatDate(j.warranty_until)}`}</Fact>
+                {snowSite && featureOn(session.company.settings, "snow_app") && <Fact label={t("Snow")}><Link to={`/snow?edit=${j.id}`}>{t("Plows at {depth} in", { depth: Number(snowSite.trigger_in) })}</Link></Fact>}
+                <Fact label={t("PO")}>{j.po_number}</Fact>
+                <Fact label={t("Permit")}>{j.permit_number}</Fact>
+                <Fact label={t("Retainage")}>{Number(j.retainage_pct) > 0 && `${Number(j.retainage_pct)}%`}</Fact>
+                <Fact label={t("Warranty")}>{j.warranty_until && t("Until {date}", { date: formatDate(j.warranty_until) })}</Fact>
                 {/* Sold in Roofing or Paving: back to its project there (the measurement, the estimate, the steps), which links on to the quote. */}
                 {j.quote && (
-                  <Fact label="From">
-                    {j.quote.work_kind === "roofing" && featureOn(session.company.settings, "roofing_app") ? <Link to={`/roofing/${j.quote.id}`}>Roofing project, quote #{j.quote.number}</Link>
-                      : j.quote.work_kind === "paving" && featureOn(session.company.settings, "paving_app") ? <Link to={`/paving/${j.quote.id}`}>Paving project, quote #{j.quote.number}</Link>
-                      : <Link to={`/quotes/${j.quote.id}`}>Quote #{j.quote.number}</Link>}
+                  <Fact label={t("From")}>
+                    {j.quote.work_kind === "roofing" && featureOn(session.company.settings, "roofing_app") ? <Link to={`/roofing/${j.quote.id}`}>{t("Roofing project, quote #{number}", { number: j.quote.number })}</Link>
+                      : j.quote.work_kind === "paving" && featureOn(session.company.settings, "paving_app") ? <Link to={`/paving/${j.quote.id}`}>{t("Paving project, quote #{number}", { number: j.quote.number })}</Link>
+                      : <Link to={`/quotes/${j.quote.id}`}>{t("Quote #{number}", { number: j.quote.number })}</Link>}
                   </Fact>
                 )}
                 {/* Who to ask about what was promised: the estimate's salesperson, for crew leads too (they can't open the estimate). */}
-                {j.salesperson_id && team.data && <Fact label="Sold by">{memberName(team.data.find((m) => m.user_id === j.salesperson_id)) ?? "Former team member"}</Fact>}
+                {j.salesperson_id && team.data && <Fact label={t("Sold by")}>{memberName(team.data.find((m) => m.user_id === j.salesperson_id)) ?? t("Former team member")}</Fact>}
                 <CustomFieldFacts fields={jobFields} values={j.custom_fields} />
-                {j.instructions && <Fact label="Instructions for the crew" wide><Note className={styles.instructions} text={j.instructions} /></Fact>}
+                {j.instructions && <Fact label={t("Instructions for the crew")} wide><Note className={styles.instructions} text={j.instructions} /></Fact>}
               </Facts>
             </Section>
             {/* The quote's payment schedule, for the people who look after money (nothing shows without one). */}
             {seesInvoices && j.quote && <JobPaymentSchedule jobId={j.id} finalInvoice={live.find((i) => i.kind === "standard") ?? null} />}
             {j.client && (
               <Section
-                title="Client"
+                title={t("Client")}
                 className={styles.stacked}
-                action={j.property && <MapsLink className={styles.directions} place={j.property}><Icon name="navigation" size={14} />Directions</MapsLink>}
+                action={j.property && <MapsLink className={styles.directions} place={j.property}><Icon name="navigation" size={14} />{t("Directions")}</MapsLink>}
               >
-                <Facts label="Client">
-                  <Fact label="Name"><Link to={`/clients/${j.client.id}`}>{j.client.display_name}</Link></Fact>
-                  <Fact label="Phone">{j.client.phone && <a href={`tel:${j.client.phone}`}>{j.client.phone}</a>}</Fact>
-                  <Fact label="Property">{j.property && addressLine(j.property)}</Fact>
+                <Facts label={t("Client")}>
+                  <Fact label={t("Name")}><Link to={`/clients/${j.client.id}`}>{j.client.display_name}</Link></Fact>
+                  <Fact label={t("Phone")}>{j.client.phone && <a href={`tel:${j.client.phone}`}>{j.client.phone}</a>}</Fact>
+                  <Fact label={t("Property")}>{j.property && addressLine(j.property)}</Fact>
                 </Facts>
                 {j.property && <PropertyEquipment propertyId={j.property.id} inCard />}
               </Section>
@@ -571,37 +586,38 @@ export function JobPage() {
         }
       >
         <Section
-          title="Visits"
-          count={visits.length > 0 ? `${doneCount} of ${visits.length} done` : undefined}
+          title={t("Visits")}
+          count={visits.length > 0 ? t("{done} of {total} done", { done: doneCount, total: visits.length }) : undefined}
           className={styles.visits}
-          action={canDispatch && j.status !== "archived" && <button type="button" onClick={() => setVisit(newVisit())}><Icon name="plus" size={14} />Add visit</button>}
+          action={canDispatch && j.status !== "archived" && <button type="button" onClick={() => setVisit(newVisit())}><Icon name="plus" size={14} />{t("Add visit")}</button>}
         >
           {visits.length === 0 ? (
-            <EmptyState inline title="No visits scheduled">
-              {j.kind === "recurring" ? "Set how it repeats in Edit details, and visits are made for the next year." : null}
+            <EmptyState inline title={t("No visits scheduled")}>
+              {j.kind === "recurring" ? t("Set how it repeats in Edit details, and visits are made for the next year.") : null}
             </EmptyState>
           ) : shownVisits.length === 0 ? (
             // Every visit is done or cancelled: the way to them is on the same line. As they show, the button
             // goes, so keyboard focus moves to the one that hides them again.
             <EmptyState
               inline
-              title="No visits coming up"
+              title={t("No visits coming up")}
               action={
                 <Button onClick={() => { setShowPast(true); requestAnimationFrame(() => document.querySelector<HTMLElement>(`.${styles.visits} .il-more`)?.focus()); }}>
-                  {`Show ${past.length} past ${past.length === 1 ? "visit" : "visits"}`}
+                  {t.plural(past.length, { one: "Show {count} past visit", other: "Show {count} past visits" })}
                 </Button>
               }
             />
           ) : (
-            <ul className="rel" role="list" aria-label="Visits" ref={visitsRef}>
+            <ul className="rel" role="list" aria-label={t("Visits")} ref={visitsRef}>
               {shownVisits.map((v) => {
                 const open = !["completed", "cancelled"].includes(v.status);
                 const overdue = open && Boolean(v.scheduled_on) && v.scheduled_on! < today;
                 const crewOf = v.crew as { name: string; color?: string | null } | null;
                 const day = v.scheduled_on ? visitDay(v.scheduled_on, today) : null;
+                const shownTitle = visitTitleText(v.title);
                 const title = (
                   <>
-                    <span className="rel-title">{v.title}</span>
+                    <span className="rel-title">{shownTitle}</span>
                     {day && <span className="sr-only">, {day.weekday} {day.date}{day.year && ` ${day.year}`}</span>}
                   </>
                 );
@@ -615,13 +631,13 @@ export function JobPage() {
                       <MetaLine
                         className="rel-sub"
                         parts={[
-                          v.starts_at ? formatTime(v.starts_at, timeZone) : v.scheduled_on ? "Anytime" : "Not scheduled",
+                          v.starts_at ? formatTime(v.starts_at, timeZone) : v.scheduled_on ? t("Anytime") : t("Not scheduled"),
                           crewOf && <span className={styles.crew}><i style={{ background: crewOf.color || "var(--fill-3)" }} aria-hidden="true" />{crewOf.name}</span>,
-                          overdue && <span className={styles.overdue}>Overdue</span>,
-                          v.invoice_id && "Invoiced",
+                          overdue && <span className={styles.overdue}>{t("Overdue")}</span>,
+                          v.invoice_id && t("Invoiced", { context: "visit" }),
                         ]}
                       />
-                      {v.hold_reason && <div className={styles.hold}>Weather: {v.hold_reason}</div>}
+                      {v.hold_reason && <div className={styles.hold}>{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
                       <VisitExtraLines extras={visitExtras.get(v.id) ?? []} visit={v} />
                     </div>
                     <span className="rel-end"><StatusPill label={statusText("visit", v.status)} tone={visitTone(v.status)} /></span>
@@ -629,11 +645,11 @@ export function JobPage() {
                     {(addsExtras || canDispatch) && (
                       <span className="rel-actions">
                         {addsExtras && v.kind === "job" && visitTakesExtras(v) && (
-                          <Button size="sm" variant="ghost" icon="plus" aria-label={`Extra work on ${v.title}${v.scheduled_on ? `, ${formatDate(v.scheduled_on)}` : ""}`} title="Extra work on this visit" onClick={() => setExtraVisit({ id: v.id, title: v.title, scheduled_on: v.scheduled_on })}>Extra work</Button>
+                          <Button size="sm" variant="ghost" icon="plus" aria-label={v.scheduled_on ? t("Extra work on {title}, {date}", { title: shownTitle, date: formatDate(v.scheduled_on) }) : t("Extra work on {title}", { title: shownTitle })} title={t("Extra work on this visit")} onClick={() => setExtraVisit({ id: v.id, title: v.title, scheduled_on: v.scheduled_on })}>{t("Extra work")}</Button>
                         )}
                         {canDispatch && open && (
                           // An icon on a desktop's hover; on a phone, with its word, as the row's actions sit on a line of their own.
-                          <Button size="sm" variant="ghost" icon="check" aria-label={`Complete ${v.title}`} title="Mark complete" loading={completeVisit.isPending && completeVisit.variables === v.id} onClick={() => completeVisit.mutate(v.id)}><span className={styles.phoneWord}>Complete</span></Button>
+                          <Button size="sm" variant="ghost" icon="check" aria-label={t("Complete {title}", { title: shownTitle })} title={t("Mark complete")} loading={completeVisit.isPending && completeVisit.variables === v.id} onClick={() => completeVisit.mutate(v.id)}><span className={styles.phoneWord}>{t("Complete")}</span></Button>
                         )}
                       </span>
                     )}
@@ -643,8 +659,8 @@ export function JobPage() {
             </ul>
           )}
           {shownVisits.length > 0 && (upcoming.length > 12 || past.length > 0) && (
-            <ListFoot more={past.length > 0 ? { onClick: () => setShowPast(!showPast), label: showPast ? "Hide past visits" : `Show ${past.length} past ${past.length === 1 ? "visit" : "visits"}` } : undefined}>
-              {upcoming.length > 12 ? `${upcoming.length - 12} more upcoming` : ""}
+            <ListFoot more={past.length > 0 ? { onClick: () => setShowPast(!showPast), label: showPast ? t("Hide past visits") : t.plural(past.length, { one: "Show {count} past visit", other: "Show {count} past visits" }) } : undefined}>
+              {upcoming.length > 12 ? t("{count} more upcoming", { count: upcoming.length - 12 }) : ""}
             </ListFoot>
           )}
         </Section>
@@ -659,7 +675,7 @@ export function JobPage() {
         )}
 
         {hasRole(session, "admin", "office", "estimator") && (
-          <Section title="Line items" count={j.lines.length || undefined} className={styles.stacked}>
+          <Section title={t("Line items")} count={j.lines.length || undefined} className={styles.stacked}>
             <LineItems table="job_line_items" parent="job_id" parentId={j.id} lines={j.lines} editable={canSell && ["active", "requires_invoicing"].includes(j.status)} onChanged={refresh} propertyId={j.property?.id} />
             <FieldAddedLines jobId={j.id} lines={j.lines} />
             {repeats && <JobDiscountNote jobId={j.id} lines={j.lines} seesInvoices={seesInvoices} canSwitch={canSell && j.status === "active"} onChanged={refresh} />}
@@ -682,24 +698,24 @@ export function JobPage() {
         {shows.pay && <div data-extra="pay" style={{ display: "contents" }}><JobPayCard job={{ id: j.id, number: j.number, title: j.title, archived: j.status === "archived" }} visits={visits} lines={j.lines} startAdding={adding === "pay"} onAddClosed={doneAdding} /></div>}
 
         {seesInvoices && (
-          <Section title="Invoices" count={invoices.data?.length || undefined}>
+          <Section title={t("Invoices")} count={invoices.data?.length || undefined}>
             {invoices.isPending ? (
               <div className={styles.loadingRow}><Skeleton width="50%" /></div>
             ) : invoices.data?.length ? (
-              <RelatedList label="Invoices">
+              <RelatedList label={t("Invoices")}>
                 {invoices.data.map((inv) => (
                   <RelatedRow
                     key={inv.id}
                     to={`/invoices/${inv.id}`}
                     lead={`#${inv.number}`}
-                    title={inv.kind === "progress" ? `Pay app ${inv.pay_app_number}` : inv.kind === "deposit" ? "Deposit" : inv.kind === "visits" ? "Visits" : inv.kind === "retainage" ? "Retainage" : "Invoice"}
+                    title={inv.kind === "progress" ? t("Pay app {number}", { number: inv.pay_app_number }) : inv.kind === "deposit" ? t("Deposit") : inv.kind === "visits" ? t("Visits") : inv.kind === "retainage" ? t("Retainage") : t("Invoice")}
                     end={<><EntityStatus kind="invoice" status={inv.status} /><b>{formatMoney(inv.total)}</b></>}
                   />
                 ))}
               </RelatedList>
             ) : (
               // Create invoice is in the page header, so the empty line doesn't repeat it.
-              <EmptyState inline title="Not invoiced yet" />
+              <EmptyState inline title={t("Not invoiced yet")} />
             )}
           </Section>
         )}
@@ -730,7 +746,7 @@ export function JobPage() {
 function visitDay(date: string, today: string) {
   const at = new Date(`${date}T12:00:00`);
   return {
-    weekday: date === today ? "Today" : at.toLocaleDateString(dateLocale(), { weekday: "short" }),
+    weekday: date === today ? t("Today") : at.toLocaleDateString(dateLocale(), { weekday: "short" }),
     date: at.toLocaleDateString(dateLocale(), { month: "short", day: "numeric" }),
     // Another year's visit (a membership's, next January) says which on a line of its own: on the
     // day's line, "Jan 11, 2027" ran out of its column and over the words beside it.
@@ -740,11 +756,11 @@ function visitDay(date: string, today: string) {
 
 /** The bar's parts, each with its color: the same dot keys each cost's line under it. */
 const COST_PARTS = [
-  { key: "materials", label: "Line item costs", color: "#c9852a" },
-  { key: "labor", label: "Labor", color: "#3474d4" },
-  { key: "crew", label: "Sub and crew pay", color: "#0e9aa7" },
-  { key: "expenses", label: "Expenses", color: "#8b5cf6" },
-  { key: "profit", label: "Profit", color: "var(--green)" },
+  { key: "materials", label: msg("Line item costs"), color: "#c9852a" },
+  { key: "labor", label: msg("Labor"), color: "#3474d4" },
+  { key: "crew", label: msg("Sub and crew pay"), color: "#0e9aa7" },
+  { key: "expenses", label: msg("Expenses"), color: "#8b5cf6" },
+  { key: "profit", label: msg("Profit"), color: "var(--green)" },
 ] as const;
 
 /** A cost's label with its color in the bar before it; with no part (the price), an empty place for the dot. */
@@ -758,8 +774,8 @@ function ProfitBar({ price, labor, crew, expenses, materials }: { price: number;
   const values: Record<(typeof COST_PARTS)[number]["key"], number> = { materials, labor, crew, expenses, profit: Math.max(0, price - labor - crew - expenses - materials) };
   const parts = COST_PARTS.map((p) => ({ ...p, value: values[p.key] }));
   return (
-    <div className={styles.bar} role="img" aria-label={parts.map((p) => `${p.label} ${formatMoney(p.value)}`).join(", ")}>
-      {parts.map((p) => p.value > 0 && <span key={p.key} title={`${p.label}: ${formatMoney(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
+    <div className={styles.bar} role="img" aria-label={parts.map((p) => `${t(p.label)} ${formatMoney(p.value)}`).join(", ")}>
+      {parts.map((p) => p.value > 0 && <span key={p.key} title={`${t(p.label)}: ${formatMoney(p.value)}`} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />)}
     </div>
   );
 }

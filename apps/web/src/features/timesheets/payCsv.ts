@@ -6,6 +6,7 @@
  * apart from the screen so it's tested on its own (test/jobPay.test.ts).
  */
 import type { CommissionEntry } from "@crewtavo/core/commissions";
+import { msg, t } from "@/lib/i18n";
 
 export interface PayPerson {
   user_id: string;
@@ -34,22 +35,22 @@ export interface PayPerson {
 }
 
 export const PAY_COLUMNS = [
-  { key: "person", label: "Person" },
-  { key: "hours", label: "Approved hours" },
-  { key: "overtime", label: "Hours over 40 a week" },
-  { key: "breaks", label: "Breaks (unpaid)" },
-  { key: "hourly", label: "Hourly pay at their rate" },
-  { key: "piece", label: "Piece pay" },
-  { key: "commission", label: "Commission" },
-  { key: "amount", label: "Total pay" },
-  { key: "mileage_distance", label: "Business distance paid back" },
-  { key: "mileage", label: "Mileage paid back" },
-  { key: "total", label: "Pay and mileage" },
-  { key: "paid", label: "Paid" },
-  { key: "method", label: "How" },
-  { key: "reference", label: "Reference" },
-  { key: "not_approved", label: "Hours not approved" },
-  { key: "already_paid", label: "Hours paid with another period" },
+  { key: "person", label: msg("Person") },
+  { key: "hours", label: msg("Approved hours") },
+  { key: "overtime", label: msg("Hours over 40 a week") },
+  { key: "breaks", label: msg("Breaks (unpaid)") },
+  { key: "hourly", label: msg("Hourly pay at their rate") },
+  { key: "piece", label: msg("Piece pay") },
+  { key: "commission", label: msg("Commission") },
+  { key: "amount", label: msg("Total pay") },
+  { key: "mileage_distance", label: msg("Business distance paid back") },
+  { key: "mileage", label: msg("Mileage paid back") },
+  { key: "total", label: msg("Pay and mileage") },
+  { key: "paid", label: msg("Paid") },
+  { key: "method", label: msg("How") },
+  { key: "reference", label: msg("Reference") },
+  { key: "not_approved", label: msg("Hours not approved") },
+  { key: "already_paid", label: msg("Hours paid with another period") },
 ] as const;
 
 export function payRows(people: readonly PayPerson[], methodLabel: (m: string | null) => string) {
@@ -88,7 +89,7 @@ export const waitingFor = <T extends Pick<PayPerson, "unapproved_hours" | "runni
 
 /** "Job #12 Smith roof, $234.80" for each job someone's piece pay is from. */
 export const pieceJobs = (p: Pick<PayPerson, "piece">, money: (n: number) => string) =>
-  p.piece.map((x) => `${x.job_number ? `Job #${x.job_number} ` : ""}${x.job_title}, ${money(x.total)}`).join(" · ");
+  p.piece.map((x) => `${x.job_number ? `${t("Job #{number}", { number: x.job_number })} ` : ""}${x.job_title}, ${money(x.total)}`).join(" · ");
 
 /** The parts of someone's pay the People table draws, in its order: only the ones that come to something. */
 export type PayPart = "hourly" | "piece" | "commission" | "mileage";

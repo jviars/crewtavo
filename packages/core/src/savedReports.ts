@@ -12,14 +12,15 @@
  *   (labor cost without job costs, revenue without invoices, referrals without marketing).
  */
 import { addDays } from "./time";
+import { msg, translator, type Translate } from "./i18n";
 import type { Permission, Role } from "./roles";
 
 export const SAVED_REPORT_VIEWS = [
-  { key: "sales", label: "Sales" },
-  { key: "work", label: "Work" },
-  { key: "team", label: "Team" },
-  { key: "scorecards", label: "Scorecards" },
-  { key: "clients", label: "Clients" },
+  { key: "sales", label: msg("Sales") },
+  { key: "work", label: msg("Work") },
+  { key: "team", label: msg("Team") },
+  { key: "scorecards", label: msg("Scorecards") },
+  { key: "clients", label: msg("Clients") },
 ] as const;
 export type SavedReportView = (typeof SAVED_REPORT_VIEWS)[number]["key"];
 export const isSavedReportView = (value: unknown): value is SavedReportView => SAVED_REPORT_VIEWS.some((v) => v.key === value);
@@ -29,31 +30,35 @@ export type ReportFormat = "pdf" | "csv";
 
 /** ISO weekdays, as send_day keeps a weekly report's day. */
 export const REPORT_WEEKDAYS = [
-  { day: 1, label: "Monday" },
-  { day: 2, label: "Tuesday" },
-  { day: 3, label: "Wednesday" },
-  { day: 4, label: "Thursday" },
-  { day: 5, label: "Friday" },
-  { day: 6, label: "Saturday" },
-  { day: 7, label: "Sunday" },
+  { day: 1, label: msg("Monday") },
+  { day: 2, label: msg("Tuesday") },
+  { day: 3, label: msg("Wednesday") },
+  { day: 4, label: msg("Thursday") },
+  { day: 5, label: msg("Friday") },
+  { day: 6, label: msg("Saturday") },
+  { day: 7, label: msg("Sunday") },
 ] as const;
 
 /** The hour (where the business is) scheduled reports are sent at. */
 export const REPORT_SEND_HOUR = 7;
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+const EN = translator("en");
 
 /** "Every Monday at 7am", "On the 1st of each month at 7am", or null when it isn't scheduled. */
-export function scheduleWords(schedule: ReportSchedule, day: number): string | null {
-  if (schedule === "weekly") return `Every ${REPORT_WEEKDAYS.find((d) => d.day === day)?.label ?? "Monday"} at ${REPORT_SEND_HOUR}am`;
-  if (schedule === "monthly") return `On the ${ordinal(day)} of each month at ${REPORT_SEND_HOUR}am`;
+export function scheduleWords(schedule: ReportSchedule, day: number, t: Translate = EN): string | null {
+  if (schedule === "weekly") {
+    const weekday = REPORT_WEEKDAYS.find((d) => d.day === day)?.label ?? msg("Monday");
+    return t("Every {weekday} at {hour}am", { weekday: t(weekday), hour: REPORT_SEND_HOUR });
+  }
+  if (schedule === "monthly") return t("On the {day} of each month at {hour}am", { day: t.locale === "en" ? ordinal(day) : String(day), hour: REPORT_SEND_HOUR });
   return null;
 }
 
 /** What each scheduled email covers, in words. */
-export function periodWords(schedule: ReportSchedule): string | null {
-  if (schedule === "weekly") return "the 7 days before it's sent";
-  if (schedule === "monthly") return "the month before";
+export function periodWords(schedule: ReportSchedule, t: Translate = EN): string | null {
+  if (schedule === "weekly") return t("the 7 days before it's sent");
+  if (schedule === "monthly") return t("the month before");
   return null;
 }
 

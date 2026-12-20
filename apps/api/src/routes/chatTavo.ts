@@ -19,6 +19,9 @@
  */
 import { CHAT_MAX_CHARS, chatPlainText, levelLabel, TAVO_NAME, TAVO_TOKEN, toEditable, type ChatTavo } from "@crewtavo/core";
 import { type ChatEvent, type ChatMessage } from "@crewtavo/core/assistantChat";
+import { formatter } from "@crewtavo/core/format";
+import { translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -102,7 +105,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     p = inChat(await prepare(c, settings));
   } catch (error) {
     // AI off, not for their role, none set up, or past their budget: said in the chat, never silently.
-    return reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+    return reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
   }
   reply.origin = p.origin;
   let chatId: string | null = null;
@@ -111,7 +114,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     // Read as the person who asked: what they can't see in the chat, it doesn't either.
     const thread = await threadOf(c.var.db, companyId, asked, p.company.timezone);
     const note = [
-      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null }),
+      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null, locale: c.var.locale }),
       ...chatNote(p.name || "the person", place),
     ].join("\n");
     const chat = await p.admin.from("assistant_chats").insert({ company_id: companyId, user_id: userId, title: `Team chat: ${place.title}`.slice(0, 80), chat_message: reply.id }).select("id").single();
@@ -131,10 +134,10 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     } finally {
       letGo(id);
     }
-    await reply.finish(a, place, userId, stopped.aborted);
+    await reply.finish(a, place, userId, stopped.aborted, c.var.locale);
   } catch (error) {
     if (chatId) letGo(chatId);
-    await reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+    await reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
   }
 }
 
@@ -261,11 +264,11 @@ class Reply {
   }
 
   /** It has answered (or is waiting for an OK): the last of its words, and a notification for the person who asked, unless they stopped it. */
-  async finish(answer: AnswerRow, place: Place, askerId: string, stopped: boolean) {
+  async finish(answer: AnswerRow, place: Place, askerId: string, stopped: boolean, locale?: string) {
     this.from(messageOf(answer));
     await this.write();
     if (this.gone || stopped) return;
-    await tell(this.admin, this.companyId, this.row, this.words(), place, askerId, this.tavo).catch((error) => reportError(error, { feature: "chat_tavo" }));
+    await tell(this.admin, this.companyId, this.row, this.words(), place, askerId, this.tavo, locale).catch((error) => reportError(error, { feature: "chat_tavo" }));
   }
 }
 
@@ -287,7 +290,7 @@ export function forChat(text: string, origin: string): string {
 }
 
 /** The person who asked hears that Tavo has answered them, as a reply to them would tell them (private.chat_notify_mentions). */
-async function tell(admin: Db, companyId: string, row: MessageRow, said: string, place: Place, askerId: string, tavo: ChatTavo) {
+async function tell(admin: Db, companyId: string, row: MessageRow, said: string, place: Place, askerId: string, tavo: ChatTavo, locale?: string) {
   const prefs = await admin.from("chat_channel_prefs").select("notify").eq("channel_id", row.channel_id).eq("user_id", askerId).maybeSingle();
   if (prefs.data?.notify === "nothing") return;
   const link = row.thread_root && !row.also_in_channel ? `/chat/${row.channel_id}?thread=${row.thread_root}&message=${row.id}` : `/chat/${row.channel_id}?message=${row.id}`;
@@ -298,7 +301,8 @@ async function tell(admin: Db, companyId: string, row: MessageRow, said: string,
     user_id: askerId,
     kind: "chat",
     title: place.direct ? `${TAVO_NAME} messaged you` : `${TAVO_NAME} replied to you in ${place.where}`,
-    body: words || tavo.changes.map((ch) => ch.label).join(", ") || null,
+    // With no words of its own, what it asked about or did, in the language of the person it is told to.
+    body: words || tavo.changes.map((ch) => translator(locale)(ch.label)).join(", ") || null,
     link,
   });
   if (error) throw dbError(error);
@@ -369,9 +373,9 @@ async function threadOf(db: Db, companyId: string, asked: ChatMessageOut, timezo
   const named = await namesOf(db, companyId, shaped);
   // Its own earlier answers, those the person asking may read: an answer for someone who sees more stays theirs.
   const said = await saidOf(db, shaped.filter((m) => m.tavo).map((m) => m.id));
-  const when = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const format = formatter("en");
   // Written by anyone: nothing in a message closes the block it's read in.
-  const lineFor = (m: ChatMessageOut) => `[${when.format(new Date(m.created_at))}] ${m.tavo ? `${TAVO_NAME} (you)` : m.author?.name ?? "Crewtavo"}: ${lineOf(m, named, said).replace(/<\/?\s*chat\s*>/gi, "")}`;
+  const lineFor = (m: ChatMessageOut) => `[${format.dateTime(new Date(m.created_at), timezone, { hour: "numeric" })}] ${m.tavo ? `${TAVO_NAME} (you)` : m.author?.name ?? "Crewtavo"}: ${lineOf(m, named, said).replace(/<\/?\s*chat\s*>/gi, "")}`;
   const asking = lineFor(shaped.at(-1)!);
   const lines: string[] = [];
   let total = asking.length;
@@ -486,12 +490,12 @@ chatTavo.post("/chat/tavo/:id/decide", requireUser, requireCompany(), async (c) 
       try {
         await decide(turnFor(c, p, model, upTo(rows, question.id), answer, reply.emit, stopped), new Set(body.approve));
       } catch (error) {
-        return reply.end(error instanceof HttpError ? error.message : NO_ANSWER, error);
+        return reply.end(translateError(c.var.locale ?? "en", error instanceof HttpError ? error.message : NO_ANSWER), error);
       } finally {
         letGo(chatId);
       }
       const place = await placeOf(c.var.db, row.channel_id);
-      await reply.finish(answer, place, c.var.userId, stopped.aborted);
+      await reply.finish(answer, place, c.var.userId, stopped.aborted, c.var.locale);
     })(),
   );
   return c.json({ ok: true });

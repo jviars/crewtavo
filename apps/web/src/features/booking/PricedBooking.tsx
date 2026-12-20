@@ -4,7 +4,7 @@
  * Stripe's. Prices are worked out here as the API books them (core bookOnline.ts). Card details are
  * only ever typed on Stripe's own page, never on this one.
  */
-import { bookingPrice, measuredUnit, repeatWords, type BookableItem, type BookingPrice, type DepositKind } from "@crewtavo/core/bookOnline";
+import { bookingPrice, measuredUnit, type BookableItem, type BookingPrice, type DepositKind } from "@crewtavo/core/bookOnline";
 import type { OpenSlot } from "@crewtavo/core/slots";
 import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { formatMoney, formatMoneyCents } from "@/lib/format";
 import { publicFetch } from "@/lib/publicApi";
 import { kit as k } from "../public/ClientKit";
+import { t } from "@/lib/i18n";
 
 export interface MenuItem {
   id: string;
@@ -53,6 +54,11 @@ export interface BookingBack {
   calendar?: string;
 }
 
+/** "Every week", "Every 2 weeks"; null for one visit. */
+export const bookingRepeat = (weeks: number | null | undefined) => (!weeks ? null : weeks === 1 ? t("Every week") : t("Every {count} weeks", { count: weeks }));
+/** The same where a sentence already introduces it ("$45 a visit, every week"). */
+export const bookingRepeatInText = (weeks: number | null | undefined) => (!weeks ? null : weeks === 1 ? t("every week") : t("every {count} weeks", { count: weeks }));
+
 /** An amount as a price is written: "$45" when whole, "$45.50" when not. */
 export const price = (n: number) => (Number.isInteger(n) ? formatMoney(n) : formatMoneyCents(n));
 /** A unit after a price: "/ visit", "/ hr"; nothing for one of a thing. */
@@ -66,6 +72,21 @@ export function menuPrice(menu: Menu, picked: readonly string[]): BookingPrice |
   const items = menu.services.filter((s) => picked.includes(s.id));
   if (!items.length) return null;
   return bookingPrice(items.map(asItem), { everyJob: menu.every_job.map(asItem), settings: { minimum_charge: menu.minimum_charge }, taxRate: menu.tax.rate, deposit: menu.deposit });
+}
+
+/** A list of things the client is offered, in Spanish with its final "y" while English keeps the compact comma list the page already had. */
+const clientItems = (items: readonly string[]) => (items.length <= 1 || t.locale !== "es" ? items.join(", ") : t("{others} and {last}", { others: items.slice(0, -1).join(", "), last: items.at(-1) }));
+
+/**
+ * A promo code's offer as check_promo_code writes it ("10% off: Spring deal", "$20.00 off"), with
+ * only its fixed words translated. The description after the colon is the business's own text.
+ */
+export function clientPromoOfferText(offer: string): string {
+  const match = /^([^:]+? off)(?:: ([\s\S]*))?$/.exec(offer);
+  if (!match) return offer;
+  const amount = match[1]!.slice(0, -4);
+  const base = amount.endsWith("%") ? t("{percent}% off", { percent: amount.slice(0, -1) }) : t("{amount} off", { amount });
+  return match[2] !== undefined ? t("{offer}: {description}", { offer: base, description: match[2] }) : base;
 }
 
 /** Picking a service, or putting it back. One that repeats on another schedule takes the place of the one picked: a booking repeats one way. */
@@ -83,14 +104,14 @@ export function ServicePicker({ menu, picked, onChange, invalid, disabled }: { m
   const schedules = new Set(menu.services.map((s) => s.every_weeks).filter(Boolean));
   return (
     <fieldset className={k.part} data-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}>
-      <legend className={k.legend}>What you'd like done</legend>
+      <legend className={k.legend}>{t("What you'd like done")}</legend>
       {menu.services.length === 0 ? (
-        <p className={k.note}>Nothing can be booked online right now.</p>
+        <p className={k.note}>{t("Nothing can be booked online right now.")}</p>
       ) : (
         <ul className={k.services}>
           {menu.services.map((s) => {
             const on = picked.includes(s.id);
-            const every = repeatWords(s.every_weeks);
+            const every = bookingRepeat(s.every_weeks);
             const unit = per(s.unit);
             return (
               <li key={s.id}>
@@ -112,11 +133,11 @@ export function ServicePicker({ menu, picked, onChange, invalid, disabled }: { m
           })}
         </ul>
       )}
-      {schedules.size > 1 && <p className={k.note}>Services that repeat on different schedules are booked one at a time.</p>}
+      {schedules.size > 1 && <p className={k.note}>{t("Services that repeat on different schedules are booked one at a time.")}</p>}
       {menu.every_job.length > 0 && (
-        <p className={k.note}>Every visit includes {menu.every_job.map((s) => `${s.name} (${price(s.price)})`).join(", ")}.</p>
+        <p className={k.note}>{t("Every visit includes {items}.", { items: clientItems(menu.every_job.map((s) => `${s.name} (${price(s.price)})`)) })}</p>
       )}
-      {invalid && <span id={errorId} className="field-error" role="alert">Pick what you'd like done.</span>}
+      {invalid && <span id={errorId} className="field-error" role="alert">{t("Pick what you'd like done.")}</span>}
     </fieldset>
   );
 }
@@ -124,33 +145,34 @@ export function ServicePicker({ menu, picked, onChange, invalid, disabled }: { m
 /** What the booking comes to: each line, the tax as the business charges it, and what's due now. */
 export function PriceSummary({ menu, total }: { menu: Menu; total: BookingPrice }) {
   const id = useId();
-  const every = repeatWords(total.every_weeks);
+  const every = bookingRepeat(total.every_weeks);
+  const taxName = menu.tax.name.trim() === "Tax" ? t("Tax", { context: "invoice" }) : menu.tax.name;
   return (
     <section className={k.part} aria-labelledby={id}>
-      <h2 id={id} className={k.legend}>{every ? "Your first visit" : "Your booking"}</h2>
+      <h2 id={id} className={k.legend}>{every ? t("Your first visit") : t("Your booking")}</h2>
       <dl className={k.receipt}>
         {total.lines.map((l) => {
           // Priced by a measure: one of its unit is what's booked, so the line says how much that is.
           const one = measuredUnit(l.unit);
           return (
             <div key={l.service_id}>
-              <dt>{l.name}{one && ` (1 ${one})`}</dt>
+              <dt>{one ? t("{name} (1 {unit})", { name: l.name, unit: one }) : l.name}</dt>
               <dd>{formatMoneyCents(l.unit_price)}</dd>
             </div>
           );
         })}
-        {total.minimum > 0 && <div><dt>Minimum charge</dt><dd>{formatMoneyCents(total.minimum)}</dd></div>}
-        {total.tax > 0 && <div><dt>{menu.tax.name} ({percent(menu.tax.rate)})</dt><dd>{formatMoneyCents(total.tax)}</dd></div>}
-        <div className={k.sum}><dt>Total</dt><dd>{formatMoneyCents(total.total)}</dd></div>
+        {total.minimum > 0 && <div><dt>{t("Minimum charge")}</dt><dd>{formatMoneyCents(total.minimum)}</dd></div>}
+        {total.tax > 0 && <div><dt>{taxName} ({percent(menu.tax.rate)})</dt><dd>{formatMoneyCents(total.tax)}</dd></div>}
+        <div className={k.sum}><dt>{t("Total")}</dt><dd>{formatMoneyCents(total.total)}</dd></div>
         {total.deposit > 0 && (
           <>
-            <div className={k.due}><dt>Deposit due now</dt><dd>{formatMoneyCents(total.deposit)}</dd></div>
-            {total.later > 0 && <div><dt>Due after the visit</dt><dd>{formatMoneyCents(total.later)}</dd></div>}
+            <div className={k.due}><dt>{t("Deposit due now")}</dt><dd>{formatMoneyCents(total.deposit)}</dd></div>
+            {total.later > 0 && <div><dt>{t("Due after the visit")}</dt><dd>{formatMoneyCents(total.later)}</dd></div>}
           </>
         )}
       </dl>
       {every && total.per_visit !== null && (
-        <p className={k.then}><Icon name="refresh" size={16} />Then {formatMoneyCents(total.per_visit)} a visit, {every.toLowerCase()}, billed after each one.</p>
+        <p className={k.then}><Icon name="refresh" size={16} />{t("Then {amount} a visit, {schedule}, billed after each one.", { amount: formatMoneyCents(total.per_visit), schedule: bookingRepeatInText(total.every_weeks) })}</p>
       )}
     </section>
   );

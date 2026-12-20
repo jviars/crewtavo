@@ -32,6 +32,7 @@ import {
   isVisitNotice,
   localDate,
   memberPermissions,
+  messageFor,
   renderTemplate,
   slotLabel,
   STATUS_ACTION_CHOICES,
@@ -50,11 +51,15 @@ import { daysSinceVisit, type AutomatedCampaign } from "@crewtavo/core/campaigns
 import { hidesExactPrice } from "@crewtavo/core/estimates";
 import { inTextQuietHours, marketingOn, REFERRAL_GAP_DAYS, REVIEW_GAP_DAYS, textQuietHoursEnd, textsOffReason } from "@crewtavo/core/marketing";
 import { clientRecipients, type Recipient } from "@crewtavo/core/recipients";
-import { dateTag } from "@crewtavo/core/regional";
+import { spanishOf } from "@crewtavo/core/automationStarters";
+import { formatter } from "@crewtavo/core/format";
+import { msg, translator, type Locale } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { countsOn } from "@crewtavo/core/money";
 import type { Env } from "../env";
 import { companyAddress, companyFooter, firstName, isEmail, renderEmail } from "../lib/email";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { pageLocale } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
 import { peopleOnVisits } from "./visitPeople";
 import { sendBusy, sendEmail, sendProblem, sendSms } from "../lib/notify";
@@ -114,9 +119,18 @@ export interface RunContext {
     marketing_opt_out: boolean;
     sms_opt_out_at: string | null;
     reviewed_at: string | null;
+    /** Their saved language (clients.locale), when they have one. */
+    locale: string | null;
   } | null;
   facts: Facts;
   vars: TemplateVars;
+  /** The language the client reads: theirs, else the business's; English while nobody may choose one. */
+  locale?: Locale;
+  /**
+   * The same values as the team reads them, in English, when the client reads another language: a
+   * notice, a task or a note is in the team's own words, so its dates and amounts match them.
+   */
+  team?: TemplateVars;
   appPath: string;
   jobId: string | null;
   propertyId: string | null;
@@ -142,18 +156,22 @@ export interface RunContext {
 
 const SUBJECTS: SubjectKind[] = ["client", "request", "quote", "job", "visit", "invoice"];
 
-export function money(amount: number | string | null | undefined, currency = "USD") {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(amount ?? 0));
+export function money(amount: number | string | null | undefined, currency = "USD", locale?: Locale | null) {
+  return formatter(locale ?? "en", { currency }).moneyCents(Number(amount ?? 0));
 }
 
 /**
  * A visit's time as a client reads it: " at 9:00 AM", or with the business's arrival window " between
  * 9:00 AM and 11:00 AM"; the way the business's country keeps time (" at 14:00" in the UK).
  */
-export function visitTime(startsAt: string, timeZone: string, windowMin = 0, country?: string | null) {
-  const at = (ms: number) => new Date(ms).toLocaleTimeString(dateTag(country), { hour: "numeric", minute: "2-digit", timeZone });
+export function visitTime(startsAt: string, timeZone: string, windowMin = 0, country?: string | null, locale?: Locale | null) {
+  const format = formatter(locale ?? "en", { country });
+  const t = translator(format.locale);
+  const at = (ms: number) => format.time(new Date(ms), timeZone, { hour: "numeric" });
   const start = new Date(startsAt).getTime();
-  return windowMin ? ` between ${at(start)} and ${at(start + windowMin * 60_000)}` : ` at ${at(start)}`;
+  return windowMin
+    ? ` ${t("between {start} and {end}", { context: "automation", start: at(start), end: at(start + windowMin * 60_000) })}`
+    : ` ${t("at {time}", { context: "automation", time: at(start) })}`;
 }
 
 /**
@@ -161,11 +179,11 @@ export function visitTime(startsAt: string, timeZone: string, windowMin = 0, cou
  * arrival window), the way the business's country writes them ("Tuesday 17 November" in the UK).
  * The time is empty for an anytime visit, and both for one with no day.
  */
-export function visitWhen(startsAt: string | null | undefined, scheduledOn: string | null | undefined, timeZone: string, windowMin = 0, country?: string | null): { date: string; time: string } {
+export function visitWhen(startsAt: string | null | undefined, scheduledOn: string | null | undefined, timeZone: string, windowMin = 0, country?: string | null, locale?: Locale | null): { date: string; time: string } {
   const at = startsAt ?? (scheduledOn ? `${scheduledOn}T12:00:00Z` : null);
   return {
-    date: at ? new Date(at).toLocaleDateString(dateTag(country), { weekday: "long", month: "long", day: "numeric", timeZone: startsAt ? timeZone : "UTC" }) : "",
-    time: startsAt ? visitTime(startsAt, timeZone, windowMin, country) : "",
+    date: at ? formatter(locale ?? "en", { country }).date(at, { weekday: "long", month: "long", day: "numeric", year: undefined, timeZone: startsAt ? timeZone : "UTC" }) : "",
+    time: startsAt ? visitTime(startsAt, timeZone, windowMin, country, locale) : "",
   };
 }
 
@@ -179,14 +197,23 @@ export interface GoneVisit {
 }
 
 /** A price range as a client reads it: "$18,300 to $21,050" (cents only when an end has them). */
-export function moneyRange(low: number | string | null | undefined, high: number | string | null | undefined, currency = "USD") {
+export function moneyRange(low: number | string | null | undefined, high: number | string | null | undefined, currency = "USD", locale?: Locale | null) {
   const ends = [Number(low ?? 0), Number(high ?? 0)];
   const digits = ends.every((n) => Number.isInteger(n)) ? 0 : 2;
-  const format = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: digits, maximumFractionDigits: digits });
-  return `${format.format(ends[0]!)} to ${format.format(ends[1]!)}`;
+  const format = formatter(locale ?? "en", { currency });
+  const t = translator(format.locale);
+  const digitsOf = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+  return t("{low} to {high}", { context: "automation", low: format.money(ends[0], digitsOf), high: format.money(ends[1], digitsOf) });
 }
 
 export { companyAddress, companyFooter };
+
+/** A record's status as a client reads it ("Awaiting response"), the record states' own Spanish (common.ts) in Spanish. */
+function statusWords(subject: SubjectKind, status: unknown, lang: Locale): string {
+  const label = statusChoices(subject).find((s) => s.value === status)?.label;
+  if (!label) return typeof status === "string" ? status : "";
+  return translator(lang)(label);
+}
 
 type Property = { line1: string; city: string | null; region: string | null } | null;
 const addressOf = (p: Property) => (p ? [p.line1, [p.city, p.region].filter(Boolean).join(", ")].filter(Boolean).join(", ") : "");
@@ -248,18 +275,19 @@ async function invoiceOnAutopay(admin: Db, companyId: string, invoiceId: string)
  * Everything a rule can know about the record it runs on. Null when the record is gone, unless it's
  * a deleted visit whose "cancelled" event kept what a message needs (`gone`).
  */
-export async function loadContext(admin: Db, companyId: string, subjectType: string, subjectId: string, gone?: GoneVisit | null): Promise<RunContext | null> {
+export async function loadContext(admin: Db, companyId: string, subjectType: string, subjectId: string, gone?: GoneVisit | null, as?: Locale): Promise<RunContext | null> {
   if (!SUBJECTS.includes(subjectType as SubjectKind)) return null;
   const subject = subjectType as SubjectKind;
 
   const { data: company } = await admin.from("companies").select("id, name, phone, email, website, timezone, currency, trade_preset, settings, address, country").eq("id", companyId).maybeSingle();
   if (!company) return null;
   const co = company as unknown as CompanyInfo;
-  const fmt = (n: number | string | null | undefined) => money(n, co.currency || "USD");
+  const fmt = (n: number | string | null | undefined, lang?: Locale) => money(n, co.currency || "USD", lang);
 
   let clientId: string | null = null;
   let facts: Facts = {};
-  let vars: TemplateVars = {};
+  // What the record says in each language: made once the client, and so the language, is known.
+  let makeVars: (lang: Locale) => TemplateVars = () => ({});
   let label = "";
   let appPath = "/";
   let jobId: string | null = null;
@@ -281,7 +309,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       propertyId = data.property_id;
       asked = { status: data.status, asked_starts_at: data.asked_starts_at, asked_ends_at: data.asked_ends_at };
       facts = { status: data.status, source: data.source };
-      vars = { number: data.number, title: data.title, address: addressOf(data.property as Property) };
+      makeVars = () => ({ number: data.number, title: data.title, address: addressOf(data.property as Property) });
       label = `Request #${data.number}`;
       appPath = `/requests/${subjectId}`;
       break;
@@ -308,12 +336,15 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       // so an email about it doesn't show it either. With options and no answer yet, the quote's total is
       // only the option shown, so it says how many there are and the lowest, as the quote's email did.
       const offer = optionsFrom(data);
-      const total = hidesExactPrice(data)
-        ? moneyRange(data.range_low, data.range_high, co.currency || "USD")
-        : offer
-          ? `${offer.count} options from ${fmt(offer.from)}`
-          : fmt(data.total);
-      vars = { number: data.number, title: data.title, total, address: addressOf(data.property as Property) };
+      makeVars = (lang) => {
+        const t = translator(lang);
+        const total = hidesExactPrice(data)
+          ? moneyRange(data.range_low, data.range_high, co.currency || "USD", lang)
+          : offer
+            ? t("{count} options from {from}", { context: "automation", count: offer.count, from: fmt(offer.from, lang) })
+            : fmt(data.total, lang);
+        return { number: data.number, title: data.title, total, address: addressOf(data.property as Property) };
+      };
       label = `Quote #${data.number}`;
       // A roof package's estimate is worked on in Roofing, where the office books the visit. Every
       // trade has packages now, so a package alone doesn't make it a roof.
@@ -336,7 +367,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         status: data.status, kind: data.kind, job_kind: data.kind, amount: Number(data.financials?.contract_total ?? 0), line_items: (data.lines as Array<{ name: string }>).map((l) => l.name),
         autopay: autopaySettings(co.settings).enabled && data.autopay === true ? "yes" : "no",
       };
-      vars = { number: data.number, title: data.title, total: fmt(data.financials?.contract_total ?? 0), address: addressOf(data.property as Property) };
+      makeVars = (lang) => ({ number: data.number, title: data.title, total: fmt(data.financials?.contract_total ?? 0, lang), address: addressOf(data.property as Property) });
       label = `Job #${data.number}`;
       appPath = `/jobs/${subjectId}`;
       break;
@@ -359,7 +390,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         propertyId = place?.data ? gone.property_id : null;
         jobId = job?.data?.id ?? null;
         facts = { status: "cancelled", kind: gone.kind, job_kind: job?.data?.kind ?? null };
-        vars = { title: gone.title, address: addressOf(place?.data ?? null), date: "", time: "", eta: "" };
+        makeVars = (lang) => ({ title: translateLine(lang, gone.title), address: addressOf(place?.data ?? null), date: "", time: "", eta: "" });
         label = gone.title;
         appPath = jobId ? `/jobs/${jobId}` : "/schedule";
         visit = { status: "cancelled", scheduled_on: null, starts_at: null, gone: true };
@@ -370,12 +401,12 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       propertyId = data.property_id;
       jobId = data.job_id;
       facts = { status: data.status, kind: data.kind, job_kind: rel.job?.kind ?? null };
-      vars = {
-        title: data.title,
+      makeVars = (lang) => ({
+        title: translateLine(lang, data.title),
         address: addressOf(rel.property),
-        ...visitWhen(data.starts_at, data.scheduled_on, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country),
-        eta: etaWords(data.eta_at),
-      };
+        ...visitWhen(data.starts_at, data.scheduled_on, co.timezone || "UTC", arrivalWindowMin(co.settings), co.country, lang),
+        eta: etaWords(data.eta_at, Date.now(), lang),
+      });
       visit = { status: data.status, scheduled_on: data.scheduled_on, starts_at: data.starts_at };
       label = data.title;
       appPath = data.job_id ? `/jobs/${data.job_id}` : "/schedule";
@@ -395,7 +426,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
         status: data.status, invoice_kind: data.kind, job_kind: (data.job as unknown as { kind: string } | null)?.kind ?? null, amount: Number(data.total), amount_paid: Number(data.amount_paid ?? 0),
         line_items: (data.lines as Array<{ name: string }>).map((l) => l.name), autopay: await invoiceOnAutopay(admin, companyId, subjectId),
       };
-      vars = { number: data.number, title: data.subject || `Invoice #${data.number}`, total: fmt(data.total), balance: fmt(data.balance_due) };
+      makeVars = (lang) => ({ number: data.number, title: translateLine(lang, data.subject || `Invoice #${data.number}`), total: fmt(data.total, lang), balance: fmt(data.balance_due, lang) });
       invoice = { status: data.status, balance_due: Number(data.balance_due) };
       label = `Invoice #${data.number}`;
       appPath = `/invoices/${subjectId}`;
@@ -407,7 +438,7 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
   if (clientId) {
     const { data } = await admin
       .from("clients")
-      .select("id, display_name, email, phone, tags, status, lead_source, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at")
+      .select("id, display_name, email, phone, tags, status, lead_source, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at, locale")
       .eq("company_id", companyId)
       .eq("id", clientId)
       .maybeSingle();
@@ -418,10 +449,14 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
       const tz = co.timezone || "UTC";
       const last = await lastVisit(admin, companyId, client.id);
       facts = { status: client.status, days_since_visit: last ? daysSinceVisit(last, new Date(), tz) : null, autopay: await clientOnAutopay(admin, co, client.id) };
-      vars = { title: client.display_name, last_visit: last ? last.toLocaleDateString(dateTag(co.country), { month: "long", day: "numeric", year: "numeric", timeZone: tz }) : "" };
+      const name = client.display_name;
+      makeVars = (lang) => ({ title: name, last_visit: last ? formatter(lang, { country: co.country }).date(last, { month: "long", timeZone: tz }) : "" });
       label = client.display_name;
     }
   }
+  // The language they read: their own, else the business's. English while nobody may choose one.
+  const lang: Locale = as ?? pageLocale(client?.locale, co.settings?.locale) ?? "en";
+  const vars = makeVars(lang);
   facts.client = client ? { tags: client.tags, status: client.status, lead_source: client.lead_source } : null;
 
   return {
@@ -433,10 +468,11 @@ export async function loadContext(admin: Db, companyId: string, subjectType: str
     facts,
     vars: {
       ...vars,
-      status: statusChoices(subject).find((s) => s.value === facts.status)?.label ?? facts.status ?? "",
-      client: { name: client?.display_name ?? "", first_name: firstName(client?.display_name), email: client?.email ?? "", phone: client?.phone ?? "" },
+      status: statusWords(subject, facts.status, lang),
+      client: { name: client?.display_name ?? "", first_name: firstName(client?.display_name, lang), email: client?.email ?? "", phone: client?.phone ?? "" },
       company: { name: co.name, phone: co.phone ?? "", email: co.email ?? "", website: co.website ?? "" },
     },
+    ...(lang !== "en" && { locale: lang }),
     appPath,
     jobId,
     propertyId,
@@ -491,10 +527,11 @@ export async function withEvent(admin: Db, ctx: RunContext, trigger: string, act
   const { data } = await admin.from("activity").select("data").eq("company_id", ctx.company.id).eq("id", activityId).maybeSingle();
   const event = (data?.data ?? {}) as Record<string, unknown>;
   const text = (v: unknown) => (v == null ? "" : String(v));
-  const amount = (v: unknown) => (v == null ? "" : money(v as number, ctx.company.currency || "USD"));
+  // In the client's language, but not what's only for the team (a sub's price).
+  const amount = (v: unknown, lang?: Locale) => (v == null ? "" : money(v as number, ctx.company.currency || "USD", lang));
   if (trigger === "referral.earned") {
     const invoice = event.invoice_number == null ? "" : `#${event.invoice_number}`;
-    return { ...ctx, vars: { ...ctx.vars, referral: { name: event.friend_name ? firstName(text(event.friend_name)) : "", credit: amount(event.credit), invoice } } };
+    return { ...ctx, vars: { ...ctx.vars, referral: { name: event.friend_name ? firstName(text(event.friend_name), ctx.locale) : "", credit: amount(event.credit, ctx.locale), invoice } } };
   }
   if (isAutopayTrigger(trigger)) {
     return { ...ctx, vars: { ...ctx.vars, autopay: { ...autopayVars(ctx.vars), card: text(event.card), reason: text(event.reason), expires: text(event.expires) } } };
@@ -502,17 +539,17 @@ export async function withEvent(admin: Db, ctx: RunContext, trigger: string, act
   if (isMembershipTrigger(trigger)) {
     // The day it renews, ends or runs to, as the database wrote it (a date, so read as one in UTC).
     const day = text(event.renews_on ?? event.ends_on ?? event.term_ends_on ?? event.ended_on);
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00Z`).toLocaleDateString(dateTag(ctx.company.country), { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatter(ctx.locale, { country: ctx.company.country }).date(`${day}T00:00:00Z`, { month: "long", timeZone: "UTC" }) : "";
     return { ...ctx, vars: { ...ctx.vars, plan: { name: text(event.plan), date } } };
   }
   if (trigger === "visit.reschedule_requested" || trigger === "visit.cancel_requested") {
     const { data: ask } = await admin.from("visit_change_requests").select("starts_at, scheduled_on, message, reason").eq("company_id", ctx.company.id).eq("id", text(event.request_id)).maybeSingle();
-    const when = ask?.scheduled_on ? slotLabel({ date: ask.scheduled_on, starts_at: ask.starts_at }, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country) : "";
+    const when = ask?.scheduled_on ? slotLabel({ date: ask.scheduled_on, starts_at: ask.starts_at }, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country, ctx.locale) : "";
     return { ...ctx, vars: { ...ctx.vars, change: { when, message: text(ask?.message), reason: text(ask?.reason) } } };
   }
   if (trigger === "visit.rescheduled" || trigger === "visit.cancelled") {
     const was = { scheduled_on: event.was_scheduled_on ? text(event.was_scheduled_on) : null, starts_at: event.was_starts_at ? text(event.was_starts_at) : null };
-    const when = visitWhen(was.starts_at, was.scheduled_on, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country);
+    const when = visitWhen(was.starts_at, was.scheduled_on, ctx.company.timezone || "UTC", arrivalWindowMin(ctx.company.settings), ctx.company.country, ctx.locale);
     return { ...ctx, was, vars: trigger === "visit.cancelled" ? { ...ctx.vars, ...when } : { ...ctx.vars, old: when } };
   }
   return {
@@ -656,8 +693,37 @@ export function keptVars(ctx: RunContext): TemplateVars {
   return vars;
 }
 
-export async function buildContext(env: Env, admin: Db, companyId: string, subjectType: string, subjectId: string, baseUrl: string | null, gone?: GoneVisit | null) {
-  const ctx = await loadContext(admin, companyId, subjectType, subjectId, gone);
+/**
+ * A client who reads Spanish, sent a message with no Spanish: its English goes with the record's
+ * values in English too ("Thursday, October 29 at 9:00 AM"), never half and half.
+ */
+function speaking(ctx: RunContext, words: { locale: Locale }): RunContext {
+  if (words.locale !== "en" || ctx.locale !== "es" || !ctx.team) return ctx;
+  const { locale: _spanish, ...rest } = ctx;
+  return { ...rest, vars: mergeVars(ctx.vars, ctx.team) };
+}
+
+/** `over` laid on `base`, a group of values (autopay, client) one by one, so a link made for `base` isn't lost with the group. */
+function mergeVars(base: TemplateVars, over: TemplateVars): TemplateVars {
+  type Group = Record<string, string | number | null | undefined>;
+  const out: TemplateVars = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    const was = out[key];
+    out[key] = was && typeof was === "object" && value && typeof value === "object" ? { ...(was as Group), ...(value as Group) } : value;
+  }
+  return out;
+}
+
+/**
+ * The values for what the team reads (keptVars), in the team's English even when the client reads
+ * another language: a notice, a task or a note is written in the team's own words.
+ */
+export function teamVars(ctx: RunContext): TemplateVars {
+  return keptVars(ctx.team ? { ...ctx, vars: ctx.team } : ctx);
+}
+
+export async function buildContext(env: Env, admin: Db, companyId: string, subjectType: string, subjectId: string, baseUrl: string | null, gone?: GoneVisit | null, as?: Locale) {
+  const ctx = await loadContext(admin, companyId, subjectType, subjectId, gone, as);
   return ctx ? withLink(env, ctx, baseUrl) : null;
 }
 
@@ -721,10 +787,11 @@ export async function previewRecipients(admin: Db, ctx: RunContext, trigger: str
 
 /** What a visit notice's email is called when it goes in place of a text that would arrive too late. */
 const NOTICE_SUBJECTS: Record<string, string> = {
-  "visit.scheduled": "Your visit with {{company.name}} is booked",
-  "visit.rescheduled": "Your visit with {{company.name}} has moved",
-  "visit.cancelled": "Your visit with {{company.name}} is cancelled",
+  "visit.scheduled": msg("Your visit with {{company.name}} is booked"),
+  "visit.rescheduled": msg("Your visit with {{company.name}} has moved"),
+  "visit.cancelled": msg("Your visit with {{company.name}} is cancelled"),
 };
+const NOTICE_SUBJECT = msg("About your visit with {{company.name}}");
 
 /**
  * Whether the visit a notice is about comes before `morning`, when a text held for quiet hours
@@ -799,7 +866,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
             : "Only the office with the Subcontractors area hears about subs' offers, and nobody this rule notifies has it.",
         );
       }
-      const office = { ...ctx, vars: keptVars(ctx) };
+      const office = { ...ctx, vars: teamVars(ctx) };
       const title = render(action.title, office) || ruleName;
       // A new request whose client picked a time online says so, whatever the rule's own words are:
       // "Booked online for Tue, Jan 14, 10:00 to 11:00 AM." or "Asked for ... It waits for your OK."
@@ -812,10 +879,13 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       return `Notified ${people.length} ${people.length === 1 ? "person" : "people"}`;
     }
     case "send_email": {
+      // The words in the client's language, when the rule has them (messageFor), whichever way it goes.
+      const words = messageFor(action, ctx.locale);
+      ctx = speaking(ctx, words);
       // An automated campaign's email goes as one, tracked (Close pending quotes as it always has without APP_URL).
       // A quote's follow-up for a client with no address of their own goes the plain way below, to
       // their contacts ticked for emails.
-      if (ctx.campaign && (ctx.campaign.marketing || (baseUrl && (!client || isEmail(client.email))))) return sendCampaignEmail(env, admin, ctx, action, baseUrl);
+      if (ctx.campaign && (ctx.campaign.marketing || (baseUrl && (!client || isEmail(client.email))))) return sendCampaignEmail(env, admin, ctx, { ...action, ...words }, baseUrl);
       if (!client) throw new Error("There's no client on this record.");
       // A quote's follow-up isn't sent for a client who unsubscribed from marketing, whichever way it goes.
       if (ctx.campaign && client.marketing_opt_out) return new Skip(`${client.display_name} unsubscribed from marketing`);
@@ -827,14 +897,14 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       const kept = { ...ctx, vars: keptVars(ctx) };
       const delivery = await sendToEach(people, (person) => {
         const from = person.contact_id ? forContacts : ctx;
-        const email = renderEmail({ companyName: ctx.company.name, logo: baseUrl ? logoImage(baseUrl, ctx.company.id, ctx.company.settings) : null, text: render(action.body, from), footer: companyFooter(ctx.company) });
-        return sendEmail(env, { to: person.to, subject: render(action.subject, from), text: email.text, html: email.html, replyTo: ctx.company.email ?? undefined, fromName: ctx.company.name }, ctx.company.id);
+        const email = renderEmail({ companyName: ctx.company.name, logo: baseUrl ? logoImage(baseUrl, ctx.company.id, ctx.company.settings) : null, text: render(words.body, from), footer: companyFooter(ctx.company), locale: words.locale });
+        return sendEmail(env, { to: person.to, subject: render(words.subject, from), text: email.text, html: email.html, replyTo: ctx.company.email ?? undefined, fromName: ctx.company.name }, ctx.company.id);
       }, "The email wasn't sent.");
       if (!delivery.went.length) throw sendFailure(delivery);
       // It went either way: a timeline entry that isn't saved doesn't make the action fail and go again.
       await noteFailedWrite(
         admin.from("messages").insert({
-          company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(action.subject, kept), body: render(action.body, kept),
+          company_id: ctx.company.id, client_id: client.id, channel: "email", direction: "out", subject: render(words.subject, kept), body: render(words.body, kept),
           ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery),
         }),
         "put an automation's email on the client's timeline",
@@ -844,6 +914,8 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
     }
     case "send_sms": {
       if (!client) throw new Error("There's no client on this record.");
+      const words = messageFor(action, ctx.locale);
+      ctx = speaking(ctx, words);
       // Between 9pm and 8am it waits for 8am (the run is put back). A visit notice that would be
       // old news by then goes by email: the rule's own, or the text's words. With no email to
       // carry it, it's texted after all: news of their own early visit, and the only way to tell them.
@@ -854,7 +926,14 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
           if ((await peopleFor(admin, ctx, client, "email")).length) return new Skip(`Not texted: ${why}. This rule's email tells them`);
         } else {
           try {
-            const emailed = await performAction(env, admin, ctx, { type: "send_email", subject: NOTICE_SUBJECTS[ctx.trigger ?? ""] ?? "About your visit with {{company.name}}", body: action.body }, ruleName, baseUrl);
+            // The subject in the words the text is in: its Spanish only when the text has Spanish to go with it.
+            const subject = NOTICE_SUBJECTS[ctx.trigger ?? ""] ?? NOTICE_SUBJECT;
+            const spanishSubject = action.es?.body.trim() ? spanishOf(subject) : null;
+            const emailed = await performAction(
+              env, admin, ctx,
+              { type: "send_email", subject, body: action.body, ...(spanishSubject && action.es && { es: { subject: spanishSubject, body: action.es.body } }) },
+              ruleName, baseUrl,
+            );
             if (!(emailed instanceof Skip)) return `${emailed} instead of texting: ${why}`;
           } catch {
             // No address, or email isn't set up: the text is the only way left.
@@ -875,9 +954,9 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       const delivery = await sendToEach(people, async (person) => {
         // The first text a number gets says how to stop them, and a promotional one always does (services/stopLine.ts).
         const result = await textWithStopLine(
-          admin, ctx.company.id, person.to, render(action.body, person.contact_id ? forContacts : ctx),
+          admin, ctx.company.id, person.to, render(words.body, person.contact_id ? forContacts : ctx),
           (body) => sendSms(env, { to: person.to, body, kept: true }, ctx.company.id),
-          { promotional: Boolean(ctx.campaign?.marketing) },
+          { promotional: Boolean(ctx.campaign?.marketing), ...(words.locale === "es" && { stopLine: translator("es")("Reply STOP to opt out.") }) },
         );
         await noteRefusedText(admin, client, person.to, result, ctx.company.id);
         return result;
@@ -885,7 +964,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       if (!delivery.went.length) throw sendFailure(delivery);
       await noteFailedWrite(
         admin.from("messages").insert({
-          company_id: ctx.company.id, client_id: client.id, channel: "sms", direction: "out", body: render(action.body, kept),
+          company_id: ctx.company.id, client_id: client.id, channel: "sms", direction: "out", body: render(words.body, kept),
           ...messageAbout(ctx, client.id), external_id: delivery.id, sent_by: null, recipients: recipientsColumn(delivery, true),
         }),
         "put an automation's text on the client's timeline",
@@ -911,7 +990,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       // Crews who see the client read its notes: nothing about autopay goes there (the database refuses the rule too).
       if (isAutopayTrigger(ctx.trigger)) throw new Error("A rule about autopay can't add a client note (crews can read them).");
       // The team reads notes, so a link in one is no link (keptVars), as the preview shows it.
-      const kept = { ...ctx, vars: keptVars(ctx) };
+      const kept = { ...ctx, vars: teamVars(ctx) };
       const { error } = await admin.from("messages").insert({
         company_id: ctx.company.id, client_id: client.id, channel: "note", direction: "internal", body: render(action.body, kept),
         related_type: ctx.subject, related_id: ctx.id, sent_by: null,
@@ -924,7 +1003,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       const due = addDays(today, Math.max(0, Math.min(365, Math.round(Number(action.days_from_now) || 0))));
       // A task is on the schedule, where the crew sees it: never a sub's price or reason in it, and
       // a link in it is no link (keptVars), as the preview shows it.
-      const office = keptVars(ctx);
+      const office = teamVars(ctx);
       const title = renderTemplate(action.title ?? "", ctx.trigger ? taskVars(ctx.trigger, office) : office).trim();
       const { error } = await admin.from("visits").insert({
         company_id: ctx.company.id, kind: "task", title: (title || ruleName).slice(0, 200), scheduled_on: due, status: "scheduled",
@@ -1033,8 +1112,9 @@ export async function executeRun(env: Env, admin: Db, run: RunRow, baseUrl: stri
     if (!run.subject_type || !run.subject_id) return finish(admin, run, "skipped", [], "There was nothing to act on.");
     let loaded = await buildContext(env, admin, run.company_id, run.subject_type, run.subject_id, baseUrl);
     // A visit that was deleted is still told as cancelled, from what its event kept.
+    let gone: GoneVisit | null = null;
     if (!loaded && rule.trigger === "visit.cancelled") {
-      const gone = await goneVisit(admin, run.company_id, run.activity_id);
+      gone = await goneVisit(admin, run.company_id, run.activity_id);
       if (gone) loaded = await buildContext(env, admin, run.company_id, run.subject_type, run.subject_id, baseUrl, gone);
     }
     if (!loaded) return finish(admin, run, "skipped", [], "The record was deleted.");
@@ -1045,6 +1125,11 @@ export async function executeRun(env: Env, admin: Db, run: RunRow, baseUrl: stri
       rule.trigger,
       baseUrl,
     );
+    // A client who reads Spanish is told in it, and the team (a notice, a task, a note) still reads English.
+    if (ctx.locale && ctx.locale !== "en") {
+      const twin = await loadContext(admin, run.company_id, run.subject_type, run.subject_id, gone, "en");
+      if (twin) ctx = { ...ctx, team: (await withEvent(admin, twin, rule.trigger, run.activity_id)).vars };
+    }
     // A marketing campaign's run does nothing at all (an action a business added, a text, included)
     // while Marketing is off, or for a client who unsubscribed from marketing or is archived.
     if (campaign?.marketing) {

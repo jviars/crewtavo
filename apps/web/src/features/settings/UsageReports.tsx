@@ -17,6 +17,7 @@ import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { SwitchRow } from "./SettingsKit";
+import { msg, t } from "@/lib/i18n";
 
 interface UsageReportsState {
   on: boolean;
@@ -33,9 +34,9 @@ const KEY = ["usage-reports"];
 const WEEK = 7 * 86_400_000;
 
 const SERVER_OFF: Record<Exclude<UsageReportsState["server"], "on">, string> = {
-  off: "Turned off for this whole server by whoever runs it (CREWTAVO_USAGE_REPORTS=off), so nothing is sent.",
-  demo: "This is a demo, so nothing is sent.",
-  dev: "This is a development copy of Crewtavo, so nothing is sent.",
+  off: msg("Turned off for this whole server by whoever runs it (CREWTAVO_USAGE_REPORTS=off), so nothing is sent."),
+  demo: msg("This is a demo, so nothing is sent."),
+  dev: msg("This is a development copy of Crewtavo, so nothing is sent."),
 };
 
 export function UsageReports() {
@@ -43,7 +44,7 @@ export function UsageReports() {
   const [showing, setShowing] = useState(false);
   const state = useQuery({ queryKey: KEY, queryFn: () => api.get<UsageReportsState>("/usage-reports") });
   const change = useMutation({
-    meta: { inline: true, success: (_: unknown, on: boolean) => (on ? "Usage and error reports are on" : "Usage and error reports are off") },
+    meta: { inline: true, success: (_: unknown, on: boolean) => (on ? t("Usage and error reports are on") : t("Usage and error reports are off")) },
     mutationFn: (on: boolean) => api.post<{ on: boolean }>("/usage-reports", { on }),
     onSuccess: (next) => {
       queryClient.setQueryData<UsageReportsState>(KEY, (old) => (old ? { ...old, on: next.on } : old));
@@ -55,31 +56,31 @@ export function UsageReports() {
   const s = state.data;
   const first = s?.notice_at ? new Date(Date.parse(s.notice_at) + WEEK) : null;
   return (
-    <Section level={3} title="Usage and error reports">
+    <Section level={3} title={t("Usage and error reports")}>
       {!s ? (
         state.isPending ? <SectionSkeleton rows={2} /> : <FormError error={state.error} />
       ) : (
         <div className="set-stack">
           <p className="set-note">
-            Once a day, Crewtavo sends crewtavo.com an anonymous report: which parts of Crewtavo you use and where people hit problems, as counts and ranges. When something goes wrong, the error goes to Crewtavo&apos;s error tracker too, with emails, phone numbers and your web address taken out. Both are so the next version fixes what trips people up, and neither holds your clients&apos; details, amounts or messages.
+            {t("Once a day, Crewtavo sends crewtavo.com an anonymous report: which parts of Crewtavo you use and where people hit problems, as counts and ranges. When something goes wrong, the error goes to Crewtavo's error tracker too, with emails, phone numbers and your web address taken out. Both are so the next version fixes what trips people up, and neither holds your clients' details, amounts or messages.")}
           </p>
-          {s.errors === "own" && <p className="set-note">This server sends its errors to its own error tracker (CREWTAVO_SENTRY_DSN), not to Crewtavo.</p>}
+          {s.errors === "own" && <p className="set-note">{t("This server sends its errors to its own error tracker (CREWTAVO_SENTRY_DSN), not to Crewtavo.")}</p>}
           <SwitchRow
-            label="Send usage and error reports"
-            hint={s.server !== "on" ? SERVER_OFF[s.server] : s.on && first && first > new Date() ? `The first one goes after ${formatDate(first)}.` : undefined}
+            label={t("Send usage and error reports")}
+            hint={s.server !== "on" ? t(SERVER_OFF[s.server]) : s.on && first && first > new Date() ? t("The first one goes after {date}.", { date: formatDate(first) }) : undefined}
             checked={s.on && s.server === "on"}
             disabled={s.server !== "on" || change.isPending}
             onChange={(on) => change.mutate(on)}
           />
           <FormError error={change.error} />
           <div className="usage-report-actions">
-            <Button size="sm" icon="eye" onClick={() => setShowing(true)}>See what&apos;s sent</Button>
-            <a className="btn btn-sm btn-ghost" href={s.docs} target="_blank" rel="noopener noreferrer">What each part means</a>
+            <Button size="sm" icon="eye" onClick={() => setShowing(true)}>{t("See what's sent")}</Button>
+            <a className="btn btn-sm btn-ghost" href={s.docs} target="_blank" rel="noopener noreferrer">{t("What each part means")}</a>
           </div>
         </div>
       )}
       {s && (
-        <Dialog open={showing} onClose={() => setShowing(false)} title="Today's usage report" description="Exactly what goes to crewtavo.com, as it stands now. Its id is made up at random for this business and stands for nothing else." size="lg">
+        <Dialog open={showing} onClose={() => setShowing(false)} title={t("Today's usage report")} description={t("Exactly what goes to crewtavo.com, as it stands now. Its id is made up at random for this business and stands for nothing else.")} size="lg">
           <pre className="usage-report-preview">{JSON.stringify(s.preview, null, 2)}</pre>
         </Dialog>
       )}

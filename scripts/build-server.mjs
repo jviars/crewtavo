@@ -68,6 +68,8 @@ const common = {
   minify: true,
   logLevel: "warning",
   external: [TYPST],
+  // The browser tests' switch for Spanish (apps/api/src/server.ts) compiles away: no setting on a host reaches it.
+  define: { "process.env.CREWTAVO_TEST_SPANISH": '""' },
   // Some dependencies still call require(); give ESM output a require that works.
   banner: { js: "import { createRequire as __gwCreateRequire } from 'node:module'; const require = __gwCreateRequire(import.meta.url);" },
 };

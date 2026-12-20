@@ -17,6 +17,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { swatchOf } from "./data";
+import { msg, t } from "@/lib/i18n";
 
 /** ABC's photo as a data URL, kept for the session: it doesn't change, and there's no sign-in in a data URL. */
 function usePhoto(asset: string | null | undefined) {
@@ -40,7 +41,7 @@ function usePhoto(asset: string | null | undefined) {
   });
 }
 
-const APPROXIMATE = "Approximate color, from its name. ABC has no photo of it.";
+const APPROXIMATE = msg("Approximate color, from its name. ABC has no photo of it.");
 
 /** True once the element is on screen or within a few hundred pixels of it. */
 function useNearScreen(enabled: boolean) {
@@ -71,12 +72,12 @@ export function AbcPicture({ item, icon = "package", caption, className = "" }: 
   const swatch = swatchOf(item.color, item.name);
   const courses = /shingle|ridge|starter/i.test(item.name);
   if (swatch) {
-    const tile = <span ref={caption ? undefined : ref} data-photo={caption ? undefined : state} className={`abc-picture abc-swatch ${courses ? "abc-courses" : ""} ${className}`} style={{ "--swatch": swatch } as CSSProperties} title={APPROXIMATE} aria-hidden="true" />;
+    const tile = <span ref={caption ? undefined : ref} data-photo={caption ? undefined : state} className={`abc-picture abc-swatch ${courses ? "abc-courses" : ""} ${className}`} style={{ "--swatch": swatch } as CSSProperties} title={t(APPROXIMATE)} aria-hidden="true" />;
     if (!caption) return tile;
     return (
       <span ref={ref} data-photo={state} className="abc-figure">
         {tile}
-        <span className="abc-caption">Approximate color. ABC has no photo of it, so check a real sample before you choose.</span>
+        <span className="abc-caption">{t("Approximate color. ABC has no photo of it, so check a real sample before you choose.")}</span>
       </span>
     );
   }

@@ -17,6 +17,7 @@ import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useChatActions, useChats, type AssistantOptions, type ChatRow } from "./data";
 import styles from "./assistant.module.css";
+import { intlLocale, msg, t } from "@/lib/i18n";
 
 export function AssistantPage() {
   const { chatId = null } = useParams();
@@ -33,23 +34,23 @@ export function AssistantPage() {
   const layout = useRef<HTMLDivElement>(null);
   useKeyboardFit(layout);
   const title = chatId ? chats.data?.find((c) => c.id === chatId)?.title ?? null : null;
-  useDocumentTitle(title ?? "Assistant");
+  useDocumentTitle(title ?? t("Assistant"));
 
   return (
     <div ref={layout} className={styles.layout} data-history={historyOpen || undefined} data-shut={shut || undefined}>
       <History chats={chats.data ?? []} current={chatId} onPicked={() => setHistoryOpen(false)} onClose={() => putAway(true)} />
       <section className={styles.conversation}>
         <header className={styles.top}>
-          <button type="button" className={`${styles.iconButton} ${styles.historyButton}`} onClick={() => setHistoryOpen(true)} aria-label="Earlier chats">
+          <button type="button" className={`${styles.iconButton} ${styles.historyButton}`} onClick={() => setHistoryOpen(true)} aria-label={t("Earlier chats")}>
             <Icon name="history" size={18} />
           </button>
-          <button type="button" className={`${styles.iconButton} ${styles.historyOpen}`} onClick={() => putAway(false)} aria-label="Show earlier chats" title="Show earlier chats">
+          <button type="button" className={`${styles.iconButton} ${styles.historyOpen}`} onClick={() => putAway(false)} aria-label={t("Show earlier chats")} title={t("Show earlier chats")}>
             <Icon name="sidebar" size={18} />
           </button>
-          <h1 className={styles.title}>{chatId ? title ?? "" : "New chat"}</h1>
+          <h1 className={styles.title}>{chatId ? title ?? "" : t("New chat")}</h1>
           <span className={styles.grow} />
           {chatId && (
-            <Link to="/assistant" className={styles.iconButton} aria-label="New chat" title="New chat">
+            <Link to="/assistant" className={styles.iconButton} aria-label={t("New chat")} title={t("New chat")}>
               <Icon name="compose" size={18} />
             </Link>
           )}
@@ -64,7 +65,7 @@ export function AssistantPage() {
               options={options.data}
               onChat={(id) => navigate(`/assistant/${id}`, { replace: true })}
               onGone={() => {
-                toast.error("That chat isn't there anymore.");
+                toast.error(t("That chat isn't there anymore."));
                 navigate("/assistant", { replace: true });
               }}
               hello={(composer, send) => <Hello options={options.data!} composer={composer} send={send} />}
@@ -74,7 +75,7 @@ export function AssistantPage() {
           <div className={styles.off}><p>{options.error.message}</p></div>
         ) : null}
       </section>
-      {historyOpen && <button type="button" className={styles.historyScrim} onClick={() => setHistoryOpen(false)} aria-label="Close earlier chats" />}
+      {historyOpen && <button type="button" className={styles.historyScrim} onClick={() => setHistoryOpen(false)} aria-label={t("Close earlier chats")} />}
     </div>
   );
 }
@@ -82,10 +83,10 @@ export function AssistantPage() {
 const HISTORY_SHOWN = "crewtavo.assistant.history-shown";
 
 const STARTERS: Array<{ text: string; area: string; icon: IconName } & Pick<NavItem, "roles" | "perm">> = [
-  { text: "Who's on tomorrow's schedule, and who still has room?", area: "Schedule", icon: "calendar" },
-  { text: "Which invoices are more than 30 days late?", area: "Invoices", icon: "invoice", roles: ["admin", "office"], perm: "invoices" },
-  { text: "Which quotes went out over a week ago with no answer yet?", area: "Quotes", icon: "quote", roles: ["admin", "office", "estimator"], perm: "sales" },
-  { text: "Who clocked more than 40 hours last week?", area: "Timesheets", icon: "clock", roles: ["admin", "office"], perm: "timesheets" },
+  { text: msg("Who's on tomorrow's schedule, and who still has room?"), area: msg("Schedule"), icon: "calendar" },
+  { text: msg("Which invoices are more than 30 days late?"), area: msg("Invoices"), icon: "invoice", roles: ["admin", "office"], perm: "invoices" },
+  { text: msg("Which quotes went out over a week ago with no answer yet?"), area: msg("Quotes"), icon: "quote", roles: ["admin", "office", "estimator"], perm: "sales" },
+  { text: msg("Who clocked more than 40 hours last week?"), area: msg("Timesheets"), icon: "clock", roles: ["admin", "office"], perm: "timesheets" },
 ];
 
 /**
@@ -93,24 +94,24 @@ const STARTERS: Array<{ text: string; area: string; icon: IconName } & Pick<NavI
  * picked once for the visit. `{n}` is ", Dana", or nothing without a first name.
  */
 const GREETINGS: Array<{ hours: [number, number]; days?: number[]; words: string[] }> = [
-  { hours: [0, 4], words: ["Working late{n}?", "Burning the midnight oil{n}?", "Still at it{n}?"] },
-  { hours: [5, 7], words: ["Getting started early{n}?", "Up early{n}?", "An early start{n}"] },
-  { hours: [8, 11], days: [1], words: ["Happy Monday{n}", "Good morning{n}"] },
-  { hours: [8, 11], words: ["Good morning{n}", "Morning{n}"] },
-  { hours: [12, 16], days: [5], words: ["Happy Friday{n}", "Good afternoon{n}"] },
-  { hours: [12, 16], words: ["Good afternoon{n}", "Afternoon{n}"] },
-  { hours: [17, 20], words: ["Good evening{n}", "Evening{n}", "Wrapping up the day{n}?"] },
-  { hours: [21, 23], words: ["Working late{n}?", "Good evening{n}", "A late one tonight{n}?"] },
+  { hours: [0, 4], words: [msg("Working late{n}?"), msg("Burning the midnight oil{n}?"), msg("Still at it{n}?")] },
+  { hours: [5, 7], words: [msg("Getting started early{n}?"), msg("Up early{n}?"), msg("An early start{n}")] },
+  { hours: [8, 11], days: [1], words: [msg("Happy Monday{n}"), msg("Good morning{n}")] },
+  { hours: [8, 11], words: [msg("Good morning{n}"), msg("Morning{n}")] },
+  { hours: [12, 16], days: [5], words: [msg("Happy Friday{n}"), msg("Good afternoon{n}")] },
+  { hours: [12, 16], words: [msg("Good afternoon{n}"), msg("Afternoon{n}")] },
+  { hours: [17, 20], words: [msg("Good evening{n}"), msg("Evening{n}"), msg("Wrapping up the day{n}?")] },
+  { hours: [21, 23], words: [msg("Working late{n}?"), msg("Good evening{n}"), msg("A late one tonight{n}?")] },
 ];
-const WEEKEND = ["Working the weekend{n}?", "Happy {day}{n}"];
+const WEEKEND = [msg("Working the weekend{n}?"), msg("Happy {day}{n}")];
 
 export function greetingFor(now: Date, first: string, pick: number): string {
   const hour = now.getHours();
   const day = now.getDay();
   const weekend = (day === 0 || day === 6) && hour >= 8 && hour <= 20;
   const words = weekend ? WEEKEND : GREETINGS.find((g) => hour >= g.hours[0] && hour <= g.hours[1] && (!g.days || g.days.includes(day)))!.words;
-  const chosen = words[Math.floor(pick * words.length) % words.length]!;
-  return chosen.replace("{n}", first ? `, ${first}` : "").replace("{day}", now.toLocaleDateString("en-US", { weekday: "long" }));
+  const chosen = t(words[Math.floor(pick * words.length) % words.length]!);
+  return chosen.replace("{n}", first ? `, ${first}` : "").replace("{day}", now.toLocaleDateString(intlLocale(), { weekday: "long" }));
 }
 
 function Hello({ options, composer, send }: { options: AssistantOptions; composer: ReactNode; send: (text: string) => void }) {
@@ -123,20 +124,20 @@ function Hello({ options, composer, send }: { options: AssistantOptions; compose
       <div className={styles.glow} aria-hidden="true" />
       <div className={styles.helloHead}>
         <h2 className={styles.helloTitle}>{greetingFor(new Date(), first, pick)}</h2>
-        <p className={styles.lede}>What should we get done today?</p>
+        <p className={styles.lede}>{t("What should we get done today?")}</p>
       </div>
       <div className={styles.helloComposer}>{composer}</div>
       <div className={styles.starters}>
-        <div className={styles.startersLabel}>Try</div>
+        <div className={styles.startersLabel}>{t("Try")}</div>
         {starters.map((s) => (
-          <button key={s.text} type="button" className={styles.starter} onClick={() => send(s.text)}>
+          <button key={s.text} type="button" className={styles.starter} onClick={() => send(t(s.text))}>
             <Icon name={s.icon} size={16} />
-            <span>{s.text}</span>
-            <span className={styles.starterArea}>{s.area}</span>
+            <span>{t(s.text)}</span>
+            <span className={styles.starterArea}>{t(s.area)}</span>
           </button>
         ))}
       </div>
-      <p className={styles.fine}>Tavo is an AI and can make mistakes. It sees only what your role can.</p>
+      <p className={styles.fine}>{t("Tavo is an AI and can make mistakes. It sees only what your role can.")}</p>
     </div>
   );
 }
@@ -148,11 +149,11 @@ export function Off({ options }: { options: AssistantOptions }) {
   return (
     <div className={styles.off}>
       <BrandMark size={28} />
-      <h2>{options.on ? "Connect an AI to start" : "The assistant is off"}</h2>
+      <h2>{options.on ? t("Connect an AI to start") : t("The assistant is off")}</h2>
       <p>{options.off_reason}</p>
       {admin && (
         <Link className="btn" to={options.on ? "/apps" : "/settings?tab=assistants"}>
-          {options.on ? "Open Apps" : "Open AI settings"}
+          {options.on ? t("Open Apps") : t("Open AI settings")}
         </Link>
       )}
     </div>
@@ -168,11 +169,11 @@ function groupChats(chats: ChatRow[], now = new Date()): Array<[string, ChatRow[
   const put = (label: string, chat: ChatRow) => groups.set(label, [...(groups.get(label) ?? []), chat]);
   for (const chat of chats) {
     if (chat.pinned) {
-      put("Pinned", chat);
+      put(msg("Pinned"), chat);
       continue;
     }
     const at = day(new Date(chat.updated_at));
-    put(at >= today ? "Today" : at >= today - DAY ? "Yesterday" : at >= today - 7 * DAY ? "Previous 7 days" : at >= today - 30 * DAY ? "Previous 30 days" : "Older", chat);
+    put(at >= today ? msg("Today") : at >= today - DAY ? msg("Yesterday") : at >= today - 7 * DAY ? msg("Previous 7 days") : at >= today - 30 * DAY ? msg("Previous 30 days") : msg("Older"), chat);
   }
   return [...groups];
 }
@@ -182,37 +183,37 @@ function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; curr
   const words = search.trim().toLowerCase();
   const shown = words ? chats.filter((c) => c.title.toLowerCase().includes(words)) : chats;
   return (
-    <nav className={styles.history} aria-label="Earlier chats">
+    <nav className={styles.history} aria-label={t("Earlier chats")}>
       <div className={styles.historyTop}>
-        <h2>Assistant</h2>
-        <Link to="/assistant" className={styles.iconButton} onClick={onPicked} aria-label="New chat" title="New chat">
+        <h2>{t("Assistant")}</h2>
+        <Link to="/assistant" className={styles.iconButton} onClick={onPicked} aria-label={t("New chat")} title={t("New chat")}>
           <Icon name="compose" size={18} />
         </Link>
-        <button type="button" className={`${styles.iconButton} ${styles.historyClose}`} onClick={onClose} aria-label="Hide earlier chats" title="Hide earlier chats">
+        <button type="button" className={`${styles.iconButton} ${styles.historyClose}`} onClick={onClose} aria-label={t("Hide earlier chats")} title={t("Hide earlier chats")}>
           <Icon name="sidebar" size={18} />
         </button>
       </div>
       {chats.length > 6 && (
         <label className={styles.historySearch}>
           <Icon name="search" size={14} />
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search chats" aria-label="Search chats" />
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search chats")} aria-label={t("Search chats")} />
         </label>
       )}
       <div className={styles.historyList}>
         {groupChats(shown).map(([label, rows]) => (
           <div key={label}>
-            <div className={styles.historyLabel}>{label}</div>
+            <div className={styles.historyLabel}>{t(label)}</div>
             {rows.map((chat) => (
               <HistoryRow key={chat.id} chat={chat} current={chat.id === current} onPicked={onPicked} />
             ))}
           </div>
         ))}
-        {words && !shown.length && <p className={styles.historyNone}>No chats match “{search.trim()}”.</p>}
+        {words && !shown.length && <p className={styles.historyNone}>{t("No chats match “{query}”.", { query: search.trim() })}</p>}
       </div>
       <div className={styles.historyFoot}>
         <Link to="/settings?tab=assistants" className={styles.historyRow}>
           <Icon name="settings" size={16} />
-          <span>AI settings</span>
+          <span>{t("AI settings")}</span>
         </Link>
       </div>
     </nav>
@@ -235,7 +236,7 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
       <input
         className={styles.historyRename}
         defaultValue={chat.title}
-        aria-label="Chat name"
+        aria-label={t("Chat name")}
         autoFocus
         maxLength={120}
         onFocus={(e) => e.target.select()}
@@ -249,7 +250,7 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
   }
 
   const remove = async () => {
-    const ok = await confirm({ title: "Delete this chat?", body: "Its messages go too. Anything it changed in Crewtavo stays changed.", confirmLabel: "Delete", danger: true });
+    const ok = await confirm({ title: t("Delete this chat?"), body: t("Its messages go too. Anything it changed in Crewtavo stays changed."), confirmLabel: t("Delete"), danger: true });
     if (!ok) return;
     try {
       await actions.remove(chat.id);
@@ -265,15 +266,15 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
         <span>{chat.title}</span>
       </NavLink>
       <Menu
-        label={`More for ${chat.title}`}
+        label={t("More for {title}", { title: chat.title })}
         title={chat.title}
         triggerClassName={styles.historyMore}
         trigger={<Icon name="more" size={16} />}
         items={[
-          { label: "Rename", icon: "edit", onSelect: () => setRenaming(true) },
-          { label: chat.pinned ? "Unpin" : "Pin", icon: chat.pinned ? "unpin" : "pushpin", onSelect: () => void actions.pin(chat.id, !chat.pinned).catch(failed) },
+          { label: t("Rename"), icon: "edit", onSelect: () => setRenaming(true) },
+          { label: chat.pinned ? t("Unpin") : t("Pin"), icon: chat.pinned ? "unpin" : "pushpin", onSelect: () => void actions.pin(chat.id, !chat.pinned).catch(failed) },
           { separator: true },
-          { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove() },
+          { label: t("Delete"), icon: "trash", danger: true, onSelect: () => void remove() },
         ]}
       />
     </div>

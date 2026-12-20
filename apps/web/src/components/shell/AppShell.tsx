@@ -1,4 +1,5 @@
 import { isPlaceholderEmail } from "@crewtavo/core/email";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation, useNavigationType, useViewTransitionState } from "react-router-dom";
@@ -7,6 +8,7 @@ import { logoUrl } from "@/lib/files";
 import { keyboardUp } from "@/lib/keyboardFit";
 import { announceTopLayer } from "@/lib/motion";
 import { isSub, useSession } from "@/lib/session";
+import { spanishLoad } from "@/lib/spanish";
 import { setTheme, useTheme } from "@/lib/theme";
 import { prefetchScreens } from "@/routes";
 import { Face, initials } from "../ui/Avatar";
@@ -141,7 +143,7 @@ function useTyping() {
 }
 
 // Docked beside the screen, downloaded the first time it opens.
-const AssistantPanel = lazy(() => import("@/features/assistant/AssistantPanel").then((m) => ({ default: m.AssistantPanel })));
+const AssistantPanel = lazy(() => spanishLoad("assistantPanel", () => import("@/features/assistant/AssistantPanel"))().then((m) => ({ default: m.AssistantPanel })));
 const PANEL_KEY = "crewtavo.assistant.open";
 
 /** The assistant docked beside the screen: open or not, remembered on this device. */
@@ -187,7 +189,7 @@ export function AppShell() {
   // The page says which language this screen is in, for screen readers: Spanish on the crew's
   // screens for someone using Spanish, English on the office's (lib/i18n.tsx screenLang).
   useEffect(() => {
-    showScreenLang(location.pathname, location.search);
+    showScreenLang(location.pathname);
   }, [location.pathname, location.search]);
   // The navigation is in the person's language on every screen: on an English one it says so itself.
   const shellLang = getLocale() === "es" ? "es" : undefined;
@@ -366,7 +368,7 @@ export function AppShell() {
     {
       label: myName,
       lead: <span className="avatar account-face" style={{ background: session.profile.color || "var(--avatar)" }}><Face name={session.profile.full_name || shownEmail} photo={session.profile.avatar_url} /></span>,
-      description: [session.roleName, session.company.name].filter(Boolean).join(" · "),
+      description: [starterWords(session.roleName, t), session.company.name].filter(Boolean).join(" · "),
       title: t("Your profile"),
       onSelect: () => navigate("/settings?tab=profile"),
     },

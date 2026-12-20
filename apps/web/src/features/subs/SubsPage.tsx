@@ -34,20 +34,21 @@ import { chaseCounts, chaseNote, dayWords, monthName, owedBySub, paidThisYear, p
 import { SubSettingsDialog } from "./SubSettings";
 import styles from "./Subs.module.css";
 import { loadSubs, managesSubs, useSubPaperwork, type Sub } from "./subsData";
+import { msg, t, T } from "@/lib/i18n";
 
 type Show = "all" | "attention" | "owed" | "off";
 const SHOWS: ReadonlyArray<{ key: Show; label: string }> = [
-  { key: "all", label: "Active" },
-  { key: "attention", label: "Needs paperwork" },
-  { key: "owed", label: "Owed" },
-  { key: "off", label: "Inactive" },
+  { key: "all", label: msg("Active") },
+  { key: "attention", label: msg("Needs paperwork") },
+  { key: "owed", label: msg("Owed") },
+  { key: "off", label: msg("Inactive") },
 ];
 
 /** The list in what-needs-doing order: subs whose paperwork needs something, then the rest. Empty groups are left out. */
 export function groupSubs<T>(rows: readonly T[], needs: (row: T) => boolean) {
   return [
-    { key: "attention", label: "Needs paperwork", tone: "danger" as GroupTone, icon: "alert" as const, dot: "var(--danger)", rows: rows.filter(needs) },
-    { key: "ok", label: "All in order", tone: undefined, icon: undefined, dot: "var(--dot-good)", rows: rows.filter((r) => !needs(r)) },
+    { key: "attention", label: t("Needs paperwork"), tone: "danger" as GroupTone, icon: "alert" as const, dot: "var(--danger)", rows: rows.filter(needs) },
+    { key: "ok", label: t("All in order"), tone: undefined, icon: undefined, dot: "var(--dot-good)", rows: rows.filter((r) => !needs(r)) },
   ].filter((g) => g.rows.length > 0);
 }
 
@@ -57,7 +58,7 @@ const FOLDED = 25;
 
 export function SubsPage() {
   const session = useSession();
-  if (!managesSubs(session)) return <NoAccess title="Subcontractors" />;
+  if (!managesSubs(session)) return <NoAccess title={t("Subcontractors")} />;
   return <SubsList />;
 }
 
@@ -128,41 +129,41 @@ function SubsList() {
   const owedJobs = owedGroups.reduce((s, g) => s + g.pays.length, 0);
   const subsPaid = totals.data ? totals.data.subs.filter((s) => s.payments > 0 || Number(s.total) > 0).length : paidFig.bySub.size;
   // In January this year's 1099s are a year off; the rest of the year they go out next January.
-  const when1099 = thisMonth === 0 ? "next January" : "in January";
+  const when1099 = thisMonth === 0 ? t("next January") : t("in January");
   const noW9 = useMemo(() => new Set(irs && paperwork.data ? [...bySub].filter(([, r]) => r.some((p) => p.requirement === "w9" && p.state === "missing")).map(([id]) => id) : []), [irs, paperwork.data, bySub]);
 
   if (list.isPending) return <InboxPageSkeleton tabs={4} groups={2} />;
 
   const more: MenuEntry[] = [
-    { label: "Year-end totals", icon: "file", hidden: !irs || !narrow, onSelect: () => navigate("/subs/1099") },
-    { label: "Workers' comp audit", icon: "clipboard", onSelect: () => navigate("/subs/workers-comp") },
+    { label: t("Year-end totals"), icon: "file", hidden: !irs || !narrow, onSelect: () => navigate("/subs/1099") },
+    { label: t("Workers' comp audit"), icon: "clipboard", onSelect: () => navigate("/subs/workers-comp") },
     { separator: true },
-    { label: "Reminders and sign-in codes", icon: "settings", onSelect: () => setSettings(true) },
+    { label: t("Reminders and sign-in codes"), icon: "settings", onSelect: () => setSettings(true) },
   ];
-  const tradeLabel = trade === null ? "All trades" : trade === "" ? "No trade" : trade;
-  const emptyTitle: Record<Show, string> = { all: "No active subs", attention: "Everyone's paperwork is in order", owed: "Nobody is owed anything", off: "No subs are turned off" };
+  const tradeLabel = trade === null ? t("All trades") : trade === "" ? t("No trade") : trade;
+  const emptyTitle: Record<Show, string> = { all: t("No active subs"), attention: t("Everyone's paperwork is in order"), owed: t("Nobody is owed anything"), off: t("No subs are turned off") };
 
   return (
     <div className={styles.page}>
       <PageHeader
-        title="Subcontractors"
+        title={t("Subcontractors")}
         actions={
           <>
-            {any && <Menu label="More" title="Subcontractors" items={more} />}
-            {any && irs && <Link className="btn hide-mobile" to="/subs/1099">Year-end totals</Link>}
-            <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>Add a sub</Button>
+            {any && <Menu label={t("More")} title={t("Subcontractors")} items={more} />}
+            {any && irs && <Link className="btn hide-mobile" to="/subs/1099">{t("Year-end totals")}</Link>}
+            <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>{t("Add a sub")}</Button>
           </>
         }
       />
 
       {any && (
         <div className={styles.controls}>
-          <div className={styles.chips} role="group" aria-label="Show">
+          <div className={styles.chips} role="group" aria-label={t("Show")}>
             {SHOWS.map((f) => {
               const count = f.key === "attention" && !ready ? null : f.key === "owed" && !owed.data ? null : lists[f.key].length;
               return (
                 <button key={f.key} type="button" className={styles.chip} aria-pressed={show === f.key} onClick={() => setShow(f.key)}>
-                  {f.label}
+                  {t(f.label)}
                   {count != null && <span>{formatNumber(count)}</span>}
                 </button>
               );
@@ -171,76 +172,78 @@ function SubsList() {
           <span className={styles.grow} />
           {trades.length > 0 && (
             <Menu
-              label="Filter by trade"
-              title="Trade"
+              label={t("Filter by trade")}
+              title={t("Trade")}
               align="end"
               triggerClassName={cx("btn", styles.select)}
               trigger={<>{tradeLabel}<Icon name="chevronDown" size={15} /></>}
               items={[
-                { label: "All trades", checked: trade === null, onSelect: () => setTrade(null) },
+                { label: t("All trades"), checked: trade === null, onSelect: () => setTrade(null) },
                 ...trades.map((t) => ({ label: t, checked: trade === t, onSelect: () => setTrade(t) })),
-                ...(all.some((s) => !s.trade?.trim()) ? [{ label: "No trade", checked: trade === "", onSelect: () => setTrade("") }] : []),
+                ...(all.some((s) => !s.trade?.trim()) ? [{ label: t("No trade"), checked: trade === "", onSelect: () => setTrade("") }] : []),
               ]}
             />
           )}
           <div className={styles.search}>
-            <SearchField value={search} onChange={setSearch} placeholder="Name, trade or phone" label="Search subs: name, contact, trade or phone" />
+            <SearchField value={search} onChange={setSearch} placeholder={t("Name, trade or phone")} label={t("Search subs: name, contact, trade or phone")} />
           </div>
         </div>
       )}
 
       {any && (
-        <StatStrip label="Subcontractors at a glance">
+        <StatStrip label={t("Subcontractors at a glance")}>
           <Stat
-            label="Paperwork to chase"
+            label={t("Paperwork to chase")}
             value={ready ? formatNumber(toChase) : "…"}
             tone={chase.bad ? "danger" : toChase ? "warning" : undefined}
-            note={ready ? chaseNote(chase) : paperwork.error ? "couldn't load" : undefined}
+            note={ready ? chaseNote(chase) : paperwork.error ? t("couldn't load") : undefined}
             onClick={toChase ? () => setShow("attention") : undefined}
-            title={toChase ? "Show whose paperwork needs something" : undefined}
+            title={toChase ? t("Show whose paperwork needs something") : undefined}
           />
           <Stat
-            label="Owed now"
+            label={t("Owed now")}
             value={owed.data ? money(owedTotal) : "…"}
-            note={owed.data ? (owedJobs ? `${owedJobs} ${owedJobs === 1 ? "job" : "jobs"} done, not paid` : "nothing waiting to be paid") : undefined}
+            note={owed.data ? (owedJobs ? t.plural(owedJobs, { one: "{count} job done, not paid", other: "{count} jobs done, not paid" }, { count: owedJobs }) : t("nothing waiting to be paid")) : undefined}
             onClick={owedJobs ? () => setShow("owed") : undefined}
-            title={owedJobs ? "Show who's owed" : undefined}
+            title={owedJobs ? t("Show who's owed") : undefined}
           />
           <Stat
-            label="Paid this year"
+            label={t("Paid this year")}
             value={paid.data ? formatMoney(paidFig.amount) : "…"}
             note={
               !paid.data ? undefined
-              : !paidFig.jobs ? "nothing paid yet"
-              : irs && totals.data ? `${totals.data.needing_1099} of ${subsPaid} get a 1099 ${when1099}`
-              : `${paidFig.jobs} ${paidFig.jobs === 1 ? "job" : "jobs"}, ${paidFig.bySub.size} ${paidFig.bySub.size === 1 ? "sub" : "subs"}`
+              : !paidFig.jobs ? t("nothing paid yet")
+              : irs && totals.data ? t("{needing} of {paid} get a 1099 {when}", { needing: totals.data.needing_1099, paid: subsPaid, when: when1099 })
+              : t("{jobs}, {subs}", { jobs: t.plural(paidFig.jobs, { one: "{count} job", other: "{count} jobs" }), subs: t.plural(paidFig.bySub.size, { one: "{count} sub", other: "{count} subs" }) })
             }
             to={irs ? `/subs/1099?year=${year}` : undefined}
-            title={irs ? "Year-end totals" : undefined}
+            title={irs ? t("Year-end totals") : undefined}
           />
-          <Stat label="Offers waiting" value={offers.data ? formatNumber(out.length) : "…"} note={offers.data ? waitingNote(out, tz, today) : undefined} />
+          <Stat label={t("Offers waiting")} value={offers.data ? formatNumber(out.length) : "…"} note={offers.data ? waitingNote(out, tz, today) : undefined} />
         </StatStrip>
       )}
 
       {paperwork.error && !paperwork.data && everyActive.length > 0 && (
-        <ErrorState compact title="Couldn't load their paperwork" error={paperwork.error} onRetry={() => paperwork.refetch()} />
+        <ErrorState compact title={t("Couldn't load their paperwork")} error={paperwork.error} onRetry={() => paperwork.refetch()} />
       )}
 
       {list.error && !list.data ? (
         <ErrorState error={list.error} onRetry={() => list.refetch()} />
       ) : !any ? (
         // Add a sub is the page header's button, so it isn't repeated here.
-        <EmptyState icon="users" title="Keep your subs' paperwork in one place">
-          Add the crews you hire for jobs and keep their {irs ? "W-9 and insurance certificates" : "insurance certificates"} current. Up-to-date certificates can save you real money at your workers' comp audit.
+        <EmptyState icon="users" title={t("Keep your subs' paperwork in one place")}>
+          {irs
+            ? t("Add the crews you hire for jobs and keep their W-9 and insurance certificates current. Up-to-date certificates can save you real money at your workers' comp audit.")
+            : t("Add the crews you hire for jobs and keep their insurance certificates current. Up-to-date certificates can save you real money at your workers' comp audit.")}
         </EmptyState>
       ) : rows.length === 0 ? (
         term ? (
-          <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
         ) : (
-          <EmptyState icon={show === "attention" ? "check" : "users"} title={emptyTitle[show]} action={trade !== null ? <Button onClick={() => setTrade(null)}>Show all trades</Button> : undefined} />
+          <EmptyState icon={show === "attention" ? "check" : "users"} title={emptyTitle[show]} action={trade !== null ? <Button onClick={() => setTrade(null)}>{t("Show all trades")}</Button> : undefined} />
         )
       ) : narrow ? (
-        <InboxList label="Subcontractors" foot={<ListFoot>{rows.length} {rows.length === 1 ? "sub" : "subs"}</ListFoot>}>
+        <InboxList label={t("Subcontractors")} foot={<ListFoot>{rows.length} {rows.length === 1 ? t("sub") : t("subs")}</ListFoot>}>
           {groups.map((g) => (
             <InboxGroup key={g.key} label={g.label ?? undefined} count={g.label ? g.rows.length : undefined} tone={g.tone} icon={g.icon}>
               {g.rows.map((s) => {
@@ -255,8 +258,8 @@ function SubsList() {
                     avatar={<Tile id={s.id} name={s.name} />}
                     badge={s.trade ? <span className="tag">{s.trade}</span> : undefined}
                     subject={[s.contact_name, s.phone].filter(Boolean).join(" · ") || s.email || undefined}
-                    meta={!s.active ? "Turned off" : problem ? <span className={styles.issue} data-tone={problem.tone}>{problem.text}</span> : ready ? <PaperDots statuses={statusOf(s)} /> : null}
-                    aside={owes ? <span className={styles.asideOwed}><b>{money(owes.total)}</b>owed</span> : undefined}
+                    meta={!s.active ? t("Turned off") : problem ? <span className={styles.issue} data-tone={problem.tone}>{problem.text}</span> : ready ? <PaperDots statuses={statusOf(s)} /> : null}
+                    aside={owes ? <span className={styles.asideOwed}><b>{money(owes.total)}</b>{t("owed")}</span> : undefined}
                   />
                 );
               })}
@@ -267,12 +270,12 @@ function SubsList() {
         <table className={styles.table}>
           <thead>
             <tr>
-              <th scope="col" style={{ width: "23%" }}>Subcontractor</th>
-              <th scope="col" style={{ width: "15%" }}>Contact</th>
-              <th scope="col">Paperwork</th>
-              <th scope="col" style={{ width: "18%" }}>Paid this year</th>
-              <th scope="col" className={styles.num} style={{ width: "9%" }}>Owed</th>
-              <th scope="col" className={styles.num} style={{ width: "11%" }}><span className="sr-only">Action</span></th>
+              <th scope="col" style={{ width: "23%" }}>{t("Subcontractor")}</th>
+              <th scope="col" style={{ width: "15%" }}>{t("Contact")}</th>
+              <th scope="col">{t("Paperwork")}</th>
+              <th scope="col" style={{ width: "18%" }}>{t("Paid this year")}</th>
+              <th scope="col" className={styles.num} style={{ width: "9%" }}>{t("Owed")}</th>
+              <th scope="col" className={styles.num} style={{ width: "11%" }}><span className="sr-only">{t("Action")}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -293,7 +296,7 @@ function SubsList() {
                     <td colSpan={6}>
                       <button type="button" className={styles.fold} aria-expanded={!folded} onClick={() => setUnfolded((u) => { const n = new Set(u); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; })}>
                         <Icon name={folded ? "chevronRight" : "chevronDown"} size={15} />
-                        {folded ? `${g.rows.length - FOLDED} more` : "Show less"}
+                        {folded ? t("{count} more", { count: g.rows.length - FOLDED }) : t("Show less")}
                       </button>
                     </td>
                   </tr>
@@ -309,18 +312,18 @@ function SubsList() {
           <OwedCard groups={owedGroups as OwedGroup<NonNullable<typeof owed.data>[number]>[]} total={owedTotal} noW9={noW9} today={today} error={owed.error} onRetry={() => owed.refetch()} />
           <section className={styles.section} aria-labelledby="subs-paid">
             <div className={styles.head}>
-              <h2 className={styles.h2} id="subs-paid">Paid to subs</h2>
+              <h2 className={styles.h2} id="subs-paid">{t("Paid to subs")}</h2>
               <span className={styles.headFigure}>{formatMoney(paidFig.amount)}</span>
-              <span className={styles.headNote}>by month, {year}</span>
+              <span className={styles.headNote}>{t("by month, {year}", { year })}</span>
             </div>
             {paid.error && !paid.data ? (
-              <ErrorState compact title="Couldn't load what was paid" error={paid.error} onRetry={() => paid.refetch()} />
+              <ErrorState compact title={t("Couldn't load what was paid")} error={paid.error} onRetry={() => paid.refetch()} />
             ) : (
               <>
-                <MonthBars months={paidFig.months.map((m, i) => (i > thisMonth ? { amount: 0, jobs: 0 } : m))} now={thisMonth} label={`Paid to subs each month of ${year}`} />
+                <MonthBars months={paidFig.months.map((m, i) => (i > thisMonth ? { amount: 0, jobs: 0 } : m))} now={thisMonth} label={t("Paid to subs each month of {year}", { year })} />
                 <p className={styles.note}>
-                  {monthName(thisMonth)} so far.
-                  {irs && <> Year-end totals for 1099s are under <Link to={`/subs/1099?year=${year}`}>Year-end totals</Link>.</>}
+                  {t("{month} so far.", { month: monthName(thisMonth) })}
+                  {irs && <> <T text="Year-end totals for 1099s are under <link>Year-end totals</link>." link={(inner) => <Link to={`/subs/1099?year=${year}`}>{inner}</Link>} /></>}
                 </p>
               </>
             )}
@@ -332,7 +335,7 @@ function SubsList() {
         <p className={styles.foot}>
           {reminderLine(subSettings(company.settings).remind_subs, session.config.features)}
           {" · "}
-          <button type="button" className={styles.footLink} onClick={() => setSettings(true)}>Change</button>
+          <button type="button" className={styles.footLink} onClick={() => setSettings(true)}>{t("Change")}</button>
         </p>
       )}
 
@@ -375,11 +378,11 @@ function SubRow({ s, statuses, ready, paid, paidMax, owed, today, onAsk }: {
       </td>
       <td>
         {!s.active ? (
-          <span className={styles.quiet}>Turned off</span>
+          <span className={styles.quiet}>{t("Turned off")}</span>
         ) : ready ? (
           <>
             <PaperDots statuses={statuses} />
-            {problem && <span className={styles.issue} data-tone={problem.tone}>{problem.text}{problem.more ? ` · ${problem.more} more` : ""}</span>}
+            {problem && <span className={styles.issue} data-tone={problem.tone}>{problem.text}{problem.more ? t(" · {count} more", { count: problem.more }) : ""}</span>}
           </>
         ) : null}
       </td>
@@ -390,27 +393,27 @@ function SubRow({ s, statuses, ready, paid, paidMax, owed, today, onAsk }: {
               <span><i style={{ width: `${paidMax ? Math.max(2, (paid.amount / paidMax) * 100) : 0}%` }} /></span>
               <b>{formatMoney(paid.amount)}</b>
             </span>
-            <small className={styles.jobs}>{paid.jobs} {paid.jobs === 1 ? "job" : "jobs"} · last {dayWords(paid.last, today)}</small>
+            <small className={styles.jobs}>{t("{jobs} · last {when}", { jobs: t.plural(paid.jobs, { one: "{count} job", other: "{count} jobs" }), when: dayWords(paid.last, today) })}</small>
           </>
         ) : (
-          <span className={styles.quiet}>Nothing yet</span>
+          <span className={styles.quiet}>{t("Nothing yet")}</span>
         )}
       </td>
       <td className={styles.num}>
         {owed ? (
           <>
             <b>{money(owed.total)}</b>
-            <small className={styles.jobs}>{owed.pays.length} {owed.pays.length === 1 ? "job" : "jobs"}</small>
+            <small className={styles.jobs}>{owed.pays.length} {owed.pays.length === 1 ? t("job") : t("jobs")}</small>
           </>
         ) : (
-          <span className={styles.quiet} aria-label="Nothing owed">—</span>
+          <span className={styles.quiet} aria-label={t("Nothing owed")}>—</span>
         )}
       </td>
       <td className={styles.num}>
         {problem && (problem.tone === "check" ? (
-          <Link className={cx("btn btn-sm", styles.ask)} to={`/subs/${s.id}`}><Icon name="check" size={15} />Check it</Link>
+          <Link className={cx("btn btn-sm", styles.ask)} to={`/subs/${s.id}`}><Icon name="check" size={15} />{t("Check it")}</Link>
         ) : (
-          <Button size="sm" icon="send" className={styles.ask} onClick={onAsk}>Ask for it</Button>
+          <Button size="sm" icon="send" className={styles.ask} onClick={onAsk}>{t("Ask for it")}</Button>
         ))}
       </td>
     </tr>

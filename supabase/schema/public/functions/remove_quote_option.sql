@@ -33,7 +33,7 @@ begin
     -- here is the office's own (or a promo code's), off whichever option, and stays.
     if q.priced_on_site_at is not null then
       delete from public.quote_line_items
-       where quote_id = p_quote and option_id is null and name = 'Price adjustment' and service_id is null and formula is null;
+       where quote_id = p_quote and option_id is null and kind = 'site_adjustment';
     end if;
     update public.quotes set roof_package_id = null, priced_on_site_at = null where id = p_quote;
   elsif v_count = 2 then

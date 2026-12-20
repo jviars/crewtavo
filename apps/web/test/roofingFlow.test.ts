@@ -1,5 +1,6 @@
-import { optionBaseTotal, quoteTotals } from "@crewtavo/core/money";
+import { optionBaseTotal, quoteTotals, type OptionLine } from "@crewtavo/core/money";
 import { optionsRange, priceRange } from "@crewtavo/core/estimates";
+import { english } from "@crewtavo/core/i18n";
 import { describe, expect, it } from "vitest";
 import { readApproval } from "../src/features/documents/build";
 import { currentStep, STEPS, type TakeoffRow } from "../src/features/paving/data";
@@ -33,6 +34,7 @@ import {
   rangeNow,
   rangeOutdated,
   rangePill,
+  rangeSentText,
   rangeState,
   rangeStepStatus,
   rangeWordsFor,
@@ -53,23 +55,25 @@ const NOW = new Date("2026-10-24T19:00:00Z");
 
 const takeoff = { id: "m1" };
 const roofQuote = (patch: Partial<RoofStepQuote> = {}): RoofStepQuote => ({ status: "draft", lines: [{}], jobs: [], range_low: null, range_accepted_at: null, priced_on_site_at: null, ...patch });
-const range = (patch: Partial<RangeQuote & { lines: unknown[] }> = {}): RangeQuote & { lines: unknown[] } => ({
-  status: "draft",
-  total: 18304,
-  range_low: null,
-  range_high: null,
-  range_sent_at: null,
-  range_accepted_at: null,
-  priced_on_site_at: null,
-  lines: [{}],
-  ...patch,
-});
+type RangeFixture = RangeQuote & { lines: readonly OptionLine[] };
+const range = (patch: Partial<RangeQuote & { lines: unknown[] }> = {}): RangeFixture =>
+  ({
+    status: "draft",
+    total: 18304,
+    range_low: null,
+    range_high: null,
+    range_sent_at: null,
+    range_accepted_at: null,
+    priced_on_site_at: null,
+    lines: [{}],
+    ...patch,
+  }) as RangeFixture;
 const out = { status: "sent", range_low: 18300, range_high: 21050, range_sent_at: "2026-10-22T13:20:00Z" };
 
 describe("the roofing project's steps", () => {
   it("has six steps of its own, and paving keeps its five", () => {
     expect(ROOF_STEPS.map((s) => s.id)).toEqual(["takeoff", "estimate", "range", "visit", "schedule", "invoice"]);
-    expect(ROOF_STEPS.map((s) => s.label)).toEqual(["Measure", "Estimate", "Range", "Site visit", "Schedule", "Invoice"]);
+    expect(ROOF_STEPS.map((s) => english(s.label))).toEqual(["Measure", "Estimate", "Range", "Site visit", "Schedule", "Invoice"]);
     expect(STEPS.map((s) => s.id)).toEqual(["takeoff", "estimate", "proposal", "schedule", "invoice"]);
   });
 
@@ -128,6 +132,13 @@ describe("where the range stands", () => {
     expect(rangeState(range({ ...out, status: "approved" }))).toBe("signed");
     expect(rangeState(range({ status: "converted" }))).toBe("signed");
     expect(rangeState(range({ status: "lost" }))).toBe("closed");
+  });
+
+  it("says what range went out without calling an unsent one sent", () => {
+    const lines = [{ option_id: null, quantity: 1, unit_price: 18304, taxable: true, optional: false, selected: true }];
+    expect(rangeSentText({ ...range(out), lines }, TZ)).toBe("Sent Oct 22: $18,300 to $21,050.");
+    expect(rangeSentText({ ...range({ range_low: 18300, range_high: 21050 }), lines }, TZ)).toBe("$18,300 to $21,050.");
+    expect(rangeSentText(range(), TZ)).toBeNull();
   });
 
   it("lets the office mark a yes while the range waits for an answer, or before it went out", () => {
@@ -420,6 +431,8 @@ describe("signed", () => {
   it("finds the signed copies that went out", () => {
     expect(isSignedCopy({ channel: "email", subject: "Your signed estimate from Ridgeline Roofing" })).toBe(true);
     expect(isSignedCopy({ channel: "sms", subject: "Signed estimate #1042" })).toBe(true);
+    expect(isSignedCopy({ channel: "email", subject: "Su estimado firmado de Ridgeline Roofing" })).toBe(true);
+    expect(isSignedCopy({ channel: "sms", subject: "Estimado firmado n.º 1042" })).toBe(true);
     expect(isSignedCopy({ channel: "email", subject: "Your roof estimate from Ridgeline Roofing" })).toBe(false);
     expect(copySentence([{ channel: "email" }], "Dana Whitfield")).toBe("A copy was emailed to Dana.");
     expect(copySentence([{ channel: "sms" }], "Dana Whitfield")).toBe("A link to it was texted to Dana.");

@@ -6,23 +6,29 @@
  * the client chooses, and the most its deposit can be.
  */
 import { laborRates, localDate, workLines, workToBill } from "@crewtavo/core";
+import { attachesInvoicePdf } from "@crewtavo/core/billing";
+import { withLink } from "@crewtavo/core/invoiceEmail";
 import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIntroText } from "@crewtavo/core/estimates";
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
+import { translator, type Translate, msg } from "@crewtavo/core/i18n";
 import { z } from "zod";
 import type { Env } from "../env";
 import { stripeAccess, syncStripeInvoice } from "../integrations/stripe";
 import { firstName, isEmail, renderEmail } from "../lib/email";
-import { asJson, dbError, HttpError, must } from "../lib/http";
+import { asJson, clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { reportError } from "../lib/monitoring";
 import { clientLinks, sentToClient } from "../lib/links";
 import { NO_LINKS_FOR_ASSISTANTS } from "../lib/noAssistants";
 import { sendEmail, sendSms } from "../lib/notify";
+import type { EmailAttachment } from "../lib/smtp";
 import { adminClient, type Db } from "../lib/supabase";
+import { Busy, TookTooLong } from "../pdf/threads";
 import { companyAddress } from "./automations";
 import { loadOptions, manualApproval } from "./contracts";
+import { invoicePdf, TooLongToPrint } from "./invoicePaper";
 import { logoImage } from "./logo";
 import { addedByAssistant, addedByAssistantRefusal, clientReach, recipientsColumn, sendChoicesFor, sendToEach, stoppedNumbers } from "./recipients";
 import { textWithStopLine } from "./stopLine";
@@ -62,7 +68,15 @@ export const sendSchema = z.object({
     .optional()
     .describe("Every email address (or phone number, for a text) to send it to, 10 at most. Leave out to send to the client and their contacts ticked for emails or texts."),
   subject: z.string().trim().max(200).optional(),
+  // The app's send dialog says its subject wasn't changed: it's written again in the client's language.
+  subject_as_offered: z.boolean().optional().describe("Leave out."),
   message: z.string().max(4000).optional(),
+  // The send dialog's message is the business's own invoice email (core invoiceEmail.ts), filled in
+  // there: the whole email, with each person's link put where {{link}} is. An invoice's email only.
+  message_is_body: z.boolean().optional().describe("Leave out."),
+  // The send dialog's "Attach the invoice as a PDF", for this email only; left out, the business's
+  // setting decides (Settings → Company, core attachesInvoicePdf).
+  attach_pdf: z.boolean().optional().describe("Leave out."),
   // An email copy to the person sending: the route reads their address (SalesScope.copyTo).
   copy: z.boolean().optional(),
 });
@@ -103,15 +117,21 @@ export interface DeliverDefaults {
 }
 
 /**
+ * Defaults as they're made once the client's language is known (the one `t` they read in): what a
+ * send says when nobody wrote its words, in the language of the client it goes to.
+ */
+export type DefaultsFor = DeliverDefaults | ((t: Translate) => DeliverDefaults | Promise<DeliverDefaults>);
+
+/**
  * The words a price range goes out with when the person didn't write their own, in whole dollars
  * (core rangeIntroText, the same words the office's send dialog shows). With two or three options
  * (`optionCount`) the range runs across them.
  */
-export function rangeMessage(company: { name: string; currency: string | null }, low: number, high: number, optionCount = 0): Required<Pick<DeliverDefaults, "intro" | "subject">> {
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
+export function rangeMessage(company: { name: string; currency: string | null }, low: number, high: number, optionCount = 0, t: Translate = translator("en")): Required<Pick<DeliverDefaults, "intro" | "subject">> {
+  const money = formatter(t.locale, { currency: company.currency });
   return {
-    intro: rangeIntroText(money.format(low), money.format(high), optionCount),
-    subject: `Your roof estimate from ${company.name}`,
+    intro: rangeIntroText(money.money(low), money.money(high), optionCount, t),
+    subject: t("Your roof estimate from {company}", { company: company.name }),
   };
 }
 
@@ -136,9 +156,9 @@ export function optionPrices(quote: {
  * optionsIntroText): how many options have a price (`prices`, from optionPrices) and the lowest of
  * them. Null with fewer than two, when the quote's own total says it.
  */
-export function optionsMessage(currency: string | null, prices: readonly number[]): DeliverDefaults | null {
+export function optionsMessage(currency: string | null, prices: readonly number[], t: Translate = translator("en")): DeliverDefaults | null {
   if (prices.length < 2) return null;
-  return { intro: optionsIntroText(prices.length, new Intl.NumberFormat("en-US", { style: "currency", currency: currency || "USD", currencyDisplay: "narrowSymbol" }).format(Math.min(...prices))) };
+  return { intro: optionsIntroText(prices.length, formatter(t.locale, { currency }).moneyCents(Math.min(...prices)), t) };
 }
 
 /**
@@ -197,8 +217,8 @@ export async function keepDepositInCap(db: Db, companyId: string, quoteId: strin
 }
 
 /** Where an invoice's email points to its link: "pay it online" only when the business takes payments online (hubPayment). */
-async function invoiceLinkLine(s: SalesScope) {
-  return (await stripeAccess(s.env, adminClient(s.env), s.companyId)) ? "You can view and pay it online:" : "You can view it online:";
+async function invoiceLinkLine(s: SalesScope, t: Translate) {
+  return (await stripeAccess(s.env, adminClient(s.env), s.companyId)) ? t("You can view and pay it online:") : t("You can view it online:");
 }
 
 /** How a send went: the office's copy of the link, whether it reached anyone, and who. */
@@ -216,6 +236,26 @@ export interface Delivered {
   not_sent?: Array<{ to: string; reason: string }>;
   /** The sender's own copy, when they asked for one: whether it went, and why not. */
   copy?: { to: string; sent: boolean; reason?: string };
+  /** The invoice's PDF, when the business attaches it to its email: whether it went with it, and why not. */
+  pdf?: { attached: boolean; reason?: string };
+}
+
+/**
+ * The invoice's PDF for its email (services/invoicePaper.ts), or why it couldn't be made. Never a
+ * reason not to send: the email goes with its link either way. Someone sending it from the invoice
+ * is told it went without (the send dialog, from `pdf`); sends no one is watching (reminders,
+ * invoices made from jobs) just go with the link, and an unexpected failure is reported.
+ */
+async function attachedInvoice(s: SalesScope, id: string, t: Translate): Promise<{ attachment?: EmailAttachment; reason?: string }> {
+  try {
+    return { attachment: await invoicePdf(s.env, s.companyId, id, t) };
+  } catch (error) {
+    // Too many PDFs at once, or a slow one, happens now and then; anything else is a fault to look at.
+    if (error instanceof Busy || error instanceof TookTooLong || error instanceof TooLongToPrint) return { reason: error.message };
+    console.error("Couldn't make an invoice's PDF for its email", error);
+    reportError(error, { company_id: s.companyId, invoice_id: id });
+    return { reason: "The PDF couldn't be made." };
+  }
 }
 
 /**
@@ -226,21 +266,12 @@ export interface Delivered {
  * clientLinks), so they can't use it, or send it to themselves, to say yes to autopay or tip on the
  * client's saved card for them. The copy on the timeline carries no link at all (KEPT_LINK).
  */
-export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: Deliverable, body: SendBody, defaults: DeliverDefaults = {}): Promise<Delivered> {
+export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: Deliverable, body: SendBody, defaultsFor: DefaultsFor = {}): Promise<Delivered> {
   // Only a quote template has no client, and it's never sent: a quote is made from it first.
   if (!record.client_id) throw new HttpError(400, TEMPLATE_NOT_SENT);
   // With the server's key: the browser's role doesn't read the settings (lib/companySettings.ts).
   const company = must(await adminClient(s.env).from("companies").select("name, email, phone, address, currency, settings").eq("id", s.companyId).maybeSingle());
   const links = await clientLinks(s.env, s.baseUrl, { c: s.companyId, t: kind, id: record.id, ...(s.noMoney && { nm: 1 as const }) });
-  const label = `${kind === "quote" ? "Quote" : "Invoice"} #${record.number}`;
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(Number(kind === "quote" ? record.total ?? 0 : record.balance_due ?? 0));
-  const amount = record.recurrence_rule ? `${money} per visit` : money;
-  const greeting = `Hi ${firstName(record.client?.display_name)},`;
-  const intro =
-    body.message?.trim() ||
-    defaults.intro ||
-    (kind === "quote" ? quoteIntroText(amount) : `Here's your invoice for ${amount}. ${defaults.note ? `${defaults.note} ` : ""}${await invoiceLinkLine(s)}`);
-  const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\nThanks,\n${company.name}`;
   // The client's own link only to their own email or phone on file; any other address gets the office's copy.
   const linkFor = (channel: "email" | "sms", to: string) => (sentToClient(channel, to, record.client) ? links.own : links.office);
   // A draft going out (again): what the client opened before was an earlier version (forgetOpens).
@@ -255,19 +286,40 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
   }
   const channel = body.channel;
   const admin = adminClient(s.env);
-  const { data: onFile } = await s.db.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("id", record.client_id).maybeSingle();
+  const { data: onFile } = await s.db.from("clients").select("id, display_name, email, phone, sms_opt_out_at, locale").eq("id", record.client_id).maybeSingle();
   const client = onFile ?? { id: record.client_id, display_name: record.client?.display_name ?? "This client", email: record.client?.email ?? null, phone: record.client?.phone ?? null, sms_opt_out_at: null };
+  // What the client reads: their own language, else the business's, with usted. The same for everyone it goes to.
+  const t = clientTranslator((onFile as { locale?: unknown } | null)?.locale, company.settings);
+  const defaults = typeof defaultsFor === "function" ? await defaultsFor(t) : defaultsFor;
+  const label = kind === "quote" ? t("Quote #{number}", { number: `${record.number}` }) : t("Invoice #{number}", { number: `${record.number}` });
+  const money = formatter(t.locale, { currency: company.currency }).moneyCents(Number(kind === "quote" ? record.total ?? 0 : record.balance_due ?? 0));
+  const amount = record.recurrence_rule ? t("{amount} per visit", { amount: money }) : money;
+  const greeting = t("Hi {name},", { name: firstName(record.client?.display_name) });
+  const intro =
+    body.message?.trim() ||
+    defaults.intro ||
+    (kind === "quote" ? quoteIntroText(amount, t) : [t("Here's your invoice for {amount}.", { amount }), defaults.note ? t(defaults.note) : "", await invoiceLinkLine(s, t)].filter(Boolean).join(" "));
   const people = await sendTo(admin, s.companyId, channel, client, body, company.settings, s.assistant === true);
+  // The invoice as a PDF on its email, when the business attaches one (Settings → Company) or the
+  // person sending ticked it for this one: made once for everyone it goes to, now that who that is
+  // is settled. Never from someone who doesn't see the money: their own copy would carry it.
+  const paper = kind === "invoice" && channel === "email" && !s.noMoney && (body.attach_pdf ?? attachesInvoicePdf(company.settings)) ? await attachedInvoice(s, record.id, t) : null;
+  const attached = paper?.attachment ? `${t("The invoice is attached as a PDF.")}\n\n` : "";
+  // The business's own invoice email, as the send dialog filled it in: the whole email, in its own
+  // words, with each person's own link (and the timeline's none) where it says {{link}}.
+  const own = kind === "invoice" && channel === "email" && body.message_is_body && body.message?.trim() ? body.message.trim() : null;
+  const message = (link: string) => (own ? withLink(own, link) : `${greeting}\n\n${intro}\n\n${link}\n\n${attached}${t("Thanks,")}\n${company.name}`);
   await forgetEarlier();
-  const subject = body.subject || defaults.subject || `${label} from ${company.name}`;
+  const offered = t("{label} from {company}", { label, company: company.name });
+  const subject = body.subject_as_offered ? offered : body.subject || defaults.subject || offered;
   const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
   const email = (to: string, text: string) =>
-    sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer }), replyTo: company.email ?? undefined, fromName: company.name }, s.companyId);
+    sendEmail(s.env, { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name, ...(paper?.attachment && { attachments: [paper.attachment] }) }, s.companyId);
   const delivery =
     channel === "email"
       ? await sendToEach(people, (person) => email(person.to, message(linkFor("email", person.to))))
       : await sendToEach(people, async (person) => {
-          const result = await textWithStopLine(admin, s.companyId, person.to, `${company.name}: ${intro} ${linkFor("sms", person.to)}`, (text) => sendSms(s.env, { to: person.to, body: text, company: s.companyId, kept: true }));
+          const result = await textWithStopLine(admin, s.companyId, person.to, `${company.name}: ${intro} ${linkFor("sms", person.to)}`, (text) => sendSms(s.env, { to: person.to, body: text, company: s.companyId, kept: true }), { stopLine: t("Reply STOP to opt out.") });
           await noteRefusedText(admin, client, person.to, result, s.companyId);
           return result;
         });
@@ -299,7 +351,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     else {
       const went = delivery.went.map((person) => person.to).join(", ");
       const result = await email(to, `Your copy of what was sent to ${went}.\n\n${message(links.copy)}`).catch((error: unknown) => ({ sent: false, reason: error instanceof Error ? error.message : undefined }));
-      copy = result.sent ? { to, sent: true } : { to, sent: false, reason: result.reason || "The copy couldn't be sent." };
+      copy = result.sent ? { to, sent: true } : { to, sent: false, reason: result.reason || msg("The copy couldn't be sent.") };
     }
   }
   const first = delivery.failed[0];
@@ -313,6 +365,7 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     // Reached some and not others: who it didn't reach, and why.
     ...(delivery.went.length && delivery.failed.length ? { not_sent: delivery.failed.map((person) => ({ to: person.to, reason: person.reason })) } : {}),
     ...(copy ? { copy } : {}),
+    ...(paper && { pdf: paper.attachment ? { attached: true } : { attached: false, reason: paper.reason } }),
   };
 }
 
@@ -423,7 +476,7 @@ async function sendTo(admin: Db, companyId: string, channel: "email" | "sms", cl
  * client and their contacts, with who starts ticked (services/recipients.ts sendChoicesFor).
  */
 export async function sendChoicesOf(s: SalesScope, kind: "quote" | "invoice", id: string) {
-  const record = must(await s.db.from(kind === "quote" ? "quotes" : "invoices").select("id, client_id").eq("id", id).eq("company_id", s.companyId).maybeSingle(), `${kind === "quote" ? "Quote" : "Invoice"} not found.`);
+  const record = must(await s.db.from(kind === "quote" ? "quotes" : "invoices").select("id, client_id").eq("id", id).eq("company_id", s.companyId).maybeSingle(), kind === "quote" ? msg("Quote not found.") : msg("Invoice not found."));
   if (!record.client_id) throw new HttpError(400, TEMPLATE_NOT_SENT);
   const client = must(await s.db.from("clients").select("id, display_name, email, phone, sms_opt_out_at").eq("id", record.client_id).eq("company_id", s.companyId).maybeSingle(), "Client not found.");
   return { ...(await sendChoicesFor(adminClient(s.env), s.companyId, client)), max: MAX_RECIPIENTS };
@@ -472,17 +525,23 @@ export async function sendQuote(s: SalesScope, id: string, body: SendBody) {
       .maybeSingle(),
     "Quote not found.",
   );
-  if (["converted", "lost", "archived"].includes(quote.status)) throw new HttpError(400, `This quote is ${quote.status}, so it can't be sent.`);
+  const CANT_SEND: Record<string, string> = {
+    converted: msg("This quote is converted, so it can't be sent."),
+    lost: msg("This quote is lost, so it can't be sent."),
+    archived: msg("This quote is archived, so it can't be sent."),
+  };
+  if (CANT_SEND[quote.status]) throw new HttpError(400, CANT_SEND[quote.status]!);
   if (!quote.lines.length) throw new HttpError(400, "Add at least one line item before sending.");
   // A payment schedule with a day still to set, or one already gone: the database won't mark the
   // quote sent (20261113001640_schedule_dates.sql), so nothing goes to the client for it either.
   const { data: problem } = await s.db.rpc("quote_send_problem", { p_quote: id });
   if (typeof problem === "string" && problem) throw new HttpError(400, problem);
-  let defaults: DeliverDefaults = {};
+  let defaults: DefaultsFor = {};
   const prices = optionPrices(quote);
   if (inRangeMode(quote) || prices.length >= 2) {
     const company = must(await s.db.from("companies").select("name, currency").eq("id", s.companyId).maybeSingle());
-    defaults = inRangeMode(quote) ? rangeMessage(company, Number(quote.range_low), Number(quote.range_high), prices.length) : (optionsMessage(company.currency, prices) ?? {});
+    // Made once deliver knows the client's language.
+    defaults = (t) => (inRangeMode(quote) ? rangeMessage(company, Number(quote.range_low), Number(quote.range_high), prices.length, t) : (optionsMessage(company.currency, prices, t) ?? {}));
   }
   const result = await deliver(s, "quote", quote, body, defaults);
   // Sent, or the office took the link to share themselves: the quote is now with the client.
@@ -552,7 +611,7 @@ export async function convertQuote(s: Pick<SalesScope, "db" | "companyId" | "env
  * Send an invoice (or take its link): a draft becomes sent, and goes to Stripe so the Pay button is
  * ready. `defaults` are for a send nobody wrote a message for (DeliverDefaults).
  */
-export async function sendInvoice(s: SalesScope, id: string, body: SendBody, defaults: DeliverDefaults = {}) {
+export async function sendInvoice(s: SalesScope, id: string, body: SendBody, defaults: DefaultsFor = {}) {
   const invoice = must(
     await s.db.from("invoices").select("id, number, status, total, balance_due, client_id, client:clients(display_name, email, phone), lines:invoice_line_items(id)").eq("id", id).eq("company_id", s.companyId).maybeSingle(),
     "Invoice not found.",
@@ -681,7 +740,6 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
       .in("id", [...invoiceIds])
       .in("status", ["sent", "partially_paid", "overdue"]),
   );
-  const linkLine = await invoiceLinkLine(s);
   let sent = 0;
   const skipped: Array<{ number: number | null; reason: string }> = [];
   // Don't ask again while a bank payment is on its way.
@@ -704,16 +762,19 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
       skipped.push({ number: invoice.number, reason: autopay.get(invoice.id) === "charging" ? "It's being charged automatically" : "Autopay will try the card again" });
       continue;
     }
-    const amount = new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(Number(invoice.balance_due));
-    // An early reminder says when it's due; once that day has passed, when it was.
-    const due = invoice.due_on
-      ? `${invoice.due_on < today ? "was" : "is"} due ${new Date(`${invoice.due_on}T12:00:00Z`).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", timeZone: "UTC" })}`
-      : null;
     try {
-      const result = await deliver(s, "invoice", invoice, {
-        channel: "email",
-        subject: `Reminder: invoice #${invoice.number} from ${company.name}`,
-        message: `A friendly reminder that ${amount} is still owed on invoice #${invoice.number}${due ? `, which ${due}` : ""}. ${linkLine}`,
+      // In the client's language (deliver makes the words once it knows it), as words nobody typed.
+      const result = await deliver(s, "invoice", invoice, { channel: "email" }, async (t) => {
+        const amount = formatter(t.locale, { currency: company.currency }).moneyCents(Number(invoice.balance_due));
+        const number = `${invoice.number}`;
+        const day = invoice.due_on ? formatter(t.locale, { country: company.country }).date(`${invoice.due_on}T12:00:00Z`, { month: "long", year: undefined, timeZone: "UTC" }) : null;
+        // An early reminder says when it's due; once that day has passed, when it was.
+        const owed = !day
+          ? t("A friendly reminder that {amount} is still owed on invoice #{number}.", { amount, number })
+          : invoice.due_on! < today
+            ? t("A friendly reminder that {amount} is still owed on invoice #{number}, which was due {date}.", { amount, number, date: day })
+            : t("A friendly reminder that {amount} is still owed on invoice #{number}, which is due {date}.", { amount, number, date: day });
+        return { subject: t("Reminder: invoice #{number} from {company}", { number, company: company.name }), intro: `${owed} ${await invoiceLinkLine(s, t)}` };
       });
       if (result.sent) sent++;
       else skipped.push({ number: invoice.number, reason: result.reason ?? "Not sent" });

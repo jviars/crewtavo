@@ -13,6 +13,7 @@ import { FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { readLetterhead, saveLetterhead, type LetterheadBands, type LetterheadPage, type LetterheadPictures } from "../documents/letterhead";
 import styles from "./OwnLetterhead.module.css";
+import { t } from "@/lib/i18n";
 
 export function OwnLetterhead({ header, footer, onChange }: { header: LetterheadPicture | null; footer: LetterheadPicture | null; onChange: (pictures: LetterheadPictures) => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -21,7 +22,7 @@ export function OwnLetterhead({ header, footer, onChange }: { header: Letterhead
     meta: { inline: true },
     mutationFn: async (file: File) => {
       const opened = await readLetterhead(file);
-      if (!opened) throw new Error("Crewtavo can't open that file. Try a PDF, PNG or JPEG of your letterhead.");
+      if (!opened) throw new Error(t("Crewtavo can't open that file. Try a PDF, PNG or JPEG of your letterhead."));
       return opened;
     },
     onSuccess: setPage,
@@ -35,21 +36,21 @@ export function OwnLetterhead({ header, footer, onChange }: { header: Letterhead
     <div className={styles.own}>
       {header || footer ? (
         <div className={styles.pictures}>
-          {header && <Picture picture={header} caption="Top of the first page" />}
-          {footer && <Picture picture={footer} caption="Along the bottom" />}
+          {header && <Picture picture={header} caption={t("Top of the first page")} />}
+          {footer && <Picture picture={footer} caption={t("Along the bottom")} />}
         </div>
       ) : (
-        <p className={styles.empty}>Until you upload it, your estimates and invoices print with Crewtavo's letterhead.</p>
+        <p className={styles.empty}>{t("Until you upload it, your estimates and invoices print with Crewtavo's letterhead.")}</p>
       )}
       <div className="stack-sm" style={{ gap: 6 }}>
         <Button size="sm" icon="upload" loading={read.isPending} slowHint={false} style={{ justifySelf: "start" }} onClick={() => input.current?.click()}>
-          {header || footer ? "Upload a different one" : "Upload your letterhead"}
+          {header || footer ? t("Upload a different one") : t("Upload your letterhead")}
         </Button>
         {/* Cut before letterheads filled the sheet (inside the margins, blank edges trimmed): it prints as it always has until it's uploaded again. */}
         {(header || footer) && !printsFullSheet({ header, footer }) && (
-          <span className="set-note"><strong>Upload it again to print it edge to edge, right where it sits on your stationery.</strong></span>
+          <span className="set-note"><strong>{t("Upload it again to print it edge to edge, right where it sits on your stationery.")}</strong></span>
         )}
-        <span className="set-note">A PDF of a blank page of your letterhead prints cleanest: in Word, choose File → Save as PDF. A scan or photo of a printed page works too.</span>
+        <span className="set-note">{t("A PDF of a blank page of your letterhead prints cleanest: in Word, choose File → Save as PDF. A scan or photo of a printed page works too.")}</span>
       </div>
       <FormError error={read.error} />
       <input
@@ -90,7 +91,7 @@ function Picture({ picture, caption }: { picture: LetterheadPicture; caption: st
 }
 
 /** Inches, to a tenth. */
-const inches = (px: number, dpi: number) => `${(Math.round((px / dpi) * 10) / 10).toFixed(1)} in`;
+const inches = (px: number, dpi: number) => t("{n} in", { n: (Math.round((px / dpi) * 10) / 10).toFixed(1) });
 
 /** The page with a line where the header ends and one where the footer starts, each dragged or moved with the arrow keys. */
 function LetterheadDialog({ page, onClose, onSaved }: { page: LetterheadPage; onClose: () => void; onSaved: (pictures: LetterheadPictures) => void }) {
@@ -140,83 +141,83 @@ function LetterheadDialog({ page, onClose, onSaved }: { page: LetterheadPage; on
       move(line, to);
     },
   });
-  const headerText = bands.headerEnd > 0 ? `${inches(bands.headerEnd, dpi)} tall` : "None";
-  const footerText = bands.footerStart < height ? `${inches(height - bands.footerStart, dpi)} tall` : "None";
+  const headerText = bands.headerEnd > 0 ? t("{height} tall", { height: inches(bands.headerEnd, dpi) }) : t("None");
+  const footerText = bands.footerStart < height ? t("{height} tall", { height: inches(height - bands.footerStart, dpi) }) : t("None");
   // The header and footer together leave the estimate less than half the first page.
   const cramped = bands.footerStart - bands.headerEnd < height / 2;
 
   return (
-    <Dialog open onClose={onClose} title="Your letterhead" description="Move the lines to where your letterhead's top ends and its bottom starts." size="lg">
+    <Dialog open onClose={onClose} title={t("Your letterhead")} description={t("Move the lines to where your letterhead's top ends and its bottom starts.")} size="lg">
       <div className="dialog-body">
         <div className={styles.split}>
           <div ref={box} className={styles.page} style={{ aspectRatio: `${canvas.width} / ${height}` }}>
-            {src && <img src={src} alt="The first page of your letterhead" draggable={false} />}
+            {src && <img src={src} alt={t("The first page of your letterhead")} draggable={false} />}
             <div className={styles.header} style={{ height: `${(bands.headerEnd / height) * 100}%` }}>
-              {bands.headerEnd > 0 && <span>Header</span>}
+              {bands.headerEnd > 0 && <span>{t("Header")}</span>}
             </div>
             <div className={styles.middle} style={{ top: `${(bands.headerEnd / height) * 100}%`, bottom: `${100 - (bands.footerStart / height) * 100}%` }}>
-              <span>Your estimate prints here</span>
+              <span>{t("Your estimate prints here")}</span>
             </div>
             <div className={styles.footer} style={{ height: `${100 - (bands.footerStart / height) * 100}%` }}>
-              {bands.footerStart < height && <span>Footer</span>}
+              {bands.footerStart < height && <span>{t("Footer")}</span>}
             </div>
             <div
               className={styles.line}
               style={{ top: `${(bands.headerEnd / height) * 100}%` }}
               role="slider"
               tabIndex={0}
-              aria-label="Where the header ends"
+              aria-label={t("Where the header ends")}
               aria-valuemin={0}
               aria-valuemax={Math.round(height / dpi * 10) / 10}
               aria-valuenow={Math.round(bands.headerEnd / dpi * 10) / 10}
-              aria-valuetext={bands.headerEnd > 0 ? `${inches(bands.headerEnd, dpi)} from the top` : "No header"}
+              aria-valuetext={bands.headerEnd > 0 ? t("{distance} from the top", { distance: inches(bands.headerEnd, dpi) }) : t("No header")}
               {...drag("headerEnd")}
             >
-              <span>Header ends</span>
+              <span>{t("Header ends")}</span>
             </div>
             <div
               className={styles.line}
               style={{ top: `${(bands.footerStart / height) * 100}%` }}
               role="slider"
               tabIndex={0}
-              aria-label="Where the footer starts"
+              aria-label={t("Where the footer starts")}
               aria-valuemin={0}
               aria-valuemax={Math.round(height / dpi * 10) / 10}
               aria-valuenow={Math.round(bands.footerStart / dpi * 10) / 10}
-              aria-valuetext={bands.footerStart < height ? `${inches(height - bands.footerStart, dpi)} from the bottom` : "No footer"}
+              aria-valuetext={bands.footerStart < height ? t("{distance} from the bottom", { distance: inches(height - bands.footerStart, dpi) }) : t("No footer")}
               {...drag("footerStart")}
             >
-              <span>Footer starts</span>
+              <span>{t("Footer starts")}</span>
             </div>
           </div>
           <div className={styles.about}>
             <dl className={styles.sizes}>
-              <dt>Header</dt>
+              <dt>{t("Header")}</dt>
               <dd>{headerText}</dd>
-              <dt>Footer</dt>
+              <dt>{t("Footer")}</dt>
               <dd>{footerText}</dd>
             </dl>
-            <p>The header prints at the top of the first page, in place of Crewtavo's. The footer prints along the bottom, in place of the footer's words.</p>
-            <p>Drag a line to the very top or bottom of the page to leave that part out. Without a top, Crewtavo's header prints there, in the style you pick; without a bottom, the footer's words do.</p>
+            <p>{t("The header prints at the top of the first page, in place of Crewtavo's. The footer prints along the bottom, in place of the footer's words.")}</p>
+            <p>{t("Drag a line to the very top or bottom of the page to leave that part out. Without a top, Crewtavo's header prints there, in the style you pick; without a bottom, the footer's words do.")}</p>
             {page.rough && (
               <div className="callout callout-warning">
                 <Icon name="alert" size={16} />
-                <div className="grow">This looks like a photo, so its paper may still print gray, and its size may be off. For a clean letterhead, upload a PDF from Word or a flat scan of the page.</div>
+                <div className="grow">{t("This looks like a photo, so its paper may still print gray, and its size may be off. For a clean letterhead, upload a PDF from Word or a flat scan of the page.")}</div>
               </div>
             )}
             {cramped && (
               <div className="callout callout-warning">
                 <Icon name="alert" size={16} />
-                <div className="grow">The header and footer leave your estimate less than half the page. Move the lines closer to your letterhead's top and bottom.</div>
+                <div className="grow">{t("The header and footer leave your estimate less than half the page. Move the lines closer to your letterhead's top and bottom.")}</div>
               </div>
             )}
           </div>
         </div>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button variant="primary" icon="check" loading={save.isPending} slowHint={false} disabled={bands.headerEnd <= 0 && bands.footerStart >= height} onClick={() => save.mutate()}>
-            Use this letterhead
+            {t("Use this letterhead")}
           </Button>
         </div>
       </div>

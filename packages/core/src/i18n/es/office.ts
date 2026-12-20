@@ -1,7 +1,7 @@
 /**
  * The office's screens, as they're translated: Apps (Quo and Twilio), Messages, a client's timeline
- * and the setup checklist. Most of the office is still English (docs/spanish-support-plan.md); these
- * are its newer lines, written through t() as they were added. GLOSSARY.md first.
+ * and the setup checklist. Much of the office is still English; these are its newer lines, written
+ * through t() as they were added. GLOSSARY.md first.
  */
 import type { Catalog } from "../index";
 
@@ -23,6 +23,7 @@ export default {
   "Call to {name}": "Llamada a {name}",
   "Call with {name}": "Llamada con {name}",
   "noun::Call": "Llamada",
+  "noun::Open quotes": "Cotizaciones abiertas",
   "details::Show all": "Mostrar todo",
   "Show less": "Mostrar menos",
 
@@ -138,4 +139,10 @@ export default {
   // Turning texting on (features/settings/ConnectEmailHint.tsx)
   "Connect <quo>Quo</quo> or <twilio>Twilio</twilio> {then}.": "Conecta <quo>Quo</quo> o <twilio>Twilio</twilio> {then}.",
   "An owner can turn it on in Apps → Quo or Apps → Twilio.": "Un dueño puede activarlo en Aplicaciones → Quo o Aplicaciones → Twilio.",
+
+  // Which language a business and a client start in (features/settings/CompanySettings.tsx, features/clients/ClientForm.tsx)
+  "The language your booking form, Client Hub, documents and emails start in. A client can have their own, on their page.": "El idioma en que empiezan tu formulario de reservas, el Portal del cliente, los documentos y los correos. Cada cliente puede tener el suyo, en su página.",
+  "Preferred language": "Idioma preferido",
+  "Their Hub, documents and emails use it.": "Su Portal del cliente, sus documentos y sus correos lo usan.",
+  "The business's language": "El idioma de la empresa",
 } satisfies Catalog;

@@ -8,6 +8,7 @@ import { CATALOG, useSupplier } from "../materials/data";
 import { isOpenProject, useRoofingProjects } from "./flow/projects";
 import styles from "./flow/projects.module.css";
 import { useRoofPackages } from "./packages";
+import { t } from "@/lib/i18n";
 
 export function RoofingTabs() {
   const { pathname } = useLocation();
@@ -18,10 +19,10 @@ export function RoofingTabs() {
   const open = projects.data?.filter((r) => isOpenProject(r.quote)).length;
   const count = (n: number | undefined) => (n ? <span className="badge">{n}</span> : null);
   return (
-    <nav className={`underline-tabs ${styles.tabs}`} aria-label="Roofing">
-      <Link to="/roofing" aria-current={tab === "projects" ? "page" : undefined}>Projects{count(open)}</Link>
-      <Link to="/roofing/packages" aria-current={tab === "packages" ? "page" : undefined}>Packages{count(packages.data?.length)}</Link>
-      {(supplier.data || tab === "catalog") && <Link to={CATALOG} aria-current={tab === "catalog" ? "page" : undefined}>Catalog</Link>}
+    <nav className={`underline-tabs ${styles.tabs}`} aria-label={t("Roofing")}>
+      <Link to="/roofing" aria-current={tab === "projects" ? "page" : undefined}>{t("Projects")}{count(open)}</Link>
+      <Link to="/roofing/packages" aria-current={tab === "packages" ? "page" : undefined}>{t("Packages")}{count(packages.data?.length)}</Link>
+      {(supplier.data || tab === "catalog") && <Link to={CATALOG} aria-current={tab === "catalog" ? "page" : undefined}>{t("Catalog")}</Link>}
     </nav>
   );
 }

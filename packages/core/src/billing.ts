@@ -5,6 +5,7 @@
  *   - time and materials: the hours and materials logged on a job that its invoice can still bill,
  *     and the lines that bill them (the database holds each to one line, 20261104000300).
  */
+import { msg, translator, type Translate } from "./i18n";
 import { lineTotal, toCents, type Amount } from "./money";
 import { dateTag } from "./regional";
 import { localDate } from "./time";
@@ -56,10 +57,16 @@ export function lateFeeCouldApply(
  * The line an invoice carries, on paper and in the Client Hub, so the client is told about the fee
  * before one is added: how much, and when. `money` writes an amount in the business's currency.
  */
-export function lateFeeNotice(fee: LateFee, money: (amount: number) => string): string {
-  const what = fee.type === "flat" ? money(fee.amount) : `${fee.amount}% of the unpaid balance`;
-  const when = fee.grace_days > 0 ? `${fee.grace_days} ${fee.grace_days === 1 ? "day" : "days"} after its due date` : "after its due date";
-  return `A late fee of ${what} is added once if this invoice is still unpaid ${when}.`;
+export function lateFeeNotice(fee: LateFee, money: (amount: number) => string, t: Translate = translator("en")): string {
+  if (fee.type === "flat") {
+    const amount = money(fee.amount);
+    return fee.grace_days > 0
+      ? t.plural(fee.grace_days, { one: "A late fee of {fee} is added once if this invoice is still unpaid {count} day after its due date.", other: "A late fee of {fee} is added once if this invoice is still unpaid {count} days after its due date." }, { fee: amount })
+      : t("A late fee of {fee} is added once if this invoice is still unpaid after its due date.", { fee: amount });
+  }
+  return fee.grace_days > 0
+    ? t.plural(fee.grace_days, { one: "A late fee of {fee}% of the unpaid balance is added once if this invoice is still unpaid {count} day after its due date.", other: "A late fee of {fee}% of the unpaid balance is added once if this invoice is still unpaid {count} days after its due date." }, { fee: fee.amount })
+    : t("A late fee of {fee}% of the unpaid balance is added once if this invoice is still unpaid after its due date.", { fee: fee.amount });
 }
 
 /** The same, as a line of a contract's Payment section (the example section says it when late fees are on). */
@@ -71,7 +78,7 @@ export function lateFeeTerm(fee: LateFee, money: (amount: number) => string): st
 
 /** Said under the setting: the fee is the business's to check against its state's rules. */
 export const LATE_FEE_LAW_NOTE =
-  "States limit late fees: check your state's rules before you set one. With late fees on, each invoice says the fee and when it applies, on paper and in the Client Hub, so clients are told before one is added. If your contract terms have a Payment section, say it there too.";
+  msg("States limit late fees: check your state's rules before you set one. With late fees on, each invoice says the fee and when it applies, on paper and in the Client Hub, so clients are told before one is added. If your contract terms have a Payment section, say it there too.");
 
 /**
  * The day an invoice's late fee goes on (the first day past its grace days), or null when it
@@ -242,3 +249,10 @@ export function workLines(input: { hours: readonly LoggedTime[]; rate: PriceItem
   }
   return lines;
 }
+
+/**
+ * Whether the business attaches the invoice as a PDF to the emails that send it (Settings → Company,
+ * settings.attach_invoice_pdf): off unless it's turned on. The email still carries the link to view
+ * and pay it.
+ */
+export const attachesInvoicePdf = (settings: unknown): boolean => (settings as { attach_invoice_pdf?: unknown } | null)?.attach_invoice_pdf === true;

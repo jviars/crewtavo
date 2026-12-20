@@ -29,13 +29,14 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { backupNight, backupsToKeep, backupWarning, BACKUP_STALE_HOURS, BACKUP_WARN_AGAIN_HOURS, type BackupEntry, type BackupStatus } from "@crewtavo/core";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import { apiKey, stackServices } from "../lib/stack";
 import type { Db } from "../lib/supabase";
 import { storageWritesPaused } from "./storageBucket";
+import { msg } from "@crewtavo/core/i18n";
 
 /** Storage's bucket for the dumps: private, with no policies (the migration makes it). */
 export const BACKUPS_BUCKET = "backups";
@@ -398,7 +399,7 @@ export async function startBackup(env: Env, admin: Db): Promise<{ id: string; fi
   if (storageWritesPaused()) throw new HttpError(409, "Files are moving to new storage. Try again in a few minutes.");
   const { data: id, error } = await admin.rpc("claim_backup", { p_kind: "manual" });
   if (error) throw new Error(error.message);
-  if (!id) throw new HttpError(409, "A backup is being made right now. It shows here when it's done.");
+  if (!id) throw new HttpError(409, msg("A backup is being made right now. It shows here when it's done."));
   const finished = (async () => {
     if (!(await runBackup(admin, instance, id))) return;
     const company = await theCompany(admin);
@@ -455,7 +456,7 @@ export async function backupStatus(env: Env, admin: Db, now = new Date()): Promi
 
 /** "October 6" where the business is, the way its country writes it ("6 October" in the UK). */
 const dayOf = (iso: string, company: { timezone: string; country?: string | null }) =>
-  new Date(iso).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", timeZone: company.timezone });
+  formatter("en", { country: company.country }).date(iso, { month: "long", year: undefined, timeZone: company.timezone });
 
 /**
  * Tells the owners, once, when the night's backup has failed every try, and when there's been no
@@ -513,7 +514,7 @@ export async function openBackup(env: Env, admin: Db, id: string): Promise<{ nam
   const pieces = (await store.list(id)).filter((p) => !p.folder).sort((a, b) => a.name.localeCompare(b.name));
   const size = pieces.reduce((sum, p) => sum + (p.size ?? Number.NaN), 0);
   if (pieces.length !== row.parts || size !== Number(row.bytes)) {
-    throw new HttpError(409, "This backup's file isn't all in storage any more, so it can't be downloaded. Press Back up now to make a new one.");
+    throw new HttpError(409, msg("This backup's file isn't all in storage any more, so it can't be downloaded. Press Back up now to make a new one."));
   }
   let next = 0;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;

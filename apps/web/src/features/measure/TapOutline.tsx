@@ -35,6 +35,7 @@ import { guessPolygons } from "./maskOutline";
 import type { MeasureMapHandle, SpotPicker, ViewImage } from "./MeasureMap";
 import type { LngLat } from "./planAlign";
 import { decode, embed, hasWebGpu, loadSam, pickMask, SAM_GRID, SAM_SIZE, type Embedding, type Prompt, type Sam } from "./samLocal";
+import { msg, t, T } from "@/lib/i18n";
 
 /** What a tap can outline: the takeoff items that are areas. */
 export const TAP_ITEMS = PAVING_ITEMS.filter((i) => i.geometry === "area");
@@ -43,8 +44,14 @@ export const LAWN_TAP = "lawn";
 /** What the banner offers to outline as: a lawn, or the paving items. */
 export interface TapChoice { id: string; name: string }
 /** How the banner and its messages say what's outlined: grass in a yard, or pavement in a lot. */
+const OUTLINE_WORDS = {
+  grass: msg("grass", "tap-outline"), yard: msg("yard", "tap-outline"), pavement: msg("pavement", "tap-outline"), lot: msg("lot", "tap-outline"),
+  lawnLeaveOut: msg("a bed, a patio, the drive", "tap-outline"), pavingLeaveOut: msg("an island, a building, parked cars", "tap-outline"),
+};
 const wordsFor = (item: string | null) =>
-  item === LAWN_TAP ? { surface: "grass", place: "yard", leaveOut: "a bed, a patio, the drive" } : { surface: "pavement", place: "lot", leaveOut: "an island, a building, parked cars" };
+  item === LAWN_TAP
+    ? { surface: t(OUTLINE_WORDS.grass), place: t(OUTLINE_WORDS.yard), leaveOut: t(OUTLINE_WORDS.lawnLeaveOut) }
+    : { surface: t(OUTLINE_WORDS.pavement), place: t(OUTLINE_WORDS.lot), leaveOut: t(OUTLINE_WORDS.pavingLeaveOut) };
 /** Items a whole mapped lot is the likely answer for (a patch or a sidewalk inside one isn't). */
 const LOT_ITEMS = new Set(["asphalt", "sealcoat", "gravel"]);
 /** Too small to be worth a shape, in square feet. */
@@ -230,12 +237,12 @@ export function useTapOutline({
       const key = viewKey();
       if (!fresh && picture.current?.key === key) return picture.current;
       const handle = map.current;
-      if (!handle) throw new Error("The map isn't ready yet.");
+      if (!handle) throw new Error(t("The map isn't ready yet."));
       setStatus("reading");
       const tiles = handle.buildings() ?? [];
       const { imagery: shown, pictureImagery: free } = live.current;
       const view = await handle.viewImage(SAM_SIZE, { whole: true, ...(shown === "google" ? { imagery: await free() } : {}) });
-      if (!view) throw new Error("Couldn't take a picture of the map. Try again.");
+      if (!view) throw new Error(t("Couldn't take a picture of the map. Try again."));
       const [a, b] = [view.at(0, view.canvas.height), view.at(view.canvas.width, 0)];
       const osm: OsmAsk = { answer: lotsAndBuildingsIn([a[0], a[1], b[0], b[1]]).catch(() => null), waited: false, tiles };
       void osm.answer.then((got) => (osm.got = got));
@@ -253,7 +260,7 @@ export function useTapOutline({
     const next = reading.current.catch(() => null).then(async (): Promise<Picture> => {
       const sam = await prepare();
       const handle = map.current;
-      if (!handle) throw new Error("The map isn't ready yet.");
+      if (!handle) throw new Error(t("The map isn't ready yet."));
       setStatus("reading");
       let osm = base?.osm ?? (picture.current?.key === viewKey() ? picture.current.osm : null);
       if (!osm) {
@@ -263,7 +270,7 @@ export function useTapOutline({
       }
       const { imagery: shown, pictureImagery: free } = live.current;
       const view = await handle.viewImage(SAM_SIZE, { bounds, ...(shown === "google" ? { imagery: await free() } : {}) });
-      if (!view) throw new Error("Couldn't take a picture of the map. Try again.");
+      if (!view) throw new Error(t("Couldn't take a picture of the map. Try again."));
       const embedding = await embed(sam, view.canvas);
       setStatus("working");
       return { key: "crop", view, embedding, osm };
@@ -356,7 +363,7 @@ export function useTapOutline({
     try {
       await work();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Couldn't outline that. Try again.");
+      toast.error(error instanceof Error ? error.message : t("Couldn't outline that. Try again."));
     } finally {
       busy.current = false;
       if (mine === run.current) setStatus("ready");
@@ -368,7 +375,7 @@ export function useTapOutline({
     if (!as || now === "box") return;
     const kind = alt || now === "out" ? "out" : "add";
     const base = current();
-    if (kind === "out" && !base) return void toast.info("Outline something first, then tap what to leave out of it.");
+    if (kind === "out" && !base) return void toast.info(t("Outline something first, then tap what to leave out of it."));
     void ask(async () => {
       let p = await read();
       setStatus("working");
@@ -391,7 +398,7 @@ export function useTapOutline({
       }
       // Taking out asks what the thing under the tap is (an island, a row of cars), so the surest guess.
       const { guesses, index } = await guessesFor(p, { points: [{ x, y, positive: true }], box }, { seed: [x, y], prefer: kind === "add" ? "biggest" : "surest", lot: kind === "add" && LOT_ITEMS.has(as), lawn: as === LAWN_TAP });
-      if (index < 0) return void toast.info(`Nothing to outline there. Tap the middle of the ${wordsFor(as).surface}, or drag a box around the ${wordsFor(as).place}.`);
+      if (index < 0) return void toast.info(t("Nothing to outline there. Tap the middle of the {surface}, or drag a box around the {place}.", { ...wordsFor(as) }));
       const pins = [...(base?.pins ?? []), { at, out: kind === "out" }];
       apply({ base, kind, guesses, index, item: base?.item ?? as, pins }, index);
     });
@@ -408,7 +415,7 @@ export function useTapOutline({
       const p = await crop(padBounds([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], 0.12), null);
       const box = padBox([p.view.px(a), p.view.px(b)], p.view.canvas.width, p.view.canvas.height, 0);
       const { guesses, index } = await guessesFor(p, { points: [], box }, { seed: null, prefer: "biggest", lot: LOT_ITEMS.has(as), lawn: as === LAWN_TAP });
-      if (index < 0) return void toast.info(`Nothing to outline in that box. Drag it around the ${wordsFor(as).surface}, a little bigger than the ${wordsFor(as).place}.`);
+      if (index < 0) return void toast.info(t("Nothing to outline in that box. Drag it around the {surface}, a little bigger than the {place}.", { ...wordsFor(as) }));
       const base = current();
       apply({ base, kind: "add", guesses, index, item: base?.item ?? as, pins: base?.pins ?? [] }, index);
       // Next, taps add to it or take out of it.
@@ -423,7 +430,7 @@ export function useTapOutline({
       () => !busy.current && setStatus("ready"),
       (error) => {
         setStatus("ready");
-        toast.error(error instanceof Error ? error.message : "Couldn't get the outlining model ready. Try again.");
+        toast.error(error instanceof Error ? error.message : t("Couldn't get the outlining model ready. Try again."));
       },
     );
   }, []);
@@ -451,7 +458,7 @@ export function useTapOutline({
   }, [map, item, onTap]);
   // In Box, two clicks put a box round a lot, and Outline floats under it once it's finished.
   const pct = progress?.total ? ` ${Math.round((progress.loaded / progress.total) * 100)}%` : "";
-  const label = status === "loading" ? `Getting the model${pct}…` : status === "ready" ? "Outline" : "Outlining…";
+  const label = status === "loading" ? (pct ? t("Getting the model {pct}…", { pct: pct.trim() }) : t("Getting the model…")) : status === "ready" ? t("Outline") : t("Outlining…");
   useEffect(() => {
     const boxing = Boolean(item) && mode === "box";
     map.current?.editBox(boxing ? onBoxChange : null, boxing ? { label, busy: status !== "ready", onClick: () => outlineNow.current() } : null);
@@ -517,17 +524,17 @@ export function padBox(points: Array<[number, number] | number[]>, width: number
 /** What to say when the model can't use the graphics card. Browsers only offer WebGPU to HTTPS pages (and localhost). */
 const slowNote = (slow: "no-webgpu" | "gpu-failed") =>
   slow === "gpu-failed"
-    ? "The graphics card wouldn't run the model, so it's on the processor: about 10 seconds for each new view or box."
+    ? t("The graphics card wouldn't run the model, so it's on the processor: about 10 seconds for each new view or box.")
     : window.isSecureContext
-      ? "This browser has no WebGPU, so the model runs on the processor: about 10 seconds for each new view or box. Chrome, Edge and Safari 26 are fast."
-      : "This page isn't on HTTPS, so the browser keeps the model off the graphics card: about 10 seconds for each new view or box. Open Crewtavo at its https:// address to make it fast.";
+      ? t("This browser has no WebGPU, so the model runs on the processor: about 10 seconds for each new view or box. Chrome, Edge and Safari 26 are fast.")
+      : t("This page isn't on HTTPS, so the browser keeps the model off the graphics card: about 10 seconds for each new view or box. Open Crewtavo at its https:// address to make it fast.");
 
 /** Over the map while tap to outline is on: what it's doing, what taps do, and Done. */
 export function TapBanner({ tap, choices }: { tap: TapOutline; choices: TapChoice[] }) {
   if (!tap.item) return null;
   const { surface, place, leaveOut } = wordsFor(tap.item);
   // One thing to outline (a lawn business's lawn): no menu, and no "as".
-  const as = choices.length > 1 ? " as" : "";
+  const several = choices.length > 1;
   const mb = (bytes: number) => (bytes / 1_000_000).toFixed(1);
   const { status, progress, mode, active } = tap;
   const ready = status === "ready";
@@ -537,40 +544,53 @@ export function TapBanner({ tap, choices }: { tap: TapOutline; choices: TapChoic
       {ready ? <Icon name="sparkle" size={16} /> : <span className="spinner" style={{ width: 16, height: 16 }} />}
       <span className="grow">
         {status === "loading"
-          ? <>Getting the free outlining model{progress?.total ? `: ${mb(progress.loaded)} of ${mb(progress.total)} MB` : ""}. It downloads once, then stays in this browser.</>
+          ? progress?.total
+            ? t("Getting the free outlining model: {loaded} of {total} MB. It downloads once, then stays in this browser.", { loaded: mb(progress.loaded), total: mb(progress.total) })
+            : t("Getting the free outlining model. It downloads once, then stays in this browser.")
           : status === "reading"
-            ? "Reading the aerial in view…"
+            ? t("Reading the aerial in view…")
             : status === "working"
-              ? "Outlining…"
+              ? t("Outlining…")
               : boxed
-                ? <><strong>Drag the corners</strong> to fit the {place}, then press <strong>Outline</strong>.</>
+                ? <T text="<strong>Drag the corners</strong> to fit the {place}, then press <strong>{outline}</strong>." strong={(inner) => <strong>{inner}</strong>} place={place} outline={t("Outline")} />
                 : mode === "box"
-                  ? <><strong>Click two corners</strong> of a box around the {place} to outline it{as}</>
+                  ? <T
+                      text={several ? "<strong>Click two corners</strong> of a box around the {place} to outline it as" : "<strong>Click two corners</strong> of a box around the {place} to outline it"}
+                      strong={(inner) => <strong>{inner}</strong>}
+                      place={place}
+                    />
                   : mode === "out"
-                    ? <><strong>Tap what to leave out</strong> of this outline: {leaveOut}</>
+                    ? <T text="<strong>Tap what to leave out</strong> of this outline: {leaveOut}" strong={(inner) => <strong>{inner}</strong>} leaveOut={leaveOut} />
                     : active
-                      ? <><strong>Tap more</strong> to add to this outline{as ? ", as" : ""}</>
-                      : <><strong>Tap the {surface}</strong> to outline it{as}</>}
+                      ? <T
+                          text={several ? "<strong>Tap more</strong> to add to this outline, as" : "<strong>Tap more</strong> to add to this outline"}
+                          strong={(inner) => <strong>{inner}</strong>}
+                        />
+                      : <T
+                          text={several ? "<strong>Tap the {surface}</strong> to outline it as" : "<strong>Tap the {surface}</strong> to outline it"}
+                          strong={(inner) => <strong>{inner}</strong>}
+                          surface={surface}
+                        />}
       </span>
       {mode !== "out" && choices.length > 1 && (
-        <Select className="select measure-edge" value={tap.item} onChange={(e) => tap.setItem(e.target.value)} aria-label="Outline as">
-          {choices.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+        <Select className="select measure-edge" value={tap.item} onChange={(e) => tap.setItem(e.target.value)} aria-label={t("Outline as")}>
+          {choices.map((i) => <option key={i.id} value={i.id}>{t(i.name)}</option>)}
         </Select>
       )}
-      <div className="segmented measure-tap-modes" role="group" aria-label="What taps do">
-        <button type="button" aria-pressed={mode === "add"} onClick={() => tap.setMode("add")} title="Tap to outline, or to add to the outline">Add</button>
-        <button type="button" aria-pressed={mode === "out"} onClick={() => tap.setMode("out")} disabled={!active} title="Tap to take something out of the outline (or Alt-tap)">Take out</button>
-        <button type="button" aria-pressed={mode === "box"} onClick={() => tap.setMode("box")} title={`Put a box round the ${place}, then press Outline`}>Box</button>
+      <div className="segmented measure-tap-modes" role="group" aria-label={t("What taps do")}>
+        <button type="button" aria-pressed={mode === "add"} onClick={() => tap.setMode("add")} title={t("Tap to outline, or to add to the outline")}>{t("Add")}</button>
+        <button type="button" aria-pressed={mode === "out"} onClick={() => tap.setMode("out")} disabled={!active} title={t("Tap to take something out of the outline (or Alt-tap)")}>{t("Take out")}</button>
+        <button type="button" aria-pressed={mode === "box"} onClick={() => tap.setMode("box")} title={t("Put a box round the {place}, then press {outline}", { place, outline: t("Outline") })}>{t("Box")}</button>
       </div>
-      {boxed && <Button size="sm" onClick={tap.clearBox} disabled={!ready} title="Take the box away to put another">Clear box</Button>}
+      {boxed && <Button size="sm" onClick={tap.clearBox} disabled={!ready} title={t("Take the box away to put another")}>{t("Clear box")}</Button>}
       {tap.resize && mode !== "box" && (
         <>
-          <Button size="sm" onClick={tap.smaller} disabled={!tap.resize.smaller || !ready} title="Use less around the last tap">Smaller</Button>
-          <Button size="sm" onClick={tap.bigger} disabled={!tap.resize.bigger || !ready} title="Use more around the last tap">Bigger</Button>
+          <Button size="sm" onClick={tap.smaller} disabled={!tap.resize.smaller || !ready} title={t("Use less around the last tap")}>{t("Smaller")}</Button>
+          <Button size="sm" onClick={tap.bigger} disabled={!tap.resize.bigger || !ready} title={t("Use more around the last tap")}>{t("Bigger")}</Button>
         </>
       )}
-      {active && <Button size="sm" onClick={tap.newOutline} disabled={!ready} title="Finish this outline; the next tap starts another">New outline</Button>}
-      <Button size="sm" variant="primary" onClick={tap.done} title="Finish, and edit the shapes (Esc)">Done</Button>
+      {active && <Button size="sm" onClick={tap.newOutline} disabled={!ready} title={t("Finish this outline; the next tap starts another")}>{t("New outline")}</Button>}
+      <Button size="sm" variant="primary" onClick={tap.done} title={t("Finish, and edit the shapes (Esc)")}>{t("Done")}</Button>
       {tap.slow && (
         <span className="measure-tap-slow" role="note">
           <Icon name="alert" size={14} />

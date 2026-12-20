@@ -3,6 +3,7 @@
  * signing on the salesperson's iPad, signing for the business afterwards, and the signed copy.
  */
 import { contractInput, contractValues, resolveSections, sectionsHash } from "@crewtavo/core/contracts";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { DEFAULT_TEMPLATE, templateSettings } from "@crewtavo/core/documents";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -638,6 +639,35 @@ describe("the signed copy", () => {
     expect(state.tables.messages![0]!.body).toMatch(/^Ridgeline Roofing: Here's your signed estimate\./);
     expect(state.tables.messages![0]!.body).toContain(KEPT_LINK);
     expect(state.tables.messages![0]!.body).not.toContain("/hub/");
+  });
+
+  it("writes the copy in the client's own language", async () => {
+    roofer({ status: "approved", approval: { name: "Alex Morgan", signature: HOMEOWNER } });
+    (quote().client as Row).locale = "es";
+    setLanguageChoice(true);
+    try {
+      const res = await call(`/quotes/${QUOTE}/send-copy`, { channel: "email" });
+      expect(await res.json()).toMatchObject({ sent: true });
+      const [, message] = sendEmail.mock.calls[0]!;
+      expect(message.subject).toBe("Su estimado firmado de Ridgeline Roofing");
+      expect(message.text).toContain("Hola, Alex:");
+      expect(message.text).toContain("Aquí está su estimado firmado de Ridgeline Roofing. Puede verlo, imprimirlo o guardarlo en cualquier momento:");
+      expect(message.text).toContain("Gracias,\nRidgeline Roofing");
+      expect(message.html).toContain('lang="es');
+
+      sendSms.mockClear();
+      await call(`/quotes/${QUOTE}/send-copy`, { channel: "sms" });
+      expect(sendSms.mock.calls[0]![1].body).toMatch(/^Ridgeline Roofing: Aquí está su estimado firmado\. Puede verlo, imprimirlo o guardarlo en cualquier momento: /);
+      expect(state.tables.messages!.find((m) => m.channel === "sms")!.subject).toBe("Estimado firmado n.º 1042");
+
+      // The answer to the salesperson stays in canonical English; the signed screen translates it
+      // into the visit's language at its display boundary.
+      state.tables.quotes = state.tables.quotes!.map((q) => ({ ...q, client: { ...(q.client as Row), email: null } }));
+      const noEmail = await call(`/quotes/${QUOTE}/send-copy`, { channel: "email" });
+      expect(await noEmail.json()).toMatchObject({ sent: false, reason: "Add an email address for Alex Morgan first." });
+    } finally {
+      setLanguageChoice(false);
+    }
   });
 
   it("isn't texted to a client who texted STOP, but goes to another number", async () => {

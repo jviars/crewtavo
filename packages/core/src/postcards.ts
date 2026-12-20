@@ -7,6 +7,7 @@
  */
 import { renderTemplate, type TemplateVars } from "./automations";
 import { countryCode, countryInText } from "./countries";
+import { msg, t } from "./i18n";
 
 // ---------------------------------------------------------------------------------------------
 // Sizes
@@ -37,9 +38,9 @@ export const BLEED_IN = 0.125;
  * spare. Whether a client's card really fits is backFit's to say, not this number's.
  */
 export const POSTCARD_SIZE_INFO: Record<PostcardSize, { width: number; height: number; label: string; maxMessage: number; fontPt: number }> = {
-  "4x6": { width: 6, height: 4, label: "4 × 6 in", maxMessage: 600, fontPt: 10 },
-  "6x9": { width: 9, height: 6, label: "6 × 9 in", maxMessage: 1300, fontPt: 12 },
-  "6x11": { width: 11, height: 6, label: "6 × 11 in", maxMessage: 1500, fontPt: 12 },
+  "4x6": { width: 6, height: 4, label: msg("4 × 6 in"), maxMessage: 600, fontPt: 10 },
+  "6x9": { width: 9, height: 6, label: msg("6 × 9 in"), maxMessage: 1300, fontPt: 12 },
+  "6x11": { width: 11, height: 6, label: msg("6 × 11 in"), maxMessage: 1500, fontPt: 12 },
 };
 
 /** A card's size with its bleed, as Lob takes the artwork. */
@@ -119,8 +120,9 @@ export function frontResolutionWarning(size: PostcardSize, picture: { width: num
   const r = frontResolution(size, picture);
   if (r.ok) return null;
   const n = (value: number) => value.toLocaleString("en-US");
-  const other = r.sharpAt ? ` It's sharp enough for a ${POSTCARD_SIZE_INFO[r.sharpAt].label} card.` : "";
-  return `This picture is ${n(picture.width)} × ${n(picture.height)} pixels, which prints at about ${r.dpi} dots per inch on a ${POSTCARD_SIZE_INFO[size].label} card. Lob asks for at least ${LOB_MIN_DPI}, which at this size is ${n(r.need.width)} × ${n(r.need.height)} pixels, so it may print soft.${other}`;
+  const base = t("This picture is {width} × {height} pixels, which prints at about {dpi} dots per inch on a {size} card. Lob asks for at least {minDpi}, which at this size is {needWidth} × {needHeight} pixels, so it may print soft.", { width: n(picture.width), height: n(picture.height), dpi: r.dpi, size: t(POSTCARD_SIZE_INFO[size].label), minDpi: LOB_MIN_DPI, needWidth: n(r.need.width), needHeight: n(r.need.height) });
+  if (!r.sharpAt) return base;
+  return t("{base} It's sharp enough for a {size} card.", { base, size: t(POSTCARD_SIZE_INFO[r.sharpAt].label) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -132,11 +134,11 @@ export function frontResolutionWarning(size: PostcardSize, picture: { width: num
  * it's the business's booking form (or its website), which someone can type, not a Client Hub link.
  */
 export const POSTCARD_TOKENS = [
-  { token: "client.first_name", label: "First name" },
-  { token: "client.name", label: "Full name" },
-  { token: "company.name", label: "Your company" },
-  { token: "company.phone", label: "Your phone" },
-  { token: "link", label: "Booking link" },
+  { token: "client.first_name", label: msg("First name") },
+  { token: "client.name", label: msg("Full name") },
+  { token: "company.name", label: msg("Your company") },
+  { token: "company.phone", label: msg("Your phone") },
+  { token: "link", label: msg("Booking link") },
 ] as const;
 
 /** The words a client's card says. */
@@ -233,9 +235,9 @@ export function backFit(size: PostcardSize, message: string): BackFit {
 /** Why a card's message can't be printed, or null. `message` is the words as a client's card says them. */
 export function messageProblem(message: string, size: PostcardSize): string | null {
   const text = message.trim();
-  if (text.length < 10) return "Write the message for the back of the card.";
+  if (text.length < 10) return t("Write the message for the back of the card.");
   const fit = backFit(size, text);
-  if (!fit.fits) return `The message is about ${fit.over} ${fit.over === 1 ? "line" : "lines"} too long for the back of a ${POSTCARD_SIZE_INFO[size].label} card. Shorten it or pick a bigger card.`;
+  if (!fit.fits) return t("The message is about {lines} too long for the back of a {size} card. Shorten it or pick a bigger card.", { lines: t.plural(fit.over, { one: "{count} line", other: "{count} lines" }), size: t(POSTCARD_SIZE_INFO[size].label) });
   return null;
 }
 
@@ -268,15 +270,15 @@ export const ZIP = /^(\d{5})(?:[- ]?(\d{4}))?$/;
  */
 // prettier-ignore
 export const US_STATES: Record<string, string> = {
-  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware",
-  DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa",
-  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota",
-  MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico",
-  NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island",
-  SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington",
-  WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
-  AS: "American Samoa", GU: "Guam", MP: "Northern Mariana Islands", PR: "Puerto Rico", VI: "Virgin Islands",
-  AA: "Armed Forces Americas", AE: "Armed Forces Europe", AP: "Armed Forces Pacific",
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", // i18n-ignore
+  DC: msg("District of Columbia"), FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", // i18n-ignore
+  KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", // i18n-ignore
+  MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", // i18n-ignore
+  NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", // i18n-ignore
+  SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", // i18n-ignore
+  WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming", // i18n-ignore
+  AS: "American Samoa", GU: "Guam", MP: "Northern Mariana Islands", PR: "Puerto Rico", VI: "Virgin Islands", // i18n-ignore
+  AA: "Armed Forces Americas", AE: "Armed Forces Europe", AP: "Armed Forces Pacific", // i18n-ignore
 };
 /** Other ways the same places are written. */
 const STATE_ALIASES: Record<string, string> = { "washington dc": "DC", "washington, dc": "DC", "us virgin islands": "VI", "u s virgin islands": "VI" };
@@ -350,10 +352,10 @@ export const regionNeeded = (country: string | null | undefined): boolean => ["U
  */
 export const postcardsMailHere = (country: string | null | undefined): boolean => (countryCode(country) ?? "US") === "US";
 export const postcardsUsOnly = (country: string | null | undefined): string =>
-  `Postcards are mailed in the US only: Lob sends each card to a US address, and prints your company's address from Settings → Company as the return address, which has to be in the US too. Your business is in ${countryInText(countryCode(country) ?? "US")}.`;
+  t("Postcards are mailed in the US only: Lob sends each card to a US address, and prints your company's address from Settings → Company as the return address, which has to be in the US too. Your business is in {country}.", { country: t(countryInText(countryCode(country) ?? "US")) });
 
 /** Why a marketing email can't go from a company with no complete postal address, and where to add it. */
-export const SENDER_ADDRESS_NEEDED = "Add your company's full postal address in Settings → Company first: every marketing email has to show it. A PO box is fine.";
+export const SENDER_ADDRESS_NEEDED = msg("Add your company's full postal address in Settings → Company first: every marketing email has to show it. A PO box is fine.");
 
 /** Which problem to show when none of a client's addresses can be mailed to: the one most worth fixing. */
 const PROBLEM_RANK: Record<AddressProblem, number> = { bad_state: 3, too_long: 2, outside_us: 1, no_address: 0 };
@@ -373,31 +375,44 @@ export function mailingAddress(billing: LooseAddress, properties: ReadonlyArray<
 export const LEFT_OUT = ["archived", "opted_out", "no_address", "outside_us", "bad_state", "too_long", "same_address"] as const;
 export type LeftOut = (typeof LEFT_OUT)[number];
 export const LEFT_OUT_WORDS: Record<LeftOut, string> = {
-  archived: "archived",
-  opted_out: "opted out of marketing",
-  no_address: "no complete mailing address",
-  outside_us: "an address outside the US",
-  bad_state: "a state that isn't a US state",
-  too_long: "an address line too long to mail",
-  same_address: "at an address another client's card goes to",
+  archived: msg("archived", "left out"),
+  opted_out: msg("opted out of marketing", "left out"),
+  no_address: msg("no complete mailing address", "left out"),
+  outside_us: msg("an address outside the US", "left out"),
+  bad_state: msg("a state that isn't a US state", "left out"),
+  too_long: msg("an address line too long to mail", "left out"),
+  same_address: msg("at an address another client's card goes to", "left out"),
 };
-/** Said after the count as they are ("3 archived"); the rest take "with" ("8 with no complete mailing address"). */
-const LEFT_OUT_PLAIN: ReadonlySet<LeftOut> = new Set(["archived", "opted_out", "same_address"]);
-
 /**
  * How one card per address is chosen, for the page to say: two clients at one address (the same
  * street line, unit and ZIP) get one card, addressed to the one who has been a client longest.
  * public.postcard_audience (20261113001560_postcard_households.sql) does the choosing.
  */
-export const ONE_PER_ADDRESS = "One card goes to each address. When two clients share one, it's addressed to the one who has been your client longest.";
+export const ONE_PER_ADDRESS = msg("One card goes to each address. When two clients share one, it's addressed to the one who has been your client longest.");
 
+/** Each reason's count as a full fragment, so Spanish can agree and carry its own preposition: "1 archivado",
+ * "3 que cancelaron la suscripción al marketing". English is one form everywhere, identical to what the
+ * generic "{count} {word}" / "{count} with {word}" composition wrote; written out because extraction
+ * reads the forms as text. */
+function leftOutFragment(k: LeftOut, n: number): string {
+  const count = n.toLocaleString("en-US");
+  switch (k) {
+    case "archived": return t.plural(n, { one: "{count} archived", other: "{count} archived" }, { count, context: "left out" });
+    case "opted_out": return t.plural(n, { one: "{count} opted out of marketing", other: "{count} opted out of marketing" }, { count, context: "left out" });
+    case "no_address": return t.plural(n, { one: "{count} with no complete mailing address", other: "{count} with no complete mailing address" }, { count, context: "left out" });
+    case "outside_us": return t.plural(n, { one: "{count} with an address outside the US", other: "{count} with an address outside the US" }, { count, context: "left out" });
+    case "bad_state": return t.plural(n, { one: "{count} with a state that isn't a US state", other: "{count} with a state that isn't a US state" }, { count, context: "left out" });
+    case "too_long": return t.plural(n, { one: "{count} with an address line too long to mail", other: "{count} with an address line too long to mail" }, { count, context: "left out" });
+    default: return t.plural(n, { one: "{count} at an address another client's card goes to", other: "{count} at an address another client's card goes to" }, { count, context: "left out" });
+  }
+}
 /** "12 left out: 8 with no complete mailing address, 3 opted out of marketing, 1 archived", or null with none. */
 export function leftOutLine(counts: Partial<Record<LeftOut, number>>): string | null {
   const parts = LEFT_OUT.filter((k) => (counts[k] ?? 0) > 0).sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
   if (!parts.length) return null;
   const total = parts.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
-  const words = parts.map((k) => `${(counts[k] ?? 0).toLocaleString("en-US")} ${LEFT_OUT_PLAIN.has(k) ? LEFT_OUT_WORDS[k] : `with ${LEFT_OUT_WORDS[k]}`}`);
-  return `${total.toLocaleString("en-US")} left out: ${words.join(", ")}`;
+  const words = parts.map((k) => leftOutFragment(k, counts[k] ?? 0));
+  return t.plural(total, { one: "{total} left out: {list}", other: "{total} left out: {list}" }, { total: total.toLocaleString("en-US"), list: words.join(", ") });
 }
 
 /** An address on one line: "12 Oak St, Apt 2, Springfield, IL 62701". */

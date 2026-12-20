@@ -7,6 +7,7 @@
  * and pixel (services/automatedCampaigns.ts). Close pending quotes carries the link as well; only
  * the copies of it that go to a client's contacts don't (`unsubscribe: false`).
  */
+import type { Locale } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { renderEmail } from "../lib/email";
 import { clientLink } from "../lib/links";
@@ -36,6 +37,8 @@ export async function emailClient(
     buttons?: Record<string, string>;
     /** Links written out under their button too, to copy (lib/email.ts renderEmail). */
     showUrls?: readonly string[];
+    /** The message's language, for the footer's Unsubscribe and the page's lang; English when not given. */
+    locale?: Locale;
   },
 ): Promise<SendResult> {
   const unsubscribe = d.unsubscribe === false ? null : await clientLink(env, d.baseUrl, { c: d.companyId, t: "unsub", id: d.client.id });
@@ -54,6 +57,7 @@ export async function emailClient(
         pixel: d.track?.pixel,
         buttons: d.buttons,
         showUrls: d.showUrls,
+        locale: d.locale,
       }),
       replyTo: d.company.email ?? undefined,
       fromName: d.company.name,

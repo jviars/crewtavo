@@ -4,6 +4,7 @@
  * PDF then show the picture saved with it and the sizes. Moving it to another quote or invoice hides
  * it there until someone shows it (a database trigger). Plain edits, so they go straight to Supabase.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -17,6 +18,8 @@ import { supabase, unwrap } from "@/lib/api";
 import { signedUrls } from "@/lib/files";
 import { formatDate, formatNumber } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import { getLocale, t } from "@/lib/i18n";
+import { localizedMeasurementTitle } from "./measurementTitle";
 
 export interface DrawingRow {
   id: string;
@@ -39,10 +42,10 @@ const shownOn = (patch: Patch) => patch.show_on_quote ?? patch.show_on_invoice;
 function toastFor(patch: Patch) {
   const shown = shownOn(patch);
   const where = patch.show_on_quote !== undefined ? "quote" : "invoice";
-  if (shown !== undefined) toast.success(shown ? `Drawing shown on the ${where}` : `Drawing hidden from the client`, { tone: where });
+  if (shown !== undefined) toast.success(shown ? (where === "quote" ? t("Drawing shown on the quote") : t("Drawing shown on the invoice")) : t("Drawing hidden from the client"), { tone: where });
   else if (patch.quote_id || patch.invoice_id) {
     const on = patch.quote_id ? "quote" : "invoice";
-    toast.success(`Drawing added to the ${on}`, { description: `Turn on "Client sees it" to show it there.`, tone: on });
+    toast.success(on === "quote" ? t("Drawing added to the quote") : t("Drawing added to the invoice"), { description: t("Turn on \"Client sees it\" to show it there."), tone: on });
   }
 }
 
@@ -60,15 +63,15 @@ export function usePictures(paths: Array<string | null | undefined>) {
 
 export function sizes(m: Pick<DrawingRow, "total_area_sqft" | "total_length_ft" | "roofing_squares">) {
   return [
-    Number(m.total_area_sqft) > 0 && `${formatNumber(Number(m.total_area_sqft))} sq ft`,
-    Number(m.total_length_ft) > 0 && `${formatNumber(Number(m.total_length_ft))} ft`,
-    m.roofing_squares ? `${m.roofing_squares} squares` : null,
-  ].filter(Boolean).join(" · ") || "No sizes yet";
+    Number(m.total_area_sqft) > 0 && t("{amount} sq ft", { amount: formatNumber(Number(m.total_area_sqft)) }),
+    Number(m.total_length_ft) > 0 && t("{amount} ft", { amount: formatNumber(Number(m.total_length_ft)) }),
+    m.roofing_squares ? t("{amount} squares", { amount: m.roofing_squares }) : null,
+  ].filter(Boolean).join(" · ") || t("No sizes yet");
 }
 
 export function DrawingThumb({ url, title, size = 64 }: { url?: string; title: string; size?: number }) {
   return url ? (
-    <img className="drawing-thumb" src={url} alt={`Map drawing: ${title}`} width={size} height={size} loading="lazy" />
+    <img className="drawing-thumb" src={url} alt={t("Map drawing: {title}", { title })} width={size} height={size} loading="lazy" />
   ) : (
     <span className="drawing-thumb drawing-thumb-empty" style={{ width: size, height: size }} aria-hidden="true"><Icon name="area" size={20} /></span>
   );
@@ -117,7 +120,7 @@ export function ShareDrawing({
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
       toastFor(patch);
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't change that"),
+    onError: (error) => toast.error(error instanceof Error ? translateError(getLocale(), error.message) : t("Couldn't change that")),
   });
   const name = (row: { client: unknown }) => (row.client as { display_name: string } | null)?.display_name;
   const quotes = options.data?.quotes ?? [];
@@ -125,14 +128,14 @@ export function ShareDrawing({
   const quote = quotes.find((q) => q.id === drawing.quote_id);
   const invoice = invoices.find((i) => i.id === drawing.invoice_id);
 
-  if (options.isPending) return <p className="drawing-note">Loading quotes and invoices…</p>;
-  if (options.error) return <p className="field-error">Couldn't load quotes and invoices. <button type="button" className="link-btn" onClick={() => options.refetch()}>Try again</button></p>;
+  if (options.isPending) return <p className="drawing-note">{t("Loading quotes and invoices…")}</p>;
+  if (options.error) return <p className="field-error">{t("Couldn't load quotes and invoices.")} <button type="button" className="link-btn" onClick={() => options.refetch()}>{t("Try again")}</button></p>;
   return (
     <div className="drawing-share">
       {drawing.quote_id ? (
         <Placement
           icon="quote"
-          title={quote ? `On quote #${quote.number}` : "On a quote"}
+          title={quote ? t("On quote #{number}", { number: quote.number }) : t("On a quote")}
           detail={quote?.title}
           to={`/quotes/${drawing.quote_id}`}
           shown={drawing.show_on_quote}
@@ -140,9 +143,9 @@ export function ShareDrawing({
           where="quote"
           onShown={(on) => update.mutate({ show_on_quote: on })}
           more={[
-            { label: "Move it to another quote", icon: "quote", items: quotes.filter((q) => q.id !== drawing.quote_id).map((q) => ({ label: `#${q.number} ${q.title ?? ""}`.trim(), end: clientId ? undefined : name(q), onSelect: () => update.mutate({ quote_id: q.id }) })) },
+            { label: t("Move it to another quote"), icon: "quote", items: quotes.filter((q) => q.id !== drawing.quote_id).map((q) => ({ label: `#${q.number} ${q.title ?? ""}`.trim(), end: clientId ? undefined : name(q), onSelect: () => update.mutate({ quote_id: q.id }) })) },
             { separator: true },
-            { label: "Take it off this quote", icon: "x", onSelect: () => update.mutate({ quote_id: null }) },
+            { label: t("Take it off this quote"), icon: "x", onSelect: () => update.mutate({ quote_id: null }) },
           ]}
         />
       ) : (
@@ -151,7 +154,7 @@ export function ShareDrawing({
       {drawing.invoice_id ? (
         <Placement
           icon="invoice"
-          title={invoice ? `On invoice #${invoice.number}` : "On an invoice"}
+          title={invoice ? t("On invoice #{number}", { number: invoice.number }) : t("On an invoice")}
           detail={invoice?.subject}
           to={`/invoices/${drawing.invoice_id}`}
           shown={drawing.show_on_invoice}
@@ -159,15 +162,15 @@ export function ShareDrawing({
           where="invoice"
           onShown={(on) => update.mutate({ show_on_invoice: on })}
           more={[
-            { label: "Move it to another invoice", icon: "invoice", items: invoices.filter((i) => i.id !== drawing.invoice_id).map((i) => ({ label: `#${i.number}${i.subject ? ` ${i.subject}` : ""}`, end: clientId ? undefined : name(i), onSelect: () => update.mutate({ invoice_id: i.id }) })) },
+            { label: t("Move it to another invoice"), icon: "invoice", items: invoices.filter((i) => i.id !== drawing.invoice_id).map((i) => ({ label: `#${i.number}${i.subject ? ` ${i.subject}` : ""}`, end: clientId ? undefined : name(i), onSelect: () => update.mutate({ invoice_id: i.id }) })) },
             { separator: true },
-            { label: "Take it off this invoice", icon: "x", onSelect: () => update.mutate({ invoice_id: null }) },
+            { label: t("Take it off this invoice"), icon: "x", onSelect: () => update.mutate({ invoice_id: null }) },
           ]}
         />
       ) : (
         <AddTo where="invoice" items={invoices.map((i) => ({ label: `#${i.number}${i.subject ? ` ${i.subject}` : ""}`, end: clientId ? undefined : name(i), onSelect: () => update.mutate({ invoice_id: i.id }) }))} />
       )}
-      {!hasPicture && (drawing.show_on_quote || drawing.show_on_invoice) && <p className="drawing-note" data-tone="warning">No map picture was saved with this drawing, so the client would see the sizes only. Save again to add one.</p>}
+      {!hasPicture && (drawing.show_on_quote || drawing.show_on_invoice) && <p className="drawing-note" data-tone="warning">{t("No map picture was saved with this drawing, so the client would see the sizes only. Save again to add one.")}</p>}
     </div>
   );
 }
@@ -192,7 +195,7 @@ function Placement({ icon, title, detail, to, shown, disabled, where, onShown, m
         {detail && <span>{detail}</span>}
       </div>
       <ClientSees checked={shown} disabled={disabled} where={where} onChange={onShown} />
-      <Menu items={more} label={`More for the ${where}`} triggerClassName="btn btn-sm btn-ghost btn-icon" />
+      <Menu items={more} label={where === "quote" ? t("More for the quote") : t("More for the invoice")} triggerClassName="btn btn-sm btn-ghost btn-icon" />
     </div>
   );
 }
@@ -203,20 +206,20 @@ function AddTo({ where, items }: { where: "quote" | "invoice"; items: MenuEntry[
   return (
     <Menu
       items={items}
-      label={`Add to ${where === "quote" ? "a quote" : "an invoice"}`}
-      title={where === "quote" ? "Add to a quote" : "Add to an invoice"}
+      label={where === "quote" ? t("Add to a quote") : t("Add to an invoice")}
+      title={where === "quote" ? t("Add to a quote") : t("Add to an invoice")}
       align="start"
       triggerClassName="link-btn drawing-add"
-      trigger={<><Icon name="plus" size={14} />{where === "quote" ? "Add to a quote" : "Add to an invoice"}</>}
+      trigger={<><Icon name="plus" size={14} />{where === "quote" ? t("Add to a quote") : t("Add to an invoice")}</>}
     />
   );
 }
 
 function ClientSees({ checked, disabled, where, onChange }: { checked: boolean; disabled: boolean; where: "quote" | "invoice"; onChange: (on: boolean) => void }) {
   return (
-    <label className="switch-row drawing-switch" title={`Whether the client sees the drawing on this ${where}, in the Client Hub and its PDF`}>
-      <span>Client sees it</span>
-      <input type="checkbox" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={`Client sees it on this ${where}`} />
+    <label className="switch-row drawing-switch" title={where === "quote" ? t("Whether the client sees the drawing on this quote, in the Client Hub and its PDF") : t("Whether the client sees the drawing on this invoice, in the Client Hub and its PDF")}>
+      <span>{t("Client sees it")}</span>
+      <input type="checkbox" className="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={where === "quote" ? t("Client sees it on this quote") : t("Client sees it on this invoice")} />
     </label>
   );
 }
@@ -255,60 +258,60 @@ export function DrawingsCard({
       queryClient.invalidateQueries({ queryKey: ["measurements"] });
       toastFor(patch);
     },
-    onError: (error) => toast.error(error instanceof Error ? error.message : "Couldn't change that"),
+    onError: (error) => toast.error(error instanceof Error ? translateError(getLocale(), error.message) : t("Couldn't change that")),
   });
   const rows = drawings.data ?? [];
   const on = rows.filter((m) => m[column] === parentId);
   const others = rows.filter((m) => m[column] !== parentId);
-  const noun = kind === "quote" ? "quote" : "invoice";
 
   const row = (m: DrawingRow, attached: boolean) => {
     const open = `/measure?measurement=${m.id}&${kind}=${parentId}`;
+    const title = localizedMeasurementTitle(m.title);
     return (
       <div key={m.id} className="drawing-row">
         {/* The saved map picture leads the row; a drawing with none (from a report) is its words alone, with no empty tile. */}
-        {m.snapshot_path && <Link to={open} className="drawing-row-thumb" aria-label={`Open ${m.title}`}><DrawingThumb url={pictures.data?.[m.snapshot_path]} title={m.title} size={48} /></Link>}
+        {m.snapshot_path && <Link to={open} className="drawing-row-thumb" aria-label={t("Open {title}", { title })}><DrawingThumb url={pictures.data?.[m.snapshot_path]} title={title} size={48} /></Link>}
         <div className="drawing-row-body">
-          <Link to={open} className="drawing-row-title">{m.title}</Link>
+          <Link to={open} className="drawing-row-title">{title}</Link>
           <span className="drawing-row-meta">{sizes(m)} · {formatDate(m.created_at)}</span>
           {attached && editable && (
             <label className="switch-row drawing-switch">
               <input type="checkbox" className="switch" checked={m[shownKey]} disabled={update.isPending} onChange={(e) => update.mutate({ id: m.id, patch: { [shownKey]: e.target.checked } })} />
-              Client sees it
+              {t("Client sees it")}
             </label>
           )}
-          {attached && !editable && m[shownKey] && <StatusPill label="Client sees it" tone="good" />}
-          {attached && m[shownKey] && !m.snapshot_path && <span className="drawing-row-meta" data-tone="warning">No picture saved; the client sees the sizes only.</span>}
+          {attached && !editable && m[shownKey] && <StatusPill label={t("Client sees it")} tone="good" />}
+          {attached && m[shownKey] && !m.snapshot_path && <span className="drawing-row-meta" data-tone="warning">{t("No picture saved; the client sees the sizes only.")}</span>}
           {rowExtra?.(m)}
         </div>
         {editable && (attached ? (
           <Menu
             triggerClassName="btn btn-sm btn-ghost btn-icon"
-            label="Drawing actions"
-            title={m.title}
+            label={t("Drawing actions")}
+            title={title}
             items={[
-              { label: "Open the drawing", icon: "area", onSelect: () => navigate(open) },
+              { label: t("Open the drawing"), icon: "area", onSelect: () => navigate(open) },
               { separator: true },
-              { label: `Take off this ${noun}`, icon: "x", onSelect: () => update.mutate({ id: m.id, patch: { [column]: null } }) },
+              { label: kind === "quote" ? t("Take off this quote") : t("Take off this invoice"), icon: "x", onSelect: () => update.mutate({ id: m.id, patch: { [column]: null } }) },
             ]}
           />
         ) : (
-          <Button size="sm" onClick={() => update.mutate({ id: m.id, patch: { [column]: parentId } })} loading={update.isPending && update.variables?.id === m.id}>Add to {noun}</Button>
+          <Button size="sm" onClick={() => update.mutate({ id: m.id, patch: { [column]: parentId } })} loading={update.isPending && update.variables?.id === m.id}>{kind === "quote" ? t("Add to quote") : t("Add to invoice")}</Button>
         ))}
       </div>
     );
   };
 
   return (
-    <Section title="Drawings" count={on.length || undefined} className="drawings" action={<Link to={measureUrl}><Icon name="area" size={14} />Measure</Link>}>
-      {drawings.isPending && <span className="drawing-note">Loading…</span>}
-      {drawings.error && <span className="field-error">Couldn't load drawings. <button type="button" className="link-btn" onClick={() => drawings.refetch()}>Try again</button></span>}
+    <Section title={t("Drawings")} count={on.length || undefined} className="drawings" action={<Link to={measureUrl}><Icon name="area" size={14} />{t("Measure")}</Link>}>
+      {drawings.isPending && <span className="drawing-note">{t("Loading…")}</span>}
+      {drawings.error && <span className="field-error">{t("Couldn't load drawings.")} <button type="button" className="link-btn" onClick={() => drawings.refetch()}>{t("Try again")}</button></span>}
       {/* One quiet line: "Measure" above is the way to make one. */}
-      {drawings.data && !rows.length && <EmptyState inline title="No drawings yet" />}
+      {drawings.data && !rows.length && <EmptyState inline title={t("No drawings yet")} />}
       {on.length > 0 && <div className="drawing-list">{on.map((m) => row(m, true))}</div>}
       {editable && others.length > 0 && (
         <>
-          <span className="drawing-group-label">{on.length ? "More for this client" : `Drawings for this client you can add to the ${noun}`}</span>
+          <span className="drawing-group-label">{on.length ? t("More for this client") : kind === "quote" ? t("Drawings for this client you can add to the quote") : t("Drawings for this client you can add to the invoice")}</span>
           <div className="drawing-list">{others.map((m) => row(m, false))}</div>
         </>
       )}

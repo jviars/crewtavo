@@ -8,8 +8,6 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { MapKeys } from "@crewtavo/core/imagery";
 import { cutOut, lineLengthM, mergePolygons, mToFt, polygonAreaM2, roundCoordinates, sqmToSqft, type Feature, type Position } from "@crewtavo/core/geo";
-import { PAVING_ITEMS } from "@crewtavo/core/paving";
-import { LAWN_ITEMS } from "@crewtavo/core/lawn";
 import maplibregl, { type GeoJSONSource, type ImageSource, type LayerSpecification, type Map as MapLibreMap, type Marker, type StyleSpecification } from "maplibre-gl";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import {
@@ -30,6 +28,8 @@ import { googleViewport, KeyError, OVERLAYS, overlaySource, rasterSource, type I
 import { fromMercator, toMercator, type Corners, type LngLat } from "./planAlign";
 import { drawable } from "./reopen";
 import { drawSheet, feetPerPixel, type SheetInfo } from "./takeoffSheet";
+import { translator, type Translate } from "@crewtavo/core/i18n";
+import { browserOrSpanish, msg, t } from "@/lib/i18n";
 
 export type Tool = "polygon" | "cutout" | "linestring" | "point" | "select";
 /** The geometry each drawing mode makes; anything else in its layer (closing and snapping points) is a guide. */
@@ -137,8 +137,10 @@ export interface MeasureMapProps {
   /** Bump to load the imagery again (after it failed). */
   imageryRevision?: number;
   keys: MapKeys;
-  /** Each shape's name for its label on the map. */
+  /** Each shape's typed name; blank when it uses the generated one. */
   labels: Record<string, string>;
+  /** The generated name for each shape, numbered with its roof-edge or takeoff item. */
+  generatedNames: Record<string, string>;
   /** Sizes for the labels when they differ from the shape's own: areas after cutouts, what each cutout took out, roof edges at true length. */
   values?: Record<string, number>;
   /** A line under a shape's size on the map ("11 stalls" on a stall row). */
@@ -156,7 +158,7 @@ export interface MeasureMapProps {
   onSelect: (id: string | null) => void;
   onMoved: (center: { lng: number; lat: number }, zoom: number) => void;
   /** The imagery isn't loading (server down, key refused); the page offers another. */
-  onImageryTrouble: (id: ImageryId, message: string) => void;
+  onImageryTrouble: (id: ImageryId, problem: "loading" | "setup" | { message: string }) => void;
   onHistory?: (canUndo: boolean, canRedo: boolean) => void;
   onStreetMap?: (available: boolean) => void;
   /** Room taken by things floating over the map (a side panel), so centering and fitting leave it out. */
@@ -167,8 +169,8 @@ export interface MeasureMapProps {
 const PALETTE = ["#22c55e", "#f59e0b", "#38bdf8", "#f472b6", "#a78bfa", "#facc15", "#fb7185", "#2dd4bf", "#f97316", "#60a5fa"];
 const OPENFREEMAP = "https://tiles.openfreemap.org/styles/liberty";
 const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
-const LABEL_FONT = ["Noto Sans Bold"];
-const LABEL_REGULAR = ["Noto Sans Regular"];
+const LABEL_FONT = ["Noto Sans Bold"]; // i18n-ignore: the fontstack names are part of the map tiles' font files.
+const LABEL_REGULAR = ["Noto Sans Regular"]; // i18n-ignore
 /** Terra Draw's handlers for the mode in use, as its adapter keeps them: what a real click or key goes through. */
 type ModeCallbacks = {
   onClick(e: { lng: number; lat: number; containerX: number; containerY: number; button: "left"; heldKeys: string[]; isContextMenu: boolean }): void;
@@ -196,7 +198,7 @@ function chipImage(fill: string) {
 const SPARKLE = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">${PHOSPHOR.sparkle.bold}</svg>`;
 const CUT_COLOR = "#ef4444";
 
-const kindOf = (mode: string, type: string): Shape["kind"] => (mode === "cutout" ? "Cutout" : type === "Polygon" ? "Area" : type === "LineString" ? "Length" : "Count");
+const kindOf = (mode: string, type: string): Shape["kind"] => (mode === "cutout" ? "Cutout" : type === "Polygon" ? "Area" : type === "LineString" ? "Length" : "Count"); // i18n-ignore: the shape kinds are the drawing's own values, not shown as they are.
 
 export function shapeValue(geometry: Feature["geometry"]): number {
   if (!geometry) return 0;
@@ -209,23 +211,25 @@ export function shapeValue(geometry: Feature["geometry"]): number {
  * Names for unnamed shapes, numbered within their kind: Area 1, Area 2, Cutout 1, Line 1, Count 1.
  * A line marked as a roof edge is named for it: Eave 1, Rake 1; a paving item too: Asphalt 1, Stall row 1.
  */
-export function defaultNames(shapes: Array<Pick<Shape, "id" | "kind"> & { edge?: string | null; itemName?: string | null }>): Record<string, string> {
+const KIND_WORDS: Record<Shape["kind"], string> = { Area: msg("Area", "measure"), Length: msg("Line", "measure"), Count: msg("Count", "measure"), Cutout: msg("Cutout") };
+const EDGE_WORDS: Record<string, string> = { eave: msg("Eave", "measure"), rake: msg("Rake", "measure"), ridge: msg("Ridge", "measure"), hip: msg("Hip", "measure"), valley: msg("Valley", "measure") };
+
+export function defaultNames(shapes: Array<Pick<Shape, "id" | "kind"> & { edge?: string | null; itemName?: string | null }>, useT: Translate = t): Record<string, string> {
   const seen: Record<string, number> = {};
   return Object.fromEntries(shapes.map((s) => {
-    const word = s.itemName ? s.itemName : s.kind === "Length" && s.edge ? s.edge[0].toUpperCase() + s.edge.slice(1) : s.kind === "Length" ? "Line" : s.kind;
+    const word = s.itemName ? useT(s.itemName) : s.kind === "Length" && s.edge && EDGE_WORDS[s.edge] ? useT(EDGE_WORDS[s.edge]) : useT(KIND_WORDS[s.kind]);
     seen[word] = (seen[word] ?? 0) + 1;
     return [s.id, `${word} ${seen[word]}`];
   }));
 }
-const MADE_UP = new RegExp(`^(Area|Cutout|Line|Length|Count|Eave|Rake|Ridge|Hip|Valley|${[...PAVING_ITEMS, ...LAWN_ITEMS].map((i) => i.name).join("|")}) \\d+$`);
-/** A name we made up rather than one someone typed (so reopening a drawing renumbers it). */
-export const isDefaultName = (name: string) => MADE_UP.test(name.trim());
 
+/** The same generated names in English: how every drawing saved before Spanish was written. */
+export const englishDefaultNames = (shapes: Parameters<typeof defaultNames>[0]) => defaultNames(shapes, translator("en"));
 export function formatShapeValue(kind: Shape["kind"], value: number): string {
-  const n = (v: number, d = 0) => v.toLocaleString(undefined, { maximumFractionDigits: d });
-  if (kind === "Cutout") return `−${n(value)} sq ft`;
-  if (kind === "Area") return value >= 43_560 ? `${n(value)} sq ft · ${n(value / 43_560, 2)} ac` : `${n(value)} sq ft`;
-  if (kind === "Length") return `${n(value, value < 100 ? 1 : 0)} ft`;
+  const n = (v: number, d = 0) => v.toLocaleString(browserOrSpanish(), { maximumFractionDigits: d });
+  if (kind === "Cutout") return t("−{amount} sq ft", { amount: n(value) });
+  if (kind === "Area") return value >= 43_560 ? t("{amount} sq ft · {acres} ac", { amount: n(value), acres: n(value / 43_560, 2) }) : t("{amount} sq ft", { amount: n(value) });
+  if (kind === "Length") return t("{amount} ft", { amount: n(value, value < 100 ? 1 : 0) });
   return "";
 }
 
@@ -430,7 +434,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
           pitchWithRotate: false,
         });
       } catch {
-        live.current.onFailed("This browser can't show the map (WebGL is turned off or not supported). Try an up-to-date Chrome, Edge, Safari or Firefox, or turn on hardware acceleration.");
+        live.current.onFailed(t("This browser can't show the map (WebGL is turned off or not supported). Try an up-to-date Chrome, Edge, Safari or Firefox, or turn on hardware acceleration."));
         return;
       }
       mapRef.current = map;
@@ -460,7 +464,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
         // Many failed tiles and none loaded since the imagery or the view changed: it's down.
         if (t.errors >= 6 && t.loaded === 0 && Date.now() - t.since < 30_000) {
           t.since = 0;
-          live.current.onImageryTrouble(live.current.imagery, "isn't loading right now");
+          live.current.onImageryTrouble(live.current.imagery, "loading");
         }
       });
       map.on("data", (e: { sourceId?: string; tile?: unknown }) => {
@@ -681,7 +685,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
     // Handles on the corners: dragging one moves it, with the opposite corner staying put.
     box.handles = boxCorners(box.a, at).map((corner, i) => {
       const handle = document.createElement("div");
-      handle.setAttribute("aria-label", "Corner of the box: drag to fit");
+      handle.setAttribute("aria-label", t("Corner of the box: drag to fit"));
       Object.assign(handle.style, {
         width: "16px", height: "16px", borderRadius: "4px", border: "2.5px solid #16a34a", background: "#fff",
         boxShadow: "0 1px 4px rgba(0, 0, 0, 0.45)", cursor: i % 2 ? "nesw-resize" : "nwse-resize", touchAction: "none",
@@ -751,7 +755,8 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
         const a = points[i];
         const ft = mToFt(lineLengthM([a, b]));
         if (ft < 3) return [];
-        const text = `${ft < 10 ? ft.toFixed(1) : Math.round(ft).toLocaleString()} ft`;
+        const amount = ft < 10 ? (browserOrSpanish() ? ft.toLocaleString(browserOrSpanish(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : ft.toFixed(1)) : Math.round(ft).toLocaleString(browserOrSpanish());
+        const text = t("{amount} ft", { amount });
         return [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, properties: { text } }];
       });
     });
@@ -775,13 +780,12 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
     const source = mapRef.current?.getSource("measure-labels") as GeoJSONSource | undefined;
     if (!source) return;
     let count = 0;
-    const names = defaultNames(shapesRef.current);
     const cuts = shapesRef.current.filter((s) => s.kind === "Cutout" && s.geometry).map((s) => s.geometry!);
     const features = shapesRef.current.flatMap((s) => {
       // An area with a hole in its middle (the house) gets its label off to the side, in the yard.
       const at = s.kind === "Area" && cuts.length && s.geometry ? labelInside(cutOut(s.geometry, cuts) as number[][][][]) : labelPoint(s.geometry);
       if (!at) return [];
-      const name = live.current.labels[s.id]?.trim() || names[s.id];
+      const name = live.current.labels[s.id]?.trim() || live.current.generatedNames[s.id];
       const note = live.current.notes?.[s.id];
       const size = formatShapeValue(s.kind, live.current.values?.[s.id] ?? s.value);
       const properties = s.kind === "Count" ? { name: String(++count), value: "", kind: s.kind } : { name, value: `  ${[size, note].filter(Boolean).join(" · ")}`, kind: s.kind };
@@ -798,7 +802,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
     try {
       source = await rasterSource(id, live.current.keys);
     } catch (error) {
-      if (token === imageryToken.current) live.current.onImageryTrouble(id, error instanceof KeyError ? error.message : "couldn't be set up");
+      if (token === imageryToken.current) live.current.onImageryTrouble(id, error instanceof KeyError ? { message: error.message } : "setup");
       return;
     }
     if (token !== imageryToken.current || !mapRef.current) return;
@@ -885,7 +889,7 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
     if (map?.getLayer("measure-labels")) map.easeTo({ padding, duration: 250 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [padding.top, padding.right, padding.bottom, padding.left]);
-  useEffect(paintLabels, [props.labels, props.values, props.notes]);
+  useEffect(paintLabels, [props.labels, props.generatedNames, props.values, props.notes]);
   // A shape given an item (or a new one) is redrawn in its color, and its fill follows.
   useEffect(() => {
     const draw = drawRef.current;
@@ -1184,7 +1188,10 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
       for (const p of list) {
         const el = document.createElement("div");
         el.textContent = p.label;
-        el.setAttribute("aria-label", `${p.tone === "plan" ? "Spot on the plan" : p.tone === "out" ? "Left out" : "Spot on the map"} ${p.label}`);
+        el.setAttribute(
+          "aria-label",
+          p.tone === "plan" ? t("Spot on the plan {label}", { label: p.label }) : p.tone === "out" ? t("Left out {label}", { label: p.label }) : t("Spot on the map {label}", { label: p.label }),
+        );
         Object.assign(el.style, {
           width: "26px", height: "26px", display: "grid", placeItems: "center", borderRadius: "50%", border: "2px solid #fff",
           background: p.tone === "plan" ? "#2563eb" : p.tone === "out" ? "#dc2626" : "#16a34a", color: "#fff", font: "700 13px/1 system-ui, sans-serif",
@@ -1202,5 +1209,5 @@ export const MeasureMap = forwardRef<MeasureMapHandle, MeasureMapProps>(function
     },
   }));
 
-  return <div ref={el} className="measure-map" role="application" aria-label="Map for drawing measurements" />;
+  return <div ref={el} className="measure-map" role="application" aria-label={t("Map for drawing measurements")} />;
 });

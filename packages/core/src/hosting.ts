@@ -8,6 +8,7 @@
  * worked out from the project, and plans, credit, the card and the usage limit open Railway's own
  * pages (`links`).
  */
+import { msg } from "./i18n";
 
 export type RailwayPlan = "trial" | "free" | "hobby" | "pro";
 
@@ -27,12 +28,12 @@ export const RAILWAY_TRIAL = { days: 30, credit: 5 };
  * photos and files can move to (FILES_BUCKET).
  */
 export const RAILWAY_SERVICES: Record<string, string> = {
-  crewtavo: "The app",
-  db: "Database",
-  storage: "Photos and files",
-  auth: "Sign-in",
-  rest: "Data access",
-  files: "Photos and files (bucket)",
+  crewtavo: msg("The app"),
+  db: msg("Database"),
+  storage: msg("Photos and files"),
+  auth: msg("Sign-in"),
+  rest: msg("Data access"),
+  files: msg("Photos and files (bucket)"),
 };
 
 export const serviceLabel = (name: string) => RAILWAY_SERVICES[name] ?? name;

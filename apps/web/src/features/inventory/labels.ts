@@ -134,6 +134,7 @@ function drawLabel(label: Label, x: number, y: number, sheet: Sheet) {
   const room = x + sheet.labelWidth - pad - tx;
   let ty = y + sheet.labelHeight - pad - 9;
   const text = (font: "F1" | "F2", size: number, words: string) => {
+    // i18n-ignore: PDF drawing operators, not words anyone reads
     out += `BT /${font} ${size} Tf ${n(tx)} ${n(ty)} Td ${pdfString(words)} Tj ET\n`;
   };
   for (const line of wrap(label.title, room, 9.5, true, 2)) {
@@ -171,15 +172,19 @@ export function labelsPdf(labels: readonly Label[], paper: Paper, skip = 0): Uin
         .join(""),
     );
   }
+  // i18n-ignore: PDF object syntax, not words anyone reads
   const objects: string[] = [
     "<< /Type /Catalog /Pages 2 0 R >>",
+    // i18n-ignore: PDF object syntax, not words anyone reads
     `<< /Type /Pages /Kids [${pages.map((_, i) => `${6 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
     "<< /Producer (Crewtavo) >>",
   ];
   pages.forEach((content, i) => {
+    // i18n-ignore: PDF object syntax, not words anyone reads
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n(sheet.width)} ${n(sheet.height)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + i * 2} 0 R >>`);
+    // i18n-ignore: PDF object syntax, not words anyone reads
     objects.push(`<< /Length ${content.length} >>\nstream\n${content}endstream`);
   });
   // Every character is one byte (Windows Latin 1), so a string's length is its size in bytes.

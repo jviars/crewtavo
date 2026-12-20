@@ -8,6 +8,8 @@ import { HTTPException } from "hono/http-exception";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppEnv, Env } from "../src/env";
 import { memoryDb, type MemoryDb } from "./fixtures/memoryDb";
+import { isLocale, translator } from "@crewtavo/core/i18n";
+import { requestTranslator } from "../src/lib/http";
 
 const world = vi.hoisted(() => ({
   db: null as unknown as MemoryDb,
@@ -44,7 +46,16 @@ vi.mock("../src/lib/auth", async (original) => {
 
 const { metrics } = await import("../src/routes/metrics");
 const { every, TOO_MUCH } = await import("../src/services/scorecards");
-const app = new Hono<AppEnv>().route("/api", metrics);
+// Every request the server answers has its language set first (app.ts); these routes read it.
+const app = new Hono<AppEnv>();
+app.use(async (c, next) => {
+  const asked = c.req.header("x-crewtavo-locale");
+  const t = translator(isLocale(asked) ? asked : null);
+  c.set("locale", t.locale);
+  c.set("t", requestTranslator(c.req.path, t));
+  await next();
+});
+app.route("/api", metrics);
 app.onError((error, c) => (error instanceof HTTPException ? c.json({ error: error.message }, error.status) : c.json({ error: String(error) }, 500)));
 const env = {} as Env;
 const get = (query: string) => app.request(`/api/metrics/scorecards?${query}`, {}, env);

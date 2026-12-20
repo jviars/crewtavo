@@ -36,10 +36,12 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { undoable } from "@/lib/undo";
 import styles from "./Presence.module.css";
-import t from "./Tabs.module.css";
+import tabs from "./Tabs.module.css";
 import { ShareElsewhere } from "./ShareElsewhere";
 import { SocialComposer, type ComposerStart } from "./SocialComposer";
 import { CHECK_WORDS, networkChoices, networkLine, postSummary, socialKey, sourceWords, useSocialPosts, useSocialState, whenWords, type SocialPost, type SocialState } from "./socialData";
+import { msg, t, T } from "@/lib/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 
 export function Social() {
   const session = useSession();
@@ -123,15 +125,15 @@ function NextTwoWeeks({ state, upcoming, done, nothing, onNew, onEdit, highlight
   const byDay = new Map<string, number>();
   for (const p of rows) if (p.status === "scheduled" && p.scheduled_for) byDay.set(dateIn(p.scheduled_for, tz), (byDay.get(dateIn(p.scheduled_for, tz)) ?? 0) + 1);
   const days = Array.from({ length: DAYS_SHOWN }, (_, i) => addDaysIso(today, i));
-  const lastWords = last ? `Your last post went out ${formatDate(last.finished_at ?? last.created_at)}, ${timeAgo(last.finished_at ?? last.created_at)}.` : null;
+  const lastWords = last ? t("Your last post went out {when}, {ago}.", { when: formatDate(last.finished_at ?? last.created_at), ago: timeAgo(last.finished_at ?? last.created_at) }) : null;
   return (
-    <Section title="The next two weeks" action={rows.length > 0 && <Button icon="plus" onClick={onNew}>New post</Button>}>
-      <div className={t.days} role="list" aria-label={`Posts set for ${formatDate(days[0]!)} to ${formatDate(days[DAYS_SHOWN - 1]!)}`}>
+    <Section title={t("The next two weeks")} action={rows.length > 0 && <Button icon="plus" onClick={onNew}>{t("New post")}</Button>}>
+      <div className={tabs.days} role="list" aria-label={t("Posts set for {from} to {to}", { from: formatDate(days[0]!), to: formatDate(days[DAYS_SHOWN - 1]!) })}>
         {days.map((day) => {
           const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
           const n = byDay.get(day) ?? 0;
           return (
-            <div key={day} role="listitem" className={t.day} data-today={day === today || undefined} data-weekend={weekday === 0 || weekday === 6 || undefined} aria-label={`${formatDate(day)}${n ? `, ${n === 1 ? "1 post" : `${n} posts`}` : ""}`}>
+            <div key={day} role="listitem" className={tabs.day} data-today={day === today || undefined} data-weekend={weekday === 0 || weekday === 6 || undefined} aria-label={n ? t("{day}, {posts}", { day: formatDate(day), posts: t.plural(n, { one: "{count} post", other: "{count} posts" }) }) : formatDate(day)}>
               <span>{weekdayName(weekday, "short")}</span>
               <b>{Number(day.slice(8))}</b>
               <i aria-hidden>{Array.from({ length: Math.min(n, 3) }, (_, k) => <em key={k} />)}</i>
@@ -141,19 +143,19 @@ function NextTwoWeeks({ state, upcoming, done, nothing, onNew, onEdit, highlight
       </div>
       {upcoming.isPending ? <SectionSkeleton rows={2} /> : upcoming.error ? <ErrorState compact error={upcoming.error} onRetry={() => upcoming.refetch()} /> : rows.length ? (
         <>
-          <div className={t.posts} style={{ marginTop: 20 }}>
+          <div className={tabs.posts} style={{ marginTop: 20 }}>
             {rows.map((post) => <PostCard key={post.id} post={post} state={state} onEdit={onEdit} highlight={highlight === post.id} />)}
           </div>
-          {upcoming.hasNextPage && <ListFoot more={{ onClick: () => upcoming.fetchNextPage(), loading: upcoming.isFetchingNextPage }}>Showing {rows.length}</ListFoot>}
+          {upcoming.hasNextPage && <ListFoot more={{ onClick: () => upcoming.fetchNextPage(), loading: upcoming.isFetchingNextPage }}>{t("Showing {count}", { count: rows.length })}</ListFoot>}
         </>
       ) : (
-        <div className={t.slot}>
+        <div className={tabs.slot}>
           <span>
             {nothing
-              ? "Nothing planned. Connect Facebook & Instagram to post here; you can still download photos and share them anywhere."
-              : lastWords ? `Nothing planned. ${lastWords}` : "Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later."}
+              ? t("Nothing planned. Connect Facebook & Instagram to post here; you can still download photos and share them anywhere.")
+              : lastWords ? t("Nothing planned. {last}", { last: lastWords }) : t("Nothing planned. Post job photos, a 4 or 5-star review or an update, now or later.")}
           </span>
-          <Button icon="plus" onClick={onNew}>Plan a post</Button>
+          <Button icon="plus" onClick={onNew}>{t("Plan a post")}</Button>
         </div>
       )}
     </Section>
@@ -163,21 +165,21 @@ function NextTwoWeeks({ state, upcoming, done, nothing, onNew, onEdit, highlight
 /** Posts that went, or tried to, as cards with their pictures, newest first. */
 function Posted({ state, posts, onEdit, highlight }: { state: SocialState; posts: Posts; onEdit: (post: SocialPost) => void; highlight: string | null }) {
   const rows = postsOf(posts);
-  if (posts.isPending) return <Section title="Posted"><SectionSkeleton rows={2} /></Section>;
+  if (posts.isPending) return <Section title={t("Posted")}><SectionSkeleton rows={2} /></Section>;
   if (posts.error) return <ErrorState error={posts.error} onRetry={() => posts.refetch()} />;
   if (!rows.length) return null;
   return (
-    <Section title="Posted" count={posts.hasNextPage ? undefined : rows.length}>
-      <div className={t.posts}>
+    <Section title={t("Posted")} count={posts.hasNextPage ? undefined : rows.length}>
+      <div className={tabs.posts}>
         {rows.map((post) => <PostCard key={post.id} post={post} state={state} onEdit={onEdit} highlight={highlight === post.id} />)}
       </div>
-      {posts.hasNextPage && <ListFoot more={{ onClick: () => posts.fetchNextPage(), loading: posts.isFetchingNextPage }}>Showing {rows.length}</ListFoot>}
+      {posts.hasNextPage && <ListFoot more={{ onClick: () => posts.fetchNextPage(), loading: posts.isFetchingNextPage }}>{t("Showing {count}", { count: rows.length })}</ListFoot>}
     </Section>
   );
 }
 
 /** A network's mark: posts to "google" go on the Business Profile, so they get its logo, not the G. */
-const networkMark = (network: string) => (network === "google" ? "Google Business Profile" : network);
+const networkMark = (network: string) => (network === "google" ? t("Google Business Profile") : network);
 
 function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state: SocialState; onEdit: (post: SocialPost) => void; highlight: boolean }) {
   const session = useSession();
@@ -188,14 +190,14 @@ function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state:
     meta: { inline: true },
     mutationFn: (action: { kind: "cancel" | "retry" } | { kind: "resolve"; network: Network; posted: boolean }) =>
       action.kind === "resolve" ? api.post(`/social/posts/${post.id}/networks/${action.network}/resolve`, { posted: action.posted }) : api.post(`/social/posts/${post.id}/${action.kind}`),
-    onSuccess: (_, action) => toast.success(action.kind === "cancel" ? "Post cancelled" : action.kind === "retry" ? "Posting again" : "posted" in action && action.posted ? "Marked as posted" : "Posting it again"),
+    onSuccess: (_, action) => toast.success(action.kind === "cancel" ? t("Post cancelled") : action.kind === "retry" ? t("Posting again") : "posted" in action && action.posted ? t("Marked as posted") : t("Posting it again")),
     onSettled: refresh,
   });
   const remove = useMutation({ meta: { inline: true }, mutationFn: () => api.delete(`/social/posts/${post.id}`), onSettled: refresh });
   const key = [...socialKey(session.company.id), "posts", "upcoming"];
   const deleteDraft = () =>
     undoable({
-      title: "Draft deleted",
+      title: t("Draft deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<{ pages: Array<{ posts: SocialPost[]; more: boolean }>; pageParams: unknown[] }>(key, (old) => old && { ...old, pages: old.pages.map((p) => ({ ...p, posts: p.posts.filter((x) => x.id !== post.id) })) });
@@ -204,10 +206,10 @@ function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state:
       commit: () => remove.mutateAsync(),
     });
   const cancel = async () => {
-    if (await confirm({ title: "Cancel this post?", body: post.status === "posting" ? "Where it hasn't gone yet, it won't." : "It won't post. You can't undo this.", confirmLabel: "Cancel post", cancelLabel: "Keep it", danger: true })) act.mutate({ kind: "cancel" });
+    if (await confirm({ title: t("Cancel this post?"), body: post.status === "posting" ? t("Where it hasn't gone yet, it won't.") : t("It won't post. You can't undo this."), confirmLabel: t("Cancel post"), cancelLabel: t("Keep it"), danger: true })) act.mutate({ kind: "cancel" });
   };
   const resolve = async (network: Network, posted: boolean) => {
-    if (!posted && !(await confirm({ title: `Post it to ${NETWORK_NAMES[network]} again?`, body: "Only if it isn't there: otherwise it posts twice.", confirmLabel: "Post it" }))) return;
+    if (!posted && !(await confirm({ title: t("Post it to {network} again?", { network: NETWORK_NAMES[network] }), body: t("Only if it isn't there: otherwise it posts twice."), confirmLabel: t("Post it") }))) return;
     act.mutate({ kind: "resolve", network, posted });
   };
   const summary = postSummary(post);
@@ -225,46 +227,46 @@ function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state:
   const failed = act.error ?? remove.error;
   // Posted says itself in its date; every other state wears its pill.
   const settled = post.status === "posted";
-  const details = [whenWords(post, session.company.timezone), post.source !== "review" && post.source !== "text" && sourceWords(post), post.source === "text" && "words alone", post.automatic && "automatic"].filter(Boolean).join(" · ");
+  const details = [whenWords(post, session.company.timezone), post.source !== "review" && post.source !== "text" && sourceWords(post), post.source === "text" && t("words alone"), post.automatic && t("automatic")].filter(Boolean).join(" · ");
   return (
-    <article ref={ref} className={cx(t.post, highlight && "post-highlight")}>
+    <article ref={ref} className={cx(tabs.post, highlight && "post-highlight")}>
       {/* A draft or a scheduled post opens to edit: the whole card is its button. One that's gone has nothing to open. */}
-      {editable && <button type="button" className={t.cover} aria-label="Edit this post" onClick={() => onEdit(post)} />}
+      {editable && <button type="button" className={tabs.cover} aria-label={t("Edit this post")} onClick={() => onEdit(post)} />}
       <PostPicture post={post} />
-      <p className={t.postWords}>{post.caption.trim() || sourceWords(post)}</p>
+      <p className={tabs.postWords}>{post.caption.trim() || sourceWords(post)}</p>
       {post.source === "review" && (
-        <p className={t.postReview} title={post.review?.words}>
-          {post.review ? <>{post.review.words ? `“${post.review.words}” ` : ""}— {post.review.name ?? "A Google user"}</> : "A Google review that isn't here anymore"}
+        <p className={tabs.postReview} title={post.review?.words}>
+          {post.review ? <>{post.review.words ? `“${post.review.words}” ` : ""}— {post.review.name ?? t("A Google user")}</> : t("A Google review that isn't here anymore")}
         </p>
       )}
-      <div className={t.postMeta}>
+      <div className={tabs.postMeta}>
         {post.networks.length > 0 && (
           // Where it goes as each network's logo, as Buffer and Later badge a post; the words are its title and for a screen reader.
           // Once it's up, each logo is the link to it there.
-          <span className={cx(t.logos, t.above)} title={summary.networks}>
+          <span className={cx(tabs.logos, tabs.above)} title={summary.networks}>
             {post.networks.map((n) => {
               const link = posted.find((r) => r.network === n)?.permalink;
               return link
-                ? <a key={n} href={link} target="_blank" rel="noreferrer" aria-label={`See it on ${NETWORK_NAMES[n]}`} title={`See it on ${NETWORK_NAMES[n]}`}><SourceMark name={networkMark(n)} size={16} /></a>
+                ? <a key={n} href={link} target="_blank" rel="noreferrer" aria-label={t("See it on {network}", { network: NETWORK_NAMES[n] })} title={t("See it on {network}", { network: NETWORK_NAMES[n] })}><SourceMark name={networkMark(n)} size={16} /></a>
                 : <SourceMark key={n} name={networkMark(n)} size={16} />;
             })}
             <span className="sr-only">{summary.networks}</span>
           </span>
         )}
-        <span className={t.grow}>{details}</span>
+        <span className={tabs.grow}>{details}</span>
         {!settled && <EntityStatus kind="post" status={post.status} />}
-        <span className={t.above}>
+        <span className={tabs.above}>
           <Menu
             triggerClassName="btn btn-sm btn-ghost btn-icon"
-            label="Post actions"
+            label={t("Post actions")}
             title={post.caption.trim() ? post.caption.trim().slice(0, 60) : sourceWords(post)}
             items={[
-              { label: "Edit", icon: "edit", kbd: "E", hidden: !editable, onSelect: () => onEdit(post) },
-              { label: "Post again", icon: "refresh", hidden: !retryable || !state.marketing_on, onSelect: () => act.mutate({ kind: "retry" }) },
-              { label: "Share elsewhere", icon: "share", kbd: "S", onSelect: () => setSharing(true) },
+              { label: t("Edit"), icon: "edit", kbd: "E", hidden: !editable, onSelect: () => onEdit(post) },
+              { label: t("Post again"), icon: "refresh", hidden: !retryable || !state.marketing_on, onSelect: () => act.mutate({ kind: "retry" }) },
+              { label: t("Share elsewhere"), icon: "share", kbd: "S", onSelect: () => setSharing(true) },
               { separator: true },
-              { label: "Cancel post", icon: "x", danger: true, hidden: post.status !== "scheduled" && post.status !== "posting", onSelect: cancel },
-              { label: "Delete", icon: "trash", danger: true, hidden: post.status !== "draft", onSelect: deleteDraft },
+              { label: t("Cancel post"), icon: "x", danger: true, hidden: post.status !== "scheduled" && post.status !== "posting", onSelect: cancel },
+              { label: t("Delete"), icon: "trash", danger: true, hidden: post.status !== "draft", onSelect: deleteDraft },
             ]}
           />
         </span>
@@ -272,7 +274,7 @@ function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state:
       </div>
       {post.note && <p className={styles.postNote}>{post.note}</p>}
       {shownResults.some((r) => r.status !== "posted") && (
-        <ul className={cx(styles.results, t.above)} aria-label="Where it went">
+        <ul className={cx(styles.results, tabs.above)} aria-label={t("Where it went")}>
           {/* Where it went is its logos, each a link; each place that didn't is a line saying why. */}
           {shownResults.filter((r) => r.status !== "posted").map((r) => {
             const line = networkLine(r);
@@ -285,7 +287,7 @@ function PostCard({ post, state, onEdit, highlight }: { post: SocialPost; state:
                 {r.status === "unknown" && (
                   <span className={styles.resultActions}>
                     <Button size="sm" onClick={() => resolve(r.network, true)}>{CHECK_WORDS[r.network].there}</Button>
-                    <Button size="sm" onClick={() => resolve(r.network, false)}>It isn't there, post it</Button>
+                    <Button size="sm" onClick={() => resolve(r.network, false)}>{t("It isn't there, post it")}</Button>
                   </span>
                 )}
               </li>
@@ -304,9 +306,9 @@ function PostPicture({ post }: { post: SocialPost }) {
   const photos = post.attachment_ids.length;
   if (post.thumb) {
     return (
-      <div className={t.postPhoto}>
+      <div className={tabs.postPhoto}>
         <img src={post.thumb} alt="" loading="lazy" />
-        {photos > 1 && <span className={t.photoCount}>{photos} photos</span>}
+        {photos > 1 && <span className={tabs.photoCount}>{t.plural(photos, { one: "{count} photo", other: "{count} photos" })}</span>}
       </div>
     );
   }
@@ -315,21 +317,21 @@ function PostPicture({ post }: { post: SocialPost }) {
     // A review that's gone has no stars to show.
     const n = Math.max(0, Math.min(5, post.review?.rating ?? 0));
     return (
-      <div className={t.postCard} style={{ background: colors.background, color: colors.text }} aria-hidden>
-        {n > 0 && <span className={t.postStars}>{"★".repeat(n)}</span>}
+      <div className={tabs.postCard} style={{ background: colors.background, color: colors.text }} aria-hidden>
+        {n > 0 && <span className={tabs.postStars}>{"★".repeat(n)}</span>}
         {post.review?.words && <q>{post.review.words}</q>}
         {post.review?.name && <span>{post.review.name}</span>}
       </div>
     );
   }
-  if (post.source === "photos") return <div className={t.postPhoto}><Icon name="camera" size={22} /></div>;
+  if (post.source === "photos") return <div className={tabs.postPhoto}><Icon name="camera" size={22} /></div>;
   // Words alone: the first sentence, big, as the post reads at a glance.
   const first = post.caption.trim().split(/(?<=[.!?])\s/)[0] ?? "";
-  return <div className={t.postWordsTile} aria-hidden>{first || "Words alone"}</div>;
+  return <div className={tabs.postWordsTile} aria-hidden>{first || t("Words alone")}</div>;
 }
 
 /** Where to go in Apps for what's in Google Business Profile's way, without saying its name twice. */
-const GOOGLE_FIX: Record<string, string> = { not_connected: "Connect it", approval: "See where it's at", not_enabled: "See where it's at" };
+const GOOGLE_FIX: Record<string, string> = { not_connected: msg("Connect it"), approval: msg("See where it's at"), not_enabled: msg("See where it's at") };
 /** What's in the way already says what to do in Apps ("Pick your location in Apps."): those words are the link, said once. */
 const GOOGLE_SAYS_FIX = new Set(["signin", "pick", "location"]);
 
@@ -337,46 +339,71 @@ const GOOGLE_SAYS_FIX = new Set(["signin", "pick", "location"]);
 function WherePosts({ state }: { state: SocialState }) {
   const { facebook, instagram, google } = state.networks;
   const connect = state.can_connect;
-  const ask = (what: string) => <p className={styles.note}>Ask an owner or admin to {what}.</p>;
+  const ask = (what: string) => <p className={styles.note}>{t("Ask an owner or admin to {what}.", { what })}</p>;
   // Connected but missing a permission it posts with: it can't post until it's reconnected.
   const missing = [...new Set([...facebook.missing, ...instagram.missing])];
   const pill = (connected: boolean, problem: string | null, lacks: readonly string[]) =>
-    connected && !lacks.length ? <StatusPill label="Connected" tone="good" />
-    : connected || problem === "signin" ? <StatusPill label="Needs attention" tone={problem === "signin" ? "danger" : "warning"} />
-    : <StatusPill label="Not connected" tone="muted" />;
+    connected && !lacks.length ? <StatusPill label={t("Connected")} tone="good" />
+    : connected || problem === "signin" ? <StatusPill label={t("Needs attention")} tone={problem === "signin" ? "danger" : "warning"} />
+    : <StatusPill label={t("Not connected")} tone="muted" />;
   const googleWaits = google.reason === "approval" || google.reason === "not_enabled";
   return (
-    <Section title="Where it posts">
-      <ul className={t.nets} aria-label="Where posts go">
-        <li><SourceMark name="facebook" size={20} /><span className={t.grow}>Facebook{facebook.page_name && <small>{facebook.page_name}</small>}</span>{pill(facebook.connected, facebook.problem, facebook.missing)}</li>
-        <li><SourceMark name="instagram" size={20} /><span className={t.grow}>Instagram{instagram.username && <small>@{instagram.username}</small>}</span>{pill(instagram.connected, instagram.problem, instagram.missing)}</li>
-        <li><SourceMark name="Google Business Profile" size={20} /><span className={t.grow}>Google Business Profile</span>{google.ready ? <StatusPill label="Connected" tone="good" /> : <StatusPill label={googleWaits ? "Waiting on Google" : "Not connected"} tone={googleWaits ? "warning" : "muted"} />}</li>
+    <Section title={t("Where it posts")}>
+      <ul className={tabs.nets} aria-label={t("Where posts go")}>
+        <li><SourceMark name="facebook" size={20} /><span className={tabs.grow}>{t("Facebook")}{facebook.page_name && <small>{facebook.page_name}</small>}</span>{pill(facebook.connected, facebook.problem, facebook.missing)}</li>
+        <li><SourceMark name="instagram" size={20} /><span className={tabs.grow}>{t("Instagram")}{instagram.username && <small>@{instagram.username}</small>}</span>{pill(instagram.connected, instagram.problem, instagram.missing)}</li>
+        <li><SourceMark name="Google Business Profile" size={20} /><span className={tabs.grow}>{t("Google Business Profile")}</span>{google.ready ? <StatusPill label={t("Connected")} tone="good" /> : <StatusPill label={googleWaits ? t("Waiting on Google") : t("Not connected")} tone={googleWaits ? "warning" : "muted"} />}</li>
       </ul>
       <div className={cx(styles.copy, styles.afterList)}>
-        {!facebook.connected && (connect ? <Link className={cx("btn btn-sm", styles.connect)} to="/apps/meta">{facebook.problem === "signin" ? "Reconnect Facebook & Instagram" : facebook.problem === "pick" ? "Pick your Page" : "Connect Facebook & Instagram"}</Link> : ask(facebook.problem === "signin" ? "reconnect Facebook & Instagram" : "connect Facebook & Instagram"))}
+        {!facebook.connected && (connect ? <Link className={cx("btn btn-sm", styles.connect)} to="/apps/meta">{facebook.problem === "signin" ? t("Reconnect Facebook & Instagram") : facebook.problem === "pick" ? t("Pick your Page") : t("Connect Facebook & Instagram")}</Link> : ask(facebook.problem === "signin" ? t("reconnect Facebook & Instagram", { context: "ask admin" }) : t("connect Facebook & Instagram", { context: "ask admin" })))}
         {facebook.connected && missing.length > 0 && (
           <p className={styles.note}>
-            Meta wasn't given {missing.length === 1 ? "a permission" : "permissions"} posts need: {missing.map((p, i) => <span key={p}>{i ? ", " : ""}<strong>{p}</strong></span>)}.{" "}
-            {connect ? <><Link to="/apps/meta">Reconnect Facebook & Instagram</Link> and allow {missing.length === 1 ? "it" : "them"}.</> : "Ask an owner or admin to reconnect Facebook & Instagram."}
+            {missing.length === 1
+              ? <T text="Meta wasn't given a permission posts need: <strong>{list}</strong>." list={missing[0]} strong={(inner) => <strong>{inner}</strong>} />
+              : <T text="Meta wasn't given permissions posts need: {list}." list={missing.join(", ")} />}
+            {" "}
+            {connect
+              ? missing.length === 1
+                ? <T text="<link>Reconnect Facebook & Instagram</link> and allow it." link={(inner) => <Link to="/apps/meta">{inner}</Link>} />
+                : <T text="<link>Reconnect Facebook & Instagram</link> and allow them." link={(inner) => <Link to="/apps/meta">{inner}</Link>} />
+              : t("Ask an owner or admin to reconnect Facebook & Instagram.")}
           </p>
         )}
-        {facebook.connected && instagram.problem === "not_linked" && <p className={styles.note}>Your Instagram account isn't linked to your Page.{connect && <> <Link to="/apps/meta">Check again</Link> once it is.</>}</p>}
-        {facebook.connected && instagram.problem === "off" && (
-          <p className={styles.note}>Instagram is linked to your Page, but posts don't go to it.{connect ? <> In <Link to="/apps/meta">Facebook & Instagram</Link>, choose <strong>Change Page</strong> and tick <strong>Post to Instagram too</strong>.</> : " Ask an owner or admin to turn it on in Apps."}</p>
+        {facebook.connected && instagram.problem === "not_linked" && (
+          <p className={styles.note}>
+            {connect
+              ? <T text="Your Instagram account isn't linked to your Page. <link>Check again</link> once it is." link={(inner) => <Link to="/apps/meta">{inner}</Link>} />
+              : t("Your Instagram account isn't linked to your Page.")}
+          </p>
         )}
-        {instagram.needs_business_permissions && <p className={styles.note}>Your Page is in a business portfolio, so Instagram needs two more permissions.{connect ? <> <Link to="/apps/meta">Reconnect with business Page permissions</Link>.</> : " Ask an owner or admin to reconnect."}</p>}
+        {facebook.connected && instagram.problem === "off" && (
+          <p className={styles.note}>
+            {connect
+              ? <T text="Instagram is linked to your Page, but posts don't go to it. In <link>Facebook & Instagram</link>, choose <strong>Change Page</strong> and tick <strong2>Post to Instagram too</strong2>." link={(inner) => <Link to="/apps/meta">{inner}</Link>} strong={(inner) => <strong>{inner}</strong>} strong2={(inner) => <strong>{inner}</strong>} />
+              : t("Instagram is linked to your Page, but posts don't go to it. Ask an owner or admin to turn it on in Apps.")}
+          </p>
+        )}
+        {instagram.needs_business_permissions && (
+          <p className={styles.note}>
+            {connect
+              ? <T text="Your Page is in a business portfolio, so Instagram needs two more permissions. <link>Reconnect with business Page permissions</link>." link={(inner) => <Link to="/apps/meta">{inner}</Link>} />
+              : t("Your Page is in a business portfolio, so Instagram needs two more permissions. Ask an owner or admin to reconnect.")}
+          </p>
+        )}
         {facebook.connected && !facebook.live_confirmed && (
-          <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">Posts stay hidden from the public until your Meta app is Live.{connect && <> <Link to="/apps/meta">Switch it to Live</Link></>}</div></div>
+          <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{connect
+            ? <T text="Posts stay hidden from the public until your Meta app is Live. <link>Switch it to Live</link>" link={(inner) => <Link to="/apps/meta">{inner}</Link>} />
+            : t("Posts stay hidden from the public until your Meta app is Live.")}</div></div>
         )}
         {!google.ready && google.message && (connect ? (
           <p className={styles.note}>
             {GOOGLE_SAYS_FIX.has(google.reason ?? "")
-              ? <Link to="/apps/google_business">{google.message}</Link>
-              : <>{google.message} <Link to="/apps/google_business">{GOOGLE_FIX[google.reason ?? ""] ?? "Open it in Apps"}</Link></>}
+              ? <Link to="/apps/google_business">{translateError(t.locale, google.message)}</Link>
+              : <>{translateError(t.locale, google.message)} <Link to="/apps/google_business">{t(GOOGLE_FIX[google.reason ?? ""] ?? msg("Open it in Apps"))}</Link></>}
           </p>
-        ) : <p className={styles.note}>{google.message} Ask an owner or admin to look at it in Apps.</p>)}
+        ) : <p className={styles.note}>{translateError(t.locale, google.message)} {t("Ask an owner or admin to look at it in Apps.")}</p>)}
         {!state.images_public && (
-          <p className={styles.note}>Crewtavo's address isn't public, so Meta and Google can't fetch photos or review cards from it. Words alone can still post, and Share elsewhere works for the rest.</p>
+          <p className={styles.note}>{t("Crewtavo's address isn't public, so Meta and Google can't fetch photos or review cards from it. Words alone can still post, and Share elsewhere works for the rest.")}</p>
         )}
       </div>
     </Section>
@@ -404,7 +431,7 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
   const save = useMutation({
     meta: { inline: true },
     mutationFn: (auto: { enabled: boolean; networks: Network[] }) => api.put<{ enabled: boolean; cancelled: number }>("/social/settings", { auto }),
-    onSuccess: (res) => toast.success(res.enabled ? "Automatic posts are on" : res.cancelled ? `Automatic posts are off. ${res.cancelled === 1 ? "1 scheduled post was" : `${res.cancelled} scheduled posts were`} cancelled` : "Automatic posts are off"),
+    onSuccess: (res) => toast.success(res.enabled ? t("Automatic posts are on") : res.cancelled ? t("Automatic posts are off. {posts} cancelled", { posts: t.plural(res.cancelled, { one: "{count} scheduled post was", other: "{count} scheduled posts were" }, { count: res.cancelled }) }) : t("Automatic posts are off")),
     onError: () => {
       if (saved.length) setNetworks(saved);
     },
@@ -414,7 +441,7 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
   const scheduledAuto = upcoming?.pages.flatMap((p) => p.posts).filter((p) => p.automatic && p.status === "scheduled").length ?? 0;
   const turn = async (enabled: boolean) => {
     if (!enabled && scheduledAuto > 0) {
-      const ok = await confirm({ title: `Cancel the ${scheduledAuto === 1 ? "automatic post" : `${scheduledAuto} automatic posts`} still scheduled?`, body: "Turning automatic posts off cancels them. Posts you made yourself stay.", confirmLabel: "Turn off", cancelLabel: "Leave it on", danger: true });
+      const ok = await confirm({ title: t("Cancel the {posts} still scheduled?", { posts: t.plural(scheduledAuto, { one: "automatic post", other: "{count} automatic posts" }, { count: scheduledAuto }) }), body: t("Turning automatic posts off cancels them. Posts you made yourself stay."), confirmLabel: t("Turn off"), cancelLabel: t("Leave it on"), danger: true });
       if (!ok) return;
     }
     save.mutate({ enabled, networks });
@@ -426,11 +453,11 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
   const last = state.auto.enabled && live.length === 1;
   return (
     <Section
-      title="Post 5-star reviews automatically"
+      title={t("Post 5-star reviews automatically")}
       action={
         <label className={styles.headSwitch}>
-          <span>{paused ? "Paused" : state.auto.enabled ? "On" : "Off"}</span>
-          <input type="checkbox" role="switch" className="switch" aria-label="Post 5-star reviews automatically" checked={state.auto.enabled} disabled={save.isPending || !state.marketing_on || (!state.auto.enabled && (!networks.some(ready) || !state.images_public))} onChange={(e) => turn(e.target.checked)} />
+          <span>{paused ? t("Paused") : state.auto.enabled ? t("On") : t("Off")}</span>
+          <input type="checkbox" role="switch" className="switch" aria-label={t("Post 5-star reviews automatically")} checked={state.auto.enabled} disabled={save.isPending || !state.marketing_on || (!state.auto.enabled && (!networks.some(ready) || !state.images_public))} onChange={(e) => turn(e.target.checked)} />
         </label>
       }
     >
@@ -439,17 +466,23 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
           <div className="callout callout-warning">
             <Icon name="pause" size={16} />
             <div className="grow">
-              Paused: {networkWords(networks)} can't post now, so new 5-star reviews aren't scheduled. They start again once {networks.length === 1 ? "it's" : "they're"} connected{NETWORKS.some(ready) ? ", or tick another place below" : ""}.
+              {networks.length === 1
+                ? NETWORKS.some(ready)
+                  ? t("Paused: {networks} can't post now, so new 5-star reviews aren't scheduled. They start again once it's connected, or tick another place below.", { networks: networkWords(networks) })
+                  : t("Paused: {networks} can't post now, so new 5-star reviews aren't scheduled. They start again once it's connected.", { networks: networkWords(networks) })
+                : NETWORKS.some(ready)
+                  ? t("Paused: {networks} can't post now, so new 5-star reviews aren't scheduled. They start again once they're connected, or tick another place below.", { networks: networkWords(networks) })
+                  : t("Paused: {networks} can't post now, so new 5-star reviews aren't scheduled. They start again once they're connected.", { networks: networkWords(networks) })}
             </div>
           </div>
         )}
         {/* What it does in a line; exactly when is an (i), so the side column stays quiet. */}
         <p className={styles.note}>
-          New 5-star reviews with words post the next day, at most {AUTO_POSTS_PER_DAY} a day. You can change or cancel each one before it goes.
-          <InfoTip text={`At ${clockText(10)}, ${clockText(13)} or ${clockText(16)} (${timeZoneWords(timeZone)}), the same day for a review in before ${clockText(8)}.`} />
+          {t("New 5-star reviews with words post the next day, at most {count} a day. You can change or cancel each one before it goes.", { count: AUTO_POSTS_PER_DAY })}
+          <InfoTip text={t("At {ten}, {one} or {four} ({zone}), the same day for a review in before {eight}.", { ten: clockText(10), one: clockText(13), four: clockText(16), zone: timeZoneWords(timeZone), eight: clockText(8) })} />
         </p>
         <fieldset className={styles.fieldset}>
-          <legend>Post to</legend>
+          <legend>{t("Post to")}</legend>
           {choices.map((c) => (
             <label key={c.network} className="checkbox">
               <input
@@ -470,10 +503,10 @@ function AutoPosts({ state, timeZone }: { state: SocialState; timeZone: string }
             </label>
           ))}
         </fieldset>
-        {!NETWORKS.some(ready) && !paused && <p className={styles.note}>Connect Facebook & Instagram or Google Business Profile first.</p>}
+        {!NETWORKS.some(ready) && !paused && <p className={styles.note}>{t("Connect Facebook & Instagram or Google Business Profile first.")}</p>}
         {/* Why isn't said twice: Where it posts, just before this, says it. */}
-        {!state.images_public && <p className={styles.note}>Automatic posts need Crewtavo's address to be public.</p>}
-        {last && <p className={styles.note}>They need one place to post. To stop them, turn them off.</p>}
+        {!state.images_public && <p className={styles.note}>{t("Automatic posts need Crewtavo's address to be public.")}</p>}
+        {last && <p className={styles.note}>{t("They need one place to post. To stop them, turn them off.")}</p>}
         <FormError error={save.error} />
       </div>
     </Section>

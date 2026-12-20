@@ -11,13 +11,14 @@ import { Select } from "@/components/ui/Select";
 import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
 import { kit, Row } from "./PanelKit";
+import { msg, t } from "@/lib/i18n";
 
 export const LIMIT_WORDS: Record<AiLimit, { label: string; about: string }> = {
-  off: { label: "Off", about: "No AI, here or through Claude or ChatGPT" },
-  read: { label: "Look only", about: "Asks and looks things up. Changes nothing" },
-  ask: { label: "Ask first", about: "Every change waits for their OK" },
-  changes: { label: "Make changes", about: "Changes things, but money and deleting wait for their OK" },
-  full: { label: "Full access", about: "Anything their role allows" },
+  off: { label: msg("Off"), about: msg("No AI, here or through Claude or ChatGPT") },
+  read: { label: msg("Look only"), about: msg("Asks and looks things up. Changes nothing") },
+  ask: { label: msg("Ask first"), about: msg("Every change waits for their OK") },
+  changes: { label: msg("Make changes"), about: msg("Changes things, but money and deleting wait for their OK") },
+  full: { label: msg("Full access"), about: msg("Anything their role allows") },
 };
 
 type Assistants = { enabled?: boolean; read_only?: boolean; roles?: Partial<Record<Role, AiLimit>> };
@@ -27,7 +28,7 @@ export function TeamAiLimits() {
   const queryClient = useQueryClient();
   const { company } = session;
   const assistants = ((company.settings ?? {}) as { assistants?: Assistants }).assistants ?? {};
-  const everyone = assistants.enabled === false ? "AI is off for everyone right now" : assistants.read_only ? "AI only looks things up for everyone right now" : null;
+  const everyone = assistants.enabled === false ? t("AI is off for everyone right now") : assistants.read_only ? t("AI only looks things up for everyone right now") : null;
   const save = useMutation({
     scope: { id: `settings:${company.id}` },
     mutationFn: async ({ role, limit }: { role: Role; limit: AiLimit }) => {
@@ -51,19 +52,19 @@ export function TeamAiLimits() {
         return (
           <Row
             key={role}
-            title={ROLE_LABELS[role]}
-            sub={everyone ?? LIMIT_WORDS[limit].about}
+            title={t(ROLE_LABELS[role])}
+            sub={everyone ?? t(LIMIT_WORDS[limit].about)}
             off={Boolean(everyone)}
             end={
               <Select
                 className="select input-sm"
                 value={limit}
                 disabled={Boolean(everyone) || save.isPending}
-                aria-label={`What ${ROLE_LABELS[role]} can do with AI`}
+                aria-label={t("What {role} can do with AI", { role: t(ROLE_LABELS[role]) })}
                 onChange={(e) => save.mutate({ role, limit: e.target.value as AiLimit })}
               >
                 {AI_LIMITS.map((l) => (
-                  <option key={l} value={l}>{LIMIT_WORDS[l].label}</option>
+                  <option key={l} value={l}>{t(LIMIT_WORDS[l].label)}</option>
                 ))}
               </Select>
             }
@@ -76,4 +77,4 @@ export function TeamAiLimits() {
 
 /** What the limits mean beyond Crewtavo's own chat, under the list. */
 export const TEAM_LIMITS_NOTE =
-  "Owners are never limited, and a custom role follows its level. Claude or ChatGPT connected from outside follow these too, but can't wait for an OK: there, Ask first only looks things up, and Make changes leaves money and deleting alone.";
+  msg("Owners are never limited, and a custom role follows its level. Claude or ChatGPT connected from outside follow these too, but can't wait for an OK: there, Ask first only looks things up, and Make changes leaves money and deleting alone.");

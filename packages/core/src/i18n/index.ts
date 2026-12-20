@@ -69,17 +69,24 @@ const pluralRule = (locale: Locale, count: number) => {
   return rule.select(count) as keyof PluralForms | "zero" | "two" | "few";
 };
 
-/** Fills {name} with params.name; a placeholder with no value stays as it is. */
+/** Fills {name} with params.name; a placeholder with no value stays as it is. A time ending in "a.m." then a sentence's own stop is one stop, not two, in English as in Spanish. */
 export function fill(text: string, params?: Params): string {
   if (!params || !text.includes("{")) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name !== "context" && name in params ? String(params[name] ?? "") : whole));
+  return text
+    .replace(/\{(\w+)\}/g, (whole, name: string) => (name !== "context" && name in params ? String(params[name] ?? "") : whole))
+    .replace(/\b([ap])\.m\.\./g, "$1.m.");
 }
 
 /**
  * Spanish says "a la 1:15" and "desde la 1:15" for one o'clock, and "las" for every other hour. A
- * line is written with "las {time}", and put right here once the time is in.
+ * line is written with "las {time}", and put right here once the time is in; a sentence that ends in
+ * "p.m." keeps the abbreviation's own point rather than doubling it.
  */
-export const oneOClock = (text: string) => (text.includes("as 1:") ? text.replace(/\b([Ll])as (1:\d{2})(?!\d)/g, "$1a $2") : text);
+export const oneOClock = (text: string) =>
+  text
+    .replace(/\b([Ll])as (1:\d{2})(?!\d)/g, "$1a $2")
+    .replace(/\b([Ll])as (1)(?= [ap]\.m\.)/g, "$1a $2")
+    .replace(/([ap]\.m\.)\./g, "$1");
 
 /** The text and context of a key: msg("Open", "verb") travels as "verb\u0004Open". */
 function split(text: string, context?: string): { english: string; key: string } {
@@ -92,11 +99,18 @@ function split(text: string, context?: string): { english: string; key: string }
   return { english: text, key: context ? `${context}${CONTEXT_SEPARATOR}${text}` : text };
 }
 
+/** Told of each line asked for in another language and not in its catalog (the web app's check, in development, that a screen loaded its Spanish). */
+let missing: ((key: string) => void) | null = null;
+export const watchMissing = (watch: ((key: string) => void) | null) => {
+  missing = watch;
+};
+
 function translate(locale: Locale, text: string, params?: Params): string {
   if (text == null) return text;
   const { english, key } = split(String(text), params?.context);
   if (locale === "en") return fill(english, params);
   const line = catalogs[locale]?.[key];
+  if (line === undefined) missing?.(key);
   const filled = fill(typeof line === "string" ? line : english, params);
   return locale === "es" && params ? oneOClock(filled) : filled;
 }
@@ -107,15 +121,17 @@ function plural(locale: Locale, count: number, forms: PluralForms, params?: Para
   if (locale === "en") return fill(english, values);
   const key = params?.context ? `${params.context}${CONTEXT_SEPARATOR}${forms.other}` : forms.other;
   const line = catalogs[locale]?.[key];
+  if (line === undefined) missing?.(key);
   if (!line || typeof line === "string") return fill(english, values);
   const form = pluralRule(locale, count);
   return oneOClock(fill(line[form as keyof PluralForms] ?? line.other, values));
 }
 
-let choosing = false;
+let choosing = true;
 /**
- * Whether people choose their own language (Settings → Profile, My day's question, the sign-in
- * page). While it's false, everyone has English, whatever their profile holds.
+ * Whether people choose their own language (setup's first question, Settings → Profile, My day's
+ * question, the sign-in page). On since 2026-12-19, by the owner's decision, with Spanish in beta.
+ * While it's false, everyone has English, whatever their profile holds.
  */
 export const languageChoice = () => choosing;
 /** Turns the choice on or off (the tests of the Spanish turn it on). */
@@ -130,6 +146,23 @@ export function translator(locale: Locale | string | null | undefined): Translat
   const fn = ((text: string, params?: Params) => translate(lang(), text, params)) as Translate;
   fn.plural = (count, forms, params) => plural(lang(), count, forms, params);
   Object.defineProperty(fn, "locale", { get: lang });
+  return fn;
+}
+
+/**
+ * A translator for what a client reads (usted): each line is looked up in its "client" context
+ * first, and falls back to the plain line, so a line only needs a "client::" version when the
+ * team's wording (tú) wouldn't suit a client. A line that already names a context is left as it is.
+ */
+export function forClients(t: Translate): Translate {
+  const english = translator("en");
+  const fn = ((text: string, params?: Params) => {
+    if (params?.context) return t(text, params);
+    const theirs = t(text, { ...params, context: "client" });
+    return theirs !== english(text, params) ? theirs : t(text, params);
+  }) as Translate;
+  fn.plural = t.plural;
+  Object.defineProperty(fn, "locale", { get: () => t.locale });
   return fn;
 }
 

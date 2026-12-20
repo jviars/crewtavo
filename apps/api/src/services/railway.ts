@@ -22,6 +22,7 @@ import type { Db } from "../lib/supabase";
 import { deleteClient, projectAccess, railwayIds, RailwayError, redeploy, refreshAccess, registerClient, SCOPE, serviceIdByName, serviceVariables, setServiceVariable, type RailwayAccess, type RailwayClient } from "../integrations/railway";
 import { platformOf } from "../lib/address";
 import { loadSecret, saveSecret, type StoredSecret } from "../integrations/tokens";
+import { msg } from "@crewtavo/core/i18n";
 
 /** Refresh tokens that haven't rotated in this long get refreshed by the daily task. */
 export const KEEP_ALIVE_MS = 30 * 24 * 60 * 60_000;
@@ -78,7 +79,7 @@ export async function connectRailwayLater(admin: Db, companyId: string): Promise
   const { data } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
   const settings = (data?.settings ?? {}) as Record<string, unknown>;
   const { error } = await admin.from("companies").update({ settings: asJson({ ...settings, railway_later: new Date(Date.now() + LATER_MS).toISOString() }) }).eq("id", companyId);
-  if (error) throw new HttpError(500, "Couldn't save that. Try again.");
+  if (error) throw new HttpError(500, msg("Couldn't save that. Try again."));
 }
 
 /** Keeps why a Railway sign-in failed, for the screen to show (never taken from the address bar). */
@@ -223,7 +224,7 @@ export async function saveRailwayAccess(env: Env, admin: Db, companyId: string, 
     company_id: companyId, provider: "railway", status: "connected", account_label: env.RAILWAY_PROJECT_NAME ?? "Railway", connected_by: userId, connected_at: new Date().toISOString(), last_error: null,
     settings: asJson(access.method === "token" ? { method: "token", ...(how.fromSetup ? { by: "setup" } : {}) } : { method: "oauth", scope: SCOPE }),
   });
-  if (error) throw new HttpError(500, "Couldn't save the Railway sign-in. Try again.");
+  if (error) throw new HttpError(500, msg("Couldn't save the Railway sign-in. Try again."));
   // A project token replaces a Login with Railway client; let Railway forget that one.
   if (access.method === "token") {
     const client = clientOf(secret);
@@ -277,7 +278,7 @@ async function waitingToken(env: Env, admin: Db): Promise<string | null> {
   return (await decryptJson<{ token: string }>(env, data.ciphertext)).token;
 }
 
-const NOT_WAITING = "This Crewtavo isn't waiting for a Railway token.";
+const NOT_WAITING = msg("This Crewtavo isn't waiting for a Railway token.");
 
 /**
  * Keeps the token the guided setup made, once Railway confirms it's for this instance's project.
@@ -379,5 +380,5 @@ export async function setRailwaySetup(admin: Db, companyId: string, status: Rail
   const { data } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
   const settings = (data?.settings ?? {}) as Record<string, unknown>;
   const { error } = await admin.from("companies").update({ settings: asJson({ ...settings, railway_setup: status, ...(ownDomain ? { own_domain_later: true } : {}) }) }).eq("id", companyId);
-  if (error) throw new HttpError(500, "Couldn't save that. Try again.");
+  if (error) throw new HttpError(500, msg("Couldn't save that. Try again."));
 }

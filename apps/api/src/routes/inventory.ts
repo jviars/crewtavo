@@ -13,6 +13,7 @@ import { appUrl, dbError, HttpError, param, readJson } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { Busy, TookTooLong } from "../pdf/threads";
 import { loadPurchaseOrder, purchaseOrderPdf, sendPurchaseOrder } from "../services/purchaseOrders";
+import { msg } from "@crewtavo/core/i18n";
 
 export const inventory = new Hono<AppEnv>();
 
@@ -31,7 +32,7 @@ const trouble =
     if (error instanceof HttpError) throw error;
     if (error instanceof Busy) throw new HttpError(503, "Lots of PDFs are being made right now. Wait a minute, then try again.");
     reportError(error, { route });
-    if (error instanceof TookTooLong) throw new HttpError(500, "This order took too long to make into a PDF. Try again in a minute.");
+    if (error instanceof TookTooLong) throw new HttpError(500, msg("This order took too long to make into a PDF. Try again in a minute."));
     throw new HttpError(500, otherwise);
   };
 

@@ -11,6 +11,7 @@
  * How each send for a company went is noted (noteSending), so its owners and admins hear on the bell
  * and by push when its email or texts stop going out, and not only on Settings → Email.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { isPersonalMailDomain, isPlaceholderEmail } from "@crewtavo/core/email";
 import { phoneE164, textedNumber } from "@crewtavo/core/phone";
 import { serviceUrl, type Env } from "../env";
@@ -232,12 +233,12 @@ export interface SendOptions {
 
 /** Why an owner's or admin's link didn't go through the company's mailbox. Its words never read as a refused sign-in (sendProblem). */
 export const NOT_OWNERS_MAILBOX =
-  "The company's email was connected by someone who isn't an owner, so links into owners' and admins' accounts don't go through it. An owner can connect it again in Settings → Email.";
+  msg("The company's email was connected by someone who isn't an owner, so links into owners' and admins' accounts don't go through it. An owner can connect it again in Settings → Email.");
 
 export async function sendEmail(env: Env, message: EmailMessage, companyId?: string | null, options: SendOptions = {}): Promise<SendResult> {
   if (isDemo(env)) return DEMO_SENT;
   // A sub's stand-in address (a sign-in without an email of their own) never gets anything.
-  if (isPlaceholderEmail(message.to)) return { sent: false, reason: "They have no email address. Text them instead." };
+  if (isPlaceholderEmail(message.to)) return { sent: false, reason: msg("They have no email address. Text them instead.") };
   let passedOver = false;
   if (companyId) {
     const mailbox = await loadMailbox(env, companyId).catch(() => null);
@@ -251,7 +252,7 @@ export async function sendEmail(env: Env, message: EmailMessage, companyId?: str
   }
   if ((!env.RESEND_API_KEY || !env.EMAIL_FROM) && env.MAILPIT_URL) return mailpit(env, { ...message, from: env.EMAIL_FROM });
   if (passedOver && (!env.RESEND_API_KEY || !env.EMAIL_FROM)) return { sent: false, reason: NOT_OWNERS_MAILBOX };
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return { sent: false, reason: "Email isn't set up yet. An owner can connect the company's email in Settings → Email." };
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return { sent: false, reason: msg("Email isn't set up yet. An owner can connect the company's email in Settings → Email.") };
   const result = await resendSend(env, env.RESEND_API_KEY, env.EMAIL_FROM, message);
   if (companyId) await noteSending(env, companyId, "email", result);
   return result;
@@ -264,20 +265,20 @@ const working = new Map<string, number>();
 
 const SENDING_WARNING = {
   email: {
-    title: "Emails aren't going out",
-    lead: "The last few emails didn't go.",
-    fix: "Quotes, invoices and reminders won't reach anyone by email until it's fixed, in Settings → Email.",
+    title: msg("Emails aren't going out"),
+    lead: msg("The last few emails didn't go."),
+    fix: msg("Quotes, invoices and reminders won't reach anyone by email until it's fixed, in Settings → Email."),
   },
   sms: {
-    title: "Texts aren't going out",
-    lead: "The last few texts didn't go.",
-    fix: "Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this Crewtavo was set up with.",
+    title: msg("Texts aren't going out"),
+    lead: msg("The last few texts didn't go."),
+    fix: msg("Reminders and other texts won't reach anyone until it's fixed. Check the Twilio account, and the Twilio keys this Crewtavo was set up with."),
   },
 };
 /** The same for a company on its own Twilio account, which it fixes itself on the Apps page. */
-const OWN_TWILIO_FIX = "Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.";
+const OWN_TWILIO_FIX = msg("Reminders and other texts won't reach anyone until it's fixed. Check your Twilio account, then connect it again in Apps → Twilio.");
 /** And on its Quo number. */
-const OWN_QUO_FIX = "Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.";
+const OWN_QUO_FIX = msg("Reminders and other texts won't reach anyone until it's fixed. Check your Quo workspace, then connect it again in Apps → Quo if its key changed.");
 
 /**
  * Tells the database how a company's email or text went, so its owners and admins hear when sending
@@ -382,7 +383,7 @@ async function resendSend(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, from:
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch((error: unknown) => (neverLeft(error) ? ("unreached" as const) : null));
-  if (!response || response === "unreached") return { sent: false, reason: "Couldn't reach Resend. Try again.", ...(response ? { unreached: true as const } : {}) };
+  if (!response || response === "unreached") return { sent: false, reason: msg("Couldn't reach Resend. Try again."), ...(response ? { unreached: true as const } : {}) };
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))) as { message?: string };
     return { sent: false, status: response.status, reason: resendProblem(response.status, detail.message ?? "") };
@@ -408,22 +409,22 @@ export function resendProblem(status: number, message: string): string {
     return `${unverified} isn't verified in Resend yet. In Resend, open Domains, check every DNS record for it is added, and wait until it shows Verified (usually within 15 minutes). Or send from an address on a domain that's already verified.`;
   }
   if (/only send testing emails to your own email/i.test(message)) {
-    return "This Resend account has no verified domain yet, so it only sends tests to its owner. Add your domain under Domains in Resend, wait until it shows Verified, and send from an address on it.";
+    return msg("This Resend account has no verified domain yet, so it only sends tests to its owner. Add your domain under Domains in Resend, wait until it shows Verified, and send from an address on it.");
   }
-  if (/suspended/i.test(message)) return "Resend has suspended this API key. Check the Resend account, or ask Resend's support why.";
+  if (/suspended/i.test(message)) return msg("Resend has suspended this API key. Check the Resend account, or ask Resend's support why.");
   if (status === 401 || /api key is (invalid|not active)|missing api key/i.test(message)) {
-    return "Resend didn't accept this API key. It may have been deleted, or only part of it was copied. Create a new one under API keys in Resend and paste the whole key (it starts with re_).";
+    return msg("Resend didn't accept this API key. It may have been deleted, or only part of it was copied. Create a new one under API keys in Resend and paste the whole key (it starts with re_).");
   }
   if (/daily .*quota/i.test(message)) {
-    return "This Resend account has reached its daily sending limit (100 emails on the free plan). Sending starts again after midnight UTC, or upgrade the Resend plan to send more.";
+    return msg("This Resend account has reached its daily sending limit (100 emails on the free plan). Sending starts again after midnight UTC, or upgrade the Resend plan to send more.");
   }
   if (/monthly .*quota/i.test(message)) {
-    return "This Resend account has reached its monthly sending limit (3,000 emails on the free plan). Upgrade the Resend plan to keep sending this month.";
+    return msg("This Resend account has reached its monthly sending limit (3,000 emails on the free plan). Upgrade the Resend plan to keep sending this month.");
   }
   // A bounced address, not Resend's: said so, not in Resend's own words (an ask to a client's typo).
-  if (status === 422 && /`to`|\bto\b field/i.test(message)) return "That email address isn't valid, so Resend didn't send it.";
-  if (status === 429) return "Resend got too many emails at once. Try again in a minute.";
-  if (status >= 500) return "Resend is having trouble right now. Try again in a few minutes.";
+  if (status === 422 && /`to`|\bto\b field/i.test(message)) return msg("That email address isn't valid, so Resend didn't send it.");
+  if (status === 429) return msg("Resend got too many emails at once. Try again in a minute.");
+  if (status >= 500) return msg("Resend is having trouble right now. Try again in a few minutes.");
   return `Resend refused it (${status}${message ? `: ${message}` : ""}).`;
 }
 
@@ -467,7 +468,7 @@ export async function sendSms(env: Env, message: SmsMessage, companyId?: string 
       quo = await companyQuo(env, whose);
     } catch (error) {
       reportError(error, { feature: "quo" });
-      return { sent: false, reason: "Couldn't read how this business sends texts. Try again in a minute." };
+      return { sent: false, reason: msg("Couldn't read how this business sends texts. Try again in a minute.") };
     }
   }
   if (quo) {
@@ -519,18 +520,18 @@ const QUO_CODES: Record<string, number> = {
 
 /** In words for the office, for Quo's refusals that aren't plain. */
 const QUO_WORDS: Record<string, string> = {
-  "User Opted Out": "They opted out of texts from your Quo number.",
-  "Not Enough Credits": "Your Quo workspace is out of prepaid credits for texts sent through its API. Add credits in Quo's billing settings.",
-  "Subscription Expired": "Your Quo subscription has expired.",
-  "Not Phone Number User": "The Quo number's owner isn't a member of it anymore, so Quo won't send from it. Check the number's members in Quo.",
-  "A2P Registration Not Approved": "Quo hasn't approved your business for texting yet (A2P 10DLC registration). Check its status in Quo.",
-  "A2P 10DLC Daily Message Cap Reached": "Your Quo number reached its daily texting limit. Quo's support can raise it.",
-  "International Messaging Not Allowed": "International texting isn't turned on for your Quo number.",
-  "Not TFN Registered": "Your Quo toll-free number isn't registered for texting yet.",
+  "User Opted Out": msg("They opted out of texts from your Quo number."),
+  "Not Enough Credits": msg("Your Quo workspace is out of prepaid credits for texts sent through its API. Add credits in Quo's billing settings."),
+  "Subscription Expired": msg("Your Quo subscription has expired."),
+  "Not Phone Number User": msg("The Quo number's owner isn't a member of it anymore, so Quo won't send from it. Check the number's members in Quo."),
+  "A2P Registration Not Approved": msg("Quo hasn't approved your business for texting yet (A2P 10DLC registration). Check its status in Quo."),
+  "A2P 10DLC Daily Message Cap Reached": msg("Your Quo number reached its daily texting limit. Quo's support can raise it."),
+  "International Messaging Not Allowed": msg("International texting isn't turned on for your Quo number."),
+  "Not TFN Registered": msg("Your Quo toll-free number isn't registered for texting yet."),
 };
 
 async function quoTextOut(env: Env, account: QuoAccount, message: SmsMessage): Promise<SendResult> {
-  if (!message.body.trim()) return { sent: false, reason: "There's nothing to text." };
+  if (!message.body.trim()) return { sent: false, reason: msg("There's nothing to text.") };
   // Quo takes numbers only in E.164 ("+15405550101"), completed for the company's country as Twilio's are.
   const to = phoneE164(await numberToText(env, account.companyId, message.to));
   if (!to) return { sent: false, reason: `${message.to} isn't a whole phone number.`, code: 21211 };
@@ -550,7 +551,7 @@ async function quoTextOut(env: Env, account: QuoAccount, message: SmsMessage): P
     return { sent: true, id: sent.id };
   }
   // No answer can mean Quo sent it anyway: say so, so nobody texts the client twice.
-  if (sent.status === 0) return { sent: false, reason: "Quo didn't answer, so this text may or may not have gone out. Check the conversation in Quo before sending it again." };
+  if (sent.status === 0) return { sent: false, reason: msg("Quo didn't answer, so this text may or may not have gone out. Check the conversation in Quo before sending it again.") };
   const code = sent.title ? QUO_CODES[sent.title] : undefined;
   const words = (sent.title && QUO_WORDS[sent.title]) || sent.message;
   return {
@@ -644,12 +645,12 @@ async function textOut(env: Env, account: TwilioAccount | null, message: { to: s
     const digits = message.to.replace(/[^0-9]/g, "") || "unknown";
     return mailpit(env, { to: `sms-${digits}@sms.local`, subject: `Text to ${message.to}`, text: message.body });
   }
-  if (!account) return { sent: false, reason: "Texting isn't set up yet. An admin can connect Quo or Twilio in Apps." };
+  if (!account) return { sent: false, reason: msg("Texting isn't set up yet. An admin can connect Quo or Twilio in Apps.") };
   let response: Response;
   try {
     response = await postMessage(env, account, message);
   } catch (error) {
-    return { sent: false, reason: "Couldn't reach the text provider. Try again.", ...(neverLeft(error) ? { unreached: true as const } : {}) };
+    return { sent: false, reason: msg("Couldn't reach the text provider. Try again."), ...(neverLeft(error) ? { unreached: true as const } : {}) };
   }
   if (!response.ok) {
     const detail = (await response.json().catch(() => ({}))) as { message?: string; code?: number };

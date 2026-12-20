@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/States";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import styles from "./Finance.module.css";
 import { shortDate, type Bucket } from "./range";
+import { t } from "@/lib/i18n";
 
 export { Change, changeDelta } from "./change";
 
@@ -45,11 +46,11 @@ export function TrendChart({ buckets, values, previous, format, label, color = "
   const data = buckets.map((b, i) => ({ title: b.title, value: values[i] ?? 0, previous: previous?.[i] ?? null }));
   const empty = !values.some((v) => v !== 0) && !previous?.some((v) => v !== 0);
   const config: ChartConfig = previous
-    ? { value: { label: "This period", color }, previous: { label: "Previous period", color: "var(--quiet)", dashed: true } }
+    ? { value: { label: t("This period"), color }, previous: { label: t("Previous period"), color: "var(--quiet)", dashed: true } }
     : { value: { label, color } };
   return (
     <div className={styles.trend}>
-      <ChartContainer config={config} label={label} height={height} overlay={empty && <div className="chart-empty">Nothing in this period</div>}>
+      <ChartContainer config={config} label={label} height={height} overlay={empty && <div className="chart-empty">{t("Nothing in this period")}</div>}>
         <AreaChart data={data} margin={{ top: 6, right: 2, bottom: 1, left: 2 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="title" hide />
@@ -83,15 +84,15 @@ export function TrendChart({ buckets, values, previous, format, label, color = "
 export interface Part { key: string; label: ReactNode; value: number; color: string; hint?: ReactNode }
 
 /** How a total splits: one thin bar in parts, then a row per part with its amount. Negative parts (refunds) are listed but not drawn. */
-export function Breakdown({ parts, format, empty = "Nothing in this period", label }: { parts: Part[]; format: (n: number) => string; empty?: string; label: string }) {
+export function Breakdown({ parts, format, empty = t("Nothing in this period"), label }: { parts: Part[]; format: (n: number) => string; empty?: string; label: string }) {
   const drawn = parts.filter((p) => p.value > 0);
   const total = drawn.reduce((s, p) => s + p.value, 0);
   if (!total && !parts.some((p) => p.value < 0)) return <EmptyState inline title={empty} />;
   const name = (p: Part) => (typeof p.label === "string" ? p.label : p.key);
   return (
     <div className={styles.split}>
-      <div className={styles.splitBar} role="img" aria-label={`${label}: ${drawn.map((p) => `${name(p)} ${format(p.value)}`).join(", ")}`}>
-        {drawn.map((p) => <span key={p.key} title={`${name(p)}: ${format(p.value)}`} style={{ flexGrow: p.value, background: p.color }} />)}
+      <div className={styles.splitBar} role="img" aria-label={t("{label}: {parts}", { label, parts: drawn.map((p) => `${name(p)} ${format(p.value)}`).join(", ") })}>
+        {drawn.map((p) => <span key={p.key} title={t("{label}: {value}", { label: name(p), value: format(p.value) })} style={{ flexGrow: p.value, background: p.color }} />)}
       </div>
       <ul className={cx("rel", styles.legend)}>
         {parts.map((p) => (
@@ -108,7 +109,7 @@ export function Breakdown({ parts, format, empty = "Nothing in this period", lab
 }
 
 /** A ranked list of bars: the label, a bar as long as its share of the largest, and the figure. `quiet` dims a row ("No reason given"). */
-export function HBars({ rows, format, empty = "Nothing in this period", color }: { rows: Array<{ key: string; label: ReactNode; value: number; hint?: ReactNode; color?: string; quiet?: boolean }>; format: (n: number) => string; empty?: string; color?: string }) {
+export function HBars({ rows, format, empty = t("Nothing in this period"), color }: { rows: Array<{ key: string; label: ReactNode; value: number; hint?: ReactNode; color?: string; quiet?: boolean }>; format: (n: number) => string; empty?: string; color?: string }) {
   const max = Math.max(0, ...rows.map((r) => r.value));
   if (!rows.length || max === 0) return <EmptyState inline title={empty} />;
   return (
@@ -155,7 +156,7 @@ export interface Column<T> {
  * "Show all" past `limit` and Download (CSV). On a phone each row reads as a list row: the first
  * column, the last on the right after its name, the others in a quiet line under them, with a Sort menu.
  */
-export function ReportTable<T>({ rows, columns, filename, initialSort, empty = "Nothing in this period", limit = 10, rowKey }: { rows: T[]; columns: Column<T>[]; filename: string; initialSort?: { key: string; desc: boolean }; empty?: string; limit?: number; rowKey: (row: T) => string }) {
+export function ReportTable<T>({ rows, columns, filename, initialSort, empty = t("Nothing in this period"), limit = 10, rowKey }: { rows: T[]; columns: Column<T>[]; filename: string; initialSort?: { key: string; desc: boolean }; empty?: string; limit?: number; rowKey: (row: T) => string }) {
   const [sort, setSort] = useState(initialSort ?? { key: columns[0]!.key, desc: false });
   const [all, setAll] = useState(false);
   const sorted = useMemo(() => {
@@ -210,18 +211,18 @@ export function ReportTable<T>({ rows, columns, filename, initialSort, empty = "
       <div className={cx("rel", styles.foot)}>
         {sorted.length > limit && (
           <button type="button" className={styles.footBtn} onClick={() => setAll(!all)} aria-expanded={all}>
-            {all ? "Show fewer" : `Show all ${sorted.length}`}
+            {all ? t("Show fewer") : t("Show all {count}", { count: sorted.length })}
           </button>
         )}
         <span className={styles.footEnd}>
           <Menu
-            items={columns.map((c) => ({ label: c.label, checked: c.key === current.key, end: c.key === current.key ? (sort.desc ? "High to low" : "Low to high") : undefined, onSelect: () => sortBy(c) }))}
-            label={`Sort by ${current.label}`}
-            title="Sort by"
+            items={columns.map((c) => ({ label: c.label, checked: c.key === current.key, end: c.key === current.key ? (sort.desc ? t("High to low") : t("Low to high")) : undefined, onSelect: () => sortBy(c) }))}
+            label={t("Sort by {label}", { label: current.label })}
+            title={t("Sort by")}
             triggerClassName={cx(styles.footBtn, styles.phoneOnly)}
-            trigger={<><Icon name="sort" size={15} />Sort</>}
+            trigger={<><Icon name="sort" size={15} />{t("Sort")}</>}
           />
-          <button type="button" className={styles.footBtn} onClick={exportCsv}><Icon name="download" size={14} />Download</button>
+          <button type="button" className={styles.footBtn} onClick={exportCsv}><Icon name="download" size={14} />{t("Download")}</button>
         </span>
       </div>
     </>

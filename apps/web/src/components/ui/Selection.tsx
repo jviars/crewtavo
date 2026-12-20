@@ -196,14 +196,16 @@ function popoverOpen(): boolean {
 }
 
 /**
- * Archiving picked rows, once the count is confirmed: they leave the list at once with Undo
- * (lib/undo.ts) and are archived when the toast goes, `write` a chunk at a time. Then any that
- * couldn't be (and `skipped`, left out before) are said with why, and the list is fetched again.
+ * Archiving picked rows without asking first: they leave the list at once with Undo (lib/undo.ts)
+ * and are archived when the toast goes, `write` a chunk at a time. Then any that couldn't be (and
+ * `skipped`, left out before) are said with why, and the list is fetched again.
  */
 export function archiveWithUndo<T>(o: {
   key: QueryKey;
   ids: string[];
   title: string;
+  /** What else archiving them does, under the title ("Their upcoming visits came off the schedule"). */
+  description?: string;
   tone?: ToastTone;
   /** The list without the archived rows, or with them shown as archived where its filter keeps them. */
   hide: (data: T, ids: ReadonlySet<string>) => T;
@@ -216,6 +218,7 @@ export function archiveWithUndo<T>(o: {
   const picked = new Set(o.ids);
   undoable({
     title: o.title,
+    description: o.description,
     tone: o.tone,
     hide: () => {
       void queryClient.cancelQueries({ queryKey: o.key });

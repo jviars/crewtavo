@@ -9,6 +9,7 @@
  */
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 /** The browser sends 512-pixel squares of 30–150 KB; this leaves room for a very detailed one. */
 export const PHOTO_MAX_BYTES = 1_000_000;
@@ -22,8 +23,8 @@ export const isJpeg = (bytes: Uint8Array) => bytes.length > 3 && bytes[0] === 0x
 /** Saves `base64` (a JPEG) as the person's photo and returns its path. */
 export async function setPhoto(admin: Db, companyId: string, userId: string, base64: string): Promise<string> {
   const bytes = Buffer.from(base64, "base64");
-  if (!isJpeg(bytes)) throw new HttpError(400, "That picture didn't come through. Try a different photo.");
-  if (bytes.length > PHOTO_MAX_BYTES) throw new HttpError(413, "That photo is too large. Try a different one.");
+  if (!isJpeg(bytes)) throw new HttpError(400, msg("That picture didn't come through. Try a different photo."));
+  if (bytes.length > PHOTO_MAX_BYTES) throw new HttpError(413, msg("That photo is too large. Try a different one."));
   const files = admin.storage.from("files");
   const path = `${companyId}/avatars/${userId}/${crypto.randomUUID()}.jpg`;
   // A path is never reused, so browsers can keep a photo as long as they like.

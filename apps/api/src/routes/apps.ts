@@ -2,7 +2,8 @@
 import { ADMINS, weatherSourceOf, type Role } from "@crewtavo/core";
 import { phoneDisplay } from "@crewtavo/core/phone";
 import { marketingOn } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
+import { languageChoice, msg, translator, type Translate } from "@crewtavo/core/i18n";
 import { projectNumber } from "@crewtavo/core/reviews";
 import { websiteOf } from "@crewtavo/core/website";
 import { Hono, type Context } from "hono";
@@ -15,13 +16,13 @@ import { randomId, signToken, verifyToken } from "../lib/crypto";
 import { renderEmail } from "../lib/email";
 import { endConnection, teamConnections } from "../lib/assistants";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, dbError, HttpError, isoDate, must, readJson, savedLocale, uuid } from "../lib/http";
 import { emailReady, sendEmail, sendingWorks } from "../lib/notify";
 import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, textingCountry, TwilioProblem, type TwilioSettings } from "../lib/twilio";
 import { deleteQuoWebhook, forgetQuo, type QuoSettings } from "../lib/quo";
 import { quoState } from "./quo";
 import { adminClient, type Db } from "../lib/supabase";
-import { aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
+import { aiAvailable, aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
 import { analyticsSettings } from "../services/analytics";
 import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf } from "../integrations/abcSupply";
 import { describeAccount, retryAccounting } from "../integrations/accounting";
@@ -168,6 +169,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
       const ownKeys = keys?.client_id ? { client_id: keys.client_id, sandbox: keys.environment === "sandbox", accounts_server: keys.accounts_server ?? null, config_id: keys.config_id ?? null } : null;
       return {
         ...entry,
+        description: c.var.t(entry.description),
         available: available(c.env) || Boolean(ownKeys),
         redirect_uri: OAUTH[entry.id as Provider] ? callbackUrl(appUrl(c), entry.id) : null,
         ...(row ?? { status: (entry.auth === "link" && own.length) || builtinOn[entry.id] || (entry.auth === "site" && website) ? "connected" : "disconnected" }),
@@ -268,11 +270,11 @@ apps.post("/apps/stripe/import", requireUser, requireCompany(ADMINS, "apps"), as
   const body = await readJson(c, z.object({ since: isoDate.nullable().default(null) }));
   const admin = adminClient(c.env);
   const access = await stripeAccess(c.env, admin, c.var.companyId);
-  if (!access) throw new HttpError(400, "Connect Stripe first.");
+  if (!access) throw new HttpError(400, msg("Connect Stripe first."));
   if (!(await canImportStripe(c.env, admin, c.var.companyId, access))) throw new HttpError(400, SHARED_STRIPE_IMPORT);
   const { data: row } = await admin.from("integrations").select("settings").match({ company_id: c.var.companyId, provider: "stripe" }).maybeSingle();
   const running = (row?.settings as { import?: ImportState } | undefined)?.import;
-  if (running?.status === "running" && Date.now() - Date.parse(running.started_at) < IMPORT_STALE_MS) throw new HttpError(409, "An import is already running.");
+  if (running?.status === "running" && Date.now() - Date.parse(running.started_at) < IMPORT_STALE_MS) throw new HttpError(409, msg("An import is already running."));
   if (!row) {
     // Using the deployment's Stripe account: the import's progress needs somewhere to live.
     await mustWrite(admin.from("integrations").upsert({ company_id: c.var.companyId, provider: "stripe", status: "disconnected", account_label: "Set up for this server" }));
@@ -291,8 +293,8 @@ apps.post("/apps/:provider/connect", requireUser, requireCompany(ADMINS, "apps")
   const keys = entry?.appKeys ? appKeysOf((await loadSecret(c.env, adminClient(c.env), c.var.companyId, provider).catch(() => null))?.extra) : {};
   const client = config ? oauthClient(c.env, provider, keys) : null;
   // Meta has no server app: before its App ID and secret are saved, say so rather than "not available".
-  if (provider === "meta" && !keys.client_id) throw new HttpError(400, "Add your Meta app's App ID and secret first.");
-  if (!entry || !config || entry.auth !== "oauth" || !client) throw new HttpError(400, "That app isn't available yet.");
+  if (provider === "meta" && !keys.client_id) throw new HttpError(400, msg("Add your Meta app's App ID and secret first."));
+  if (!entry || !config || entry.auth !== "oauth" || !client) throw new HttpError(400, msg("That app isn't available yet."));
   const nonce = randomId();
   const state = await signToken(c.env, {
     company: c.var.companyId,
@@ -331,11 +333,11 @@ apps.get("/apps/:provider/callback", async (c) => {
   const state = query.state ? await verifyToken<{ company: string; user: string; provider: string; nonce: string; exp: number }>(c.env, query.state) : null;
   const nonce = getCookie(c, STATE_COOKIE);
   deleteCookie(c, STATE_COOKIE, { path: "/api/apps" });
-  if (!state || state.provider !== provider || !nonce || nonce !== state.nonce) return done("error", "The sign-in link expired. Try connecting again.");
+  if (!state || state.provider !== provider || !nonce || nonce !== state.nonce) return done("error", msg("The sign-in link expired. Try connecting again."));
   // Cancelling on the provider's page comes back as access_denied: the code alone from Intuit, Zoho
   // and Google, with "Permissions error" from Meta. Neither says what happened, so it's said here.
   if (query.error === "access_denied") return done("error", `You cancelled the sign-in, so ${catalogEntry(provider)?.name ?? "it"} wasn't connected.`);
-  if (query.error || !query.code) return done("error", query.error_description ?? query.error ?? "Sign-in was cancelled.");
+  if (query.error || !query.code) return done("error", query.error_description ?? query.error ?? msg("Sign-in was cancelled."));
 
   const admin = adminClient(c.env);
   const entry = catalogEntry(provider);
@@ -390,19 +392,19 @@ apps.get("/apps/:provider/callback", async (c) => {
     // Refusing a server that isn't the provider's says so, and so do keys the provider turned down
     // (a secret pasted wrong, most likely). Other failures stay general.
     if (error instanceof UntrustedServerError) return done("error", error.message);
-    if (provider === "meta" && badKeys(error)) return done("error", "Meta didn't accept the App ID and secret. Check them on this page, then connect again.");
+    if (provider === "meta" && badKeys(error)) return done("error", msg("Meta didn't accept the App ID and secret. Check them on this page, then connect again."));
     if (provider === "meta" && error instanceof MetaError) return done("error", `Meta said: ${error.message}`);
     if (error instanceof SignInRefused && /invalid_client|unauthorized_client/.test(error.message)) {
       return done("error", `${entry?.name ?? "The app"} didn't accept the Client ID and secret. Check them on this page, then connect again.`);
     }
-    return done("error", "Couldn't finish connecting. Check the app's settings and try again.");
+    return done("error", msg("Couldn't finish connecting. Check the app's settings and try again."));
   }
 });
 
 apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const provider = c.req.param("provider") as Provider;
   // Apps on this page only: the company's email is Settings → Email's, which asks for the password.
-  if (!catalogEntry(provider)) throw new HttpError(400, "That app isn't available yet.");
+  if (!catalogEntry(provider)) throw new HttpError(400, msg("That app isn't available yet."));
   const admin = adminClient(c.env);
   // Stripe decides where clients' payments go: taking it away needs the person's password.
   const who = provider === "stripe" ? await confirmPassword(c, (await readJson(c, PASSWORD)).password, "stripe-key", 10) : null;
@@ -467,11 +469,11 @@ apps.post("/apps/:provider/disconnect", requireUser, requireCompany(ADMINS, "app
  */
 apps.post("/apps/:provider/retry", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const provider = c.req.param("provider");
-  if (provider !== "quickbooks" && provider !== "zoho_books") throw new HttpError(400, "That app has nothing to try again.");
+  if (provider !== "quickbooks" && provider !== "zoho_books") throw new HttpError(400, msg("That app has nothing to try again."));
   const admin = adminClient(c.env);
   const { data: row, error } = await admin.from("integrations").select("status, external_account_id").match({ company_id: c.var.companyId, provider }).maybeSingle();
   if (error) throw dbError(error);
-  if (row?.status !== "connected" || !row.external_account_id) throw new HttpError(409, `Connect ${catalogEntry(provider)?.name ?? "the app"} first.`);
+  if (row?.status !== "connected" || !row.external_account_id) throw new HttpError(409, c.var.t(msg("Connect {app} first."), { app: catalogEntry(provider)?.name ?? c.var.t(msg("the app")) }));
   const queued = await retryAccounting(admin, c.var.companyId, provider, row.external_account_id);
   if (queued) {
     const cleared = await admin.from("integrations").update({ last_error: null }).match({ company_id: c.var.companyId, provider });
@@ -487,7 +489,7 @@ apps.post("/apps/:provider/retry", requireUser, requireCompany(ADMINS, "apps"), 
 apps.get("/apps/google_business/locations", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const admin = adminClient(c.env);
   const { data: row } = await admin.from("integrations").select("status").match({ company_id: c.var.companyId, provider: "google_business" }).maybeSingle();
-  if (!row || row.status === "disconnected") throw new HttpError(409, "Sign in with Google first.");
+  if (!row || row.status === "disconnected") throw new HttpError(409, msg("Sign in with Google first."));
   const access = await checkAccess(c.env, admin, c.var.companyId);
   const company = must(await adminClient(c.env).from("companies").select("settings").eq("id", c.var.companyId).maybeSingle());
   const { data: sync } = await admin.from("review_syncs").select("location_id").eq("company_id", c.var.companyId).maybeSingle();
@@ -511,7 +513,7 @@ apps.put("/apps/google_business/location", requireUser, requireCompany(ADMINS, "
     if (error instanceof GoogleBusinessError) throw new HttpError(error.kind === "busy" ? 429 : 409, problemMessage(error.kind === "approval" || error.kind === "not_enabled" || error.kind === "signin" ? error.kind : "error", error.message));
     throw error;
   }
-  if (!location) throw new HttpError(404, "That location isn't in this Google account anymore.");
+  if (!location) throw new HttpError(404, msg("That location isn't in this Google account anymore."));
   const removed = await chooseLocation(admin, c.var.companyId, body.account, location);
   const company = must(await adminClient(c.env).from("companies").select("settings").eq("id", c.var.companyId).maybeSingle());
   const syncing = location.verified && marketingOn(company.settings as Record<string, unknown> | null);
@@ -528,7 +530,7 @@ apps.post("/apps/google_business/review-link", requireUser, requireCompany(ADMIN
   const admin = adminClient(c.env);
   const { data: row } = await admin.from("integrations").select("settings").match({ company_id: c.var.companyId, provider: "google_business" }).maybeSingle();
   const business = (row?.settings ?? {}) as BusinessSettings;
-  if (!business.new_review_uri) throw new HttpError(409, "Google hasn't given a review link for this location.");
+  if (!business.new_review_uri) throw new HttpError(409, msg("Google hasn't given a review link for this location."));
   if (body.use) {
     const { data, error: readError } = await admin.from("companies").select("settings").eq("id", c.var.companyId).maybeSingle();
     if (readError) throw dbError(readError);
@@ -541,7 +543,7 @@ apps.post("/apps/google_business/review-link", requireUser, requireCompany(ADMIN
   return c.json({ review_url: body.use ? business.new_review_uri : null });
 });
 
-const appKey = z.string().trim().min(8, "That looks too short. Copy the whole thing.").max(300).regex(/^\S+$/, "Paste it without spaces.");
+const appKey = z.string().trim().min(8, msg("That looks too short. Copy the whole thing.")).max(300).regex(/^\S+$/, msg("Paste it without spaces."));
 
 /**
  * The company's own app at Intuit or Zoho (its Client ID and secret), so QuickBooks and Zoho Books
@@ -550,14 +552,14 @@ const appKey = z.string().trim().min(8, "That looks too short. Copy the whole th
  */
 apps.put("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const provider = c.req.param("provider") as Provider;
-  if (!catalogEntry(provider)?.appKeys) throw new HttpError(400, "That app doesn't take its own keys.");
+  if (!catalogEntry(provider)?.appKeys) throw new HttpError(400, msg("That app doesn't take its own keys."));
   const body = await readJson(c, z.object({
     client_id: appKey,
     client_secret: appKey,
     sandbox: z.boolean().default(false),
     accounts_server: z.string().max(100).optional(),
     // Meta: a Facebook Login for Business configuration, if the business made one.
-    config_id: z.string().trim().regex(/^\d{5,30}$/, "A Configuration ID is all digits.").optional().or(z.literal("").transform(() => undefined)),
+    config_id: z.string().trim().regex(/^\d{5,30}$/, msg("A Configuration ID is all digits.")).optional().or(z.literal("").transform(() => undefined)),
   }));
   // Zoho: the data center the app was made in, where sign-in starts. Only Zoho's own servers.
   let accountsServer: string | undefined;
@@ -565,7 +567,7 @@ apps.put("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "apps")
     try {
       accountsServer = zohoAccountsServer(c.env, body.accounts_server ?? "https://accounts.zoho.com");
     } catch {
-      throw new HttpError(400, "Pick where your Zoho account is.");
+      throw new HttpError(400, msg("Pick where your Zoho account is."));
     }
   }
   const admin = adminClient(c.env);
@@ -593,7 +595,7 @@ apps.put("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "apps")
 /** Forget the company's own app keys, signing out of that app first. The server's app is used again, if it has one. */
 apps.delete("/apps/:provider/app-keys", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const provider = c.req.param("provider") as Provider;
-  if (!catalogEntry(provider)?.appKeys) throw new HttpError(400, "That app doesn't take its own keys.");
+  if (!catalogEntry(provider)?.appKeys) throw new HttpError(400, msg("That app doesn't take its own keys."));
   const admin = adminClient(c.env);
   const secret = await loadSecret(c.env, admin, c.var.companyId, provider).catch(() => null);
   if (secret && provider === "meta") await signOutMeta(c.env, secret);
@@ -668,9 +670,9 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
   const body = await readJson(
     c,
     z.object({
-      account_sid: z.string().trim().min(1, "Paste your Account SID.").max(60),
-      auth_token: z.string().trim().min(8, "That looks too short. Copy the whole Auth Token.").max(200).regex(/^\S+$/, "Paste it without spaces."),
-      from_number: z.string().trim().min(7, "Enter your Twilio number.").max(40),
+      account_sid: z.string().trim().min(1, msg("Paste your Account SID.")).max(60),
+      auth_token: z.string().trim().min(8, msg("That looks too short. Copy the whole Auth Token.")).max(200).regex(/^\S+$/, msg("Paste it without spaces.")),
+      from_number: z.string().trim().min(7, msg("Enter your Twilio number.")).max(40),
     }),
   );
   let checked;
@@ -708,12 +710,12 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
  * says which addresses this server may ask). The key is kept encrypted and never returned.
  */
 apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
-  const key = z.string().trim().max(500).regex(/^\S*$/, "Paste the key without spaces.");
+  const key = z.string().trim().max(500).regex(/^\S*$/, msg("Paste the key without spaces."));
   const body = await readJson(
     c,
     z.discriminatedUnion("where", [
-      z.object({ where: z.literal("cloud"), api_key: key.min(10, "That looks too short. Copy the whole key.") }),
-      z.object({ where: z.literal("own"), address: z.string().trim().min(1, "Enter your server's address.").max(300), api_key: key.optional() }),
+      z.object({ where: z.literal("cloud"), api_key: key.min(10, msg("That looks too short. Copy the whole key.")) }),
+      z.object({ where: z.literal("own"), address: z.string().trim().min(1, msg("Enter your server's address.")).max(300), api_key: key.optional() }),
     ]),
   );
   let server: OllamaServer;
@@ -724,7 +726,7 @@ apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), asy
     throw error;
   }
   // Typed as a server of their own, Ollama's cloud is still its cloud, and needs its key.
-  if (isOllamaCloud(server) && !server.apiKey) throw new HttpError(400, "Ollama's cloud needs a key. Choose Ollama Cloud and paste one from ollama.com/settings/keys.");
+  if (isOllamaCloud(server) && !server.apiKey) throw new HttpError(400, msg("Ollama's cloud needs a key. Choose Ollama Cloud and paste one from ollama.com/settings/keys."));
   const problem = await checkOllama(c.env, server);
   if (problem) throw new HttpError(400, problem);
   const admin = adminClient(c.env);
@@ -753,13 +755,13 @@ apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), asy
  */
 apps.post("/apps/twilio/webhook", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const base = appUrl(c);
-  if (!base.startsWith("https://")) throw new HttpError(400, "Twilio can only send texts to a public https address, and this Crewtavo doesn't have one yet.");
+  if (!base.startsWith("https://")) throw new HttpError(400, msg("Twilio can only send texts to a public https address, and this Crewtavo doesn't have one yet."));
   const admin = adminClient(c.env);
   forgetTwilio(c.var.companyId);
   const account = await companyTwilio(c.env, c.var.companyId);
   const { data: row } = await admin.from("integrations").select("settings").match({ company_id: c.var.companyId, provider: "twilio" }).maybeSingle();
   const settings = (row?.settings ?? null) as unknown as TwilioSettings | null;
-  if (!account || !settings?.phone_sid) throw new HttpError(409, "Connect your Twilio account first.");
+  if (!account || !settings?.phone_sid) throw new HttpError(409, msg("Connect your Twilio account first."));
   try {
     await setSmsWebhook(c.env, account, settings.phone_sid, twilioWebhook(base));
   } catch (error) {
@@ -780,12 +782,13 @@ async function stripeAccount(admin: Db, companyId: string): Promise<{ label: str
   return data && data.status !== "disconnected" ? { label: data.account_label ?? "Stripe account", id: data.external_account_id ?? null } : null;
 }
 
-const IF_NOT_YOU = "If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.";
+const IF_NOT_YOU = msg("If this wasn't you, sign in, disconnect Stripe on the Apps page, change your password, and delete the Crewtavo key in your Stripe dashboard.");
 
 /**
  * A security change on record in the activity, and on the bell of every active owner, the person
  * who made it included, since someone else may be signed in as them. What fails is logged. The
- * owners come back, for anything more.
+ * owners come back, for anything more. The bell keeps the English, and each owner reads it in their
+ * own language (es/notices.ts, SERVER_NOTICES), as every notification is.
  */
 export async function tellOwners(c: Context<AppEnv>, note: { verb: string; summary: string; title: string; body: string; link: string }): Promise<string[]> {
   const { companyId, userId } = c.var;
@@ -801,7 +804,28 @@ export async function tellOwners(c: Context<AppEnv>, note: { verb: string; summa
 }
 
 /** An account by its name and acct_ id: the name is the Stripe account's own, so anyone can choose it. */
-const named = (label: string | null, id: string | null) => `${label ?? "Stripe account"} (${id ?? "ID unknown"})`;
+const named = (t: Translate, label: string | null, id: string | null) => `${label ?? t(msg("Stripe account"))} (${id ?? t(msg("ID unknown"))})`;
+
+/** Stripe's change in one reader's words: what is on record (English) and what each owner reads. */
+function stripeWords(t: Translate, name: string, change: { before: string | null; after: string | null; from: string | null; to: string | null; moved: boolean | null }) {
+  const was = named(t, change.before, change.from);
+  const now = named(t, change.after, change.to);
+  const [verb, summary, title, account] = !change.after
+    ? ["stripe.disconnected", t(msg("{name} disconnected Stripe ({was})"), { name, was }), t(msg("Stripe was disconnected")), was]
+    : !change.before
+      ? ["stripe.connected", t(msg("{name} connected Stripe ({now})"), { name, now }), t(msg("Stripe was connected")), now]
+      : change.moved === false
+        ? ["stripe.switched", t(msg("{name} replaced the Stripe key ({now})"), { name, now }), t(msg("The Stripe key was replaced")), now]
+        : change.moved
+          ? ["stripe.switched", t(msg("{name} switched Stripe from {was} to {now}"), { name, was, now }), t(msg("Stripe was switched to another account")), t(msg("{now} (was {was})"), { now, was })]
+          : [
+              "stripe.switched",
+              t(msg("{name} replaced the Stripe key with one that may be for a different Stripe account ({now}, was {was})"), { name, now, was }),
+              t(msg("The Stripe key was replaced, maybe with a different account")),
+              t(msg("{now} (was {was}), which may be a different Stripe account"), { now, was }),
+            ];
+  return { verb: verb!, summary: summary!, title: title!, account: account!, ifNotYou: t(IF_NOT_YOU) };
+}
 
 /**
  * Stripe connected, switched or disconnected: `before` and `after` are the accounts' names, `from`
@@ -816,41 +840,50 @@ async function noteStripeChange(
   change: { before: string | null; after: string | null; from: string | null; to: string | null; moved: boolean | null },
 ) {
   const name = who.full_name || who.email;
-  const was = named(change.before, change.from);
-  const now = named(change.after, change.to);
-  const [verb, summary, title, account] = !change.after
-    ? ["stripe.disconnected", `${name} disconnected Stripe (${was})`, "Stripe was disconnected", was]
-    : !change.before
-      ? ["stripe.connected", `${name} connected Stripe (${now})`, "Stripe was connected", now]
-      : change.moved === false
-        ? ["stripe.switched", `${name} replaced the Stripe key (${now})`, "The Stripe key was replaced", now]
-        : change.moved
-          ? ["stripe.switched", `${name} switched Stripe from ${was} to ${now}`, "Stripe was switched to another account", `${now} (was ${was})`]
-          : ["stripe.switched", `${name} replaced the Stripe key with one that may be for a different Stripe account (${now}, was ${was})`, "The Stripe key was replaced, maybe with a different account", `${now} (was ${was}), which may be a different Stripe account`];
-  const ownerIds = await tellOwners(c, { verb, summary, title, body: `${summary}. ${IF_NOT_YOU}`, link: "/apps/stripe" });
-  await emailOwners(c, ownerIds, { title, who, details: `Stripe account: ${account}`, ifNotYou: IF_NOT_YOU, link: "/apps/stripe" });
+  const record = stripeWords(translator("en"), name, change);
+  const ownerIds = await tellOwners(c, {
+    verb: record.verb,
+    summary: record.summary,
+    title: record.title,
+    body: `${record.summary}. ${record.ifNotYou}`,
+    link: "/apps/stripe",
+  });
+  await emailOwners(c, ownerIds, {
+    title: record.title,
+    who,
+    details: `Stripe account: ${record.account}`,
+    ifNotYou: record.ifNotYou,
+    link: "/apps/stripe",
+    words: (t) => {
+      const words = stripeWords(t, name, change);
+      return { title: words.title, details: t(msg("Stripe account: {account}"), { account: words.account }), ifNotYou: words.ifNotYou };
+    },
+  });
 }
 
 /**
  * The owners (from tellOwners) told by email about a security change: what, who made it, when and
- * what to do if it wasn't them. One at a time; what fails is logged.
+ * what to do if it wasn't them. One at a time, each in their own language when `words` gives
+ * the sentences for it; what fails is logged.
  */
 export async function emailOwners(
   c: Context<AppEnv>,
   ownerIds: string[],
-  note: { title: string; who: { email: string; full_name: string | null }; details: string; ifNotYou: string; link: string },
+  note: { title: string; who: { email: string; full_name: string | null }; details: string; ifNotYou: string; link: string; words?: (t: Translate) => { title: string; details: string; ifNotYou: string } },
 ) {
   if (!ownerIds.length) return;
   const { companyId } = c.var;
   const admin = adminClient(c.env);
   const { data: company } = await admin.from("companies").select("name, timezone, country").eq("id", companyId).maybeSingle();
-  const companyName = company?.name ?? "your company";
-  const when = new Date().toLocaleString(dateTag(company?.country), { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short", timeZone: company?.timezone || "UTC" });
-  const text = `${note.title} in Crewtavo for ${companyName}.\n\nWho: ${note.who.full_name || note.who.email} (${note.who.email})\nWhen: ${when}\n${note.details}\n\n${note.ifNotYou}\n\n${appUrl(c)}${note.link}`;
-  const { data: people } = await admin.from("profiles").select("email").in("user_id", ownerIds);
+  const { data: people } = await admin.from("profiles").select("email, locale").in("user_id", ownerIds);
   for (const person of people ?? []) {
     if (!person.email) continue;
-    const sent = await sendEmail(c.env, { to: person.email, subject: `${note.title} for ${companyName}`, ...renderEmail({ companyName, text }), fromName: companyName }, companyId).catch((error: unknown) => ({ sent: false, reason: String(error) }));
+    const t = translator(savedLocale(person.locale) ?? "en");
+    const words = note.words ? note.words(t) : note;
+    const companyName = company?.name ?? t(msg("your company"));
+    const when = formatter(t.locale, { country: company?.country }).dateTime(new Date(), company?.timezone || "UTC", { weekday: undefined, year: "numeric", hour: "numeric", timeZoneName: "short" });
+    const text = `${t(msg("{title} in Crewtavo for {company}."), { title: words.title, company: companyName })}\n\n${t(msg("Who: {who} ({email})"), { who: note.who.full_name || note.who.email, email: note.who.email })}\n${t(msg("When: {when}"), { when })}\n${words.details}\n\n${words.ifNotYou}\n\n${appUrl(c)}${note.link}`;
+    const sent = await sendEmail(c.env, { to: person.email, subject: t(msg("{title} for {company}"), { title: words.title, company: companyName }), ...renderEmail({ companyName, text, locale: t.locale }), fromName: companyName }, companyId).catch((error: unknown) => ({ sent: false, reason: String(error) }));
     if (!sent.sent) console.warn("Couldn't email an owner about a security change", note.title, companyId, sent.reason);
   }
 }
@@ -859,11 +892,11 @@ export async function emailOwners(
 apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const provider = c.req.param("provider") as Provider;
   const entry = catalogEntry(provider);
-  if (!entry || entry.auth !== "api_key") throw new HttpError(400, "That app doesn't use a key.");
-  if (provider === "abc_supply") throw new HttpError(400, "ABC Supply takes your app's Client ID and secret.");
-  if (provider === "twilio") throw new HttpError(400, "Twilio takes your Account SID, Auth Token and number.");
-  if (provider === "quo") throw new HttpError(400, "Quo takes your API key and the number to text from, on its page.");
-  if (provider === "ollama") throw new HttpError(400, "Ollama takes its cloud key or your own server's address, on its page.");
+  if (!entry || entry.auth !== "api_key") throw new HttpError(400, msg("That app doesn't use a key."));
+  if (provider === "abc_supply") throw new HttpError(400, msg("ABC Supply takes your app's Client ID and secret."));
+  if (provider === "twilio") throw new HttpError(400, msg("Twilio takes your Account SID, Auth Token and number."));
+  if (provider === "quo") throw new HttpError(400, msg("Quo takes your API key and the number to text from, on its page."));
+  if (provider === "ollama") throw new HttpError(400, msg("Ollama takes its cloud key or your own server's address, on its page."));
   const body = await readJson(c, z.object({ api_key: z.string().trim().min(10).max(500) }));
   const admin = adminClient(c.env);
   if (provider === "stripe") {
@@ -946,7 +979,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
  * (an editor bundled into the site's own scripts).
  */
 apps.put("/apps/sveltia/site", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
-  const body = await readJson(c, z.object({ address: z.string().trim().min(3, "Type your website's address.").max(500), anyway: z.boolean().default(false) }));
+  const body = await readJson(c, z.object({ address: z.string().trim().min(3, msg("Type your website's address.")).max(500), anyway: z.boolean().default(false) }));
   try {
     const site = await checkSite(body.address, appUrl(c), { anyway: body.anyway });
     await saveWebsite(adminClient(c.env), c.var.companyId, site);
@@ -980,7 +1013,7 @@ apps.post("/ai/rewrite", requireUser, requireCompany(), async (c) => {
     asker: askerOf(c),
     system:
       "You edit short messages a home-services business sends to its customers. Return only the rewritten message, " +
-      "with no preamble. Never add prices, dates or promises that aren't in the original.",
+      "with no preamble. Never add prices, dates or promises that aren't in the original. Write it in the same language as the message.",
     prompt: `Instruction: ${body.instruction}\n\nMessage:\n${body.text}`,
     effort: "low",
     maxTokens: 1500,
@@ -988,15 +1021,75 @@ apps.post("/ai/rewrite", requireUser, requireCompany(), async (c) => {
   return c.json({ text });
 });
 
+/** The {{placeholders}} in some text, sorted: what a translation has to keep exactly. */
+const placeholdersOf = (text: string) => (text.match(/\{\{[^{}]*\}\}/g) ?? []).sort();
+const samePlaceholders = (a: string, b: string) => JSON.stringify(placeholdersOf(a)) === JSON.stringify(placeholdersOf(b));
+
+/**
+ * A message's Spanish version, from its English: for the Spanish tab of an automation or a review
+ * request. Only while people may choose Spanish. Nothing is saved here: the person reads it over,
+ * and saves it with the page's own Save.
+ */
+apps.post("/ai/translate", requireUser, requireCompany(), async (c) => {
+  if (!languageChoice()) throw new HttpError(404, msg("Not found."));
+  const body = await readJson(c, z.object({ text: z.string().trim().min(1).max(20000), subject: z.string().trim().max(200).optional() }));
+  const subject = body.subject || undefined;
+  await countAiAsk(c.env, c.var.companyId, c.var.userId);
+  const reply = await complete(c.env, {
+    asker: askerOf(c),
+    system:
+      "You translate a message a home-services business sends to its clients from English into Spanish. " +
+      "Write plain Latin American Spanish, as a US business writes to its clients, with usted. " +
+      "Keep every {{placeholder}} exactly as written, in English, with its double braces. Keep line breaks, links, prices, dates and names. " +
+      (subject ? 'Reply with JSON only: {"subject": "...", "text": "..."}.' : 'Reply with JSON only: {"text": "..."}, with no subject.'),
+    prompt: subject ? `Subject: ${subject}\n\nMessage:\n${body.text}` : `Message:\n${body.text}`,
+    effort: "low",
+    maxTokens: 4000,
+  });
+  const match = reply.match(/\{[\s\S]*\}/);
+  let parsed: { subject?: unknown; text?: unknown };
+  try {
+    parsed = JSON.parse(match ? match[0] : reply) as { subject?: unknown; text?: unknown };
+    if (typeof parsed.text !== "string" || !parsed.text.trim() || (subject && (typeof parsed.subject !== "string" || !parsed.subject.trim()))) throw new Error("incomplete");
+  } catch {
+    throw new HttpError(502, msg("The AI's translation came back in an unexpected shape. Try again."));
+  }
+  const text = (parsed.text as string).trim();
+  const translatedSubject = subject ? (parsed.subject as string).trim() : undefined;
+  // A renamed placeholder would send a broken email or text to a client: the translation isn't used.
+  if (!samePlaceholders(body.text, text) || (subject && !samePlaceholders(subject, translatedSubject!))) {
+    throw new HttpError(502, msg("The translation changed the message's placeholders, so it wasn't used. Try again."));
+  }
+  return c.json(translatedSubject ? { text, subject: translatedSubject } : { text });
+});
+
 /** Answer a question using only the company's SOPs, with numbered citations. */
 apps.post("/kb/ask", requireUser, requireCompany(), async (c) => {
   const body = await readJson(c, z.object({ question: z.string().trim().min(3).max(500) }));
   // Guides with any of the question's words, best matches first: a whole question rarely has every word in one guide.
-  const { data, error } = await c.var.db.rpc("search_sops", { p_company: c.var.companyId, p_query: body.question, p_limit: 4, p_any: true });
-  if (error) throw dbError(error);
-  const hits = (data ?? []) as Array<{ id: string; title: string; body_text: string }>;
-  if (!hits.length) return c.json({ answer: "I couldn't find a guide that covers that. Try different words, or ask the office.", sources: [] });
-  // Counted only now: a question no guide covers never reaches the AI.
+  const search = async (query: string) => {
+    const { data, error } = await c.var.db.rpc("search_sops", { p_company: c.var.companyId, p_query: query, p_limit: 4, p_any: true });
+    if (error) throw dbError(error);
+    return (data ?? []) as Array<{ id: string; title: string; body_text: string }>;
+  };
+  const spanish = c.var.locale === "es";
+  let hits = await search(body.question);
+  // The guides are searched as English words: a Spanish question that finds nothing is asked again in English.
+  if (!hits.length && spanish && (await aiAvailable(c.env, adminClient(c.env), askerOf(c)))) {
+    await countAiAsk(c.env, c.var.companyId, c.var.userId);
+    const english = (
+      await complete(c.env, {
+        asker: askerOf(c),
+        system: "Translate this question into English for a keyword search of how-to guides. Reply with the English question only.",
+        prompt: body.question,
+        effort: "low",
+        maxTokens: 200,
+      })
+    ).trim();
+    if (english) hits = await search(english);
+  }
+  if (!hits.length) return c.json({ answer: c.var.t(msg("I couldn't find a guide that covers that. Try different words, or ask the office.")), sources: [] });
+  // Counted only now: a question no guide covers never reaches the AI. (A Spanish question asked in English first was counted for that ask too: this is the answer.)
   await countAiAsk(c.env, c.var.companyId, c.var.userId);
 
   const excerpts = hits.map((h, i) => `[${i + 1}] ${h.title}\n${h.body_text.slice(0, 6000)}`).join("\n\n");
@@ -1004,7 +1097,8 @@ apps.post("/kb/ask", requireUser, requireCompany(), async (c) => {
     asker: askerOf(c),
     system:
       "You answer questions for a field-service crew using only the SOP excerpts provided. Cite sources inline as [1], [2]. " +
-      "If the excerpts don't answer the question, say so plainly. Keep answers short and practical; safety steps come first.",
+      "If the excerpts don't answer the question, say so plainly. Keep answers short and practical; safety steps come first." +
+      (spanish ? " Answer in Spanish, with tú, even when the excerpts are in English." : ""),
     prompt: `SOP excerpts:\n${excerpts}\n\nQuestion: ${body.question}`,
     effort: "low",
     maxTokens: 1500,
@@ -1028,7 +1122,7 @@ apps.post("/assistants/connections/end", requireUser, requireCompany(OWNERS), as
   const { companyId, userId } = c.var;
   const admin = adminClient(c.env);
   const connection = (await teamConnections(admin, companyId)).find((x) => x.user_id === body.user_id && x.client_id === body.client_id);
-  if (!connection) throw new HttpError(404, "That assistant isn't connected anymore.");
+  if (!connection) throw new HttpError(404, msg("That assistant isn't connected anymore."));
   await endConnection(admin, companyId, connection.user_id, connection.client_id);
   const { data: owner } = await admin.from("profiles").select("full_name").eq("user_id", userId).maybeSingle();
   const summary = `${owner?.full_name || "An owner"} disconnected ${connection.name} from ${connection.user_id === userId ? "their own" : `${connection.full_name}'s`} sign-in`;

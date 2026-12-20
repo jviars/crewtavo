@@ -37,9 +37,10 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { downloadCsv } from "@/lib/csv";
 import { everyRow } from "@/lib/paging";
-import { formatMoneyCents } from "@/lib/format";
+import { formatDate, formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Timesheets.module.css";
+import { t } from "@/lib/i18n";
 
 const signed = (n: number) => (n < 0 ? `−${formatMoneyCents(-n)}` : formatMoneyCents(n));
 
@@ -47,42 +48,42 @@ const signed = (n: number) => (n < 0 ? `−${formatMoneyCents(-n)}` : formatMone
 export function CommissionStatement({ name, from, to, range, entries, onClose }: { name: string; from: string; to: string; range: string; entries: readonly CommissionEntry[]; onClose: () => void }) {
   const s = commissionStatement(entries);
   const download = () => downloadCsv(`commission-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${from}-to-${to}.csv`, commissionStatementCsv(s, name));
-  const parts = [s.sold && `${signed(s.sold)} sold work`, s.paid && `${signed(s.paid)} paid work`, s.taken_back && `${signed(s.taken_back)} taken back`].filter(Boolean).join(" · ");
+  const parts = [s.sold && t("{amount} sold work", { amount: signed(s.sold) }), s.paid && t("{amount} paid work", { amount: signed(s.paid) }), s.taken_back && t("{amount} taken back", { amount: signed(s.taken_back) })].filter(Boolean).join(" · ");
   return (
-    <Dialog open onClose={onClose} size="lg" title={`${name}'s commission`} description={`${range}. ${parts || "Nothing earned yet."}`}>
+    <Dialog open onClose={onClose} size="lg" title={t("{name}'s commission", { name })} description={parts ? t("{range}. {parts}", { range, parts }) : t("{range}. Nothing earned yet.", { range })}>
       <div className="dialog-body stack">
         {s.lines.length ? (
-          <RelatedList label="Commission">
+          <RelatedList label={t("Commission")}>
             {s.lines.map((l) => (
               <RelatedRow
                 key={l.id}
-                title={l.label || commissionBasisLabel(l.basis)}
-                detail={commissionEventLabel(l.event)}
-                sub={[shortDay(l.earned_on), [commissionBasisLabel(l.basis), l.category].filter(Boolean).join(", "), entryMath(l, signed)]}
+                title={l.label || t(commissionBasisLabel(l.basis))}
+                detail={t(commissionEventLabel(l.event))}
+                sub={[shortDay(l.earned_on), [t(commissionBasisLabel(l.basis)), l.category].filter(Boolean).join(", "), entryMath(l, signed)]}
                 end={<b className={l.amount < 0 ? styles.minus : undefined}>{signed(l.amount)}</b>}
               />
             ))}
           </RelatedList>
         ) : (
-          <EmptyState inline title="No commission in this period" />
+          <EmptyState inline title={t("No commission in this period")} />
         )}
         <div className={styles.statementTotal}>
-          <span>Total for the period</span>
+          <span>{t("Total for the period")}</span>
           <b>{signed(s.total)}</b>
         </div>
         <p className={styles.note}>
-          Earned at the rates of the day. A refund takes back what it returns, and a write-off takes back the sale&apos;s commission on what&apos;s written off. Earned on a day already paid, it&apos;s in the next period.
+          {t("Earned at the rates of the day. A refund takes back what it returns, and a write-off takes back the sale's commission on what's written off. Earned on a day already paid, it's in the next period.")}
         </p>
       </div>
       <div className="form-actions">
-        <Button icon="download" onClick={download} disabled={!s.lines.length}>Download</Button>
-        <Button variant="primary" onClick={onClose}>Done</Button>
+        <Button icon="download" onClick={download} disabled={!s.lines.length}>{t("Download")}</Button>
+        <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
       </div>
     </Dialog>
   );
 }
 
-const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const shortDay = (d: string) => formatDate(`${d}T12:00:00Z`, { year: undefined, timeZone: "UTC" });
 
 interface Rule extends CommissionRule {
   id: string;
@@ -95,7 +96,7 @@ interface Member {
   sub?: unknown;
 }
 
-const nameOf = (m: Member | undefined) => m?.profile?.full_name?.trim() || "Former team member";
+const nameOf = (m: Member | undefined) => m?.profile?.full_name?.trim() || t("Former team member");
 
 /** The rates, who they cover, and when sold work is earned. */
 export function CommissionRates({ onClose }: { onClose: () => void }) {
@@ -115,54 +116,54 @@ export function CommissionRates({ onClose }: { onClose: () => void }) {
     queryClient.invalidateQueries({ queryKey: ["pay", cid] });
   };
   const earned = useMutation({
-    meta: { success: "Saved. Quotes won from now on go by it." },
+    meta: { success: t("Saved. Quotes won from now on go by it.") },
     mutationFn: async (value: SoldEarned) => unwrap(await supabase().from("commission_settings").upsert({ company_id: cid, sold_earned: value }, { onConflict: "company_id" })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["commission-settings", cid] }),
   });
   const remove = useMutation({
-    meta: { success: "Rate deleted" },
+    meta: { success: t("Rate deleted") },
     mutationFn: async (id: string) => unwrap(await supabase().from("commission_rules").delete().eq("id", id)),
     onSuccess: refresh,
   });
   const members = (team.data ?? []).filter((m) => !m.sub && m.role !== "subcontractor");
-  const who = (r: Rule) => (r.user_id ? nameOf(members.find((m) => m.user_id === r.user_id)) : `Every ${ROLE_LABELS[r.role as Role]?.toLowerCase() ?? r.role}`);
+  const who = (r: Rule) => (r.user_id ? nameOf(members.find((m) => m.user_id === r.user_id)) : t("Every {role}", { role: r.role && r.role in ROLE_LABELS ? t(ROLE_LABELS[r.role as Role]).toLowerCase() : r.role ?? "" }));
   const list = rules.data ?? [];
   const earning = members.filter((m) => m.active).map((m) => ({ m, text: ratesText(list, { user_id: m.user_id, role: m.role }) })).filter((x) => x.text);
 
   return (
-    <Dialog open onClose={onClose} size="lg" title="Commission" description="A percent of sold work, paid work or both, paid with each pay period next to hourly and piece pay. Subs are paid by the job, never commission.">
+    <Dialog open onClose={onClose} size="lg" title={t("Commission")} description={t("A percent of sold work, paid work or both, paid with each pay period next to hourly and piece pay. Subs are paid by the job, never commission.")}>
       <div className="dialog-body stack-lg">
-        <Field label="Commission on sold work is earned" hint={SOLD_EARNED.find((o) => o.key === (settings.data ?? "sold"))?.hint}>
+        <Field label={t("Commission on sold work is earned")} hint={(() => { const hit = SOLD_EARNED.find((o) => o.key === (settings.data ?? "sold")); return hit ? t(hit.hint) : undefined; })()}>
           <Select className="select" value={settings.data ?? "sold"} disabled={settings.isPending || earned.isPending} onChange={(e) => earned.mutate(e.target.value as SoldEarned)}>
-            {SOLD_EARNED.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+            {SOLD_EARNED.map((o) => <option key={o.key} value={o.key}>{t(o.label)}</option>)}
           </Select>
         </Field>
 
-        <Section title="Rates" count={list.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>Add a rate</Button>}>
+        <Section title={t("Rates")} count={list.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("Add a rate")}</Button>}>
           {rules.isPending ? (
             <Skeleton width="60%" />
           ) : rules.error ? (
             <ErrorState compact error={rules.error} onRetry={() => rules.refetch()} />
           ) : list.length === 0 ? (
-            <EmptyState inline title="No rates yet">Give a person, or everyone with an access level, a percent of the work they sell or the work they do.</EmptyState>
+            <EmptyState inline title={t("No rates yet")}>{t("Give a person, or everyone with an access level, a percent of the work they sell or the work they do.")}</EmptyState>
           ) : (
-            <RelatedList label="Rates">
+            <RelatedList label={t("Rates")}>
               {list.map((r) => (
                 <RelatedRow
                   key={r.id}
                   lead={r.user_id ? <RowPerson name={who(r)} /> : undefined}
                   title={who(r)}
-                  sub={[commissionBasisLabel(r.basis), r.category ? `On ${r.category}` : "Every category"]}
+                  sub={[t(commissionBasisLabel(r.basis)), r.category ? t("On {category}", { category: r.category }) : t("Every category")]}
                   end={<b>{percentText(r.percent)}</b>}
                   actions={
                     <Menu
                       triggerClassName="btn btn-sm btn-ghost btn-icon"
-                      label={`Actions for ${who(r)}'s rate`}
+                      label={t("Actions for {name}'s rate", { name: who(r) })}
                       title={who(r)}
                       items={[
-                        { label: "Edit", icon: "edit", onSelect: () => setEditing(r) },
+                        { label: t("Edit"), icon: "edit", onSelect: () => setEditing(r) },
                         { separator: true },
-                        { label: "Delete", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: "Delete this rate?", body: "Commission already earned stays as it is.", confirmLabel: "Delete", danger: true })) && remove.mutate(r.id) },
+                        { label: t("Delete"), icon: "trash", danger: true, onSelect: async () => (await confirm({ title: t("Delete this rate?"), body: t("Commission already earned stays as it is."), confirmLabel: t("Delete"), danger: true })) && remove.mutate(r.id) },
                       ]}
                     />
                   }
@@ -173,18 +174,18 @@ export function CommissionRates({ onClose }: { onClose: () => void }) {
         </Section>
 
         {earning.length > 0 && (
-          <Section title="Who earns what">
-            <RelatedList label="Who earns what">
+          <Section title={t("Who earns what")}>
+            <RelatedList label={t("Who earns what")}>
               {earning.map(({ m, text }) => (
-                <RelatedRow key={m.user_id} lead={<RowPerson name={nameOf(m)} />} title={nameOf(m)} detail={ROLE_LABELS[m.role]} sub={text} />
+                <RelatedRow key={m.user_id} lead={<RowPerson name={nameOf(m)} />} title={nameOf(m)} detail={t(ROLE_LABELS[m.role])} sub={text} />
               ))}
             </RelatedList>
-            <p className={styles.note}>The most particular rate wins: a person&apos;s own for a category, their own, their level&apos;s for the category, then their level&apos;s.</p>
+            <p className={styles.note}>{t("The most particular rate wins: a person's own for a category, their own, their level's for the category, then their level's.")}</p>
           </Section>
         )}
       </div>
       <div className="form-actions">
-        <Button variant="primary" onClick={onClose}>Done</Button>
+        <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
       </div>
       {editing && <RateDialog rule={editing === "new" ? null : editing} members={members} onClose={() => setEditing(null)} onSaved={refresh} />}
     </Dialog>
@@ -208,10 +209,10 @@ function RateDialog({ rule, members, onClose, onSaved }: { rule: Rule | null; me
     },
   });
   const save = useMutation({
-    meta: { inline: true, success: rule ? "Rate saved" : "Rate added" },
+    meta: { inline: true, success: rule ? t("Rate saved") : t("Rate added") },
     mutationFn: async () => {
       const value = Number(percent);
-      if (!percent.trim() || !Number.isFinite(value) || value < 0 || value > 100) throw new Error("Enter the rate: a percent from 0 to 100.");
+      if (!percent.trim() || !Number.isFinite(value) || value < 0 || value > 100) throw new Error(t("Enter the rate: a percent from 0 to 100."));
       const [kind, id] = who.split(":") as ["user" | "level", string];
       const row = { basis, user_id: kind === "user" ? id : null, role: kind === "level" ? (id as Role) : null, category: category.trim() || null, percent: Math.round(value * 1000) / 1000 };
       if (rule) return unwrap(await supabase().from("commission_rules").update(row).eq("id", rule.id));
@@ -225,39 +226,39 @@ function RateDialog({ rule, members, onClose, onSaved }: { rule: Rule | null; me
   const levels = STAFF.filter((r) => r !== "subcontractor");
   const choices = [...new Set([...(categories.data ?? []), ...(rule?.category ? [rule.category] : [])])];
   return (
-    <Dialog open onClose={onClose} title={rule ? "Edit rate" : "Add a rate"} size="sm">
+    <Dialog open onClose={onClose} title={rule ? t("Edit rate") : t("Add a rate")} size="sm">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="For">
+        <Field label={t("For")}>
           <Select className="select" value={who} onChange={(e) => setWho(e.target.value)}>
-            <optgroup label="Everyone with a level">
-              {levels.map((r) => <option key={r} value={`level:${r}`}>{ROLE_LABELS[r]}</option>)}
+            <optgroup label={t("Everyone with a level")}>
+              {levels.map((r) => <option key={r} value={`level:${r}`}>{t(ROLE_LABELS[r])}</option>)}
             </optgroup>
-            <optgroup label="One person">
+            <optgroup label={t("One person")}>
               {members.filter((m) => m.active || `user:${m.user_id}` === who).map((m) => <option key={m.user_id} value={`user:${m.user_id}`}>{nameOf(m)}</option>)}
             </optgroup>
           </Select>
         </Field>
-        <Field label="Of" hint={COMMISSION_BASES.find((b) => b.key === basis)?.hint}>
+        <Field label={t("Of")} hint={(() => { const hit = COMMISSION_BASES.find((b) => b.key === basis); return hit ? t(hit.hint) : undefined; })()}>
           <Select className="select" value={basis} onChange={(e) => setBasis(e.target.value as CommissionBasis)}>
-            {COMMISSION_BASES.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+            {COMMISSION_BASES.map((b) => <option key={b.key} value={b.key}>{t(b.label)}</option>)}
           </Select>
         </Field>
-        <Field label="Category" hint="Your price list's service categories. A rate for one category comes before one for every category.">
+        <Field label={t("Category")} hint={t("Your price list's service categories. A rate for one category comes before one for every category.")}>
           <Select className="select" value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">Every category</option>
+            <option value="">{t("Every category")}</option>
             {choices.map((c) => <option key={c} value={c}>{c}</option>)}
           </Select>
         </Field>
-        <Field label="Rate">
+        <Field label={t("Rate")}>
           <span className="input-group">
-            <DecimalInput className="input" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, ""))} required aria-label="Rate in percent" />
+            <DecimalInput className="input" inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value.replace(/[^0-9.]/g, ""))} required aria-label={t("Rate in percent")} />
             <span className="addon addon-right">%</span>
           </span>
         </Field>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{rule ? "Save" : "Add rate"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{rule ? t("Save") : t("Add rate")}</Button>
         </div>
       </form>
     </Dialog>

@@ -5,7 +5,7 @@
  * what the database says: the offer's one line, what's wrong with a sub's insurance (it only warns),
  * the time to answer by, and why an answer didn't go through.
  */
-import { intlLocale, msg, t } from "./i18n";
+import { intlLocale, msg, t, translator, type Translate } from "./i18n";
 import { isSquareUnit } from "./jobPay";
 import { moneyPrefix } from "./money";
 import { dateTag, writtenDate, endWithStop } from "./regional";
@@ -16,7 +16,7 @@ export const OFFER_OUTCOMES = [
   // The sub's words are shown with t() (their app can be in Spanish); the office's stay English.
   { key: "accepted", office: "Accepted", sub: msg("Accepted", "offer") },
   { key: "declined", office: "Declined", sub: msg("Declined", "offer") },
-  { key: "expired", office: "No answer in time", sub: msg("Ran out", "offer") },
+  { key: "expired", office: msg("No answer in time"), sub: msg("Ran out", "offer") },
   { key: "withdrawn", office: "Withdrawn", sub: msg("Withdrawn by the office") },
 ] as const;
 export type OfferOutcome = (typeof OFFER_OUTCOMES)[number]["key"];
@@ -33,9 +33,9 @@ export const RESPOND_BY_MAX_DAYS = 90;
 export function respondByProblem(respondBy: string | Date | null | undefined, now: Date = new Date()): string | null {
   if (respondBy == null || respondBy === "") return null;
   const at = respondBy instanceof Date ? respondBy.getTime() : Date.parse(respondBy);
-  if (!Number.isFinite(at)) return "Pick a time to answer by.";
-  if (at <= now.getTime()) return "Pick a time to answer by that's still to come.";
-  if (at > now.getTime() + RESPOND_BY_MAX_DAYS * 86_400_000) return `Give them at most ${RESPOND_BY_MAX_DAYS} days to answer.`;
+  if (!Number.isFinite(at)) return t("Pick a time to answer by.");
+  if (at <= now.getTime()) return t("Pick a time to answer by that's still to come.");
+  if (at > now.getTime() + RESPOND_BY_MAX_DAYS * 86_400_000) return t("Give them at most {days} days to answer.", { days: RESPOND_BY_MAX_DAYS });
   return null;
 }
 
@@ -78,7 +78,7 @@ function dateFormats(country?: string | null) {
  * to_char 'Dy Mon FMDD'), the way the business's `country` writes them, "Tue 3 Nov" in the UK.
  */
 export function offerDate(date: string, country?: string | null): string {
-  if (inEnglish()) return writtenDate(date.slice(0, 10), "Dy Mon FMDD", country);
+  if (inEnglish()) return writtenDate(date.slice(0, 10), "Dy Mon FMDD", country); // i18n-ignore: a to_char token
   const at = Date.parse(`${date.slice(0, 10)}T12:00:00Z`);
   return `${dateFormats().day.format(at)} ${dateFormats().monthDay.format(at)}`;
 }
@@ -122,19 +122,19 @@ export function offerLine(o: OfferLineInput): string {
  * private.local_time_words() (to_char 'Dy Mon FMDD, FMHH12:MI AM'), as its date and its time.
  */
 export function offerTimeWords(at: string | Date, timeZone: string, country?: string | null): string {
-  return `${writtenDate(at, "Dy Mon FMDD", country, timeZone)}, ${writtenDate(at, "FMHH12:MI AM", country, timeZone)}`;
+  return `${writtenDate(at, "Dy Mon FMDD", country, timeZone)}, ${writtenDate(at, "FMHH12:MI AM", country, timeZone)}`; // i18n-ignore: to_char tokens
 }
 
 /** The time to answer by, if there is one: when the offer runs out, the company's time zone, and its country (the US when it isn't given). */
 export interface AnswerBy { respondBy: string | null | undefined; timeZone: string; country?: string | null }
-const answerByWords = (by: AnswerBy | null | undefined) => (by?.respondBy ? ` ${endWithStop(`Answer by ${offerTimeWords(by.respondBy, by.timeZone, by.country)}`)}` : "");
+const answerByWords = (by: AnswerBy | null | undefined) => (by?.respondBy ? ` ${endWithStop(`Answer by ${offerTimeWords(by.respondBy, by.timeZone, by.country)}`)}` : ""); // i18n-ignore: the sub's text, English as the database writes it
 
 /** What the sub's sign-ins get (and their text says) when an offer goes out, with the time to answer by. */
-export const offerText = (o: OfferLineInput, by?: AnswerBy | null) => `${offerLine(o)}.${answerByWords(by)} Open Crewtavo to accept or decline.`;
+export const offerText = (o: OfferLineInput, by?: AnswerBy | null) => `${offerLine(o)}.${answerByWords(by)} Open Crewtavo to accept or decline.`; // i18n-ignore
 
 /** What they get for a new price on agreed work. */
 export const changeText = (o: { title: string; total: number | string; agreed: number | string; currency?: string | null }, by?: AnswerBy | null) =>
-  `New price for ${o.title}: ${moneyShort(o.total, o.currency)} (was ${moneyShort(o.agreed, o.currency)}).${answerByWords(by)} Open Crewtavo to accept or decline.`;
+  `New price for ${o.title}: ${moneyShort(o.total, o.currency)} (was ${moneyShort(o.agreed, o.currency)}).${answerByWords(by)} Open Crewtavo to accept or decline.`; // i18n-ignore: the sub's text, English as the database writes it
 
 // ---------------------------------------------------------------------------------------------
 // What's wrong with a sub's insurance (it only warns)
@@ -189,21 +189,21 @@ export function insuranceWarningItems(value: unknown): InsuranceWarningItem[] {
     : [];
 }
 
-/** "workers' comp certificate", as a sentence reads a kind. Mirrors private.sub_document_words(). */
-function documentWords(kind: string | null | undefined): string {
+/** "workers' comp certificate", as a sentence reads a kind, in the app's language. Mirrors private.sub_document_words() in English. */
+function documentWords(kind: string | null | undefined, t: Translate): string {
   switch (kind) {
     case "w9":
-      return "W-9";
+      return t("W-9", { context: "document kind" });
     case "liability":
-      return "liability insurance";
+      return t("liability insurance", { context: "document kind" });
     case "workers_comp":
-      return "workers' comp certificate";
+      return t("workers' comp certificate", { context: "document kind" });
     case "wc_exemption":
-      return "workers' comp exemption";
+      return t("workers' comp exemption", { context: "document kind" });
     case "license":
-      return "license";
+      return t("license", { context: "document kind" });
     default:
-      return "document";
+      return t("document", { context: "document kind" });
   }
 }
 
@@ -215,22 +215,24 @@ const shortDate = (date: string | null, country?: string | null) => (date ? date
  * Nov 1, before the last day of work (Nov 5)", its dates the way the business's `country` writes them.
  */
 export function insuranceWarningText(item: InsuranceWarningItem, who: "office" | "sub", country?: string | null): string {
-  const doc = documentWords(item.kind);
-  const missing = item.requirement === "liability" ? "liability insurance" : "workers' comp certificate or exemption";
+  // The sub's words mirror the database's, which write English; the office's are in the app's language.
+  const doc = documentWords(item.kind, who === "sub" ? translator("en") : t);
+  const missing = item.requirement === "liability" ? "liability insurance" : "workers' comp certificate or exemption"; // i18n-ignore: the sub's words mirror the database's English
   if (who === "sub") {
     const words =
-      item.problem === "missing" ? `We don't have your ${missing} on file.`
-      : item.problem === "expired" ? `Your ${doc} on file has run out.`
-      : item.problem === "ends_before_work" ? `Your ${doc} on file ends before this job.`
-      : `We haven't checked the ${doc} you sent yet.`;
-    return item.waiting && item.problem !== "unverified" ? `${words} We'll check the new one you sent.` : words;
+      item.problem === "missing" ? `We don't have your ${missing} on file.` // i18n-ignore
+      : item.problem === "expired" ? `Your ${doc} on file has run out.` // i18n-ignore
+      : item.problem === "ends_before_work" ? `Your ${doc} on file ends before this job.` // i18n-ignore
+      : `We haven't checked the ${doc} you sent yet.`; // i18n-ignore
+    return item.waiting && item.problem !== "unverified" ? `${words} We'll check the new one you sent.` : words; // i18n-ignore
   }
+  const expires = shortDate(item.expires_on, country);
   const words =
-    item.problem === "missing" ? `No ${missing} on file.`
-    : item.problem === "expired" ? `Their ${doc} ran out${item.expires_on ? ` ${shortDate(item.expires_on, country)}` : ""}.`
-    : item.problem === "ends_before_work" ? `Their ${doc} ends ${shortDate(item.expires_on, country)}, before the last day of work (${shortDate(item.work_until, country)}).`
-    : `The ${doc} they sent hasn't been checked yet.`;
-  return item.waiting && item.problem !== "unverified" ? `${words} They've sent a new one to check.` : words;
+    item.problem === "missing" ? (item.requirement === "liability" ? t("No liability insurance on file.") : t("No workers' comp certificate or exemption on file."))
+    : item.problem === "expired" ? (item.expires_on ? t("Their {doc} ran out {date}.", { doc, date: expires }) : t("Their {doc} ran out.", { doc }))
+    : item.problem === "ends_before_work" ? t("Their {doc} ends {date}, before the last day of work ({work}).", { doc, date: expires, work: shortDate(item.work_until, country) })
+    : t("The {doc} they sent hasn't been checked yet.", { doc });
+  return item.waiting && item.problem !== "unverified" ? t("{words} They've sent a new one to check.", { words }) : words;
 }
 
 // ---------------------------------------------------------------------------------------------

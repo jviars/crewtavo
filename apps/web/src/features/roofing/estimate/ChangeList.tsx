@@ -4,10 +4,12 @@
  */
 import type { LineChange } from "@crewtavo/core/estimates";
 import type { ReactNode } from "react";
+import { msg, t } from "@/lib/i18n";
 import { changeLabel, signedMoney } from "./rows";
 import styles from "./estimate.module.css";
 
-const SPOKEN: Record<LineChange["kind"], string> = { added: "Added", changed: "Changed", removed: "Taken off" };
+/** What each change is, for a screen reader, shown with t(): the same words as the list's tags (EstimateList). */
+const SPOKEN: Record<LineChange["kind"], string> = { added: msg("Added", "estimate line"), changed: msg("Changed", "estimate line"), removed: msg("Taken off", "estimate line") };
 
 export function ChangeList({ changes, empty, detail, size = "regular" }: {
   changes: readonly LineChange[];
@@ -28,7 +30,7 @@ export function ChangeList({ changes, empty, detail, size = "regular" }: {
             <span className={styles.changeWhat}>
               <span className={styles.sign} data-sign={more ? "plus" : "minus"} aria-hidden="true">{more ? "+" : "−"}</span>
               <span className={styles.changeText}>
-                <span><span className="sr-only">{SPOKEN[c.kind]}: </span>{changeLabel(c)}</span>
+                <span><span className="sr-only">{t(SPOKEN[c.kind])}: </span>{changeLabel(c)}</span>
                 {sub && <span className={styles.changeDetail}>{sub}</span>}
               </span>
             </span>

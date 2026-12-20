@@ -27,6 +27,8 @@ import { toast } from "@/lib/toast";
 import { PASSWORD_HINT } from "../apps/catalog";
 import { CodeRow, dotted, Fold, kit, Row, RowsSkeleton, SwitchLine } from "../apps/PanelKit";
 import styles from "./ApiSettings.module.css";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { msg, t } from "@/lib/i18n";
 
 const API_DOCS = "https://crewtavo.com/docs/connections/api/";
 const WEBHOOK_DOCS = "https://crewtavo.com/docs/connections/webhooks/";
@@ -87,24 +89,24 @@ export function ApiSettings() {
 
   return (
     <>
-      <Section level={3} title="API keys" count={keys.data?.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setMaking(true)}>New key</Button>} className={kit.panel}>
+      <Section level={3} title={t("API keys")} count={keys.data?.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setMaking(true)}>{t("New key")}</Button>} className={kit.panel}>
         <p className={kit.note}>
-          Let Zapier, Make, n8n or your own tools read your clients, quotes, jobs, visits, invoices and payments, and add the ones you allow. A key works for the whole business until you revoke it. It never sees costs or pay, and can't make client links. <a href={API_DOCS} target="_blank" rel="noreferrer">API reference</a>
+          {t("Let Zapier, Make, n8n or your own tools read your clients, quotes, jobs, visits, invoices and payments, and add the ones you allow. A key works for the whole business until you revoke it. It never sees costs or pay, and can't make client links.")} <a href={API_DOCS} target="_blank" rel="noreferrer">{t("API reference")}</a>
         </p>
-        <CodeRow label="API address" value={`${window.location.origin}/api/v1`} />
+        <CodeRow label={t("API address")} value={`${window.location.origin}/api/v1`} />
         <KeyList keys={keys} />
       </Section>
 
-      <Section level={3} title="Webhooks" count={endpoints.data?.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setAdding(true)}>Add webhook</Button>} className={kit.panel}>
+      <Section level={3} title={t("Webhooks")} count={endpoints.data?.length || undefined} action={<Button size="sm" icon="plus" onClick={() => setAdding(true)}>{t("Add webhook")}</Button>} className={kit.panel}>
         <p className={kit.note}>
-          Crewtavo tells an address of yours when a client is added, a quote is approved, an invoice is paid and more, within a minute, signed so you can tell it's from here. <a href={WEBHOOK_DOCS} target="_blank" rel="noreferrer">Webhook guide</a>
+          {t("Crewtavo tells an address of yours when a client is added, a quote is approved, an invoice is paid and more, within a minute, signed so you can tell it's from here.")} <a href={WEBHOOK_DOCS} target="_blank" rel="noreferrer">{t("Webhook guide")}</a>
         </p>
         {endpoints.isPending ? (
           <RowsSkeleton rows={1} />
         ) : endpoints.error ? (
           <p className={kit.note}>{(endpoints.error as Error).message}</p>
         ) : !endpoints.data.length ? (
-          <EmptyState inline title="No webhooks yet" />
+          <EmptyState inline title={t("No webhooks yet")} />
         ) : (
           <div className={kit.rows}>
             {endpoints.data.map((e) => <EndpointRow key={e.id} endpoint={e} onOpen={() => setOpen(e.id)} />)}
@@ -112,11 +114,11 @@ export function ApiSettings() {
         )}
       </Section>
 
-      <Section level={3} title="Works with" className={kit.panel}>
+      <Section level={3} title={t("Works with")} className={kit.panel}>
         <div className={kit.rows}>
-          <Tool logo={zapierLogo} name="Zapier" how="Webhooks by Zapier: a Catch Hook trigger for events, and Custom Request with your key to add records." />
-          <Tool logo={makeLogo} name="Make" how="The Webhooks module for events, and the HTTP module with your key to add records." />
-          <Tool logo={n8nLogo} name="n8n" how="A Webhook node for events, and an HTTP Request node with your key (Bearer auth) to add records." />
+          <Tool logo={zapierLogo} name="Zapier" how={t("Webhooks by Zapier: a Catch Hook trigger for events, and Custom Request with your key to add records.")} />
+          <Tool logo={makeLogo} name="Make" how={t("The Webhooks module for events, and the HTTP module with your key to add records.")} />
+          <Tool logo={n8nLogo} name="n8n" how={t("A Webhook node for events, and an HTTP Request node with your key (Bearer auth) to add records.")} />
         </div>
       </Section>
 
@@ -139,27 +141,27 @@ function KeyList({ keys }: { keys: UseQueryResult<ApiKey[]> }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const revoke = useMutation({
-    meta: { success: "Key revoked" },
+    meta: { success: t("Key revoked") },
     mutationFn: (key: ApiKey) => api.delete(`/api-keys/${key.id}`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: keysKey(session.company.id) }),
   });
   const askRevoke = async (key: ApiKey) => {
-    const body = `Anything using it stops reaching Crewtavo at once. Make a new key if you still need one for ${key.name}.`;
-    if (await confirm({ title: `Revoke ${key.name}?`, body, confirmLabel: "Revoke", danger: true })) revoke.mutate(key);
+    const body = t("Anything using it stops reaching Crewtavo at once. Make a new key if you still need one for {name}.", { name: key.name });
+    if (await confirm({ title: t("Revoke {name}?", { name: key.name }), body, confirmLabel: t("Revoke"), danger: true })) revoke.mutate(key);
   };
   if (keys.isPending) return <RowsSkeleton rows={1} />;
   if (keys.error) return <p className={kit.note}>{(keys.error as Error).message}</p>;
-  if (!keys.data?.length) return <EmptyState inline title="No keys yet" />;
+  if (!keys.data?.length) return <EmptyState inline title={t("No keys yet")} />;
   return (
     <div className={kit.rows}>
       {keys.data.map((k) => (
         <Row
           key={k.id}
           title={<>{k.name}<span className={kit.quiet}> · {describeApiKeyAccess(k.access)}</span></>}
-          sub={dotted(`${k.prefix}…`, k.last_used_at ? `Last used ${timeAgo(k.last_used_at)}` : "Never used", `Made ${timeAgo(k.created_at)}${k.created_by ? ` by ${k.created_by}` : ""}`)}
+          sub={dotted(`${k.prefix}…`, k.last_used_at ? t("Last used {when}", { when: timeAgo(k.last_used_at) }) : t("Never used"), k.created_by ? t("Made {when} by {person}", { when: timeAgo(k.created_at), person: k.created_by }) : t("Made {when}", { when: timeAgo(k.created_at) }))}
           end={
-            <Button size="sm" variant="ghost" loading={revoke.isPending && revoke.variables?.id === k.id} disabled={revoke.isPending} onClick={() => askRevoke(k)} aria-label={`Revoke ${k.name}`}>
-              Revoke
+            <Button size="sm" variant="ghost" loading={revoke.isPending && revoke.variables?.id === k.id} disabled={revoke.isPending} onClick={() => askRevoke(k)} aria-label={t("Revoke {name}", { name: k.name })}>
+              {t("Revoke")}
             </Button>
           }
         />
@@ -169,9 +171,9 @@ function KeyList({ keys }: { keys: UseQueryResult<ApiKey[]> }) {
 }
 
 const LEVELS: Array<{ level: ApiKeyLevel; label: string; hint: string }> = [
-  { level: "read", label: "Read only", hint: "Reads records. Can't add anything." },
-  { level: "areas", label: "Choose what it can add", hint: "Reads records, and adds the kinds you tick." },
-  { level: "full", label: "Full", hint: "Reads records, and adds clients, requests, quotes, jobs, visits, invoices and payments." },
+  { level: "read", label: msg("Read only"), hint: msg("Reads records. Can't add anything.") },
+  { level: "areas", label: msg("Choose what it can add"), hint: msg("Reads records, and adds the kinds you tick.") },
+  { level: "full", label: msg("Full"), hint: msg("Reads records, and adds clients, requests, quotes, jobs, visits, invoices and payments.") },
 ];
 
 /** Its name, what it may add and the person's password; then the key, this once. */
@@ -192,39 +194,41 @@ function NewKeyDialog({ onClose }: { onClose: () => void }) {
 
   if (make.data) {
     return (
-      <Dialog open onClose={onClose} title={`${make.data.api_key.name}'s key`} description="Copy it now and paste it into your tool. You won't see it again: Crewtavo keeps only a fingerprint of it.">
+      <Dialog open onClose={onClose} title={t("{name}'s key", { name: make.data.api_key.name })} description={t("Copy it now and paste it into your tool. You won't see it again: Crewtavo keeps only a fingerprint of it.")}>
         <div className="stack-sm">
-          <CodeRow label="API key" value={make.data.key} done="Key copied" />
-          <CodeRow label="API address" value={`${window.location.origin}/api/v1`} />
-          <p className={kit.note}>Send it as a bearer token: <code className={kit.code}>Authorization: Bearer {make.data.api_key.prefix}…</code></p>
+          <CodeRow label={t("API key")} value={make.data.key} done={t("Key copied")} />
+          <CodeRow label={t("API address")} value={`${window.location.origin}/api/v1`} />
+          <p className={kit.note}>{t("Send it as a bearer token:")} <code className={kit.code}>
+            {/* i18n-ignore: an HTTP header is the same bytes in every language. */}
+            {"Authorization: Bearer "}{make.data.api_key.prefix}…</code></p>
           <div className="form-actions">
-            <Button variant="primary" onClick={onClose}>Done</Button>
+            <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog open onClose={onClose} title="New API key">
+    <Dialog open onClose={onClose} title={t("New API key")}>
       <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); make.mutate(); }}>
-        <Field label="Name" hint="The app it's for, so you know which to revoke.">
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder="Zapier" />
+        <Field label={t("Name")} hint={t("The app it's for, so you know which to revoke.")}>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder={t("Zapier")} />
         </Field>
         <fieldset className={kit.choices}>
-          <legend className={kit.label}>What it can do</legend>
+          <legend className={kit.label}>{t("What it can do")}</legend>
           {LEVELS.map((l) => (
             <label key={l.level} className={kit.choice}>
               <input type="radio" name="level" checked={level === l.level} onChange={() => setLevel(l.level)} />
               <span className={kit.rowText}>
-                <span className={kit.rowTitle}><span>{l.label}</span></span>
-                <span className={kit.rowSub}>{l.hint}</span>
+                <span className={kit.rowTitle}><span>{t(l.label)}</span></span>
+                <span className={kit.rowSub}>{t(l.hint)}</span>
               </span>
             </label>
           ))}
         </fieldset>
         {level === "areas" && (
           <fieldset className={kit.areas}>
-            <legend className={kit.label}>It can add</legend>
+            <legend className={kit.label}>{t("It can add")}</legend>
             <div className={styles.areas}>
               {API_AREAS.map((a) => (
                 <label key={a} className="checkbox">
@@ -235,13 +239,13 @@ function NewKeyDialog({ onClose }: { onClose: () => void }) {
             </div>
           </fieldset>
         )}
-        <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+        <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} required />
         </Field>
         <FormError error={make.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={make.isPending} disabled={level === "areas" && !areas.length}>Make key</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={make.isPending} disabled={level === "areas" && !areas.length}>{t("Make key")}</Button>
         </div>
       </form>
     </Dialog>
@@ -256,22 +260,26 @@ function NewKeyDialog({ onClose }: { onClose: () => void }) {
 const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 function endpointState(e: Endpoint): { label: string; tone: "good" | "danger" | "warning" | "muted" } {
-  if (!e.enabled) return e.disabled_reason ? { label: "Turned off", tone: "danger" } : { label: "Off", tone: "muted" };
-  if (e.consecutive_failures > 0) return { label: "Failing", tone: "warning" };
-  return { label: "On", tone: "good" };
+  if (!e.enabled) return e.disabled_reason ? { label: t("Turned off", { context: "endpoint" }), tone: "danger" } : { label: t("Off", { context: "endpoint" }), tone: "muted" };
+  if (e.consecutive_failures > 0) return { label: t("Failing"), tone: "warning" };
+  return { label: t("On", { context: "endpoint" }), tone: "good" };
 }
 
 /** Why Crewtavo turned an endpoint off, or what's going wrong with it. */
 function endpointProblem(e: Endpoint): string | null {
-  if (!e.enabled && e.disabled_reason === "gone") return `Turned off ${e.disabled_at ? timeAgo(e.disabled_at) : ""}: it answered 410 Gone, which Zapier does once a Zap is off. Turn it back on once it's ready.`.replace(" :", ":");
-  if (!e.enabled && e.disabled_reason === "failing") return `Turned off ${e.disabled_at ? timeAgo(e.disabled_at) : ""}: every try failed for a day. Fix the address, send a test event, then turn it back on.`.replace(" :", ":");
-  if (e.enabled && e.consecutive_failures > 0) return `The last ${e.consecutive_failures === 1 ? "try" : `${e.consecutive_failures} tries`} failed${e.last_delivery?.error ? `: ${e.last_delivery.error}` : ""}. Crewtavo keeps trying.`;
+  if (!e.enabled && e.disabled_reason === "gone") return t("Turned off{when}: it answered 410 Gone, which Zapier does once a Zap is off. Turn it back on once it's ready.", { when: e.disabled_at ? ` ${timeAgo(e.disabled_at)}` : "" });
+  if (!e.enabled && e.disabled_reason === "failing") return t("Turned off{when}: every try failed for a day. Fix the address, send a test event, then turn it back on.", { when: e.disabled_at ? ` ${timeAgo(e.disabled_at)}` : "" });
+  if (e.enabled && e.consecutive_failures > 0) {
+    const detail = e.last_delivery?.error ? `: ${translateError(t.locale, e.last_delivery.error)}` : "";
+    if (e.consecutive_failures === 1) return t("The last try failed{detail}. Crewtavo keeps trying.", { detail });
+    return t("The last {count} tries failed{detail}. Crewtavo keeps trying.", { count: e.consecutive_failures, detail });
+  }
   return null;
 }
 
 function EndpointRow({ endpoint: e, onOpen }: { endpoint: Endpoint; onOpen: () => void }) {
   const state = endpointState(e);
-  const events = e.events.length === 1 ? webhookEventLabel(e.events[0]!) : `${e.events.length} events`;
+  const events = e.events.length === 1 ? webhookEventLabel(e.events[0]!) : t("{count} events", { count: e.events.length });
   const last = lastDelivery(e.last_delivery);
   return (
     <Row
@@ -280,17 +288,17 @@ function EndpointRow({ endpoint: e, onOpen }: { endpoint: Endpoint; onOpen: () =
       sub={dotted(e.description, events, last)}
       problem={endpointProblem(e)}
       off={!e.enabled}
-      end={<Button size="sm" onClick={onOpen} aria-label={`Open ${shortUrl(e.url)}`}>Open</Button>}
+      end={<Button size="sm" onClick={onOpen} aria-label={t("Open {url}", { url: shortUrl(e.url) })}>{t("Open")}</Button>}
     />
   );
 }
 
 /** How the latest delivery went, in a few words: a failed try doesn't read as sent. */
 function lastDelivery(last: Endpoint["last_delivery"]): string {
-  if (!last) return "Nothing sent yet";
-  if (last.status === "failed") return `Last try failed ${timeAgo(last.at)}${last.response_status ? ` (${last.response_status})` : ""}`;
-  if (last.status === "pending") return "Waiting to send";
-  return `Last sent ${timeAgo(last.at)}`;
+  if (!last) return t("Nothing sent yet");
+  if (last.status === "failed") return last.response_status ? t("Last try failed {when} ({status})", { when: timeAgo(last.at), status: last.response_status }) : t("Last try failed {when}", { when: timeAgo(last.at) });
+  if (last.status === "pending") return t("Waiting to send");
+  return t("Last sent {when}", { when: timeAgo(last.at) });
 }
 
 /** Events to tick, in their groups. */
@@ -298,14 +306,14 @@ function EventChoices({ chosen, onChange }: { chosen: string[]; onChange: (event
   const groups = [...new Set(WEBHOOK_EVENTS.map((e) => e.group))];
   return (
     <fieldset className={kit.areas}>
-      <legend className={kit.label}>Events to send</legend>
+      <legend className={kit.label}>{t("Events to send")}</legend>
       {groups.map((group) => (
         <div key={group} className={kit.areaGroup}>
-          <span className={kit.groupLabel}>{group}</span>
+          <span className={kit.groupLabel}>{t(group)}</span>
           {WEBHOOK_EVENTS.filter((e) => e.group === group).map((e) => (
             <label key={e.type} className="checkbox">
               <input type="checkbox" checked={chosen.includes(e.type)} onChange={(x) => onChange(x.target.checked ? [...chosen, e.type] : chosen.filter((t) => t !== e.type))} />
-              <span>{e.label} <code className={styles.event}>{e.type}</code></span>
+              <span>{t(e.label)} <code className={styles.event}>{e.type}</code></span>
             </label>
           ))}
         </div>
@@ -332,35 +340,35 @@ function AddEndpointDialog({ onClose, onAdded }: { onClose: () => void; onAdded:
   if (add.data) {
     const made = add.data;
     return (
-      <Dialog open onClose={onClose} title="Webhook added" description="This is its signing secret. Copy it now if your tool checks signatures: you won't see it again.">
+      <Dialog open onClose={onClose} title={t("Webhook added")} description={t("This is its signing secret. Copy it now if your tool checks signatures: you won't see it again.")}>
         <div className="stack-sm">
-          <CodeRow label="Signing secret" value={made.secret} done="Secret copied" />
-          <p className={kit.note}>Next, send a test event so your tool has a sample to set up with.</p>
+          <CodeRow label={t("Signing secret")} value={made.secret} done={t("Secret copied")} />
+          <p className={kit.note}>{t("Next, send a test event so your tool has a sample to set up with.")}</p>
           <div className="form-actions">
-            <Button onClick={onClose}>Done</Button>
-            <Button variant="primary" onClick={() => { onClose(); onAdded(made.endpoint.id); }}>Open it</Button>
+            <Button onClick={onClose}>{t("Done")}</Button>
+            <Button variant="primary" onClick={() => { onClose(); onAdded(made.endpoint.id); }}>{t("Open it")}</Button>
           </div>
         </div>
       </Dialog>
     );
   }
   return (
-    <Dialog open onClose={onClose} title="Add a webhook">
+    <Dialog open onClose={onClose} title={t("Add a webhook")}>
       <form className="stack-sm" onSubmit={(e: FormEvent) => { e.preventDefault(); add.mutate(); }}>
-        <Field label="Address" hint="The webhook address your tool gave you, starting with https://.">
+        <Field label={t("Address")} hint={t("The webhook address your tool gave you, starting with https://.")}>
           <input className="input" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2000} required placeholder="https://hooks.zapier.com/hooks/catch/…" />
         </Field>
-        <Field label="Note" optional hint="What it's for, so the team knows.">
-          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder="New clients into our mailing list" />
+        <Field label={t("Note")} optional hint={t("What it's for, so the team knows.")}>
+          <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} placeholder={t("New clients into our mailing list")} />
         </Field>
         <EventChoices chosen={events} onChange={setEvents} />
-        <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+        <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} required />
         </Field>
         <FormError error={add.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={add.isPending} disabled={!events.length}>Add webhook</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={add.isPending} disabled={!events.length}>{t("Add webhook")}</Button>
         </div>
       </form>
     </Dialog>
@@ -381,7 +389,7 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
     meta: { inline: true },
     mutationFn: (patch: { enabled?: boolean; events?: string[] }) => api.patch(`/webhooks/${endpoint.id}`, patch),
     onSuccess: (_r, patch) => {
-      if (patch.events) toast.success("Events saved");
+      if (patch.events) toast.success(t("Events saved"));
       refresh();
     },
   });
@@ -389,8 +397,8 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
     meta: { inline: true },
     mutationFn: () => api.post<{ delivery: Delivery }>(`/webhooks/${endpoint.id}/test`),
     onSuccess: ({ delivery }) => {
-      if (delivery.status === "delivered") toast.success(`Test event delivered (${delivery.response_status})`);
-      else toast.error(delivery.error ?? "The test event didn't get through.");
+      if (delivery.status === "delivered") toast.success(t("Test event delivered ({status})", { status: delivery.response_status }));
+      else toast.error(delivery.error ? translateError(t.locale, delivery.error) : t("The test event didn't get through."));
       refresh();
     },
   });
@@ -400,7 +408,7 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
     onSuccess: (r) => setSecret(r.secret),
   });
   const remove = useMutation({
-    meta: { success: "Webhook deleted" },
+    meta: { success: t("Webhook deleted") },
     mutationFn: () => api.delete(`/webhooks/${endpoint.id}`),
     onSuccess: () => {
       onClose();
@@ -408,22 +416,22 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
     },
   });
   const askSecret = async () => {
-    const body = "The old one stops working at once: whatever checks signatures needs the new one.";
-    if (await confirm({ title: "Make a new signing secret?", body, confirmLabel: "Make a new secret" })) newSecret.mutate();
+    const body = t("The old one stops working at once: whatever checks signatures needs the new one.");
+    if (await confirm({ title: t("Make a new signing secret?"), body, confirmLabel: t("Make a new secret") })) newSecret.mutate();
   };
   const askDelete = async () => {
-    const body = "Crewtavo stops sending events there, and its delivery log goes with it.";
-    if (await confirm({ title: `Delete the webhook to ${shortUrl(endpoint.url)}?`, body, confirmLabel: "Delete", danger: true })) remove.mutate();
+    const body = t("Crewtavo stops sending events there, and its delivery log goes with it.");
+    if (await confirm({ title: t("Delete the webhook to {url}?", { url: shortUrl(endpoint.url) }), body, confirmLabel: t("Delete"), danger: true })) remove.mutate();
   };
   const eventsChanged = [...events].sort().join() !== [...endpoint.events].sort().join();
   const problem = endpointProblem(endpoint);
 
   return (
-    <Dialog open onClose={onClose} size="lg" title="Webhook" description={<span className={styles.url}>{endpoint.url}</span>}>
+    <Dialog open onClose={onClose} size="lg" title={t("Webhook")} description={<span className={styles.url}>{endpoint.url}</span>}>
       <div className={cx(kit.form, styles.endpoint)}>
         <div className={kit.rows}>
           <SwitchLine
-            label="Send events to this address"
+            label={t("Send events to this address")}
             hint={problem ?? (endpoint.description || undefined)}
             checked={endpoint.enabled}
             disabled={change.isPending}
@@ -431,26 +439,26 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
           />
         </div>
         <div className={kit.actions}>
-          <Button icon="send" loading={test.isPending} onClick={() => test.mutate()}>Send test event</Button>
-          <Button icon="refresh" loading={newSecret.isPending} onClick={askSecret}>New secret</Button>
-          <Button variant="ghost" icon="trash" loading={remove.isPending} onClick={askDelete}>Delete</Button>
+          <Button icon="send" loading={test.isPending} onClick={() => test.mutate()}>{t("Send test event")}</Button>
+          <Button icon="refresh" loading={newSecret.isPending} onClick={askSecret}>{t("New secret")}</Button>
+          <Button variant="ghost" icon="trash" loading={remove.isPending} onClick={askDelete}>{t("Delete")}</Button>
         </div>
         {secret && (
           <div className="stack-sm">
-            <CodeRow label="New signing secret" value={secret} done="Secret copied" />
-            <p className={kit.note}>Copy it now: you won't see it again.</p>
+            <CodeRow label={t("New signing secret")} value={secret} done={t("Secret copied")} />
+            <p className={kit.note}>{t("Copy it now: you won't see it again.")}</p>
           </div>
         )}
         <FormError error={change.error ?? test.error ?? newSecret.error} />
-        <Fold summary="Events" note={`${endpoint.events.length} chosen`}>
+        <Fold summary={t("Events")} note={t.plural(endpoint.events.length, { one: "{count} chosen", other: "{count} chosen" })}>
           <EventChoices chosen={events} onChange={setEvents} />
           {eventsChanged && (
             <div className={kit.actions}>
-              <Button variant="primary" size="sm" disabled={!events.length} loading={change.isPending} onClick={() => change.mutate({ events })}>Save events</Button>
+              <Button variant="primary" size="sm" disabled={!events.length} loading={change.isPending} onClick={() => change.mutate({ events })}>{t("Save events")}</Button>
             </div>
           )}
         </Fold>
-        <p className={kit.label}>Deliveries</p>
+        <p className={kit.label}>{t("Deliveries")}</p>
         <DeliveryLog endpoint={endpoint} />
       </div>
     </Dialog>
@@ -458,9 +466,9 @@ function EndpointDialog({ endpoint, onClose }: { endpoint: Endpoint; onClose: ()
 }
 
 function deliveryStatus(d: Delivery): { label: string; tone: "good" | "danger" | "pending" } {
-  if (d.status === "delivered") return { label: "Delivered", tone: "good" };
-  if (d.status === "failed") return { label: "Failed", tone: "danger" };
-  return { label: d.attempts ? "Will try again" : "Waiting", tone: "pending" };
+  if (d.status === "delivered") return { label: t("Delivered", { context: "delivery" }), tone: "good" };
+  if (d.status === "failed") return { label: t("Failed", { context: "delivery" }), tone: "danger" };
+  return { label: d.attempts ? t("Will try again") : t("Waiting"), tone: "pending" };
 }
 
 function DeliveryLog({ endpoint }: { endpoint: Endpoint }) {
@@ -476,34 +484,34 @@ function DeliveryLog({ endpoint }: { endpoint: Endpoint }) {
     meta: { inline: true },
     mutationFn: (d: Delivery) => api.post<{ delivery: Delivery }>(`/webhook-deliveries/${d.id}/resend`),
     onSuccess: ({ delivery }) => {
-      if (delivery.status === "delivered") toast.success("Sent again");
-      else toast.error(delivery.error ?? "It didn't get through.");
+      if (delivery.status === "delivered") toast.success(t("Sent again"));
+      else toast.error(delivery.error ? translateError(t.locale, delivery.error) : t("It didn't get through."));
       queryClient.invalidateQueries({ queryKey: deliveriesKey(endpoint.id) });
       queryClient.invalidateQueries({ queryKey: endpointsKey(session.company.id) });
     },
   });
   if (log.isPending) return <RowsSkeleton rows={2} />;
   if (log.error) return <p className={kit.note}>{(log.error as Error).message}</p>;
-  if (!log.data.length) return <EmptyState inline title="Nothing sent yet. Send a test event to try it." />;
+  if (!log.data.length) return <EmptyState inline title={t("Nothing sent yet. Send a test event to try it.")} />;
   return (
     <>
       <FormError error={resend.error} />
       <div className={cx(kit.rows, kit.compact)}>
         {log.data.map((d) => {
           const status = deliveryStatus(d);
-          const next = d.status === "pending" && d.next_try_at ? `next try ${timeAgo(d.next_try_at)}` : null;
+          const next = d.status === "pending" && d.next_try_at ? t("next try {when}", { when: timeAgo(d.next_try_at) }) : null;
           return (
             <Row
               key={d.id}
-              title={<>{d.type ? webhookEventLabel(d.type) : "Event"}{d.manual && <span className={kit.quiet}> · sent by hand</span>}</>}
+              title={<>{d.type ? webhookEventLabel(d.type) : t("Event")}{d.manual && <span className={kit.quiet}> · {t("sent by hand")}</span>}</>}
               badge={<StatusPill label={status.label} tone={status.tone} />}
-              sub={dotted(d.response_status ? `HTTP ${d.response_status}` : null, d.duration_ms !== null ? `${d.duration_ms} ms` : null, d.attempts > 1 ? `${d.attempts} tries` : null, next)}
-              problem={d.status !== "delivered" ? d.error : null}
+              sub={dotted(d.response_status ? t("HTTP {status}", { status: d.response_status }) : null, d.duration_ms !== null ? t("{ms} ms", { ms: d.duration_ms }) : null, d.attempts > 1 ? t("{count} tries", { count: d.attempts }) : null, next)}
+              problem={d.status !== "delivered" && d.error ? translateError(t.locale, d.error) : null}
               end={
                 <>
                   <span className={kit.rowTime}>{timeAgo(d.last_attempt_at ?? d.created_at)}</span>
-                  <Button size="sm" loading={resend.isPending && resend.variables?.id === d.id} disabled={resend.isPending} onClick={() => resend.mutate(d)} aria-label={`Resend ${d.type ?? "event"}`}>
-                    Resend
+                  <Button size="sm" loading={resend.isPending && resend.variables?.id === d.id} disabled={resend.isPending} onClick={() => resend.mutate(d)} aria-label={t("Resend {type}", { type: d.type ?? "event" })}>
+                    {t("Resend")}
                   </Button>
                 </>
               }
@@ -521,7 +529,7 @@ function DeliveryLog({ endpoint }: { endpoint: Endpoint }) {
 function Answer({ body }: { body: string }): ReactNode {
   return (
     <details className={styles.answer}>
-      <summary>What it answered</summary>
+      <summary>{t("What it answered")}</summary>
       <pre>{body}</pre>
     </details>
   );

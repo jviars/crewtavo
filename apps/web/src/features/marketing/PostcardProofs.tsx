@@ -11,6 +11,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import styles from "./Marketing.module.css";
 import { proofLink } from "./postcardForm";
+import { t } from "@/lib/i18n";
 
 type Address = { line1?: string; line2?: string | null; city?: string; region?: string; postal_code?: string } | null;
 
@@ -22,20 +23,20 @@ export function PostcardProofs({ campaignId }: { campaignId: string }) {
   });
   if (!proofs.data?.length) return null;
   return (
-    <Section title="Mailed to us" count={proofs.data.length} flush>
-      <ul className="rel" aria-label="Cards mailed to us">
+    <Section title={t("Mailed to us")} count={proofs.data.length} flush>
+      <ul className="rel" aria-label={t("Cards mailed to us")}>
         {proofs.data.map((p) => {
           const to = p.address as Address;
           const link = proofLink({ proof_url: p.proof_url, proof_at: p.created_at });
           return (
             <li key={p.id} className={styles.recipient}>
               <div className={styles.recipientBody}>
-                <span className={styles.recipientName}>{formatDate(p.created_at)} · {p.mode === "live" ? "Live key: mailed" : "Test key: not mailed"}</span>
+                <span className={styles.recipientName}>{formatDate(p.created_at)} · {p.mode === "live" ? t("Live key: mailed") : t("Test key: not mailed")}</span>
                 <div className={styles.recipientMeta}>{to?.line1 ? addressLine({ line1: to.line1, line2: to.line2, city: to.city ?? "", region: to.region ?? "", postal_code: to.postal_code ?? "" }) : ""}</div>
-                {link && <a className={styles.recipientMeta} href={link} target="_blank" rel="noreferrer">See the card as Lob drew it <Icon name="external" size={12} /></a>}
+                {link && <a className={styles.recipientMeta} href={link} target="_blank" rel="noreferrer">{t("See the card as Lob drew it")} <Icon name="external" size={12} /></a>}
               </div>
               <span className={styles.recipientEnd} data-tone={p.status === "failed" ? "danger" : undefined}>
-                {p.status === "failed" ? `Failed: ${p.error ?? "Lob couldn't make it"}` : p.status === "sending" ? "Being made" : p.mode === "live" ? `Mailed${p.expected_delivery ? `, expected ${formatDate(p.expected_delivery)}` : ""}` : "Made in test mode"}
+                {p.status === "failed" ? t("Failed: {error}", { error: p.error ?? t("Lob couldn't make it") }) : p.status === "sending" ? t("Being made") : p.mode === "live" ? p.expected_delivery ? t("Mailed, expected {when}", { when: formatDate(p.expected_delivery) }) : t("Mailed") : t("Made in test mode")}
               </span>
             </li>
           );

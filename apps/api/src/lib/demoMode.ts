@@ -39,6 +39,8 @@ export const SKIPPED_TASKS: ReadonlySet<string> = new Set([
   "calendars", "website", "review_sync", "review_tidy", "social", "postcards", "railway", "hosting", "backups", "address", "chatgpt_plans", "pins",
   // Webhooks send to whatever address a business gives (none can be added in the demo; this keeps them shut).
   "webhooks",
+  // Booking links are off here (meetingsOff), so nobody has a guest to email; this keeps the task shut too.
+  "meetings",
 ]);
 
 const WRITES = ["POST", "PUT", "PATCH", "DELETE"];

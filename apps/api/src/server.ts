@@ -12,7 +12,7 @@
  *   CREWTAVO_SCHEDULER=off  don't run background tasks here (for extra replicas)
  *   CREWTAVO_LOG_TASKS=1    log every background task run, even when it had nothing to do
  *   APP_URL           public address; defaults to https://$RAILWAY_PUBLIC_DOMAIN on Railway (see readEnv)
- *   CREWTAVO_SENTRY_DSN     report errors to your own Sentry or GlitchTip rather than Crewtavo's (lib/monitoring.ts)
+ *   CREWTAVO_SENTRY_DSN     report errors to your own GlitchTip or Sentry rather than Crewtavo's (lib/monitoring.ts)
  *   CREWTAVO_USAGE_REPORTS=off  no anonymous usage or error reports to Crewtavo (services/usageReports.ts)
  *   CREWTAVO_VISITOR_IP     where visitors' addresses come from, behind other proxies (lib/visitor.ts)
  *   CREWTAVO_VERSION        the release, reported by /api/health (the Docker image sets it)
@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 import { serve, type HttpBindings } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono, type Context } from "hono";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { app } from "./app";
 import { readEnv } from "./env";
 import { forwardTo } from "./lib/address";
@@ -42,6 +43,10 @@ import { adminClient } from "./lib/supabase";
 import { retryStartup, setStartup, startup, whenIdle, worthRetrying, type Startup } from "./lib/startup";
 import { refreshErrorReports } from "./services/usageReports";
 import { CRON_TASKS, reportTaskFailure, reportTaskProblems, runTask, type TaskName } from "./tasks";
+
+// Test servers only: the browser tests' Spanish API turns Spanish on this way. scripts/build-server.mjs defines
+// the variable as "" in the real bundle, so this line is gone from it and no setting on a host can reach it.
+if (process.env.CREWTAVO_TEST_SPANISH === "1") setLanguageChoice(true);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const staticDir = process.env.CREWTAVO_STATIC_DIR ?? join(here, "public");

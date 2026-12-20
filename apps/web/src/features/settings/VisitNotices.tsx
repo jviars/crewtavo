@@ -16,6 +16,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { RuleRow } from "../automations/AutomationsPage";
 import styles from "./VisitNotices.module.css";
+import { T, t } from "@/lib/i18n";
 
 type Answer = "on" | "with-reminder" | "off";
 
@@ -24,7 +25,7 @@ export function VisitNoticesNotice({ rules, link }: { rules: RuleRow[] | undefin
   const session = useSession();
   const queryClient = useQueryClient();
   const answer = useMutation({
-    meta: { inline: true, success: (_: unknown, a: Answer) => (a === "off" ? "Left off" : "Turned on") },
+    meta: { inline: true, success: (_: unknown, a: Answer) => (a === "off" ? t("Left off") : t("Turned on")) },
     mutationFn: async (a: Answer) => unwrap(await supabase().rpc("set_visit_notices", { p_company: session.company.id, p_enabled: a !== "off", p_reminder: a === "with-reminder" })),
     onSuccess: async () => {
       await session.refresh();
@@ -40,19 +41,20 @@ export function VisitNoticesNotice({ rules, link }: { rules: RuleRow[] | undefin
     <div className="callout" role="note">
       <Icon name="info" size={16} />
       <div className="grow">
-        <div>Clients can now be told when a visit is booked, moved or cancelled</div>
+        <div>{t("Clients can now be told when a visit is booked, moved or cancelled")}</div>
         <p className={styles.text}>
-          These three messages are off for you until you turn them on. Each goes {VISIT_NOTICE_SETTLE_MIN} minutes after a change, so a visit moved twice is one message. Your
-          day-before reminder is {reminderOn ? "on" : "off"}.
-          {link && <> Read and reword them in <Link to="/settings?tab=client-notifications">Settings → Client notifications</Link>.</>}
+          {reminderOn
+            ? t("These three messages are off for you until you turn them on. Each goes {minutes} minutes after a change, so a visit moved twice is one message. Your day-before reminder is on.", { minutes: VISIT_NOTICE_SETTLE_MIN })
+            : t("These three messages are off for you until you turn them on. Each goes {minutes} minutes after a change, so a visit moved twice is one message. Your day-before reminder is off.", { minutes: VISIT_NOTICE_SETTLE_MIN })}
+          {link && <> <T text="Read and reword them in <settings>Settings → Client notifications</settings>." settings={(s) => <Link to="/settings?tab=client-notifications">{s}</Link>} /></>}
         </p>
         {/* Quiet buttons: the page's own green (New rule) stays its only one. */}
         <div className={styles.actions}>
-          <Button size="sm" loading={busy("on")} disabled={answer.isPending} onClick={() => answer.mutate("on")}>Turn on all three</Button>
+          <Button size="sm" loading={busy("on")} disabled={answer.isPending} onClick={() => answer.mutate("on")}>{t("Turn on all three")}</Button>
           {reminder && !reminderOn && (
-            <Button size="sm" loading={busy("with-reminder")} disabled={answer.isPending} onClick={() => answer.mutate("with-reminder")}>Turn on with the reminder</Button>
+            <Button size="sm" loading={busy("with-reminder")} disabled={answer.isPending} onClick={() => answer.mutate("with-reminder")}>{t("Turn on with the reminder")}</Button>
           )}
-          <Button size="sm" variant="ghost" loading={busy("off")} disabled={answer.isPending} onClick={() => answer.mutate("off")}>Keep them off</Button>
+          <Button size="sm" variant="ghost" loading={busy("off")} disabled={answer.isPending} onClick={() => answer.mutate("off")}>{t("Keep them off")}</Button>
         </div>
         <FormError error={answer.error} />
       </div>

@@ -16,19 +16,20 @@ import { firstRows } from "@/lib/paging";
 import { can, hasRole, useSession, type Session } from "@/lib/session";
 import { askedFor, BookAskedTime } from "./AskedTime";
 import { NewRequestDialog } from "./NewRequestDialog";
+import { msg, t } from "@/lib/i18n";
 
 // A tab for one status says it as the status pill does.
 const FILTERS = [
-  { key: "open", label: "Open", statuses: ["new", "assessment_scheduled", "assessment_complete"] },
+  { key: "open", label: msg("Open", "list"), statuses: ["new", "assessment_scheduled", "assessment_complete"] },
   { key: "new", label: statusText("request", "new"), statuses: ["new"] },
-  { key: "assessment", label: "Assessments", statuses: ["assessment_scheduled", "assessment_complete"] },
-  { key: "done", label: "Quoted or converted", statuses: ["quoted", "converted"] },
+  { key: "assessment", label: msg("Assessments"), statuses: ["assessment_scheduled", "assessment_complete"] },
+  { key: "done", label: msg("Quoted or converted"), statuses: ["quoted", "converted"] },
   { key: "archived", label: statusText("request", "archived"), statuses: ["archived"] },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
+  { value: "newest", label: msg("Newest first") },
+  { value: "oldest", label: msg("Oldest first") },
 ] as const;
 type SortKey = (typeof SORTS)[number]["value"];
 /** How many requests the list shows at first, and how many more each "Load more" brings. */
@@ -59,17 +60,17 @@ export async function loadRequests({ companyId, statuses, term, fromWebsite, old
   return { rows, total: total ?? rows.length };
 }
 
-export const REQUEST_SOURCES: Record<string, string> = { web_form: "Booking form", phone: "Phone", email: "Email", hub: "Client Hub", manual: "In person", assistant: "AI assistant", referral: "Referral", api: "API" };
+export const REQUEST_SOURCES: Record<string, string> = { web_form: msg("Booking form"), phone: msg("Phone"), email: msg("Email"), hub: msg("Client Hub"), manual: msg("In person"), assistant: msg("AI assistant"), referral: msg("Referral"), api: msg("API") };
 /** The small icon before where a request came from, in its row and on its page. */
 export const SOURCE_ICONS: Record<string, IconName> = { web_form: "calendar", phone: "phone", email: "mail", hub: "user", manual: "users", assistant: "sparkle", referral: "gift", api: "code" };
 
 /** Where a request came from, as people say it: a message from a website form (Apps → Website Forms) is a web_form request too. */
-export const requestSource = (r: { source: string; website_form_id?: string | null }) => (r.website_form_id ? "Website form" : (REQUEST_SOURCES[r.source] ?? r.source));
+export const requestSource = (r: { source: string; website_form_id?: string | null }) => (r.website_form_id ? t("Website form") : (REQUEST_SOURCES[r.source] ? t(REQUEST_SOURCES[r.source]!) : r.source));
 
 /** The team, for who a request is assigned to (the same list as Settings → People). */
 export interface TeamMember { user_id: string; role: string; active: boolean; profile: { full_name: string; email?: string | null } | null }
 export const useTeam = (companyId: string) => useQuery({ queryKey: ["team", companyId], staleTime: 5 * 60_000, queryFn: () => api.get<TeamMember[]>("/team") });
-export const memberName = (m: TeamMember | undefined) => (m ? m.profile?.full_name || m.profile?.email || "Team member" : null);
+export const memberName = (m: TeamMember | undefined) => (m ? m.profile?.full_name || m.profile?.email || t("Team member") : null);
 
 /** Who can log a request: the roles the database lets add one (requests_insert). */
 export const canLogRequests = (session: Pick<Session, "role">) => hasRole(session, "admin", "office", "estimator");
@@ -87,11 +88,11 @@ const waiting = (r: RequestRow, now: number) => r.status === "new" && now - Date
 export function groupRequests(rows: RequestRow[], timeZone: string, now = Date.now()): Group[] {
   const today = dateIn(new Date(now), timeZone);
   const weekStart = weekStartOf(today);
-  const groups = new Map<string, Group>([["waiting", { key: "waiting", label: "Waiting over 2 days", tone: "warning", icon: "clock", rows: [] }]]);
+  const groups = new Map<string, Group>([["waiting", { key: "waiting", label: t("Waiting over 2 days"), tone: "warning", icon: "clock", rows: [] }]]);
   for (const r of rows) {
     const day = dateIn(r.created_at, timeZone);
     const key = waiting(r, now) ? "waiting" : day === today ? "today" : day >= weekStart ? "week" : "earlier";
-    if (!groups.has(key)) groups.set(key, { key, label: key === "today" ? "Today" : key === "week" ? "This week" : "Earlier", rows: [] });
+    if (!groups.has(key)) groups.set(key, { key, label: key === "today" ? t("Today") : key === "week" ? t("This week") : t("Earlier"), rows: [] });
     groups.get(key)!.rows.push(r);
   }
   return [...groups.values()].filter((g) => g.rows.length);
@@ -141,29 +142,29 @@ export function RequestsPage() {
   return (
     <>
       <PageHeader
-        title="Requests"
+        title={t("Requests")}
         actions={
           <>
-            {canSell && <Link to="/pipeline" className="btn"><Icon name="pipeline" size={16} />Sales board</Link>}
-            {canSell && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>New request</Button>}
+            {canSell && <Link to="/pipeline" className="btn"><Icon name="pipeline" size={16} />{t("Sales board")}</Link>}
+            {canSell && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>{t("New request")}</Button>}
           </>
         }
       />
       <Toolbar
         filters={
           <FilterTabs
-            label="Filter requests"
+            label={t("Filter requests")}
             value={filter}
             onChange={setFilter}
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts.data && !fromWebsite ? counts.data[f.key] : undefined }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: counts.data && !fromWebsite ? counts.data[f.key] : undefined }))}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Search by client or #number" label="Search requests" />}
-        tools={<SortMenu value={sort} onChange={(s) => setParam("sort", s === "oldest" ? s : null)} options={[...SORTS]} />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Search by client or #number")} label={t("Search requests")} />}
+        tools={<SortMenu value={sort} onChange={(s) => setParam("sort", s === "oldest" ? s : null)} options={SORTS.map((s) => ({ ...s, label: t(s.label) }))} />}
       >
         {fromWebsite && (
-          <button type="button" className="chip" aria-label="Show requests from everywhere" onClick={() => setParam("from", null)}>
-            From website forms <Icon name="x" size={12} />
+          <button type="button" className="chip" aria-label={t("Show requests from everywhere")} onClick={() => setParam("from", null)}>
+            {t("From website forms")} <Icon name="x" size={12} />
           </button>
         )}
       </Toolbar>
@@ -171,24 +172,24 @@ export function RequestsPage() {
         <ErrorState error={requests.error} onRetry={() => requests.refetch()} />
       ) : rows.length === 0 ? (
         term ? (
-          <EmptyState icon="search" title="No requests match" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("No requests match")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
         ) : fromWebsite ? (
-          <EmptyState icon="requests" title="Nothing from your website forms here" action={<Button onClick={() => setParam("from", null)}>Show everything</Button>}>
-            Messages people send with your website's forms show up here as they arrive.
+          <EmptyState icon="requests" title={t("Nothing from your website forms here")} action={<Button onClick={() => setParam("from", null)}>{t("Show everything")}</Button>}>
+            {t("Messages people send with your website's forms show up here as they arrive.")}
           </EmptyState>
         ) : (
-          <EmptyState icon="requests" title={filter === "open" ? "No open requests" : "Nothing here"} action={canSell && filter === "open" && (<><Button icon="plus" onClick={() => setCreating(true)}>New request</Button><Link className="btn" to="/booking">Set up online booking</Link></>)}>
-            {filter === "open" ? "Requests from your booking and website forms, the Client Hub and referrals land here, along with ones you log by phone." : "No requests have this status."}
+          <EmptyState icon="requests" title={filter === "open" ? t("No open requests") : t("Nothing here")} action={canSell && filter === "open" && (<><Button icon="plus" onClick={() => setCreating(true)}>{t("New request")}</Button><Link className="btn" to="/booking">{t("Set up online booking")}</Link></>)}>
+            {filter === "open" ? t("Requests from your booking and website forms, the Client Hub and referrals land here, along with ones you log by phone.") : t("No requests have this status.")}
           </EmptyState>
         )
       ) : (
         <InboxList
-          label="Requests"
+          label={t("Requests")}
           className="il-plain"
           stale={requests.isPlaceholderData}
           foot={
             <ListFoot more={rows.length < total ? { onClick: () => setLimit((l) => l + PAGE), loading: requests.isFetching } : undefined}>
-              {rows.length < total ? `Showing ${rows.length} of ${total}` : `${rows.length} ${rows.length === 1 ? "request" : "requests"}`}
+              {rows.length < total ? t("Showing {shown} of {total}", { shown: rows.length, total }) : t.plural(rows.length, { one: "{count} request", other: "{count} requests" })}
             </ListFoot>
           }
         >
@@ -212,12 +213,12 @@ export function RequestsPage() {
                       <span><Icon name={source} size={13} />{requestSource(r)}</span>,
                       r.property?.line1,
                       // A time picked online that waits for the office's OK, with one press to book it.
-                      when && <span className="meta-break"><span className="il-ask">Asked for {when}</span>{canSell && <BookAskedTime request={r} size="sm" />}</span>,
+                      when && <span className="meta-break"><span className="il-ask">{t("Asked for {when}", { when })}</span>{canSell && <BookAskedTime request={r} size="sm" />}</span>,
                     ]}
                     aside={
                       <>
                         <RowAge at={r.created_at} tone={waiting(r, now) ? "warning" : undefined} timeZone={timeZone} />
-                        <RowPerson name={memberName(team.data?.find((m) => m.user_id === r.assigned_to))} empty="No salesperson yet" />
+                        <RowPerson name={memberName(team.data?.find((m) => m.user_id === r.assigned_to))} empty={t("No salesperson yet")} />
                       </>
                     }
                   />

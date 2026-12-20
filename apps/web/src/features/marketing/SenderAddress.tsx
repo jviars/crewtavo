@@ -9,6 +9,7 @@ import { hasPostalAddress } from "@crewtavo/core/postcards";
 import { Link } from "react-router-dom";
 import { Icon } from "@/components/ui/Icon";
 import { hasRole, useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 /** Whether the company's address (Settings → Company) is all there: a street or box, city, state and ZIP, as addresses are written in its country. */
 export function useSenderAddress(): boolean {
@@ -24,10 +25,10 @@ export function SenderAddressNote({ what }: { what: string }) {
     <div className="callout callout-warning">
       <Icon name="alert" size={16} />
       <div className="grow">
-        Marketing emails have to show your company's postal address, and it isn't filled in yet, so {what}.
+        {t("Marketing emails have to show your company's postal address, and it isn't filled in yet, so {what}.", { what })}
         {hasRole(session, "admin")
-          ? <> <Link to="/settings?tab=company" className="strong">Add it in Settings → Company</Link> (a PO box is fine).</>
-          : " An owner or admin can add it in Settings → Company (a PO box is fine)."}
+          ? <> <Link to="/settings?tab=company" className="strong">{t("Add it in Settings → Company")}</Link> {t("(a PO box is fine).")}</>
+          : <> {t("An owner or admin can add it in Settings → Company (a PO box is fine).")}</>}
       </div>
     </div>
   );

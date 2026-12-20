@@ -14,9 +14,12 @@
  */
 import type { IncomingMessage } from "node:http";
 import { addDays, eventDays, localDate, looksLikeIcs, parseIcs, plainText, type IcsItem } from "@crewtavo/core";
+import { languageChoice, translator, type Translate, msg } from "@crewtavo/core/i18n";
+import { translateLine, translateLines } from "@crewtavo/core/i18n/patterns";
 import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { savedLocale } from "../lib/http";
 import { NameNotFoundError, PrivateAddressError, privateHost, publicGet, readLimited, TooLargeError } from "../lib/publicHttp";
 import type { Db } from "../lib/supabase";
 import type { CalendarApp } from "./registry";
@@ -66,10 +69,10 @@ export function normalizeLink(input: string): URL {
   try {
     url = new URL(text);
   } catch {
-    throw new CalendarError("That doesn't look like a link. Copy the calendar's whole ICS link and paste it again.");
+    throw new CalendarError(msg("That doesn't look like a link. Copy the calendar's whole ICS link and paste it again."));
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CalendarError("Use a calendar link that starts with https:// or webcal://.");
-  if (text.length > 2000) throw new CalendarError("That link is too long to be a calendar link.");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new CalendarError(msg("Use a calendar link that starts with https:// or webcal://."));
+  if (text.length > 2000) throw new CalendarError(msg("That link is too long to be a calendar link."));
   // Google's links for looking at a calendar (embed, share, the page itself) open a web page.
   if (/^(www\.)?calendar\.google\.com$/i.test(url.hostname) && !url.pathname.startsWith("/calendar/ical/")) {
     throw new CalendarError(`That's a link for viewing the calendar in Google, not its calendar address. ${GOOGLE_SECRET}`);
@@ -81,8 +84,8 @@ export function normalizeLink(input: string): URL {
 /** Google's public address works only for a calendar shared with everyone. */
 const googlePublic = (url: URL) => /^(www\.)?calendar\.google\.com$/i.test(url.hostname) && /\/public\/[^/]+\.ics$/i.test(url.pathname);
 
-const PRIVATE = "That link points at a private address. Use the calendar's public ICS link.";
-const UNREACHABLE = "Couldn't reach that calendar. Check the link, or try again in a few minutes.";
+const PRIVATE = msg("That link points at a private address. Use the calendar's public ICS link.");
+const UNREACHABLE = msg("Couldn't reach that calendar. Check the link, or try again in a few minutes.");
 
 /**
  * Calendars must be on the public internet: never this server, its network or its cloud's metadata
@@ -92,7 +95,7 @@ function calendarError(error: unknown): CalendarError {
   if (error instanceof CalendarError) return error;
   if (error instanceof PrivateAddressError) return new CalendarError(PRIVATE);
   if (error instanceof NameNotFoundError) return new CalendarError(`Couldn't find ${error.host}. Check the link and try again.`);
-  if (error instanceof TooLargeError) return new CalendarError("That calendar is too big to read (over 10 MB). Try a calendar with fewer past events.");
+  if (error instanceof TooLargeError) return new CalendarError(msg("That calendar is too big to read (over 10 MB). Try a calendar with fewer past events."));
   return new CalendarError(UNREACHABLE);
 }
 
@@ -126,16 +129,16 @@ export async function fetchIcs(link: string | URL): Promise<string> {
       if (url.protocol !== "https:" && url.protocol !== "http:") break;
       continue;
     }
-    if (status === 401 || status === 403) throw new CalendarError("That calendar needs a sign-in. Use its private or secret ICS link (the one with a long code in it).");
-    if (status === 404 || status === 410) throw new CalendarError("No calendar at that link. It may have been turned off or replaced; copy the link again.");
+    if (status === 401 || status === 403) throw new CalendarError(msg("That calendar needs a sign-in. Use its private or secret ICS link (the one with a long code in it)."));
+    if (status === 404 || status === 410) throw new CalendarError(msg("No calendar at that link. It may have been turned off or replaced; copy the link again."));
     if (status < 200 || status > 299) throw new CalendarError(`The calendar's server had a problem (${status}). It will try again later.`);
     const text = await readLimited(response, MAX_BYTES).catch((error: unknown) => {
       throw calendarError(error);
     });
-    if (!looksLikeIcs(text)) throw new CalendarError("That link opened a web page, not a calendar. Use the ICS link (also called the iCal, webcal, private or secret address).");
+    if (!looksLikeIcs(text)) throw new CalendarError(msg("That link opened a web page, not a calendar. Use the ICS link (also called the iCal, webcal, private or secret address)."));
     return text;
   }
-  throw new CalendarError("That link redirected too many times.");
+  throw new CalendarError(msg("That link redirected too many times."));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -169,7 +172,7 @@ async function gcal(env: Env, admin: Db, companyId: string, method: "GET" | "POS
     if (response.status === 403 && /insufficient|ACCESS_TOKEN_SCOPE/i.test(`${message} ${reasons}`)) {
       // Connected before Crewtavo asked for these permissions (or they were unticked at sign-in).
       await noteFailedWrite(
-        admin.from("integrations").update({ status: "error", last_error: "Reconnect Google Calendar to allow reading calendars and adding visits." }).eq("company_id", companyId).eq("provider", "google_calendar"),
+        admin.from("integrations").update({ status: "error", last_error: msg("Reconnect Google Calendar to allow reading calendars and adding visits.") }).eq("company_id", companyId).eq("provider", "google_calendar"),
         "ask for Google Calendar to be reconnected",
         { company_id: companyId },
       );
@@ -231,7 +234,7 @@ async function googleEvents(env: Env, admin: Db, companyId: string, calendarId: 
     try {
       json = (await gcal(env, admin, companyId, "GET", `/calendars/${encodeURIComponent(calendarId)}/events?${params}`))!;
     } catch (error) {
-      if (error instanceof GoogleError && (error.status === 404 || error.status === 410)) throw new CalendarError("This calendar is gone from the Google account, or no longer shared with it. Remove it here.");
+      if (error instanceof GoogleError && (error.status === 404 || error.status === 410)) throw new CalendarError(msg("This calendar is gone from the Google account, or no longer shared with it. Remove it here."));
       throw error;
     }
     for (const e of json.items ?? []) {
@@ -386,11 +389,11 @@ export function nameFromFile(fileName: string | undefined): string | null {
 
 /** An uploaded file's name and events from last month through the next year, in the company's zone. */
 export function readCalendarFile(text: string, tz: string) {
-  if (!looksLikeIcs(text)) throw new CalendarError("That file isn't a calendar. Choose an .ics file, or the .zip file Google Calendar's Export downloads.");
-  if (text.length > MAX_BYTES) throw new CalendarError("That calendar file is too big to read (over 10 MB). Try exporting a calendar with fewer past events.");
+  if (!looksLikeIcs(text)) throw new CalendarError(msg("That file isn't a calendar. Choose an .ics file, or the .zip file Google Calendar's Export downloads."));
+  if (text.length > MAX_BYTES) throw new CalendarError(msg("That calendar file is too big to read (over 10 MB). Try exporting a calendar with fewer past events."));
   const { from, to } = daysAround(tz, WINDOW_BACK_DAYS, FILE_AHEAD_DAYS);
   const calendar = parseIcs(text, { from, to, zone: tz, limit: MAX_EVENTS });
-  if (!calendar.events.length) throw new CalendarError("No events from the last month through the next year, so there's nothing to put on the schedule.");
+  if (!calendar.events.length) throw new CalendarError(msg("No events from the last month through the next year, so there's nothing to put on the schedule."));
   return calendar;
 }
 
@@ -398,7 +401,7 @@ export function readCalendarFile(text: string, tz: string) {
 export async function storeCalendarFile(admin: Db, sourceId: string, items: IcsItem[], tz: string): Promise<number> {
   const { data: source, error } = await admin.from("calendar_sources").select("id, company_id, kind, show_details, url_sealed, external_id").eq("id", sourceId).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!source || source.kind !== "file") throw new CalendarError("Only a calendar that came from a file can be uploaded again.");
+  if (!source || source.kind !== "file") throw new CalendarError(msg("Only a calendar that came from a file can be uploaded again."));
   const details = await detailsOn(admin, source.id);
   const count = await storeEvents(admin, { ...source, show_details: details }, items, tz);
   if (details && !(await detailsOn(admin, source.id))) await hideDetails(admin, source.id);
@@ -445,14 +448,21 @@ export const googleEventId = (visitId: string) => `ctv${visitId.replace(/-/g, ""
 
 /** Make the "<Company> (Crewtavo)" calendar in the connected account. Returns its ID. */
 export async function createVisitsCalendar(env: Env, admin: Db, companyId: string): Promise<{ id: string; name: string }> {
-  const { data: company } = await admin.from("companies").select("name, timezone").eq("id", companyId).single();
-  const name = clip(`${company?.name ?? "Crewtavo"} visits`, 80);
+  const { data: company } = await admin.from("companies").select("name, timezone, settings").eq("id", companyId).single();
+  const t = translator(savedLocale((company?.settings as { locale?: unknown } | null)?.locale) ?? "en");
+  const name = clip(t("{company} visits", { company: company?.name ?? "Crewtavo" }), 80);
   const created = (await gcal(env, admin, companyId, "POST", "/calendars", {
     summary: name,
-    description: "Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back.",
+    description: t("Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back."),
     timeZone: company?.timezone ?? "UTC",
   }))!;
   return { id: String(created.id), name };
+}
+
+async function pushWords(admin: Db, companyId: string): Promise<Translate> {
+  if (!languageChoice()) return translator("en");
+  const { data: company } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
+  return translator(savedLocale((company?.settings as { locale?: unknown } | null)?.locale) ?? "en");
 }
 
 /**
@@ -462,7 +472,7 @@ export async function createVisitsCalendar(env: Env, admin: Db, companyId: strin
 const calendarRefused = (error: unknown) =>
   error instanceof GoogleError && (error.status === 404 || (error.status === 403 && /requiredAccessLevel|writer access|forbidden/i.test(`${error.message} ${error.reason}`)));
 
-const REFUSED = "The visits calendar is gone from this Google account, or the account can't add to it. Turn visits off and on again to make a new one.";
+const REFUSED = msg("The visits calendar is gone from this Google account, or the account can't add to it. Turn visits off and on again to make a new one.");
 
 /** Remove the visits calendar from the Google account (best effort: it may already be gone, or not this account's to remove). */
 export async function deleteVisitsCalendar(env: Env, admin: Db, companyId: string, calendarId: string) {
@@ -474,7 +484,7 @@ export async function deleteVisitsCalendar(env: Env, admin: Db, companyId: strin
 }
 
 /** Put one visit on (or take it off) the visits calendar, so Google matches Crewtavo. */
-export async function pushVisit(env: Env, admin: Db, companyId: string, calendarId: string, visitId: string) {
+export async function pushVisit(env: Env, admin: Db, companyId: string, calendarId: string, visitId: string, words: Translate) {
   const cal = `/calendars/${encodeURIComponent(calendarId)}/events`;
   const eventId = googleEventId(visitId);
   const { data: visit, error } = await admin
@@ -502,10 +512,17 @@ export async function pushVisit(env: Env, admin: Db, companyId: string, calendar
   const link = base ? `${base}/schedule?view=day&date=${visit.scheduled_on}` : null;
   const timed = Boolean(visit.starts_at);
   const end = visit.ends_at ?? (visit.starts_at ? new Date(Date.parse(visit.starts_at) + 3_600_000).toISOString() : null);
+  const title = translateLine(words.locale, visit.title);
   const body = {
-    summary: visit.status === "completed" ? `✓ ${visit.title}` : visit.title,
+    summary: visit.status === "completed" ? `✓ ${title}` : title,
     location: place ? [place.line1, place.city, [place.region, place.postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ") : undefined,
-    description: [job?.client?.display_name, job ? `Job #${job.number}` : null, crew ? `Crew: ${crew.name}` : null, visit.notes, link ? `Open in Crewtavo: ${link}` : null]
+    description: [
+      job?.client?.display_name,
+      job ? words("Job #{number}", { number: job.number }) : null,
+      crew ? words("Crew: {crew}", { crew: crew.name }) : null,
+      translateLines(words.locale, visit.notes),
+      link ? words("Open in Crewtavo: {link}", { link }) : null,
+    ]
       .filter(Boolean)
       .join("\n"),
     start: timed ? { dateTime: visit.starts_at } : { date: visit.scheduled_on },
@@ -557,9 +574,9 @@ export async function runCalendarJob(env: Env, admin: Db, row: { id?: number; co
   if (!calendarId) return; // turned off since it was queued
   const job = row.payload as VisitJob;
   if (job.recheck) return recheckVisits(env, admin, row.company_id, calendarId);
-  if (job.visit_ids) return pushBatch(env, admin, row.company_id, calendarId, job.visit_ids, row.id);
+  if (job.visit_ids) return pushBatch(env, admin, row.company_id, calendarId, job.visit_ids, await pushWords(admin, row.company_id), row.id);
   try {
-    await pushed(admin, row.company_id, (await pushVisit(env, admin, row.company_id, calendarId, job.visit_id!)) === "saved");
+    await pushed(admin, row.company_id, (await pushVisit(env, admin, row.company_id, calendarId, job.visit_id!, await pushWords(admin, row.company_id))) === "saved");
   } catch (error) {
     // Say so once, rather than trying the visit again for hours.
     if (calendarRefused(error)) return refused(admin, row.company_id);
@@ -687,13 +704,13 @@ async function refused(admin: Db, companyId: string) {
 }
 
 /** A batch's turn: its first hundred visits go, and the rest wait their turn again. One that doesn't go is queued on its own. */
-async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: string, ids: string[], jobId?: number) {
+async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: string, ids: string[], words: Translate, jobId?: number) {
   const failed: string[] = [];
   let failedInARow = 0;
   let saved = false;
   for (const id of ids.slice(0, BATCH)) {
     try {
-      if ((await pushVisit(env, admin, companyId, calendarId, id)) === "saved") saved = true;
+      if ((await pushVisit(env, admin, companyId, calendarId, id, words)) === "saved") saved = true;
       failedInARow = 0;
     } catch (err) {
       // Google refused the sign-in, or visits were turned off: nothing more to send.
@@ -709,7 +726,7 @@ async function pushBatch(env: Env, admin: Db, companyId: string, calendarId: str
   await pushed(admin, companyId, saved);
 }
 
-const UNCHECKED = "Couldn't check what's on Google Calendar, so visits cancelled or deleted lately may still show there. Turn visits off and on again to rebuild it.";
+const UNCHECKED = msg("Couldn't check what's on Google Calendar, so visits cancelled or deleted lately may still show there. Turn visits off and on again to rebuild it.");
 
 /** Look at the visits calendar again (it couldn't be read last time), and queue the visits on it that aren't upcoming anymore so they come off or move. */
 async function recheckVisits(env: Env, admin: Db, companyId: string, calendarId: string) {
@@ -738,6 +755,7 @@ export async function pushUpcomingVisits(env: Env, admin: Db, companyId: string)
   const calendarId = await visitsCalendar(admin, companyId);
   if (!calendarId) return { pushed: 0, queued: 0 };
   const days = await upcoming(admin, companyId);
+  const words = await pushWords(admin, companyId);
   let onGoogle: string[] = [];
   let recheck = false;
   try {
@@ -761,7 +779,7 @@ export async function pushUpcomingVisits(env: Env, admin: Db, companyId: string)
     // Stop if visits were turned off or Google was disconnected meanwhile.
     if (i % 50 === 0 && i > 0 && !(await visitsCalendar(admin, companyId))) return { pushed, queued: 0 };
     try {
-      await pushVisit(env, admin, companyId, calendarId, id);
+      await pushVisit(env, admin, companyId, calendarId, id, words);
       pushed++;
       failedInARow = 0;
     } catch (err) {

@@ -25,6 +25,7 @@ import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { CANT_SHARE, type CantShare } from "@crewtavo/core/social";
 import { addressLine, backFit, backHtml, frontHtml, mailable, messageProblem, POSTCARD_SIZE_INFO, postcardMessage, postcardsMailHere, postcardsUsOnly, type AddressProblem, type MailingAddress, type PostcardSize } from "@crewtavo/core/postcards";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { createPostcard, listCards, lobAddress, lobMode, LobProblem, type LobMode, type LobSettings } from "../integrations/lob";
 import { loadSecret } from "../integrations/tokens";
@@ -38,6 +39,7 @@ import { shareJpeg, ShareImageError } from "../lib/shareImage";
 import { storedFile } from "../lib/storedFile";
 import { adminClient, type Db } from "../lib/supabase";
 import { imagesPublic, photoFacts } from "./social";
+import { msg } from "@crewtavo/core/i18n";
 
 const BATCH = 25;
 /** Lob takes far more than this; spaced so a big campaign never trips its limits. */
@@ -52,7 +54,7 @@ export const MAX_POSTCARDS = 5000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const LOB_NOT_CONNECTED = "Lob isn't connected, so postcards can't be mailed. An owner or admin can connect it in Apps → Lob.";
+export const LOB_NOT_CONNECTED = msg("Lob isn't connected, so postcards can't be mailed. An owner or admin can connect it in Apps → Lob.");
 export const PRIVATE_ADDRESS_POSTCARDS = "Crewtavo's address isn't public, so Lob can't fetch the picture for the front. Postcards need Crewtavo on a public https address.";
 const MARKETING_OFF = "Marketing is off, so postcards can't be mailed. An owner or admin can install it again in Apps.";
 
@@ -229,12 +231,12 @@ export function unfitRecipients(size: PostcardSize, template: string, company: P
 }
 
 /** "for Ann Oak", "for Ann Oak and 2 other clients". */
-const forClients = (names: readonly string[]) => `for ${names[0]}${names.length > 1 ? ` and ${(names.length - 1).toLocaleString("en-US")} other ${names.length === 2 ? "client" : "clients"}` : ""}`;
+const forClients = (names: readonly string[]) => `for ${names[0]}${names.length > 1 ? ` and ${formatter("en").number(names.length - 1)} other ${names.length === 2 ? "client" : "clients"}` : ""}`;
 
 /** Said when a campaign stops part-way: a copy isn't a way to mail only the rest. */
 const COPY_MAILS_ALL = "A copy of this campaign would mail everyone again, those already mailed too, unless you narrow who it goes to.";
 
-export const ASK_AN_ADMIN ="Mailing with a live Lob key spends the company's money, so only an owner or admin can send it. The campaign is saved: ask an owner or admin to send it.";
+export const ASK_AN_ADMIN = msg("Mailing with a live Lob key spends the company's money, so only an owner or admin can send it. The campaign is saved: ask an owner or admin to send it.");
 
 /** How Send (or one card to ourselves) was asked for. */
 export interface SendAsk {
@@ -283,7 +285,7 @@ export function sameDraft(saved: SavedDraft, shown: SavedDraft): boolean {
   );
 }
 
-export const NOT_SAVED = "The last changes on this page weren't saved, so nothing was sent. Wait until it says Saved, check the card, then send again.";
+export const NOT_SAVED = msg("The last changes on this page weren't saved, so nothing was sent. Wait until it says Saved, check the card, then send again.");
 
 /**
  * What both Send and "Mail one to us first" check before anything is made: the draft, Marketing,
@@ -295,7 +297,7 @@ async function readyToMail(env: Env, db: Db, companyId: string, id: string, ask:
   const admin = adminClient(env);
   const campaign = must(
     await db.from("postcard_campaigns").select("id, name, status, size, message, audience, front_attachment_id, front_marked, front_path").eq("company_id", companyId).eq("id", id).maybeSingle(),
-    "Campaign not found.",
+    msg("Campaign not found."),
   );
   if (campaign.status !== "draft") throw new HttpError(409, "This campaign has already been sent.");
   if (ask.draft && !sameDraft(campaign, ask.draft)) throw new HttpError(409, NOT_SAVED);
@@ -335,9 +337,9 @@ export async function startPostcards(env: Env, db: Db, companyId: string, id: st
   const { admin, campaign, company, lob, size, link } = await readyToMail(env, db, companyId, id, ask);
   const summary = must(await db.rpc("postcard_audience_summary", { p_company: companyId, p_audience: campaign.audience })) as unknown as { count: number };
   if (!summary.count) throw new HttpError(400, "No one in this audience has a complete mailing address.");
-  if (summary.count > MAX_POSTCARDS) throw new HttpError(400, `Postcard campaigns are limited to ${MAX_POSTCARDS.toLocaleString("en-US")} cards. Narrow the audience.`);
+  if (summary.count > MAX_POSTCARDS) throw new HttpError(400, `Postcard campaigns are limited to ${formatter("en").number(MAX_POSTCARDS)} cards. Narrow the audience.`);
   if (lob.mode === "live" && ask.confirm !== summary.count) {
-    throw new HttpError(409, `This mails ${summary.count.toLocaleString("en-US")} ${summary.count === 1 ? "postcard" : "postcards"} and Lob charges for each. Confirm that number to send.`);
+    throw new HttpError(409, `This mails ${formatter("en").number(summary.count)} ${summary.count === 1 ? "postcard" : "postcards"} and Lob charges for each. Confirm that number to send.`);
   }
   const unfit = unfitRecipients(size, campaign.message, company, link, (await audienceNow(db, companyId, campaign.audience)).map((r) => r.display_name));
   if (unfit.length) {
@@ -407,13 +409,13 @@ export async function mailProof(env: Env, db: Db, companyId: string, id: string,
     if (!(failure instanceof LobProblem)) throw failure;
     const words = failure.retry ? (failure.final ?? failure.message) : failure.message;
     await noteFailedWrite(admin.from("postcard_proofs").update({ status: "failed", error: words.slice(0, 1000) }).eq("id", proof.id), "record a card that wasn't made", { company_id: companyId, proof_id: proof.id });
-    throw new HttpError(failure.retry ? 502 : 400, failure.retry ? "Lob couldn't be reached to make the card, so nothing was mailed. Try again in a minute." : words);
+    throw new HttpError(failure.retry ? 502 : 400, failure.retry ? msg("Lob couldn't be reached to make the card, so nothing was mailed. Try again in a minute.") : words);
   }
 }
 
 /** Stop: what isn't made yet isn't. Cards Lob already made are mailed (Lob can cancel them for a while, from its dashboard). */
 export async function stopPostcards(env: Env, db: Db, companyId: string, id: string) {
-  const campaign = must(await db.from("postcard_campaigns").select("id, status").eq("company_id", companyId).eq("id", id).maybeSingle(), "Campaign not found.");
+  const campaign = must(await db.from("postcard_campaigns").select("id, status").eq("company_id", companyId).eq("id", id).maybeSingle(), msg("Campaign not found."));
   if (campaign.status !== "sending") throw new HttpError(409, "Only a campaign being mailed can be stopped.");
   const { error } = await adminClient(env).rpc("stop_postcard_campaign", { p_campaign: id, p_reason: "Stopped" });
   if (error) throw dbError(error);

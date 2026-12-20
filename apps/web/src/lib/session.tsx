@@ -13,12 +13,14 @@ import { confirm } from "@/components/ui/Confirm";
 import { ShellSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { DemoStart } from "@/features/demo/Demo";
+import { SetupWait } from "@/features/setup/SetupWait";
 import { registerFieldActions } from "@/features/field/fieldActions";
 import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase, type AppConfig } from "./api";
 import { deferred, loadable } from "./deferred";
+import { spanishLoad } from "./spanish";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
-import { followProfile, forgetLanguageAtSignOut } from "./i18n";
+import { followProfile, forgetLanguageAtSignOut, languageChoice, pickedAtSignIn } from "./i18n";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
 import { setRecentsPerson } from "./recent";
@@ -27,7 +29,7 @@ import { setSessionExpiredHandler } from "./queryClient";
 import { toast } from "./toast";
 import { flushUndos } from "./undo";
 import { reportError, startMonitoring, type MonitoringConfig } from "./monitoring";
-import { t } from "@/lib/i18n";
+import { t, type Locale } from "@/lib/i18n";
 
 /**
  * The active company. A sub gets only its basics (company_basics() in the database): no slug, trade
@@ -123,14 +125,14 @@ function storedCompany(): string | null {
  * already signed in, and the pages clients open never show them. While one downloads, the shell's
  * skeleton stays up, as it is while the session loads just before (Before).
  */
-const signIn = loadable(() => import("@/features/auth/LoginPage"));
-const setup = loadable(() => import("@/features/setup/SetupPage"));
+const signIn = loadable(spanishLoad("signIn", () => import("@/features/auth/LoginPage")));
+const setup = loadable(spanishLoad("setup", () => import("@/features/setup/SetupPage")));
 // Only ever around an error that already says what to do: with no connection to download the setup
 // steps, that error shows on its own, as it does when the steps can't be checked.
 const setupGate = loadable(() => setup().catch(() => ({ SetupGate: ({ children }: { children: ReactNode }) => <>{children}</> })));
-const onboarding = loadable(() => import("@/features/auth/OnboardingPage"));
-const terms = loadable(() => import("@/features/legal/License"));
-const railway = loadable(() => import("@/features/setup/RailwaySetupPage"));
+const onboarding = loadable(spanishLoad("onboarding", () => import("@/features/auth/OnboardingPage")));
+const terms = loadable(spanishLoad("terms", () => import("@/features/legal/License")));
+const railway = loadable(spanishLoad("railwaySetup", () => import("@/features/setup/RailwaySetupPage")));
 const LoginPage = deferred(signIn, "LoginPage");
 const SetPasswordPage = deferred(signIn, "SetPasswordPage");
 const SwitchAccountPage = deferred(signIn, "SwitchAccountPage");
@@ -140,7 +142,68 @@ const OnboardingPage = deferred(onboarding, "OnboardingPage");
 const TermsPage = deferred(terms, "TermsPage");
 const RailwaySetupPage = deferred(railway, "RailwaySetupPage");
 
-const Before = ({ children }: { children: ReactNode }) => <Suspense fallback={<ShellSkeleton />}>{children}</Suspense>;
+const Before = ({ children, fallback = <Waiting /> }: { children: ReactNode; fallback?: ReactNode }) => <Suspense fallback={fallback}>{children}</Suspense>;
+
+/**
+ * Setting up a one-business Crewtavo goes from the owner's account to Home through screens this
+ * provider shows one at a time: FirstRun's owner steps, then OnboardingPage, then on Railway
+ * RailwaySetupPage. Between two of them the owner's account loads, or the next screen's code
+ * downloads, and the app's skeleton (Home's shape) showed there, flashing between the steps. So
+ * while setting up: the next screens' code downloads ahead (startedSetup), the key file stays up,
+ * its button busy, while the new owner's account loads (ownerSigningIn), and any wait left, such as
+ * the page reloading after Railway's sign-in, shows the setup's empty frame (SetupWait). The mark is
+ * kept for the tab, so a reload in the middle still knows, and goes once the app opens (SetupOver).
+ */
+const SETTING_UP = "crewtavo:setting-up";
+let ownerJustSignedIn = false;
+
+function settingUp(): boolean {
+  try {
+    return sessionStorage.getItem(SETTING_UP) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Setup has begun in this tab: the screens after this one download now, so none waits on its code. */
+export function startedSetup(platform?: string) {
+  try {
+    sessionStorage.setItem(SETTING_UP, "1");
+  } catch {
+    // Storage blocked: only a reload in the middle shows the app's skeleton.
+  }
+  void onboarding().catch(() => undefined);
+  if (platform === "railway") void railway().catch(() => undefined);
+}
+
+/** The owner who just made their account is signing in (OwnerSetupPage); false if that failed. */
+export function ownerSigningIn(yes = true) {
+  ownerJustSignedIn = yes;
+}
+
+/** A wait before the app: the setup's frame while setting up, the app's skeleton otherwise. */
+function Waiting() {
+  return settingUp() ? <SetupWait /> : <ShellSkeleton />;
+}
+
+/** Shown on a setup screen: setup is under way in this tab. */
+function SettingUp({ platform }: { platform?: string }) {
+  useEffect(() => startedSetup(platform), [platform]);
+  return null;
+}
+
+/** Shown with the app: setup, if there was one, is over. */
+function SetupOver() {
+  useEffect(() => {
+    ownerJustSignedIn = false;
+    try {
+      sessionStorage.removeItem(SETTING_UP);
+    } catch {
+      // Nothing was kept.
+    }
+  }, []);
+  return null;
+}
 
 /**
  * Someone with no sign-in kept here, or arriving with one in a link, is about to see the sign-in
@@ -446,12 +509,10 @@ export function SessionProvider({ children, requireCompany = true }: { children:
     );
   }
   if (switching) return <Before><SwitchAccountPage current={switching.current} link={switching.link} onAnswer={switching.answer} /></Before>;
-  if (!config.data || auth === undefined) return <ShellSkeleton />;
-  if (!auth) {
-    if (config.data.demo) return <DemoStart />;
-    // A one-business instance: setup steps, or the owner's first account, before the sign-in page.
-    return <Before>{config.data.singleCompany ? <FirstRun><LoginPage notice={linkProblem} /></FirstRun> : <LoginPage notice={linkProblem} />}</Before>;
-  }
+  if (!config.data || auth === undefined) return <Waiting />;
+  // A one-business instance: setup steps, or the owner's first account, before the sign-in page.
+  const signedOut = <Before>{config.data.singleCompany ? <FirstRun><LoginPage notice={linkProblem} /></FirstRun> : <LoginPage notice={linkProblem} />}</Before>;
+  if (!auth) return config.data.demo ? <DemoStart /> : signedOut;
   if (settingPassword) return <Before><SetPasswordPage kind={settingPassword} onDone={() => setSettingPassword(null)} onSignOut={signOut} onSignOutElsewhere={signOutElsewhere} /></Before>;
   if (me.error) {
     return (
@@ -467,7 +528,9 @@ export function SessionProvider({ children, requireCompany = true }: { children:
       </Before>
     );
   }
-  if (!me.data) return <ShellSkeleton />;
+  // The same screens as before signing in, so the owner who just made their account keeps their key
+  // file on screen, its button busy, until their account is in.
+  if (!me.data) return ownerJustSignedIn ? signedOut : <Waiting />;
   if (!membership) {
     // The public demo deletes businesses after a day: a visitor still signed in to one picks a trade again.
     if (config.data.demo) return <DemoStart ended />;
@@ -481,7 +544,14 @@ export function SessionProvider({ children, requireCompany = true }: { children:
         </Centered>
       );
     }
-    return requireCompany ? <Before><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} ownerName={me.data.profile.full_name} /></Before> : <>{children}</>;
+    // Someone who signed up is asked their language first, unless they chose one already (a new
+    // instance's owner was asked before their account was made).
+    const askLanguage = languageChoice() && !config.data.singleCompany && me.data.profile.locale == null && !pickedAtSignIn();
+    const saveLanguage = async (locale: Locale) => {
+      await api.patch("/me", { locale });
+      await me.refetch();
+    };
+    return requireCompany ? <><SettingUp platform={config.data.platform} /><Before fallback={<SetupWait />}><OnboardingPage onCreated={() => me.refetch()} onSignOut={signOut} ownerName={me.data.profile.full_name} askLanguage={askLanguage} onLanguage={saveLanguage} /></Before></> : <>{children}</>;
   }
   // Only false from the server counts: an account saved for working offline may predate it.
   if (membership.terms_accepted === false && (membership.role === "owner" || membership.role === "admin")) {
@@ -490,10 +560,12 @@ export function SessionProvider({ children, requireCompany = true }: { children:
   // On Railway the owner connects it first (required: the warnings before Railway stops Crewtavo
   // need it), then, just after setting up, may pick a web address (skippable).
   if (requireCompany && membership.role === "owner" && config.data.platform === "railway" && (membership.railway_needed || membership.company.settings?.railway_setup === "pending")) {
-    return <Before><RailwaySetupPage companyName={membership.company.name} tradePreset={membership.company.trade_preset} currency={membership.company.currency} ownerName={me.data.profile.full_name} ownerEmail={me.data.profile.email} needed={Boolean(membership.railway_needed)} inSetup={membership.company.settings?.railway_setup === "pending"} onDone={() => me.refetch()} onSignOut={signOut} /></Before>;
+    const inSetup = membership.company.settings?.railway_setup === "pending";
+    return <>{inSetup && <SettingUp platform="railway" />}<Before fallback={<SetupWait />}><RailwaySetupPage companyName={membership.company.name} tradePreset={membership.company.trade_preset} currency={membership.company.currency} ownerName={me.data.profile.full_name} ownerEmail={me.data.profile.email} needed={Boolean(membership.railway_needed)} inSetup={inSetup} onDone={() => me.refetch()} onSignOut={signOut} /></Before></>;
   }
+  // The app is opening: its skeleton, setup or not.
   if (!value) return <ShellSkeleton />;
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={value}><SetupOver />{children}</SessionContext.Provider>;
 }
 
 export function useSession(): Session {

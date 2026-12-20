@@ -20,6 +20,8 @@
  * words already say STOP. An ask that went one way but not the other says so (`warning`), with why.
  */
 import { renderTemplate } from "@crewtavo/core";
+import { reminderWordsFor, reviewWordsFor } from "@crewtavo/core/automationStarters";
+import { languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import {
   alreadyReviewed,
   askChannels,
@@ -45,6 +47,7 @@ import {
 import type { Env } from "../env";
 import { companyFooter, firstName } from "../lib/email";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { pageLocale } from "../lib/http";
 import { clientLink, reviewLink } from "../lib/links";
 import { reportError } from "../lib/monitoring";
 import { emailReady, sendSms, smsReady, type SendResult } from "../lib/notify";
@@ -87,6 +90,8 @@ export interface ReviewClient {
   marketing_opt_out?: boolean | null;
   sms_opt_out_at?: string | null;
   reviewed_at?: string | null;
+  /** Their saved language (clients.locale); looked up when it isn't given and people may choose one. */
+  locale?: string | null;
 }
 
 interface ReviewArgs {
@@ -152,8 +157,8 @@ interface Failure {
   /** Twilio said the client's own phone texted STOP: their texts are off now. */
   textsOff?: true;
 }
-const vars = (company: Company, client: ReviewClient, link: string) => ({
-  client: { first_name: firstName(client.display_name), name: client.display_name },
+const vars = (company: Company, client: ReviewClient, link: string, locale?: Locale) => ({
+  client: { first_name: firstName(client.display_name, locale), name: client.display_name },
   company: { name: company.name, phone: company.phone ?? "" },
   link,
 });
@@ -166,16 +171,16 @@ const vars = (company: Company, client: ReviewClient, link: string) => ({
 async function deliver(
   env: Env,
   admin: Db,
-  d: { companyId: string; company: Company; client: ReviewClient; channels: SendChannel[]; text: string; subject: string; record: string; requestId: string; sentBy: string | null; baseUrl: string },
+  d: { companyId: string; company: Company; client: ReviewClient; channels: SendChannel[]; text: string; subject: string; record: string; requestId: string; sentBy: string | null; baseUrl: string; locale?: Locale },
 ): Promise<{ sent: SendChannel[]; errors: string[]; failures: Failure[] }> {
   const sent: SendChannel[] = [];
   const failures: Failure[] = [];
   for (const channel of d.channels) {
     let result: SendResult;
     // A text says how to stop them; the email has one-click unsubscribe.
-    const body = channel === "sms" ? withStopLine(d.text) : d.text;
+    const body = channel === "sms" ? withStopLine(d.text, d.locale === "es" ? translator("es")("Reply STOP to opt out.") : undefined) : d.text;
     if (channel === "email") {
-      result = await emailClient(env, { companyId: d.companyId, company: d.company, client: d.client, subject: d.subject, text: body, baseUrl: d.baseUrl, footer: companyFooter(d.company) });
+      result = await emailClient(env, { companyId: d.companyId, company: d.company, client: d.client, subject: d.subject, text: body, baseUrl: d.baseUrl, footer: companyFooter(d.company), locale: d.locale });
     } else {
       result = await sendSms(env, { to: d.client.phone!, body, kept: true }, d.companyId);
       await noteRefusedText(admin, d.client, d.client.phone!, result, d.companyId);
@@ -214,6 +219,20 @@ export function askOutcome(sent: SendChannel[], failures: Failure[]): { detail: 
   const failed = failures.find((f) => !sent.includes(f.channel));
   if (!failed) return { detail: went };
   return { detail: `${went}. The ${failed.channel === "sms" ? "text" : "email"} didn't go: ${failed.reason}`, warning: true };
+}
+
+/**
+ * The language an ask is written in: the client's own, else the business's; English while nobody may
+ * choose one (and then nothing is looked up). A client who isn't given with theirs is read.
+ */
+async function askLocale(admin: Db, companyId: string, client: ReviewClient, settings: Record<string, unknown>): Promise<Locale> {
+  if (!languageChoice()) return "en";
+  let theirs = client.locale;
+  if (theirs === undefined) {
+    const { data } = await admin.from("clients").select("locale").eq("company_id", companyId).eq("id", client.id).maybeSingle();
+    theirs = data?.locale ?? null;
+  }
+  return pageLocale(theirs, settings.locale) ?? "en";
 }
 
 export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): Promise<ReviewResult> {
@@ -296,10 +315,14 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   const link = await askLink(env, admin, args.baseUrl, args.companyId, id);
   if (args.channel === "link") return { sent: false, link, detail: "Link created", id };
 
-  const text = renderTemplate(settings.review_message || DEFAULT_REVIEW_MESSAGE, vars(company, client, link));
+  // In the client's language when the business has the message in it (its own, or ours until it writes one).
+  // The subject, greeting, STOP line and footer go with the words: English words, English all through.
+  const words = reviewWordsFor(settings, await askLocale(admin, args.companyId, client, settings));
+  const t = translator(words.locale);
+  const text = renderTemplate(words.text, vars(company, client, link, words.locale));
   const outcome = await deliver(env, admin, {
-    companyId: args.companyId, company, client, channels, text, subject: `How did we do? A quick favor from ${company.name}`, record: "Review request",
-    requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl,
+    companyId: args.companyId, company, client, channels, text, subject: t("How did we do? A quick favor from {company}", { context: "review", company: company.name }), record: "Review request",
+    requestId: id, sentBy: args.createdBy, baseUrl: args.baseUrl, locale: words.locale,
   });
   if (!outcome.sent.length) {
     await noteFailedWrite(admin.from("review_requests").update({ status: "failed", error: outcome.errors[0] ?? null }).eq("id", id), "mark a review request failed", { company_id: args.companyId, review_request: id });
@@ -355,7 +378,7 @@ export async function sendDueReminders(env: Env) {
 
   const [companies, clients] = await Promise.all([
     admin.from("companies").select("id, name, phone, email, address, country, timezone, settings").in("id", [...new Set(claimed.map((r) => r.company_id))]),
-    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").in("id", [...new Set(claimed.map((r) => r.client_id))]),
+    admin.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at, locale").in("id", [...new Set(claimed.map((r) => r.client_id))]),
   ]);
   if (companies.error) throw new Error(companies.error.message);
   if (clients.error) throw new Error(clients.error.message);
@@ -404,10 +427,14 @@ export async function sendDueReminders(env: Env) {
     if (startError) throw new Error(startError.message);
     if (!held) return "lost";
     const link = await askLink(env, admin, baseUrl, row.company_id, row.id, (row as { link_token?: string | null }).link_token);
-    const text = renderTemplate(reviewSettings(settings).reminderMessage, vars(company, client!, link));
+    // In the client's language while the business sends Crewtavo's own reminder, as the ask is.
+    const words = reminderWordsFor(settings, await askLocale(admin, company.id, client!, settings));
+    const text = renderTemplate(words.text, vars(company, client!, link, words.locale));
+    const t = translator(words.locale);
+    const subject = t("A quick reminder from {company}", { context: "review", company: company.name });
     const outcome = await deliver(env, admin, {
-      companyId: row.company_id, company, client: client!, channels: plan.channels, text, subject: `A quick reminder from ${company.name}`, record: "Review reminder",
-      requestId: row.id, sentBy: null, baseUrl,
+      companyId: row.company_id, company, client: client!, channels: plan.channels, text, subject, record: "Review reminder",
+      requestId: row.id, sentBy: null, baseUrl, locale: words.locale,
     });
     // A failed reminder counts too, so it can't go round again, and Recent requests says it failed
     // and why; the next one keeps its time.

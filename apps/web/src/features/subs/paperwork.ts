@@ -80,13 +80,13 @@ export function insuranceWarning(statuses: ReadonlyArray<Pick<PaperworkRow, "req
   const gaps = uninsured(statuses.map((s) => ({ requirement: s.requirement as PaperworkRequirement, state: (s.state ?? "missing") as PaperworkState })));
   if (!gaps.length) return null;
   const expired = (key: PaperworkRequirement) => statuses.find((s) => s.requirement === key)?.state === "expired";
-  // i18n-ignore: said to the office, on its own screens
-  const words = gaps.map((g) => `${g === "liability" ? "liability insurance" : "workers' comp"} ${expired(g) ? "has run out" : "isn't on file"}`);
-  const sentence = words.join(" and ");
-  // i18n-ignore: said to the office, on its own screens
-  const sent = gaps.some((g) => statuses.find((s) => s.requirement === g)?.waiting) ? " They've sent a new one: verify it below." : "";
-  // i18n-ignore
-  return `Their ${sentence}.${sent} You can still give them work, but without current certificates your insurance company may charge you for their work at your audit.`;
+  const words = gaps.map((g) => {
+    const name = g === "liability" ? t("liability insurance", { context: "in sentence" }) : t("workers' comp", { context: "in sentence" });
+    return expired(g) ? t("{words} has run out", { words: name }) : t("{words} isn't on file", { words: name });
+  });
+  const sentence = words.join(t(" and "));
+  const sent = gaps.some((g) => statuses.find((s) => s.requirement === g)?.waiting) ? ` ${t("They've sent a new one: verify it below.")}` : "";
+  return `${t("Their {list}.", { list: sentence })}${sent} ${t("You can still give them work, but without current certificates your insurance company may charge you for their work at your audit.")}`;
 }
 
 /** The document kinds that cover a requirement: workers' comp takes a certificate or an exemption. */
@@ -101,7 +101,7 @@ export const needsEndDate = (kind: string) => kind === "liability" || kind === "
 export const isInsurance = (kind: string) => kind === "liability" || kind === "workers_comp" || kind === "wc_exemption";
 
 /** "Liability insurance" for a document with no title of its own. */
-export const documentTitle = (d: { kind: string; title: string | null }) => (d.kind === "other" || d.kind === "license" ? d.title || subDocumentLabel(d.kind) : subDocumentLabel(d.kind));
+export const documentTitle = (d: { kind: string; title: string | null }) => (d.kind === "other" || d.kind === "license" ? d.title || t(subDocumentLabel(d.kind)) : t(subDocumentLabel(d.kind)));
 
 /** "Ends Nov 10, 2026", "Ended Oct 1, 2026", "No end date". */
 export function endsText(expiresOn: string | null, today: string): string {
@@ -205,7 +205,7 @@ export function myPaperwork(rows: readonly PaperworkRow[], country = companyCoun
     if (state === "expired") return { ...base, state: "needed", status: t("Expired"), tone: "danger", detail: `${neededWhy({ state, expires_on: r.expires_on })} ${t("Send the new one.")}${unchecked}` };
     if (state === "expiring") {
       const days = r.days_left ?? 0;
-      const status = days <= 0 ? t("Ends today") : days === 1 ? t("Ends tomorrow") : t("Ends in {count} days", { count: days });
+      const status = days <= 0 ? t("Ends today") : days === 1 ? t("Ends tomorrow") : t.plural(days, { one: "Ends in {count} day", other: "Ends in {count} days" });
       return { ...base, state: "needed", status, tone: "warning", detail: `${neededWhy({ state, expires_on: r.expires_on })} ${t("Send the new one when you get it.")}${unchecked}` };
     }
     if (r.verified === false) return { ...base, state: "waiting", status: t("Waiting to be checked"), tone: "info", detail: t("On file. The office will check it.") };

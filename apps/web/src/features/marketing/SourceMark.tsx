@@ -47,7 +47,7 @@ const MARKS: Array<[RegExp, Mark]> = [
   [/bluesky/i, { logo: bluesky }],
   [/snapchat/i, { logo: snapchat }],
   [/quora/i, { logo: quora }],
-  [/referr|word of mouth/i, { icon: "handshake" }],
+  [/referr|referid|word of mouth/i, { icon: "handshake" }],
   [/postcard|mailer|flyer|direct mail/i, { icon: "mailbox" }],
   [/\b(yard )?signs?\b/i, { icon: "signpost" }],
   [/\bbids?\b/i, { icon: "gavel" }],

@@ -23,6 +23,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { initials } from "@/components/ui/Avatar";
 import type { FlowStep } from "./data";
 import styles from "./trade.module.css";
+import { t } from "@/lib/i18n";
 
 /** A stage's color: measuring is the request's orange, selling the quote's violet, the job teal, billing pink. */
 export type StageTone = "req" | "quote" | "job" | "invoice";
@@ -59,7 +60,7 @@ export function StageTrack<Id extends string>({ steps, step, notes, onOpen }: { 
   const at = steps.findIndex((s) => s.id === step);
   const current = at >= 0 ? steps[at] : null;
   return (
-    <nav className={styles.trackWrap} aria-label="Where this project is">
+    <nav className={styles.trackWrap} aria-label={t("Where this project is")}>
       <ol className={styles.track}>
         {steps.map((s, i) => {
           const state = stateOf(steps, step, i);
@@ -77,9 +78,9 @@ export function StageTrack<Id extends string>({ steps, step, notes, onOpen }: { 
                 <i className={styles.seg} aria-hidden="true" />
                 <b>
                   {state === "done" && <Icon name="check" size={14} bold />}
-                  {s.label}
-                  {state === "done" && <span className="sr-only"> (done)</span>}
-                  {state === "now" && <em>Now</em>}
+                  {t(s.label)}
+                  {state === "done" && <span className="sr-only"> {t("(done)")}</span>}
+                  {state === "now" && <em>{t("Now")}</em>}
                 </b>
                 {notes[s.id] != null && <span className={styles.note}>{notes[s.id]}</span>}
               </a>
@@ -89,7 +90,7 @@ export function StageTrack<Id extends string>({ steps, step, notes, onOpen }: { 
       </ol>
       {/* A phone: the bars alone, then which step it is in words. */}
       <p className={styles.trackPhone}>
-        {step === "done" ? <b>Done</b> : current && <>Step {at + 1} of {steps.length} · <b>{current.label}</b></>}
+        {step === "done" ? <b>{t("Done")}</b> : current && <>{t("Step {at} of {total}", { at: at + 1, total: steps.length })} · <b>{t(current.label)}</b></>}
       </p>
     </nav>
   );
@@ -101,7 +102,7 @@ export function StageTrack<Id extends string>({ steps, step, notes, onOpen }: { 
  */
 export function NowBand({ tone, title, children, actions, role }: { tone: StageTone; title: ReactNode; children?: ReactNode; actions?: ReactNode; role?: "status" }) {
   return (
-    <section className={styles.now} style={toneStyle(tone)} aria-label="Where it stands" role={role}>
+    <section className={styles.now} style={toneStyle(tone)} aria-label={t("Where it stands")} role={role}>
       <div className={styles.say}>
         <p>{title}</p>
         {children && <small>{children}</small>}
@@ -189,8 +190,8 @@ export function SideMoney({ amount, suffix, cost, note }: { amount: ReactNode; s
             <i style={{ flexGrow: Math.max(cost.keeps, 0), background: "var(--job)" }} />
           </div>
           <p className={styles.keys}>
-            <span><i style={{ background: "var(--fill-3)" }} />Cost <b>{cost.costText}</b></span>
-            <span><i style={{ background: "var(--job)" }} />Keeps <b>{cost.keepsText}</b>{cost.pct != null && <> · {cost.pct}%</>}</span>
+            <span><i style={{ background: "var(--fill-3)" }} />{t("Cost")} <b>{cost.costText}</b></span>
+            <span><i style={{ background: "var(--job)" }} />{t("Keeps")} <b>{cost.keepsText}</b>{cost.pct != null && <> · {cost.pct}%</>}</span>
           </p>
         </>
       )}
@@ -278,7 +279,7 @@ export interface ProjectStepRow {
  * at ringed, the rest dashed. A step with a `body` opens in place (the one it's at is shown above, so
  * it doesn't open here). `open` and `onToggle` let the track open a step; else it keeps its own.
  */
-export function ProjectSteps<Id extends string>({ steps, step, rows, title = "The project", open, onToggle }: { steps: ReadonlyArray<FlowStep<Id>>; step: Id | "done"; rows: Partial<Record<Id, ProjectStepRow>>; title?: ReactNode; open?: Id | null; onToggle?: (id: Id | null) => void }) {
+export function ProjectSteps<Id extends string>({ steps, step, rows, title = t("The project"), open, onToggle }: { steps: ReadonlyArray<FlowStep<Id>>; step: Id | "done"; rows: Partial<Record<Id, ProjectStepRow>>; title?: ReactNode; open?: Id | null; onToggle?: (id: Id | null) => void }) {
   const [own, setOwn] = useState<Id | null>(null);
   const opened = open !== undefined ? open : own;
   const toggle = (id: Id) => {
@@ -301,16 +302,16 @@ export function ProjectSteps<Id extends string>({ steps, step, rows, title = "Th
                 <span className={styles.ok} aria-hidden="true">{state === "done" && <Icon name="check" size={13} bold />}</span>
                 {opens ? (
                   <button type="button" className={styles.nm} aria-expanded={isOpen} aria-controls={bodyId} onClick={() => toggle(s.id)}>
-                    {s.label}
+                    {t(s.label)}
                     <Icon name={isOpen ? "chevronUp" : "chevronDown"} size={14} />
                   </button>
                 ) : (
-                  <span className={styles.nm}>{s.label}</span>
+                  <span className={styles.nm}>{t(s.label)}</span>
                 )}
-                <span className={styles.what}>{row.what ?? s.text}</span>
-                <span className={styles.when}>{state === "now" ? row.when ?? "Now" : row.when}</span>
+                <span className={styles.what}>{row.what ?? t(s.text)}</span>
+                <span className={styles.when}>{state === "now" ? row.when ?? t("Now") : row.when}</span>
                 <span className={styles.rowAct}>{row.action}</span>
-                <span className="sr-only">{state === "done" ? "(done)" : state === "now" ? "(the step it's at)" : ""}</span>
+                <span className="sr-only">{state === "done" ? t("(done)") : state === "now" ? t("(the step it's at)") : ""}</span>
               </div>
               {isOpen && (
                 <div id={bodyId} className={styles.stepBody}>

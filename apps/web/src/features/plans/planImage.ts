@@ -4,6 +4,7 @@
  * copy with the white paper taken out, so the drawing sits on the aerial instead of covering it.
  */
 import { loadPdfJs, type PdfModule } from "@/lib/pdf";
+import { t } from "@/lib/i18n";
 import { isPdf, type PlanFile } from "./plans";
 
 export interface PlanImage {
@@ -46,7 +47,7 @@ export function forgetPlanPdf(path: string) {
 }
 
 function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make a picture of the plan."))), type, quality));
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("Couldn't make a picture of the plan.")))), type, quality));
 }
 
 /** The dark lines of the sheet with the paper see-through: the lighter a spot, the clearer. */
@@ -93,7 +94,7 @@ export async function renderPlan(file: Pick<PlanFile, "path" | "content_type" | 
     return finish(canvas, scale * 72, doc.numPages);
   }
   const res = await fetch(link);
-  if (!res.ok) throw new Error("Couldn't load the plan.");
+  if (!res.ok) throw new Error(t("Couldn't load the plan."));
   const bitmap = await createImageBitmap(await res.blob());
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   canvas.width = Math.round(bitmap.width * scale);

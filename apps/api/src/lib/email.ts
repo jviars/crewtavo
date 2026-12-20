@@ -1,4 +1,5 @@
 import { greetingName } from "@crewtavo/core";
+import { intlLocaleOf, msg, translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { LINK_PATTERN } from "@crewtavo/core/campaigns";
 /**
  * Plain-text messages rendered as a simple, readable HTML email: paragraphs, clickable links,
@@ -25,16 +26,16 @@ function linkify(text: string, href: (url: string) => string): string {
 /** A link on its own line becomes a button; the label depends on where it goes. */
 function buttonLabel(url: string): string {
   // Autopay's receipt and notices (services/autopay.ts): the invoice's tip, and the client's autopay page.
-  if (/[?&]tip=1\b/.test(url)) return "Add a tip";
-  if (/[?&]view=autopay\b/.test(url)) return "Manage autopay";
-  if (url.includes("/hub/")) return "View online";
-  if (url.includes("/refer/")) return "Request a quote";
-  if (url.includes("/api/public/r/")) return "Leave a review";
+  if (/[?&]tip=1\b/.test(url)) return msg("Add a tip");
+  if (/[?&]view=autopay\b/.test(url)) return msg("Manage autopay");
+  if (url.includes("/hub/")) return msg("View online");
+  if (url.includes("/refer/")) return msg("Request a quote");
+  if (url.includes("/api/public/r/")) return msg("Leave a review");
   // A website form's message, to the office (services/websiteForms.ts).
-  if (/\/requests\/[0-9a-f-]{36}$/.test(url)) return "Open the request";
+  if (/\/requests\/[0-9a-f-]{36}$/.test(url)) return msg("Open the request");
   // A careers form's application, to the office (services/careers.ts).
-  if (/\/applicants\/[0-9a-f-]{36}$/.test(url)) return "Open the application";
-  return "Open";
+  if (/\/applicants\/[0-9a-f-]{36}$/.test(url)) return msg("Open the application");
+  return msg("Open");
 }
 
 const originOf = (url: string) => {
@@ -48,14 +49,14 @@ const originOf = (url: string) => {
 /** Whether a link on its own line may be a button: any link, with `base` only one to that address, and with `base` null none. */
 const buttonFor = (url: string, base: string | null | undefined) => base === undefined || (base !== null && originOf(url) === originOf(base));
 
-function paragraph(p: string, code: string | null | undefined, href: (url: string) => string, buttons: Record<string, string> | undefined, shown: readonly string[] | undefined, label: string | null | undefined, base: string | null | undefined): string {
+function paragraph(p: string, code: string | null | undefined, href: (url: string) => string, buttons: Record<string, string> | undefined, shown: readonly string[] | undefined, label: string | null | undefined, base: string | null | undefined, t: Translate): string {
   const trimmed = p.trim();
   if (code && trimmed === code) {
     return `<p style="margin:0 0 20px;font-size:32px;font-weight:800;letter-spacing:0.2em;font-variant-numeric:tabular-nums">${escape(code)}</p>`;
   }
   if (/^https?:\/\/\S+$/.test(trimmed) && buttonFor(trimmed, base)) {
     const url = escape(href(trimmed));
-    const button = `<p style="margin:0 0 20px"><a href="${url}" style="display:inline-block;background:#3b7d23;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">${escape(buttons?.[trimmed] ?? label ?? buttonLabel(trimmed))}</a></p>`;
+    const button = `<p style="margin:0 0 20px"><a href="${url}" style="display:inline-block;background:#3b7d23;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">${escape(t(buttons?.[trimmed] ?? label ?? buttonLabel(trimmed)))}</a></p>`;
     // A link the client is meant to pass on (their referral link) is written out under it, to copy.
     return shown?.includes(trimmed) ? `${button}<p style="margin:-8px 0 20px;font-size:13px">${linkify(trimmed, href)}</p>` : button;
   }
@@ -89,12 +90,16 @@ export interface EmailParts {
    * Null when the address isn't known (no APP_URL): then no link is a button.
    */
   base?: string | null;
+  /** The recipient's language: the html lang and the email's own button and unsubscribe words. */
+  locale?: Locale | string | null;
 }
 
-export function renderEmail({ companyName, logo, text, footer, unsubscribeUrl, code, href = asIs, pixel, buttons, showUrls, button, base }: EmailParts): { html: string; text: string } {
-  const paragraphs = text.trim().split(/\n{2,}/).map((p) => paragraph(p, code, href, buttons, showUrls, button, base)).join("");
-  const foot = [footer ? escape(footer) : null, unsubscribeUrl ? `<a href="${escape(unsubscribeUrl)}" style="color:#5f6f76">Unsubscribe</a>` : null].filter(Boolean).join(" · ");
-  const html = `<!doctype html><html><body style="margin:0;padding:24px 12px;background:#f6f5f1;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#0f2a35">
+export function renderEmail({ companyName, logo, text, footer, unsubscribeUrl, code, href = asIs, pixel, buttons, showUrls, button, base, locale }: EmailParts): { html: string; text: string } {
+  const t = translator(locale);
+  const paragraphs = text.trim().split(/\n{2,}/).map((p) => paragraph(p, code, href, buttons, showUrls, button, base, t)).join("");
+  const unsubscribe = t("Unsubscribe");
+  const foot = [footer ? escape(footer) : null, unsubscribeUrl ? `<a href="${escape(unsubscribeUrl)}" style="color:#5f6f76">${escape(unsubscribe)}</a>` : null].filter(Boolean).join(" · ");
+  const html = `<!doctype html><html lang="${intlLocaleOf(t.locale)}"><body style="margin:0;padding:24px 12px;background:#f6f5f1;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#0f2a35">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #e3e2dd">
 <tr><td style="padding:20px 24px 0;font-weight:800;font-size:17px">${logo ? `<img src="${escape(logo.src)}" width="${logo.width}" height="${logo.height}" alt="${escape(companyName)}" style="display:block;border:0;width:${logo.width}px;height:${logo.height}px">` : escape(companyName)}</td></tr>
@@ -103,7 +108,7 @@ export function renderEmail({ companyName, logo, text, footer, unsubscribeUrl, c
 ${foot ? `<p style="max-width:560px;margin:12px auto 0;font-size:12px;color:#5f6f76;text-align:center">${foot}</p>` : ""}
 ${pixel ? `<img src="${escape(pixel)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">` : ""}
 </td></tr></table></body></html>`;
-  const plain = [text.trim().replace(LINK_PATTERN, (url) => href(url)), footer, unsubscribeUrl ? `Unsubscribe: ${unsubscribeUrl}` : null].filter(Boolean).join("\n\n");
+  const plain = [text.trim().replace(LINK_PATTERN, (url) => href(url)), footer, unsubscribeUrl ? `${unsubscribe}: ${unsubscribeUrl}` : null].filter(Boolean).join("\n\n");
   return { html, text: plain };
 }
 

@@ -23,6 +23,10 @@ describe("isAppPath", () => {
     expect(isAppPath("https://crewtavo.com/kb/abc")).toBe(false);
     expect(isAppPath("kb/abc")).toBe(false);
     expect(isAppPath("#section")).toBe(false);
+    // Browsers drop tabs and line breaks from a link, so each of these goes to evil.example.
+    expect(isAppPath("/\t/evil.example")).toBe(false);
+    expect(isAppPath("/\n/evil.example")).toBe(false);
+    expect(isAppPath("/\r\n\\evil.example")).toBe(false);
   });
 });
 

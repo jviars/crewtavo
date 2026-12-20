@@ -165,7 +165,7 @@ export function SupplierDialog({ supplier, onClose, onSaved }: { supplier?: Supp
     notes: supplier?.notes ?? "",
   });
   const save = useMutation({
-    meta: { inline: true, success: supplier ? "Saved" : "Supplier added" },
+    meta: { inline: true, success: supplier ? t("Saved") : t("Supplier added") },
     mutationFn: async () => {
       const row = {
         name: f.name.trim(),
@@ -188,7 +188,7 @@ export function SupplierDialog({ supplier, onClose, onSaved }: { supplier?: Supp
     },
   });
   const setActive = useMutation({
-    meta: { inline: true, success: supplier?.active ? "Supplier turned off" : "Supplier turned back on" },
+    meta: { inline: true, success: supplier?.active ? t("Supplier turned off") : t("Supplier turned back on") },
     mutationFn: async () => unwrap(await supabase().from("suppliers").update({ active: !supplier!.active }).eq("id", supplier!.id)),
     onSuccess: () => {
       refreshInventory(queryClient);
@@ -197,23 +197,23 @@ export function SupplierDialog({ supplier, onClose, onSaved }: { supplier?: Supp
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
-    <Dialog open onClose={onClose} title={supplier ? supplier.name : "Add a supplier"}>
+    <Dialog open onClose={onClose} title={supplier ? supplier.name : t("Add a supplier")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Name"><input className="input" value={f.name} onChange={set("name")} maxLength={120} required placeholder="Ferguson, Johnstone Supply" autoFocus={!supplier} /></Field>
+        <Field label={t("Name")}><input className="input" value={f.name} onChange={set("name")} maxLength={120} required placeholder={t("Ferguson, Johnstone Supply")} autoFocus={!supplier} /></Field>
         <div className="form-grid">
-          <Field label="Contact" optional><input className="input" value={f.contact_name} onChange={set("contact_name")} maxLength={120} /></Field>
-          <Field label="Account number" optional><input className="input" value={f.account_number} onChange={set("account_number")} maxLength={60} /></Field>
-          <Field label="Email" optional hint="Orders are sent here."><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} /></Field>
-          <Field label="Phone" optional><input className="input" type="tel" value={f.phone} onChange={set("phone")} maxLength={40} /></Field>
+          <Field label={t("Contact")} optional><input className="input" value={f.contact_name} onChange={set("contact_name")} maxLength={120} /></Field>
+          <Field label={t("Account number")} optional><input className="input" value={f.account_number} onChange={set("account_number")} maxLength={60} /></Field>
+          <Field label={t("Email")} optional hint={t("Orders are sent here.")}><input className="input" type="email" value={f.email} onChange={set("email")} maxLength={200} /></Field>
+          <Field label={t("Phone")} optional><input className="input" type="tel" value={f.phone} onChange={set("phone")} maxLength={40} /></Field>
         </div>
-        <Field label="Notes" optional><textarea className="textarea" rows={2} value={f.notes} onChange={set("notes")} maxLength={2000} placeholder="Branch on Route 9, will-call opens at 6:30" /></Field>
+        <Field label={t("Notes")} optional><textarea className="textarea" rows={2} value={f.notes} onChange={set("notes")} maxLength={2000} placeholder={t("Branch on Route 9, will-call opens at 6:30")} /></Field>
         <FormError error={save.error ?? setActive.error} />
         <div className="form-actions">
-          {supplier && <Button variant="ghost" onClick={() => setActive.mutate()} loading={setActive.isPending}>{supplier.active ? "Turn off" : "Turn back on"}</Button>}
+          {supplier && <Button variant="ghost" onClick={() => setActive.mutate()} loading={setActive.isPending}>{supplier.active ? t("Turn off") : t("Turn back on")}</Button>}
           {supplier && <span className="spacer" />}
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{supplier ? "Save" : "Add supplier"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{supplier ? t("Save") : t("Add supplier")}</Button>
         </div>
       </form>
     </Dialog>
@@ -257,7 +257,7 @@ export function NewOrderDialog({ location, jobId, parts, onClose }: { location?:
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      if (!to) throw new Error("Pick where the parts go: a truck or the shop.");
+      if (!to) throw new Error(t("Pick where the parts go: a truck or the shop."));
       const id = unwrap(await supabase().from("purchase_orders").insert({ company_id: session.company.id, supplier_id: supplierId || null, location_id: to, job_id: job || null, expected_on: expected || null }).select("id").single()).id;
       if (parts?.length) {
         unwrap(
@@ -280,8 +280,8 @@ export function NewOrderDialog({ location, jobId, parts, onClose }: { location?:
       <Dialog
         open={!adding}
         onClose={onClose}
-        title="New parts order"
-        description={parts?.length ? t("Pick the supplier and start it; send it from its page, where you can change the parts.") : "Start it here, then add the parts on its page."}
+        title={t("New parts order")}
+        description={parts?.length ? t("Pick the supplier and start it; send it from its page, where you can change the parts.") : t("Start it here, then add the parts on its page.")}
       >
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
           {parts?.length ? (
@@ -289,35 +289,35 @@ export function NewOrderDialog({ location, jobId, parts, onClose }: { location?:
               {parts.map((p) => <li key={p.service_id}><b>{qty(p.quantity)}</b> {p.name} <span>{p.unit}</span></li>)}
             </ul>
           ) : null}
-          <Field label="Supplier" optional>
+          <Field label={t("Supplier")} optional>
             <span className={styles.withAction}>
               <Select className="select" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-                <option value="">Pick later</option>
+                <option value="">{t("Pick later")}</option>
                 {(suppliers.data ?? []).filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </Select>
-              <Button icon="plus" onClick={() => setAdding(true)}>New</Button>
+              <Button icon="plus" onClick={() => setAdding(true)}>{t("New")}</Button>
             </span>
           </Field>
-          <Field label="Deliver to">
+          <Field label={t("Deliver to")}>
             <Select className="select" value={to} onChange={(e) => setLocationId(e.target.value)} required>
-              <option value="">Pick a truck or the shop</option>
+              <option value="">{t("Pick a truck or the shop")}</option>
               {(locations.data ?? []).filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
             </Select>
           </Field>
           <div className="form-grid">
-            <Field label="For a job" optional hint="Parts still go onto the truck or the shop; they count on the job as they're used.">
+            <Field label={t("For a job")} optional hint={t("Parts still go onto the truck or the shop; they count on the job as they're used.")}>
               <Select className="select" value={job} onChange={(e) => setJob(e.target.value)}>
-                <option value="">Stock, no job</option>
+                <option value="">{t("Stock, no job")}</option>
                 {(jobs.data ?? []).map((j) => <option key={j.id} value={j.id}>{j.number ? `#${j.number} ` : ""}{j.title}{j.client ? ` · ${(j.client as { display_name: string }).display_name}` : ""}</option>)}
               </Select>
             </Field>
-            <Field label="Expected" optional><input className="input" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
+            <Field label={t("Expected")} optional><input className="input" type="date" value={expected} onChange={(e) => setExpected(e.target.value)} /></Field>
           </div>
           <FormError error={save.error} />
           <div className="form-actions">
             <FormChecks />
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" loading={save.isPending}>Start order</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" loading={save.isPending}>{t("Start order")}</Button>
           </div>
         </form>
       </Dialog>
@@ -340,13 +340,13 @@ export function RestockDialog({ location: initial, onClose }: { location?: strin
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      if (!locationId) throw new Error("Pick the truck or place to restock.");
+      if (!locationId) throw new Error(t("Pick the truck or place to restock."));
       return unwrap(await supabase().rpc("restock_order", { p_location: locationId, p_supplier: supplierId || undefined })) as string | null;
     },
     onSuccess: (id) => {
       refreshInventory(queryClient);
       if (!id) {
-        toast.info(`Nothing's low on ${place?.name ?? "it"}`, { description: "Every part with a restock level has enough, counting what's on order." });
+        toast.info(place?.name ? t("Nothing's low on {place}", { place: place.name }) : t("Nothing's low on it"), { description: t("Every part with a restock level has enough, counting what's on order.") });
         return;
       }
       onClose();
@@ -355,25 +355,25 @@ export function RestockDialog({ location: initial, onClose }: { location?: strin
   });
 
   return (
-    <Dialog open onClose={onClose} title="Order what's low" description="A draft order for every part below its restock level, enough to fill it back up, less what's already on order. Check it, then send it.">
+    <Dialog open onClose={onClose} title={t("Order what's low")} description={t("A draft order for every part below its restock level, enough to fill it back up, less what's already on order. Check it, then send it.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Restock">
+        <Field label={t("Restock")}>
           <Select className="select" value={locationId} onChange={(e) => setLocationId(e.target.value)} required>
-            <option value="">Pick a truck or the shop</option>
+            <option value="">{t("Pick a truck or the shop")}</option>
             {(locations.data ?? []).filter((l) => l.active).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </Select>
         </Field>
-        <Field label="From" optional hint="Part numbers come from the last order to this supplier.">
+        <Field label={t("From")} optional hint={t("Part numbers come from the last order to this supplier.")}>
           <Select className="select" value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-            <option value="">Pick later</option>
+            <option value="">{t("Pick later")}</option>
             {(suppliers.data ?? []).filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </Select>
         </Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="package" loading={save.isPending}>Make the order</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="package" loading={save.isPending}>{t("Make the order")}</Button>
         </div>
       </form>
     </Dialog>
@@ -392,14 +392,14 @@ export function ReceiveDialog({ order, lines, onClose }: { order: Order; lines: 
   const [note, setNote] = useState("");
 
   const save = useMutation({
-    meta: { inline: true, success: (status: unknown) => (status === "received" ? `Order #${order.number} received` : `Order #${order.number} partly received`) },
+    meta: { inline: true, success: (status: unknown) => (status === "received" ? t("Order #{number} received", { number: order.number }) : t("Order #{number} partly received", { number: order.number })) },
     mutationFn: async () => {
       const items = shown.flatMap((l) => {
         const n = toNumber(came[l.id] ?? "");
         return n && n > 0 ? [{ line_id: l.id, quantity: n, ...(where[l.id] ? { location_id: where[l.id] } : {}) }] : [];
       });
-      if (!items.length) throw new Error("Enter how many came of at least one part.");
-      if (!order.location_id && shown.some((l) => toNumber(came[l.id] ?? "") && !where[l.id])) throw new Error("Pick where each part went.");
+      if (!items.length) throw new Error(t("Enter how many came of at least one part."));
+      if (!order.location_id && shown.some((l) => toNumber(came[l.id] ?? "") && !where[l.id])) throw new Error(t("Pick where each part went."));
       return unwrap(await supabase().rpc("receive_purchase_order", { p_order: order.id, p_items: items, p_note: note.trim() || undefined }));
     },
     onSuccess: () => {
@@ -410,32 +410,32 @@ export function ReceiveDialog({ order, lines, onClose }: { order: Order; lines: 
 
   const places = (locations.data ?? []).filter((l) => l.active);
   return (
-    <Dialog open onClose={onClose} title={`Receive order #${order.number}`} description={`What came in${order.location ? `, onto ${order.location.name} unless you say otherwise` : ""}. Leave a part at 0 if it didn't come.`} size="lg">
+    <Dialog open onClose={onClose} title={t("Receive order #{number}", { number: order.number })} description={order.location ? t("What came in, onto {place} unless you say otherwise. Leave a part at 0 if it didn't come.", { place: order.location.name }) : t("What came in. Leave a part at 0 if it didn't come.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <ul className={styles.receive} role="list">
           {shown.map((l) => (
             <li key={l.id}>
               <span>
                 {l.name}
-                <small>{l.received > 0 ? `${qty(l.received)} of ${qty(l.quantity)} ${l.unit} came already` : `${qty(l.quantity)} ${l.unit} ordered`}{l.part_number ? ` · ${l.part_number}` : ""}</small>
+                <small>{l.received > 0 ? t("{received} of {ordered} {unit} came already", { received: qty(l.received), ordered: qty(l.quantity), unit: l.unit }) : t("{ordered} {unit} ordered", { ordered: qty(l.quantity), unit: l.unit })}{l.part_number ? ` · ${l.part_number}` : ""}</small>
               </span>
               <span className="input-group">
-                <DecimalInput className="input" inputMode="decimal" value={came[l.id] ?? ""} onChange={(e) => setCame({ ...came, [l.id]: decimal(e.target.value) })} aria-label={`How many ${l.name} came`} />
+                <DecimalInput className="input" inputMode="decimal" value={came[l.id] ?? ""} onChange={(e) => setCame({ ...came, [l.id]: decimal(e.target.value) })} aria-label={t("How many {name} came", { name: l.name })} />
                 <span className="addon addon-right addon-unit">{l.unit}</span>
               </span>
-              <Select className="select" value={where[l.id] ?? order.location_id ?? ""} onChange={(e) => setWhere({ ...where, [l.id]: e.target.value })} aria-label={`Where the ${l.name} went`}>
-                {!order.location_id && <option value="">Pick where</option>}
+              <Select className="select" value={where[l.id] ?? order.location_id ?? ""} onChange={(e) => setWhere({ ...where, [l.id]: e.target.value })} aria-label={t("Where the {name} went", { name: l.name })}>
+                {!order.location_id && <option value="">{t("Pick where")}</option>}
                 {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </li>
           ))}
         </ul>
-        <Field label="Note" optional><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Packing slip 44812, one box short" /></Field>
+        <Field label={t("Note")} optional><input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder={t("Packing slip 44812, one box short")} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>Receive</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{t("Receive")}</Button>
         </div>
       </form>
     </Dialog>
@@ -454,10 +454,10 @@ export function BillDialog({ order, total, onClose }: { order: Order; total: num
   const [date, setDate] = useState(todayIn(session.company.timezone));
   const [file, setFile] = useState<File | null>(null);
   const save = useMutation({
-    meta: { inline: true, success: "Bill recorded" },
+    meta: { inline: true, success: t("Bill recorded") },
     mutationFn: async () => {
       const n = toNumber(amount);
-      if (!n || n <= 0) throw new Error("Enter the bill's total.");
+      if (!n || n <= 0) throw new Error(t("Enter the bill's total."));
       const receipt_path = file ? await uploadFile(session.company.id, "receipts", file) : null;
       unwrap(
         await supabase().from("expenses").insert({
@@ -465,6 +465,7 @@ export function BillDialog({ order, total, onClose }: { order: Order; total: num
           purchase_order_id: order.id,
           vendor: order.supplier?.name ?? null,
           category: "Materials",
+          // i18n-ignore: written to the expense in canonical English; the finance display translates the shape
           description: `Parts order #${order.number}`,
           amount: Math.round(n * 100) / 100,
           incurred_on: date,
@@ -480,25 +481,25 @@ export function BillDialog({ order, total, onClose }: { order: Order; total: num
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Record the supplier's bill" description={`It goes in Finance as a parts expense, tied to order #${order.number}. Jobs count the parts as they're used, so it isn't put on a job.`}>
+    <Dialog open onClose={onClose} title={t("Record the supplier's bill")} description={t("It goes in Finance as a parts expense, tied to order #{number}. Jobs count the parts as they're used, so it isn't put on a job.", { number: order.number })}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Total">
+          <Field label={t("Total")}>
             <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(decimal(e.target.value))} required autoFocus /></span>
           </Field>
-          <Field label="Date"><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
-          <Field label="Invoice number" optional><input className="input" value={invoice} onChange={(e) => setInvoice(e.target.value)} maxLength={60} /></Field>
+          <Field label={t("Date")}><input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></Field>
+          <Field label={t("Invoice number")} optional><input className="input" value={invoice} onChange={(e) => setInvoice(e.target.value)} maxLength={60} /></Field>
         </div>
         <label className={cx("dropzone")}>
           <Icon name={file ? "file" : "upload"} size={20} />
-          <span>{file ? file.name : "Add the bill (a photo or PDF)"}</span>
+          <span>{file ? file.name : t("Add the bill (a photo or PDF)")}</span>
           <input type="file" accept="image/*,application/pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </label>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} slowHint={file ? false : undefined}>Record bill</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} slowHint={file ? false : undefined}>{t("Record bill")}</Button>
         </div>
       </form>
     </Dialog>

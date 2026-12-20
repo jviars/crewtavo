@@ -11,6 +11,7 @@ import { shopPlace } from "@/lib/maps";
 import { hasRole, useSession } from "@/lib/session";
 import { CustomFieldInputs, customFieldsToSave, useCustomFields } from "../customFields/CustomFields";
 import { AddressSearch } from "../measure/AddressSearch";
+import { t } from "@/lib/i18n";
 
 export interface PropertyRow {
   id: string;
@@ -65,7 +66,7 @@ export function PropertyDialog({ clientId, property, access, onClose }: { client
   const addressChanged = !property || ["line1", "line2", "city", "region", "postal_code"].some((k) => (property as unknown as Record<string, unknown>)[k] !== (p as Record<string, string>)[k]);
 
   const save = useMutation({
-    meta: { inline: true, success: property ? "Property saved" : "Property added" },
+    meta: { inline: true, success: property ? t("Property saved") : t("Property added") },
     mutationFn: async () => {
       const fields = {
         label: p.label.trim() || null,
@@ -101,41 +102,41 @@ export function PropertyDialog({ clientId, property, access, onClose }: { client
   });
 
   return (
-    <Dialog open onClose={onClose} title={property ? "Edit property" : "Add property"} size="lg">
+    <Dialog open onClose={onClose} title={property ? t("Edit property") : t("Add property")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Label" optional><input className="input" value={p.label} onChange={set("label")} placeholder="Main office, Lot B, Rental #2…" maxLength={80} /></Field>
+        <Field label={t("Label")} optional><input className="input" value={p.label} onChange={set("label")} placeholder={t("Main office, Lot B, Rental #2…")} maxLength={80} /></Field>
         {/* No leading spaces, so a street of only spaces is caught as missing. */}
-        <Field label="Street address" requiredMessage="Add the street address so crews can find it.">
-          <AddressSearch disabled={false} near={near} initial={p.line1} label={null} placeholder="Start typing the address" required maxLength={200} onEdit={(line1) => setP((was) => ({ ...was, line1: line1.trimStart() }))} onPickAddress={(a) => setP((was) => ({ ...was, ...a }))} />
+        <Field label={t("Street address")} requiredMessage={t("Add the street address so crews can find it.")}>
+          <AddressSearch disabled={false} near={near} initial={p.line1} label={null} placeholder={t("Start typing the address")} required maxLength={200} onEdit={(line1) => setP((was) => ({ ...was, line1: line1.trimStart() }))} onPickAddress={(a) => setP((was) => ({ ...was, ...a }))} />
         </Field>
-        <Field label="Apartment, suite or unit" optional><input className="input" value={p.line2} onChange={set("line2")} maxLength={100} /></Field>
+        <Field label={t("Apartment, suite or unit")} optional><input className="input" value={p.line2} onChange={set("line2")} maxLength={100} /></Field>
         <div className="form-grid-3">
-          <Field label="City"><input className="input" value={p.city} onChange={set("city")} maxLength={100} /></Field>
+          <Field label={t("City")}><input className="input" value={p.city} onChange={set("city")} maxLength={100} /></Field>
           <Field label={words.region} optional={words.regionOptional}><input className="input" value={p.region} onChange={set("region")} maxLength={REGION_MAX} /></Field>
           <Field label={words.postalCode}><input className="input" value={p.postal_code} onChange={set("postal_code")} maxLength={12} /></Field>
         </div>
         {isOffice && (
           <div className="form-section">
-            <h3>Access</h3>
-            <p className="muted small" style={{ margin: "-8px 0 0" }}>Crews only see these on the day they're scheduled here.</p>
+            <h3>{t("Access")}</h3>
+            <p className="muted small" style={{ margin: "-8px 0 0" }}>{t("Crews only see these on the day they're scheduled here.")}</p>
             <div className="form-grid">
-              <Field label="Gate code" optional><input className="input" value={p.gate_code} onChange={set("gate_code")} maxLength={40} autoComplete="off" /></Field>
-              <Field label="Lockbox code" optional><input className="input" value={p.lockbox_code} onChange={set("lockbox_code")} maxLength={40} autoComplete="off" /></Field>
+              <Field label={t("Gate code")} optional><input className="input" value={p.gate_code} onChange={set("gate_code")} maxLength={40} autoComplete="off" /></Field>
+              <Field label={t("Lockbox code")} optional><input className="input" value={p.lockbox_code} onChange={set("lockbox_code")} maxLength={40} autoComplete="off" /></Field>
             </div>
-            <Field label="Access instructions" optional><textarea className="textarea" value={p.instructions} onChange={set("instructions")} maxLength={2000} placeholder="Dog in the back yard; park on the street…" /></Field>
+            <Field label={t("Access instructions")} optional><textarea className="textarea" value={p.instructions} onChange={set("instructions")} maxLength={2000} placeholder={t("Dog in the back yard; park on the street…")} /></Field>
           </div>
         )}
-        <Field label="Property notes" optional><textarea className="textarea" value={p.notes} onChange={set("notes")} maxLength={4000} /></Field>
+        <Field label={t("Property notes")} optional><textarea className="textarea" value={p.notes} onChange={set("notes")} maxLength={4000} /></Field>
         <div className="form-grid">
-          <Field label="Lot size (sq ft)" optional><NumberInput className="input" inputMode="numeric" min={0} max={1000000000} step="any" value={p.lot_size_sqft} onChange={set("lot_size_sqft")} /></Field>
-          <Field label="Tags" optional><TagInput value={tags} onChange={setTags} /></Field>
+          <Field label={t("Lot size (sq ft)")} optional><NumberInput className="input" inputMode="numeric" min={0} max={1000000000} step="any" value={p.lot_size_sqft} onChange={set("lot_size_sqft")} /></Field>
+          <Field label={t("Tags")} optional><TagInput value={tags} onChange={setTags} /></Field>
         </div>
         <CustomFieldInputs fields={customFields} current={property?.custom_fields} draft={custom} onChange={setCustom} />
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{property ? "Save property" : "Add property"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{property ? t("Save property") : t("Add property")}</Button>
         </div>
       </form>
     </Dialog>

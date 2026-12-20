@@ -12,6 +12,7 @@
  * fill the business's custom fields whose names they have (customColumns).
  */
 import { checkCustomValue, fieldForHeader, mergeCustomValues, type CustomFieldDef, type CustomValue } from "./customFields";
+import { isLocale, msg, type Locale } from "./i18n";
 
 export const CLIENT_STATUSES = ["lead", "active", "archived"] as const;
 export type ClientStatus = (typeof CLIENT_STATUSES)[number];
@@ -26,38 +27,58 @@ export function clientStatus(value: string | null | undefined): ClientStatus | n
   return null;
 }
 
+/**
+ * A spreadsheet's language, in Crewtavo's words: "es", "Spanish" or "español" for Spanish, "en" or
+ * "English" (or "inglés") for English. Null when it isn't one: the client follows the business's.
+ */
+export function clientLocale(value: string | null | undefined): Locale | null {
+  const v = (value ?? "").trim().toLowerCase();
+  if (!v) return null;
+  if (/^(es|spa|spanish|espanol|español)$/.test(v)) return "es";
+  if (/^(en|eng|english|ingles|inglés)$/.test(v)) return "en";
+  return isLocale(v) ? v : null;
+}
+
 export const IMPORT_TARGETS = [
-  { key: "display_name", label: "Name", match: /^(name|display ?name|full ?name|client|client ?name|customer|customer ?name|contact ?name)$/i },
-  { key: "first_name", label: "First name", match: /^(client )?first ?name$/i },
-  { key: "last_name", label: "Last name", match: /^(client )?(last ?name|surname)$/i },
-  { key: "company_name", label: "Company", match: /^(company|company ?name|business|business ?name|organization)$/i },
-  { key: "client_ref", label: "Client ID (from your old system)", match: /^(j-?id|client ?(j-?)?id|customer ?id|client ?number|account ?(id|number))$/i },
-  { key: "status", label: "Status", match: /^(client |customer |account )?(status|active)$/i },
-  { key: "email", label: "Email", match: /e-?mails?( ?address(es)?)?$/i },
-  { key: "phone", label: "Phone", match: /^(main |mobile |cell |primary )?(phone|mobile|cell)( ?#?s?| ?numbers?)?$/i },
-  { key: "label", label: "Property name", match: /^(service |job )?property( ?name| ?label)?$/i },
-  { key: "line1", label: "Street address", match: /^(service |property |job ?site )?(street( ?1| ?address)?|address( ?1| ?line ?1)?)$/i },
-  { key: "line2", label: "Address line 2", match: /^(service |property )?(street ?2|address ?(line ?)?2|unit|apt|suite)$/i },
-  { key: "city", label: "City", match: /^(service |property )?(city|town)$/i },
-  { key: "region", label: "State", match: /^(service |property )?(state|province|region)$/i },
-  { key: "postal_code", label: "ZIP", match: /^(service |property )?(zip( ?code)?|postal( ?code)?|postcode)$/i },
-  { key: "billing_line1", label: "Billing street", match: /^billing ?(street( ?1)?|address( ?1)?)$/i },
-  { key: "billing_city", label: "Billing city", match: /^billing ?city$/i },
-  { key: "billing_region", label: "Billing state", match: /^billing ?(state|province)$/i },
-  { key: "billing_postal_code", label: "Billing ZIP", match: /^billing ?(zip( ?code)?|postal( ?code)?)$/i },
-  { key: "tags", label: "Tags", match: /^tags?$/i },
-  { key: "lead_source", label: "Lead source", match: /^(lead ?)?source|referred by$/i },
-  { key: "notes", label: "Notes", match: /^(client )?notes?$/i },
+  { key: "display_name", label: msg("Name"), match: /^(name|display ?name|full ?name|client|client ?name|customer|customer ?name|contact ?name)$/i, es: /^(nombre completo|nombre y apellidos?|nombre del cliente|cliente|nombre del contacto|contacto)$/ },
+  { key: "first_name", label: msg("First name"), match: /^(client )?first ?name$/i, es: /^primer nombre$/ },
+  { key: "last_name", label: msg("Last name"), match: /^(client )?(last ?name|surname)$/i, es: /^(apellidos?|apellido del cliente)$/ },
+  { key: "company_name", label: msg("Company"), match: /^(company|company ?name|business|business ?name|organization)$/i, es: /^(empresa|nombre de la empresa|compania|negocio|nombre del negocio|razon social)$/ },
+  { key: "client_ref", label: msg("Client ID (from your old system)"), match: /^(j-?id|client ?(j-?)?id|customer ?id|client ?number|account ?(id|number))$/i, es: /^(id de cliente|id del cliente|codigo de cliente|numero de cliente|numero de cuenta)$/ },
+  { key: "status", label: msg("Status"), match: /^(client |customer |account )?(status|active)$/i, es: /^(estatus|(estatus|estado) del cliente|estado de la cuenta|activo)$/ },
+  { key: "email", label: msg("Email"), match: /e-?mails?( ?address(es)?)?$/i, es: /^(correo|correo electronico|direccion de correo( electronico)?|e-?mail)( principal)?$/ },
+  { key: "phone", label: msg("Phone"), match: /^(main |mobile |cell |primary )?(phone|mobile|cell)( ?#?s?| ?numbers?)?$/i, es: /^(telefono|tel|celular|movil|telefono (celular|movil|principal)|numero de (telefono|celular))$/ },
+  { key: "label", label: msg("Property name"), match: /^(service |job )?property( ?name| ?label)?$/i, es: /^(propiedad|nombre de la propiedad)$/ },
+  { key: "line1", label: msg("Street address"), match: /^(service |property |job ?site )?(street( ?1| ?address)?|address( ?1| ?line ?1)?)$/i, es: /^(direccion( 1| linea 1)?|calle( 1)?|domicilio|direccion (de la propiedad|de servicio))$/ },
+  { key: "line2", label: msg("Address line 2"), match: /^(service |property )?(street ?2|address ?(line ?)?2|unit|apt|suite)$/i, es: /^(direccion 2|calle 2|linea 2 de la direccion|apto|apartamento|unidad|suite)$/ },
+  { key: "city", label: msg("City"), match: /^(service |property )?(city|town)$/i, es: /^(ciudad|municipio)$/ },
+  { key: "region", label: msg("State"), match: /^(service |property )?(state|province|region)$/i, es: /^(estado|provincia|region)$/ },
+  { key: "postal_code", label: msg("ZIP"), match: /^(service |property )?(zip( ?code)?|postal( ?code)?|postcode)$/i, es: /^(codigo postal|cp|c\.p\.|zip)$/ },
+  { key: "billing_line1", label: msg("Billing street"), match: /^billing ?(street( ?1)?|address( ?1)?)$/i, es: /^(direccion de facturacion|calle de facturacion)$/ },
+  { key: "billing_city", label: msg("Billing city"), match: /^billing ?city$/i, es: /^ciudad de facturacion$/ },
+  { key: "billing_region", label: msg("Billing state"), match: /^billing ?(state|province)$/i, es: /^(estado|provincia) de facturacion$/ },
+  { key: "billing_postal_code", label: msg("Billing ZIP"), match: /^billing ?(zip( ?code)?|postal( ?code)?)$/i, es: /^codigo postal de facturacion$/ },
+  { key: "tags", label: msg("Tags"), match: /^tags?$/i, es: /^etiquetas?$/ },
+  { key: "locale", label: msg("Language"), match: /^(preferred ?)?(language|idioma|lengua)$/i, es: /^(idioma|lengua) (preferido|del cliente)$/ },
+  { key: "lead_source", label: msg("Lead source"), match: /^(lead ?)?source|referred by$/i, es: /^(fuente|origen|fuente del cliente|como nos conocio|referido por)$/ },
+  { key: "notes", label: msg("Notes"), match: /^(client )?notes?$/i, es: /^(notas?|notas del cliente|comentarios|observaciones)$/ },
 ] as const;
 export type ImportTargetKey = (typeof IMPORT_TARGETS)[number]["key"];
 export type ImportMapping = Partial<Record<ImportTargetKey, number>>;
+
+/** A header as Spanish sheets write it, compared without capitals, accents or extra spaces ("Teléfono " is "telefono"). */
+const spanishHeader = (header: string) => header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Guess which column is which. Each column is used once, and the first good match wins. */
 export function guessMapping(headers: string[]): ImportMapping {
   const guess: ImportMapping = {};
   const used = new Set<number>();
+  const spanish = headers.map(spanishHeader);
+  const hasLast = headers.some((h, i) => IMPORT_TARGETS[2].match.test(h.trim()) || IMPORT_TARGETS[2].es.test(spanish[i]!));
   for (const t of IMPORT_TARGETS) {
-    const i = headers.findIndex((h, idx) => !used.has(idx) && t.match.test(h.trim()));
+    // A Spanish sheet's "Nombre" is the whole name, unless there's an "Apellido" beside it: then it's the first name.
+    const bare = t.key === "display_name" ? !hasLast : t.key === "first_name" && hasLast;
+    const i = headers.findIndex((h, idx) => !used.has(idx) && (t.match.test(h.trim()) || t.es.test(spanish[idx]!) || (bare && /^nombres?$/.test(spanish[idx]!))));
     if (i >= 0) {
       guess[t.key] = i;
       used.add(i);
@@ -80,6 +101,8 @@ export interface ImportClient {
   notes: string | null;
   /** Null: active for a new client, unchanged for one already here. */
   status: ClientStatus | null;
+  /** Their language from the file, null when there isn't one (they follow the business's). */
+  locale: Locale | null;
   billing: Omit<ImportAddress, "label" | "line2" | "notes" | "custom_fields"> | null;
   properties: ImportAddress[];
   /** Its custom fields' values from the file, by key. */
@@ -202,6 +225,7 @@ export function toClients(rows: string[][], mapping: ImportMapping, custom: read
         tags: tagList(get(row, "tags")),
         notes: get(row, "notes") || null,
         status: clientStatus(get(row, "status")),
+        locale: clientLocale(get(row, "locale")),
         billing: billingLine ? { line1: billingLine, city: get(row, "billing_city") || null, region: get(row, "billing_region") || null, postal_code: get(row, "billing_postal_code") || null } : null,
         properties: [],
         custom_fields: {},
@@ -265,6 +289,8 @@ export function recordsToClients(records: readonly ImportRecord[], fields: reado
         tags: tagList(r.tags ?? []),
         notes: r.notes?.trim() || null,
         status: clientStatus(r.status),
+        // Records don't carry a language yet (the spreadsheet's Language / Idioma column does).
+        locale: null,
         billing: r.billing_address?.line1?.trim()
           ? { line1: r.billing_address.line1.trim(), city: r.billing_address.city?.trim() || null, region: r.billing_address.region?.trim() || null, postal_code: r.billing_address.postal_code?.trim() || null }
           : null,

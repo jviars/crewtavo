@@ -4,6 +4,7 @@
  * the sheet is printed or zoomed) and a north arrow, and under it a title block (business, job,
  * address, date, imagery credit) and a legend of what was measured, with each item's quantity.
  */
+import { t } from "@/lib/i18n";
 
 export interface SheetLegendRow {
   color: string;
@@ -79,11 +80,11 @@ export function drawSheet(map: HTMLCanvasElement, ftPerPixel: number, info: Shee
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "center";
   for (const [i, value] of [[0, 0], [segments / 2, lengthFt / 2], [segments, lengthFt]] as const) {
-    ctx.fillText(i === segments ? `${value} ft` : String(value), x0 + (barPx * i) / segments, barY - 6 * u);
+    ctx.fillText(i === segments ? t("{amount} ft", { amount: value }) : String(value), x0 + (barPx * i) / segments, barY - 6 * u);
   }
   ctx.font = font(10);
   ctx.textAlign = "left";
-  ctx.fillText("Graphic scale", x0, barY + barH + 14 * u);
+  ctx.fillText(t("Graphic scale"), x0, barY + barH + 14 * u);
 
   // ----- North arrow, top right of the map (the measuring map never turns) ---------------------
   const r = 22 * u;
@@ -128,13 +129,13 @@ export function drawSheet(map: HTMLCanvasElement, ftPerPixel: number, info: Shee
   ctx.font = font(10);
   ctx.fillStyle = "#6b7280";
   ctx.fillText(clip(ctx, info.credit, split - left - 24 * u), left, top + footer - 30 * u);
-  ctx.fillText("Measured from aerial imagery. Check on site before ordering.", left, top + footer - 14 * u);
+  ctx.fillText(t("Measured from aerial imagery. Check on site before ordering."), left, top + footer - 14 * u);
 
   if (info.legend.length) {
     const colW = (width - split - 24 * u) / columns;
     ctx.font = font(11, 700);
     ctx.fillStyle = "#6b7280";
-    ctx.fillText("TAKEOFF", split, top + 24 * u);
+    ctx.fillText(t("TAKEOFF", { context: "takeoff-sheet" }), split, top + 24 * u);
     info.legend.forEach((row, i) => {
       const col = Math.floor(i / rows);
       const x = split + col * colW;

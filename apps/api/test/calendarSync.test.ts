@@ -3,10 +3,11 @@
  * and a stand-in for Google Calendar's API.
  */
 import { addDays, localDate } from "@crewtavo/core";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
-import { googleEventId, pushNewlyUpcomingVisits, pushUpcomingVisits, runCalendarJob, syncDueCalendars, syncSource } from "../src/integrations/calendars";
+import { createVisitsCalendar, googleEventId, pushNewlyUpcomingVisits, pushUpcomingVisits, runCalendarJob, syncDueCalendars, syncSource } from "../src/integrations/calendars";
 import { encryptJson } from "../src/lib/crypto";
 import type { Db } from "../src/lib/supabase";
 
@@ -204,6 +205,7 @@ function fakeGoogle() {
     calendars,
     list: [] as Row[],
     calls: [] as string[],
+    made: [] as Row[],
     /** A status (or a whole error) to answer with instead, by method and path (and event ID, for a new event). */
     fail: (_method: string, _path: string, _body: Row | null): number | GoogleFailure | null => null,
     /** Hold a request until this settles. */
@@ -224,6 +226,7 @@ function fakeGoogle() {
     if (path === "/users/me/calendarList") return Response.json({ items: state.list });
     if (method === "POST" && path === "/calendars") {
       const id = `made-${calendars.size}`;
+      state.made.push(body ?? {});
       calendars.set(id, new Map());
       return Response.json({ id, summary: body?.summary });
     }
@@ -274,6 +277,7 @@ const BUSY = { title: "Busy", location: null, description: null, url: null };
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  setLanguageChoice(false);
 });
 
 describe("text from Google Calendar", () => {
@@ -307,6 +311,27 @@ describe("text from Google Calendar", () => {
     expect(tables.integrations![0]!.settings.push_calendar_name).toBe(`${"c".repeat(79)}🌳`);
     // Its first push runs in the background.
     await vi.waitFor(() => expect(tables.integrations![0]!.last_sync_at).not.toBeNull());
+  });
+
+  it("writes the visits calendar's own words in the business's language only while the choice is on", async () => {
+    const tables = await world();
+    tables.companies![0]!.settings = { locale: "es" };
+    const db = fakeDb(tables);
+    const google = fakeGoogle();
+
+    setLanguageChoice(false);
+    expect(await createVisitsCalendar(env, db, COMPANY)).toMatchObject({ name: "Acme Lawn visits" });
+    expect(google.made[0]).toMatchObject({
+      summary: "Acme Lawn visits",
+      description: "Visits from Crewtavo, kept up to date as the schedule changes. Changes made here aren't copied back.",
+    });
+
+    setLanguageChoice(true);
+    expect(await createVisitsCalendar(env, db, COMPANY)).toMatchObject({ name: "Visitas de Acme Lawn" });
+    expect(google.made[1]).toMatchObject({
+      summary: "Visitas de Acme Lawn",
+      description: "Visitas de Crewtavo, mantenidas al día cuando cambia la agenda. Los cambios hechos aquí no se copian a Crewtavo.",
+    });
   });
 });
 
@@ -442,6 +467,36 @@ describe("visits on Google Calendar after reconnecting", () => {
   /** The outbox's turn for one of its rows (drainOutbox). */
   const runJob = (db: Db, row: Row) => runCalendarJob(env, db, row as Parameters<typeof runCalendarJob>[2]);
   beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => undefined));
+
+  it("writes generated snow words in the business's language and leaves typed text as typed", async () => {
+    const tables = await world({ visitsCalendar: true });
+    tables.companies![0]!.settings = { locale: "es" };
+    tables.crews = [{ id: "crew-1", name: "Mowing" }];
+    tables.jobs = [{ id: "job-1", number: 12, client: { display_name: "Smith" } }];
+    tables.visits = [
+      visit("1", { title: "Salt: Smith lot (push 1 of 2)", notes: "Clear by 7:00 AM\nClose the gate", crew_id: "crew-1", job_id: "job-1" }),
+      visit("2", { title: "Lawn mowing", notes: "Customer note" }),
+    ];
+    const db = fakeDb(tables);
+    const google = fakeGoogle();
+    const link = (key: string) => `Open in Crewtavo: https://ops.example.com/schedule?view=day&date=${visit(key).scheduled_on}`;
+
+    setLanguageChoice(false);
+    await pushUpcomingVisits(env, db, COMPANY);
+    expect(google.calendars.get("visits-cal")!.get(eventFor("1"))).toMatchObject({
+      summary: "Salt: Smith lot (push 1 of 2)",
+      description: `Smith\nJob #12\nCrew: Mowing\nClear by 7:00 AM\nClose the gate\n${link("1")}`,
+    });
+
+    setLanguageChoice(true);
+    await pushUpcomingVisits(env, db, COMPANY);
+    expect(google.calendars.get("visits-cal")!.get(eventFor("1"))).toMatchObject({
+      summary: "Pasada de sal: Smith lot (pasada 1 de 2)",
+      description: `Smith\nTrabajo #12\nCuadrilla: Mowing\nDespejar antes de las 7:00 a.m.\nClose the gate\nAbrir en Crewtavo: https://ops.example.com/schedule?view=day&date=${visit("1").scheduled_on}`,
+    });
+    expect(google.calendars.get("visits-cal")!.get(eventFor("2"))).toMatchObject({ summary: "Lawn mowing" });
+    expect(google.calendars.get("visits-cal")!.get(eventFor("2"))!.description).toContain("Customer note");
+  });
 
   it("takes visits cancelled, deleted, unscheduled or moved meanwhile off their old days", async () => {
     const tables = await world({ visitsCalendar: true });

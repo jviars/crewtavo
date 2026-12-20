@@ -5,6 +5,8 @@
  * and the card: what a place ID looks like, how many competitors, Google's own words to show with
  * its content, and where the business stands among the places just read.
  */
+import { msg, t, type Translate } from "./i18n";
+import { ordinal } from "./marketing";
 
 /**
  * What Google's Places API policies ask to be shown with its content, in its own words
@@ -13,13 +15,13 @@
  * ratings, its notice about them and a link to its policy with this label; and with search results,
  * what decides their order. Not to be reworded, translated or re-capitalised.
  */
-export const GOOGLE_ATTRIBUTION = "Google Maps";
-export const GOOGLE_REVIEW_NOTICE = "Reviews aren't verified by Google, but Google checks for and removes fake content when it's identified.";
-export const GOOGLE_REVIEW_POLICY_LABEL = "Learn more about Google Maps user-generated content policy";
+export const GOOGLE_ATTRIBUTION = msg("Google Maps");
+export const GOOGLE_REVIEW_NOTICE = msg("Reviews aren't verified by Google, but Google checks for and removes fake content when it's identified.");
+export const GOOGLE_REVIEW_POLICY_LABEL = msg("Learn more about Google Maps user-generated content policy");
 export const GOOGLE_REVIEW_POLICY_URL = "https://support.google.com/contributionpolicy/answer/7422880";
 export const GOOGLE_SEARCH_NOTICE =
-  "When searching for businesses or places near a location, Google Maps will show local results. Several factors — primarily relevance, distance and prominence — are combined to help find the best results for a search.";
-export const GOOGLE_SEARCH_NOTICE_LABEL = "Learn more";
+  msg("When searching for businesses or places near a location, Google Maps will show local results. Several factors — primarily relevance, distance and prominence — are combined to help find the best results for a search.");
+export const GOOGLE_SEARCH_NOTICE_LABEL = msg("Learn more");
 export const GOOGLE_SEARCH_NOTICE_URL = "https://support.google.com/maps/answer/3092445?&ref_topic=3092444#zippy=%2Cwithin-google-maps%2Cother-google-products";
 
 export const MAX_COMPETITORS = 5;
@@ -77,8 +79,7 @@ export function standing(places: readonly ComparedPlace[]): Standing | null {
 }
 
 /** "Highest rated of 4", "2nd of 4 by rating". */
-export function standingWords(s: Pick<Standing, "rank" | "of">): string {
-  if (s.rank === 1) return `Highest rated of ${s.of}`;
-  const suffix = s.rank % 100 >= 11 && s.rank % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[s.rank % 10] ?? "th";
-  return `${s.rank}${suffix} of ${s.of} by rating`;
+export function standingWords(s: Pick<Standing, "rank" | "of">, tr: Translate = t): string {
+  if (s.rank === 1) return tr("Highest rated of {of}", { of: s.of });
+  return tr("{ordinal} of {of} by rating", { ordinal: tr.locale === "en" ? ordinal(s.rank) : String(s.rank), of: s.of });
 }

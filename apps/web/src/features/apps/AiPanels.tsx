@@ -11,10 +11,11 @@ import { toast } from "@/lib/toast";
 import type { AiState, AppRow, OpenAiState } from "./catalog";
 import { kit } from "./PanelKit";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
 
 const SERVICES: Array<{ service: "claude" | "chatgpt"; label: string; hint: string }> = [
-  { service: "claude", label: "Claude", hint: "Your Anthropic key, from Apps → Claude." },
-  { service: "chatgpt", label: "ChatGPT", hint: "Your OpenAI key, from Apps → ChatGPT." },
+  { service: "claude", label: "Claude", hint: msg("Your Anthropic key, from Apps → Claude.") },
+  { service: "chatgpt", label: "ChatGPT", hint: msg("Your OpenAI key, from Apps → ChatGPT.") },
 ];
 
 /**
@@ -23,17 +24,17 @@ const SERVICES: Array<{ service: "claude" | "chatgpt"; label: string; hint: stri
  */
 export function AiServiceChoice({ ai, onChanged }: { ai: AiState | undefined; onChanged: () => void }) {
   const save = useMutation({
-    meta: { success: (res: { service: string | null }) => `Crewtavo's AI uses ${res.service === "chatgpt" ? "ChatGPT" : "Claude"} now` },
+    meta: { success: (res: { service: string | null }) => t("Crewtavo's AI uses {service} now", { service: res.service === "chatgpt" ? "ChatGPT" : "Claude" }) },
     mutationFn: (service: "claude" | "chatgpt") => api.put<{ service: string | null }>("/ai/service", { service }),
     onSuccess: onChanged,
   });
   if (!ai?.claude || !ai.chatgpt) return null;
   const using = save.isPending ? save.variables : ai.service;
   return (
-    <Section className={kit.panel} title="Crewtavo's AI uses">
-      <p className={kit.note}>You've added a key for both. This one writes the drafts, answers from your guides and reads receipts, and starts each new chat in Assistant, where people can pick either.</p>
+    <Section className={kit.panel} title={t("Crewtavo's AI uses")}>
+      <p className={kit.note}>{t("You've added a key for both. This one writes the drafts, answers from your guides and reads receipts, and starts each new chat in Assistant, where people can pick either.")}</p>
       <fieldset className={kit.choices} disabled={save.isPending}>
-        <legend className="sr-only">Crewtavo's AI uses</legend>
+        <legend className="sr-only">{t("Crewtavo's AI uses")}</legend>
         {SERVICES.map((s) => (
           <label key={s.service} className={kit.choice}>
             <input type="radio" name="ai-service" checked={using === s.service} onChange={() => save.mutate(s.service)} />
@@ -52,33 +53,33 @@ export function AiServiceChoice({ ai, onChanged }: { ai: AiState | undefined; on
 export function OpenAiModelCard({ app, onChanged }: { app: AppRow; onChanged: () => void }) {
   const state: OpenAiState | undefined = app.openai;
   const pick = useMutation({
-    meta: { success: "Model saved" },
+    meta: { success: t("Model saved") },
     mutationFn: (model: string) => api.put("/apps/chatgpt/model", { model }),
     onSuccess: onChanged,
   });
   const check = useMutation({
     mutationFn: () => api.post<OpenAiState>("/apps/chatgpt/models"),
     onSuccess: (res) => {
-      toast.info(res.models.length === state?.models.length ? "No new models." : "The list is up to date.");
+      toast.info(res.models.length === state?.models.length ? t("No new models.") : t("The list is up to date."));
       onChanged();
     },
   });
   if (!state) return null;
   const model = pick.isPending ? pick.variables : state.model;
   return (
-    <Section className={kit.panel} title="Model">
+    <Section className={kit.panel} title={t("Model")}>
       {state.model_locked ? (
-        <p className={kit.note}>Whoever runs this Crewtavo server set the model to <strong>{state.model}</strong> (OPENAI_MODEL), so it isn't picked here.</p>
+        <p className={kit.note}><T text="Whoever runs this Crewtavo server set the model to <strong>{model}</strong> (OPENAI_MODEL), so it isn't picked here." strong={(s) => <strong>{s}</strong>} model={state.model} /></p>
       ) : (
         <>
-          <p className={kit.note}>The OpenAI model your key uses for Crewtavo's AI. These are the ones OpenAI lists for your key; OpenAI's prices differ by model.</p>
+          <p className={kit.note}>{t("The OpenAI model your key uses for Crewtavo's AI. These are the ones OpenAI lists for your key; OpenAI's prices differ by model.")}</p>
           <div className="row wrap" style={{ gap: 8 }}>
-            <Select className="select grow" style={{ maxWidth: 320 }} value={model ?? ""} disabled={pick.isPending} onChange={(e) => pick.mutate(e.target.value)} aria-label="OpenAI model">
+            <Select className="select grow" style={{ maxWidth: 320 }} value={model ?? ""} disabled={pick.isPending} onChange={(e) => pick.mutate(e.target.value)} aria-label={t("OpenAI model")}>
               {/* A model picked before that OpenAI no longer lists still shows, so it can be seen and changed. */}
-              {model && !state.models.some((m) => m.slug === model) && <option value={model}>{model} (not listed anymore)</option>}
+              {model && !state.models.some((m) => m.slug === model) && <option value={model}>{t("{model} (not listed anymore)", { model })}</option>}
               {state.models.map((m) => <option key={m.slug} value={m.slug}>{m.display_name}</option>)}
             </Select>
-            <Button icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>Check for new models</Button>
+            <Button icon="refresh" loading={check.isPending} onClick={() => check.mutate()}>{t("Check for new models")}</Button>
           </div>
         </>
       )}

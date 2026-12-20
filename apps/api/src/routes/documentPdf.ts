@@ -12,6 +12,7 @@
  */
 import { STAFF, type Permission } from "@crewtavo/core";
 import { templateSettings } from "@crewtavo/core/documents";
+import { translator, type Translate } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import type { DocumentData } from "../../../web/src/features/documents/types";
 import type { AppEnv } from "../env";
@@ -31,50 +32,78 @@ export const documentPdfRoutes = new Hono<AppEnv>();
 /** The file's name in its address: "Invoice 1042.pdf". */
 const FILE = /^[\p{L}\p{N} ._#'&(),-]{1,100}\.pdf$/u;
 
-/** What the tab says when there's no PDF to show it: a page for the person printing, not an error's text. */
-const sorry = (c: Context<AppEnv>, status: 400 | 403 | 404 | 413 | 429 | 500 | 503, text: string) =>
-  c.html(formPage({ title: "Couldn't make the PDF", heading: "Couldn't make the PDF", text, company: null, tone: "problem" }), status, { "Cache-Control": "no-store" });
+/**
+ * What the tab says when there's no PDF to show it: a page for the person printing, not an error's
+ * text. In the client's language when the page said it (a Spanish page sends it with the ticket, and
+ * its document has it too), else English: the translator is the gate, English while nobody may choose.
+ */
+const sorry = (c: Context<AppEnv>, status: 400 | 403 | 404 | 413 | 429 | 500 | 503, text: (t: Translate) => string, language?: unknown) => {
+  const t = translator(typeof language === "string" ? language : null);
+  const title = t("Couldn't make the PDF");
+  const page = formPage({ title, heading: title, text: text(t), company: null, tone: "problem" });
+  return c.html(t.locale === "es" ? page.replace('<html lang="en">', '<html lang="es">') : page, status, { "Cache-Control": "no-store" });
+};
 
-const AGAIN = "Close this tab and try Print again.";
-const PRINT_PAGE = "Print the page itself instead, from your browser's Share or File menu.";
+/** The sentence under each page's first, as a line of its own so each has its Spanish. */
+const again = (t: Translate) => t("Close this tab and try Print again.");
+const printPage = (t: Translate) => t("Print the page itself instead, from your browser's Share or File menu.");
 
 documentPdfRoutes.post("/public/documents/:file", async (c) => {
-  if (!FILE.test(c.req.param("file") ?? "")) return sorry(c, 404, `This isn't a document to print. ${AGAIN}`);
-  if (!(await allow(c.env, `document-pdf:${clientIp(c)}`, 60, 3600))) return sorry(c, 429, "That's a lot of PDFs at once. Wait a few minutes, then try Print again.");
+  const notADocument = (t: Translate) => `${t("This isn't a document to print.")} ${again(t)}`;
+  if (!FILE.test(c.req.param("file") ?? "")) return sorry(c, 404, notADocument);
+  if (!(await allow(c.env, `document-pdf:${clientIp(c)}`, 60, 3600))) return sorry(c, 429, (t) => t("That's a lot of PDFs at once. Wait a few minutes, then try Print again."));
   const form = await c.req.parseBody();
+  // A Spanish page says so with the form (pdfPrint.ts), so even a print that has run out is answered in it.
+  let language: unknown = form.locale;
   const ticket = await readPrintTicket(c.env, form.ticket);
-  if (!ticket) return sorry(c, 403, `This print has run out. ${AGAIN}`);
+  if (!ticket) return sorry(c, 403, (t) => `${t("This print has run out.")} ${again(t)}`, language);
   let json: unknown = null;
   try {
     json = typeof form.document === "string" ? JSON.parse(form.document) : null;
   } catch {
     // Not JSON: refused below.
   }
+  // The document's own language, once it's been read this far.
+  const written = (json as { data?: { locale?: unknown } } | null)?.data?.locale;
+  if (typeof written === "string") language = written;
   // Counted before it's read any further, so an outsized one costs next to nothing.
-  if (tooMuchToRead(json)) return sorry(c, 413, `This document is too big to make into a PDF. ${PRINT_PAGE}`);
+  const tooBig = (t: Translate) => `${t("This document is too big to make into a PDF.")} ${printPage(t)}`;
+  if (tooMuchToRead(json)) return sorry(c, 413, tooBig, language);
   const input = documentPdfInput.safeParse(json);
-  if (!input.success) return sorry(c, 400, `This isn't a document to print. ${AGAIN}`);
+  if (!input.success) return sorry(c, 400, notADocument, language);
   const { template, company, data, currency, timeZone } = input.data;
   // A Client Hub link's ticket is for its own quote or invoice.
-  if (!ticketCovers(ticket, data)) return sorry(c, 403, `This isn't the document this page prints. ${AGAIN}`);
-  if (tooMuchToDraw(data as DocumentData)) return sorry(c, 413, `This document is too big to make into a PDF. ${PRINT_PAGE}`);
+  if (!ticketCovers(ticket, data)) return sorry(c, 403, (t) => `${t("This isn't the document this page prints.")} ${again(t)}`, language);
+  if (tooMuchToDraw(data as DocumentData)) return sorry(c, 413, tooBig, language);
   let pdf: Buffer;
   try {
     pdf = await documentPdf(c.env, { companyId: ticket.c, template: templateSettings(template), company, data: data as DocumentData, currency, timeZone });
   } catch (error) {
-    if (error instanceof Busy) return sorry(c, 503, "Lots of PDFs are being made right now. Wait a minute, then try Print again.");
+    if (error instanceof Busy) return sorry(c, 503, (t) => t("Lots of PDFs are being made right now. Wait a minute, then try Print again."), language);
     reportError(error, { route: "document pdf" });
-    if (error instanceof TookTooLong) return sorry(c, 500, `This document took too long to make into a PDF. ${PRINT_PAGE}`);
-    return sorry(c, 500, `Something went wrong making it. ${AGAIN} Or print the page itself, from your browser's Share or File menu.`);
+    if (error instanceof TookTooLong) return sorry(c, 500, (t) => `${t("This document took too long to make into a PDF.")} ${printPage(t)}`, language);
+    return sorry(c, 500, (t) => `${t("Something went wrong making it.")} ${again(t)} ${t("Or print the page itself, from your browser's Share or File menu.")}`, language);
   }
-  const name = `${data.kind === "estimate" ? "Estimate" : "Invoice"}${data.number != null ? ` ${data.number}` : ""}.pdf`;
   return c.body(new Uint8Array(pdf), 200, {
     "Content-Type": "application/pdf",
-    "Content-Disposition": `inline; filename="${name}"`,
+    "Content-Disposition": fileHeader(data),
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
 });
+
+/**
+ * The file's name in the header: "Invoice 1042.pdf". A Spanish document's is "Cotización n.º 77.pdf"
+ * (as the client reads its number), with the plain letters as the name older readers take.
+ */
+function fileHeader(data: { kind: "estimate" | "invoice"; number: number | null; locale?: string | null }): string {
+  const t = translator(data.locale);
+  if (t.locale !== "es") return `inline; filename="${data.kind === "estimate" ? "Estimate" : "Invoice"}${data.number != null ? ` ${data.number}` : ""}.pdf"`;
+  const estimate = data.kind === "estimate";
+  const name = `${data.number != null ? (estimate ? t("Quote #{number}", { number: data.number, context: "client" }) : t("Invoice #{number}", { number: data.number, context: "client" })) : estimate ? t("Estimate") : t("Invoice")}.pdf`;
+  const plain = name.normalize("NFD").replace(/[^\x20-\x7e]/g, "");
+  return `inline; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
 
 /** The areas with a screen that prints a document: Quotes (the roofing visit's too), Invoices, and Settings' template sample. */
 const PRINTS: readonly Permission[] = ["sales", "invoices", "settings"];

@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 /**
  * The owner's key file: their spare keys in a plain text file they download when they set up
  * Crewtavo, and upload on the sign-in page if they forget their password while Crewtavo can't email
@@ -12,18 +14,18 @@ export const KEY_FILE_NAME = "crewtavo-key-file.txt";
 
 export function keyFileText({ email, address, made, keys }: { email: string; address: string; made: Date; keys: string[] }): string {
   return [
-    "Crewtavo key file",
+    t("Crewtavo key file"),
     "",
-    `Account: ${email}`,
+    t("Account: {email}", { email }),
     `Crewtavo: ${address}`,
-    `Made: ${made.toLocaleDateString()}`,
+    t("Made: {date}", { date: made.toLocaleDateString() }),
     "",
-    "Forgot your password? On the Crewtavo sign-in page, choose Forgot password, then",
-    '"I\'m the owner: use my key file", and upload this file. Each key in it works once.',
+    t("Forgot your password? On the Crewtavo sign-in page, choose Forgot password, then"),
+    t('"I\'m the owner: use my key file", and upload this file. Each key in it works once.'),
     "",
-    "Keep this file safe. Anyone who has it can get into your account.",
+    t("Keep this file safe. Anyone who has it can get into your account."),
     "",
-    "Spare keys:",
+    t("Spare keys:"),
     ...keys.map((key, i) => `${i + 1}. ${key}`),
     "",
   ].join("\n");
@@ -31,7 +33,7 @@ export function keyFileText({ email, address, made, keys }: { email: string; add
 
 /** What a key file holds: the account's email and its keys. Also reads the older "spare keys for" wording. */
 export function readKeyFile(text: string): { email: string | null; keys: string[] } {
-  const email = text.match(/^\s*(?:Account:|Crewtavo spare keys for)\s*(\S+@\S+)\s*$/im)?.[1] ?? null;
+  const email = text.match(/^\s*(?:Account:|Cuenta:|Crewtavo spare keys for)\s*(\S+@\S+)\s*$/im)?.[1] ?? null;
   const keys = [...new Set(text.toUpperCase().match(KEY) ?? [])];
   return { email, keys };
 }

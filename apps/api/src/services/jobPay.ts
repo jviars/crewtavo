@@ -10,6 +10,7 @@
  * which pay it: services/pay.ts).
  */
 import { OFFICE, wcAuditCsv, wcAuditTotals, yearTotals, yearTotalsCsv, type Permission, type Role, type SubPayMethod, type SubYearTotalRow, type WcAuditRow } from "@crewtavo/core";
+import { translator, msg } from "@crewtavo/core/i18n";
 import { HttpError, must } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
@@ -50,7 +51,7 @@ const PAY_WITH_PARTS = `${PAY_FIELDS}, lines:job_pay_lines(id, description, basi
 export async function payById(s: JobPayScope, id: string) {
   const pay = must(
     await s.db.from("job_pay").select(PAY_WITH_PARTS).eq("company_id", s.companyId).eq("id", id).order("sort", { referencedTable: "lines" }).maybeSingle(),
-    "That pay wasn't found. It may have been deleted.",
+    msg("That pay wasn't found. It may have been deleted."),
   );
   mayHandlePay(s, pay);
   return pay;
@@ -150,15 +151,15 @@ export async function unmarkPayPaid(s: JobPayScope, ids: readonly string[]) {
 // ---------------------------------------------------------------------------------------------
 
 /** Each sub paid in a calendar year (the company's), whether they need a 1099, and the year's threshold. */
-export async function subYearTotals(s: JobPayScope, year: number) {
+export async function subYearTotals(s: JobPayScope, year: number, locale: string = "en") {
   mayHandleSubPay(s);
   const rows = must(await s.db.rpc("sub_1099_totals", { p_company: s.companyId, p_year: year }));
-  return yearTotals(rows as SubYearTotalRow[], year);
+  return yearTotals(rows as SubYearTotalRow[], year, translator(locale));
 }
 
 /** The same, as a CSV for the bookkeeper. */
-export async function subYearTotalsCsv(s: JobPayScope, year: number) {
-  return { filename: `1099-totals-${year}.csv`, csv: yearTotalsCsv(await subYearTotals(s, year)) };
+export async function subYearTotalsCsv(s: JobPayScope, year: number, locale: string = "en") {
+  return { filename: `1099-totals-${year}.csv`, csv: yearTotalsCsv(await subYearTotals(s, year, locale)) };
 }
 
 /** Subs' pay with work from `from` to `to` (the company's dates), covered by workers' comp or not, with the totals. */

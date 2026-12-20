@@ -13,11 +13,12 @@
  *   priced at today's materials, and every material checked with ABC from the Catalog (renamed,
  *   no longer carried), with the price list's costs following (recostServices).
  */
-import { FormulaError, getPreset, isRoofDrawing, ROOFING_VARIABLE_NAMES, type Section } from "@crewtavo/core";
+import { FormulaError, isRoofDrawing, presetServiceKey, ROOFING_VARIABLE_NAMES, type Section } from "@crewtavo/core";
 import { followPrice, inRangeMode, isSiteAdjustment, optionsRange, priceRange, rangeSettings, type RangeSettings, siteAdjustmentLines, sitePriceAdjustment, siteSubtotal, SITE_ADJUSTMENT_NAME, snapshotLines } from "@crewtavo/core/estimates";
 import { keptPrice, materialsPerUnit, serviceUnitCost, unpricedLinks, type MaterialLink } from "@crewtavo/core/materials";
 import { countsOn, optionBaseTotal, toCents } from "@crewtavo/core/money";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { abcConnection, AbcProblem } from "../integrations/abcSupply";
 import { isEmail } from "../lib/email";
@@ -26,7 +27,7 @@ import { asJson, dbError, HttpError, must } from "../lib/http";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient, type Db } from "../lib/supabase";
 import { formulaValue, MEASUREMENT_VALUE_FIELDS, measurementVariables, type MeasurementValues, type MeasurementVariables } from "./measurements";
-import { addMissingCustomFields, addMissingServices } from "./presetServices";
+import { addMissingCustomFields, addMissingServices, starterPreset } from "./presetServices";
 import { deliver, rangeMessage, saveAfterSend, type SalesScope, type SendBody } from "./sales";
 import { settingsAs } from "../lib/companySettings";
 
@@ -50,7 +51,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /**
  * The roofing preset's services a price list is missing, its insurance claim fields for quotes and
  * jobs where the business doesn't have them, and, for a business with no roof packages yet, the
- * preset's packages made from its services (matched by name). Safe to run again.
+ * preset's packages made from its services (matched by preset key). Safe to run again.
  */
 export async function setupRoofing(db: Db, companyId: string): Promise<{ services_added: string[]; fields_added: string[]; packages_created: number }> {
   const servicesAdded = await addMissingServices(db, companyId, "roofing_exteriors");
@@ -58,16 +59,17 @@ export async function setupRoofing(db: Db, companyId: string): Promise<{ service
   const existing = must(await db.from("roof_packages").select("id").eq("company_id", companyId).limit(1));
   if (existing.length) return { services_added: servicesAdded, fields_added: fieldsAdded, packages_created: 0 };
 
-  const preset = getPreset("roofing_exteriors").packages ?? [];
+  const trade = await starterPreset(db, companyId, "roofing_exteriors");
+  const preset = trade.packages ?? [];
   if (!preset.length) return { services_added: servicesAdded, fields_added: fieldsAdded, packages_created: 0 };
-  const services = must(await db.from("services").select("id, name, active, sort").eq("company_id", companyId).order("sort"));
-  // One service per name: the active one first, then the first in the price list.
-  const byName = new Map<string, string>();
+  const services = must(await db.from("services").select("id, name, preset_key, active, sort").eq("company_id", companyId).order("sort"));
+  // One service per preset key: the active one first, then the first in the price list.
+  const byKey = new Map<string, string>();
   for (const s of [...services].sort((a, b) => Number(b.active) - Number(a.active) || a.sort - b.sort)) {
-    const key = s.name.trim().toLowerCase();
-    if (!byName.has(key)) byName.set(key, s.id);
+    if (s.preset_key && !byKey.has(s.preset_key)) byKey.set(s.preset_key, s.id);
   }
-  const idOf = (name: string) => byName.get(name.trim().toLowerCase()) ?? null;
+  const keyOf = (name: string) => presetServiceKey(trade.services.find((s) => s.name === name) ?? name);
+  const idOf = (name: string) => byKey.get(keyOf(name)) ?? null;
   const defaultAt = Math.max(0, preset.findIndex((p) => p.default));
 
   let created = 0;
@@ -454,7 +456,7 @@ export async function putQuotePackage(db: Db, quoteId: string, packageId: string
 
 /** A quote as its price range is worked out from it (sendRange, markRangeAccepted). */
 const RANGE_QUOTE =
-  "id, number, status, total, tax_rate, discount_amount, client_id, range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, client:clients(display_name, email, phone), promo:promo_codes(kind, value), lines:quote_line_items(id, option_id, service_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, optional, selected, sort), options:quote_options!quote_options_quote_fkey(id, name)";
+  "id, number, status, total, tax_rate, discount_amount, client_id, range_low, range_high, range_accepted_at, priced_on_site_at, exact_sent_at, client:clients(display_name, email, phone), promo:promo_codes(kind, value), lines:quote_line_items(kind, id, option_id, service_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, optional, selected, sort), options:quote_options!quote_options_quote_fkey(id, name)";
 
 async function rangeQuote(db: Db, companyId: string, quoteId: string) {
   return must(await db.from("quotes").select(RANGE_QUOTE).eq("id", quoteId).eq("company_id", companyId).maybeSingle(), "That estimate wasn't found.");
@@ -530,7 +532,7 @@ export async function sendRange(s: SalesScope, quoteId: string, body: SendBody &
     throw new HttpError(409, `${quote.client?.display_name?.trim().split(/\s+/)[0] || "They"} already said yes to this range. Book the visit, or send the exact price.`);
   }
 
-  const result = await deliver(s, "quote", quote, body, rangeMessage(company, range.low, range.high, options));
+  const result = await deliver(s, "quote", quote, body, (t) => rangeMessage(company, range.low, range.high, options, t));
   // Sent, or the office took the link to share themselves: the range is now with the client. One
   // that didn't go out (a number that texted STOP, the provider down) changes nothing: the range
   // they were sent before, and their answer to it, stay as they are.
@@ -579,12 +581,12 @@ export async function markRangeAccepted(env: Env, db: Db, companyId: string, use
   if (error) throw dbError(error);
   if (!acceptedAt) throw new HttpError(409, RANGE_NOT_WAITING);
 
-  const money = new Intl.NumberFormat("en-US", { style: "currency", currency: company.data?.currency || "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
+  const money = formatter("en", { currency: company.data?.currency });
   const client = quote.client?.display_name?.trim() || "The homeowner";
   const by = profile.data?.full_name?.trim() || "the office";
   const how = body.note?.trim();
   const leaning = option ? `, leaning toward ${option.name}` : "";
-  const text = `${client} said yes to the range (${money.format(range.low)} to ${money.format(range.high)})${leaning}, marked by ${by}.${how ? `\n${how}` : ""}`;
+  const text = `${client} said yes to the range (${money.money(range.low)} to ${money.money(range.high)})${leaning}, marked by ${by}.${how ? `\n${how}` : ""}`;
   // The yes is saved either way: a note that didn't save isn't worth an error the office would retry into a 409.
   const { error: noteError } = await db
     .from("messages")
@@ -613,7 +615,7 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
   const quote = must(
     await db
       .from("quotes")
-      .select("id, status, client_id, promo_code_id, option_id, discount_amount, lines:quote_line_items(id, option_id, name, service_id, formula, quantity, unit_price, taxable, optional, selected, sort)")
+      .select("id, status, client_id, promo_code_id, option_id, discount_amount, lines:quote_line_items(kind, id, option_id, name, service_id, formula, quantity, unit_price, taxable, optional, selected, sort)")
       .eq("id", quoteId)
       .eq("company_id", companyId)
       .maybeSingle(),
@@ -656,6 +658,7 @@ export async function setSitePrice(db: Db, companyId: string, quoteId: string, b
         quote_id: quoteId,
         option_id: shown,
         service_id: null,
+        kind: "site_adjustment",
         name: SITE_ADJUSTMENT_NAME,
         description: note,
         quantity: 1,

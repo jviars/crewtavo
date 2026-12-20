@@ -161,6 +161,8 @@ describe("date ranges a step at a time", () => {
   it("says a whole month, quarter or year as people do, and any other range by its dates", () => {
     expect(calendarWords("2026-10-01", "2026-10-31")).toBe("October 2026");
     expect(calendarWords("2026-07-01", "2026-09-30")).toBe("Q3 2026");
+    expect(calendarWords("2026-07-01", "2026-09-30", null, "es")).toBe("3T 2026");
+    expect(calendarWords("2026-10-01", "2026-10-31", null, "es")).toBe("octubre de 2026");
     expect(calendarWords("2025-01-01", "2025-12-31")).toBe("2025");
     expect(calendarWords("2026-08-01", "2026-10-31")).toBeNull();
     expect(at("custom", { from: "2026-09-01", to: "2026-09-30" }).label).toBe("September 2026");

@@ -20,10 +20,10 @@ describe("hints for the business", () => {
   it("say the same under a rule's text, and under its email that promotions belong in Campaigns", () => {
     const rule = source("../src/features/automations/RulePage.tsx");
     expect(RULE_TEXT_CONSENT_HINT).toBe("Goes to clients who agreed to get your texts. A text that promotes something needs their agreement in writing.");
-    expect(rule).toContain("{RULE_TEXT_CONSENT_HINT}");
+    expect(rule).toContain("{t(RULE_TEXT_CONSENT_HINT)}");
     expect(RULE_EMAIL_HINT).toBe("For messages about a client's own work. For promotions, use Marketing → Campaigns: a rule's email has no unsubscribe link.");
     // Not on an automated campaign's rule, whose email does go as a campaign's, with the link.
-    expect(rule).toContain("{!campaign && <p className={styles.note}>{RULE_EMAIL_HINT}</p>}");
+    expect(rule).toContain("{!campaign && <p className={styles.note}>{t(RULE_EMAIL_HINT)}</p>}");
     expect(rule).toContain("campaign={Boolean(campaign)}");
   });
 
@@ -35,11 +35,11 @@ describe("hints for the business", () => {
   it("say under the review ask's message not to offer anything for a review or ask only happy clients, with Google's policy", () => {
     expect(REVIEW_ASK_RULES).toBe("Don't offer anything for a review, and don't ask only your happy clients: Google doesn't allow either.");
     expect(REVIEW_ASK_POLICY_URL).toBe("https://support.google.com/contributionpolicy/answer/7400114");
-    expect(source("../src/features/marketing/Reviews.tsx")).toContain('{REVIEW_ASK_RULES} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>Google\'s policy</a>');
+    expect(source("../src/features/marketing/Reviews.tsx")).toContain('{t(REVIEW_ASK_RULES)} <a href={REVIEW_ASK_POLICY_URL} target="_blank" rel="noreferrer" style={{ textDecoration: "underline" }}>{t("Google\'s policy")}</a>');
   });
 
   it("say by the shop address that marketing emails show it and can't go out without it", () => {
     // In the words of the business's country, with the region only where it's needed: "city, state and ZIP code" in the US, "city and postcode" in the UK.
-    expect(source("../src/features/settings/CompanySettings.tsx")).toContain("It's shown at the bottom of marketing emails, which can't go out without a street or PO box, city{regionNeeded(f.country) ? `, ${words.regionInText}` : \"\"} and {words.postalCodeInText}.");
+    expect(source("../src/features/settings/CompanySettings.tsx")).toContain("Your postal address. It's shown at the bottom of marketing emails, which can't go out without a street or PO box, city, {region} and {postalCode}.");
   });
 });

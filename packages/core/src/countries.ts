@@ -8,6 +8,7 @@
  * Businesses made before it was asked got the guess from their time zone
  * (20261124100100_business_country.sql, private.country_for_zone: the same table as countryFor).
  */
+import { msg, type Locale } from "./i18n";
 
 /** Every ISO 3166-1 alpha-2 code in use; each one's name comes from Intl.DisplayNames. */
 export const COUNTRY_CODES = [
@@ -35,9 +36,9 @@ export const isCountryCode = (code: unknown): code is string => typeof code === 
 export const countryCode = (code: unknown): string | null => (isCountryCode(code) ? code.trim().toUpperCase() : null);
 
 /** The country's name, "United Kingdom", in English (the code itself where the runtime has no names). */
-export function countryName(code: string): string {
+export function countryName(code: string, language: Locale = "en"): string {
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+    return new Intl.DisplayNames([language === "es" ? "es-US" : "en"], { type: "region" }).of(code) ?? code;
   } catch {
     return code;
   }
@@ -53,12 +54,12 @@ export function countryInText(code: string): string {
 export const FIRST_COUNTRIES = ["US", "CA", "GB", "IE", "AU", "NZ", "ZA"] as const;
 
 /** The countries to choose from: the first ones, then every other in name order. */
-export function countryChoices(): Array<{ code: string; name: string }> {
+export function countryChoices(language: Locale = "en"): Array<{ code: string; name: string }> {
   const first = new Set<string>(FIRST_COUNTRIES);
   const rest = COUNTRY_CODES.filter((c) => !first.has(c))
-    .map((code) => ({ code, name: countryName(code) }))
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
-  return [...FIRST_COUNTRIES.map((code) => ({ code, name: countryName(code) })), ...rest];
+    .map((code) => ({ code, name: countryName(code, language) }))
+    .sort((a, b) => a.name.localeCompare(b.name, language));
+  return [...FIRST_COUNTRIES.map((code) => ({ code, name: countryName(code, language) })), ...rest];
 }
 
 /** Where the euro is the money: the euro area (Bulgaria from 2026), and the small states that use it. */
@@ -137,6 +138,19 @@ export function addressLabels(country: string | null | undefined): AddressLabels
     case "CA": return { region: "Province", regionInText: "province", regionOptional: false, postalCode: "Postal code", postalCodeInText: "postal code" };
     case "GB": return { region: "County", regionInText: "county", regionOptional: true, postalCode: "Postcode", postalCodeInText: "postcode" };
     default: return { region: "State / Province / Region", regionInText: "state, province or region", regionOptional: false, postalCode: "Postal code", postalCodeInText: "postal code" };
+  }
+}
+
+/**
+ * The same words marked for translation on a client's page. Translate each where it shows (t(words.postalCode));
+ * office forms use addressLabels, so they stay English until their own screens are translated.
+ */
+export function clientAddressLabels(country: string | null | undefined): AddressLabels {
+  switch (countryCode(country) ?? "US") {
+    case "US": return { region: msg("State"), regionInText: msg("state"), regionOptional: false, postalCode: msg("ZIP code"), postalCodeInText: msg("ZIP code", "text") };
+    case "CA": return { region: msg("Province"), regionInText: msg("province"), regionOptional: false, postalCode: msg("Postal code"), postalCodeInText: msg("postal code") };
+    case "GB": return { region: msg("County"), regionInText: msg("county"), regionOptional: true, postalCode: msg("Postcode"), postalCodeInText: msg("postcode") };
+    default: return { region: msg("State / Province / Region"), regionInText: msg("state, province or region"), regionOptional: false, postalCode: msg("Postal code"), postalCodeInText: msg("postal code") };
   }
 }
 

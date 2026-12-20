@@ -10,6 +10,7 @@
  */
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
 import { isSiteAdjustment } from "@crewtavo/core/estimates";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { isExampleWarranty, PACKAGE_LIMITS } from "@crewtavo/core/presets";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type KeyboardEvent } from "react";
@@ -23,8 +24,10 @@ import { Menu } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { formatMoneyCents } from "@/lib/format";
+import { T, t } from "@/lib/i18n";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { canonicalTierWord, documentTierWord } from "../documents/build";
 import { cleanHighlights, isRoofingCompany, MAX_OPTIONS, packagesPath } from "../roofing/data";
 import { HighlightsField, PackagePicker, PackagePicture, TierWords } from "../roofing/PackageCards";
 import { canEditPackages, useRoofPackages } from "../roofing/packages";
@@ -82,7 +85,7 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
   const signed = quote.status === "approved" || quote.status === "converted";
   const tabs = optionTabs(options, lines, quote);
   const viewed = viewedOption(options, viewing, quote.option_id);
-  const current = tabs.find((t) => t.option.id === viewed) ?? null;
+  const current = tabs.find((tab) => tab.option.id === viewed) ?? null;
   // "Add options" open, adding to the estimate or starting it over.
   const [adding, setAdding] = useState<"add" | "startOver" | null>(null);
   const [editing, setEditing] = useState<QuoteOptionRow | null>(null);
@@ -92,13 +95,13 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
     onChanged();
   };
   const show = useMutation({
-    meta: { success: mode === "visit" ? "Marked as their choice" : "Option shown first", tone: "quote" },
+    meta: { success: mode === "visit" ? t("Marked as their choice") : t("Option shown first"), tone: "quote" },
     mutationFn: (optionId: string) => showOption(quote.id, optionId),
     // The tab stays on it, now the one shown.
     onSuccess: changed,
   });
   const remove = useMutation({
-    meta: { success: (r: { options: unknown[] }) => (r.options.length ? "Option taken off" : "Back to a single estimate"), tone: "quote" },
+    meta: { success: (r: { options: unknown[] }) => (r.options.length ? t("Option taken off") : t("Back to a single estimate")), tone: "quote" },
     mutationFn: (optionId: string) => removeOption(quote.id, optionId),
     onSuccess: (_, optionId) => {
       if (viewing === optionId) onView(null);
@@ -107,16 +110,16 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
   });
 
   const choose = async (option: QuoteOptionRow) => {
-    const ask = showAsk(mode, quote, option.name);
+    const ask = showAsk(mode, quote, translateLine(t.locale, option.name));
     if (ask && !(await confirm(ask))) return;
     show.mutate(option.id);
   };
   const takeOff = async (option: QuoteOptionRow) => {
     const last = options.length <= 2;
     const ok = await confirm({
-      title: `Take ${option.name} off this estimate?`,
-      body: last ? "Its lines go with it, and the estimate goes back to a single one with the other option's lines." : "Its lines go with it.",
-      confirmLabel: "Take it off",
+      title: t("Take {name} off this estimate?", { name: translateLine(t.locale, option.name) }),
+      body: last ? t("Its lines go with it, and the estimate goes back to a single one with the other option's lines.") : t("Its lines go with it."),
+      confirmLabel: t("Take it off", { context: "option" }),
       danger: true,
     });
     if (ok) remove.mutate(option.id);
@@ -124,7 +127,7 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
 
   // Arrow keys move between the tabs, as in any set of tabs.
   const onKeys = (e: KeyboardEvent<HTMLDivElement>) => {
-    const at = tabs.findIndex((t) => t.option.id === viewed);
+    const at = tabs.findIndex((tab) => tab.option.id === viewed);
     const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? at + 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
     if (to === null || !tabs.length) return;
     e.preventDefault();
@@ -156,13 +159,13 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
         <Icon name="package" size={16} />
         {lines.length ? (
           <>
-            <span className="grow">Offer two or three packages side by side, like Good, Better and Best.</span>
-            <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding("add")}>Offer options</Button>
+            <span className="grow">{t("Offer two or three packages side by side, like Good, Better and Best.")}</span>
+            <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding("add")}>{t("Offer options")}</Button>
           </>
         ) : (
           <>
-            <span className="grow">Price it from a package, or offer two or three side by side, like Good, Better and Best.</span>
-            <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding("add")}>Pick packages</Button>
+            <span className="grow">{t("Price it from a package, or offer two or three side by side, like Good, Better and Best.")}</span>
+            <Button size="sm" variant="ghost" icon="plus" onClick={() => setAdding("add")}>{t("Pick packages")}</Button>
           </>
         )}
         {addDialog}
@@ -172,9 +175,9 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
 
   const words = shownWords(mode, signed);
   return (
-    <section className={styles.bar} aria-label="Options" data-mode={mode}>
+    <section className={styles.bar} aria-label={t("Options")} data-mode={mode}>
       <div className={styles.strip}>
-      <div className={styles.tabs} role="tablist" aria-label="Options on this estimate" onKeyDown={onKeys}>
+      <div className={styles.tabs} role="tablist" aria-label={t("Options on this estimate")} onKeyDown={onKeys}>
         {tabs.map(({ option, tier, total, shown }) => {
           const on = option.id === viewed;
           return (
@@ -194,16 +197,16 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
                 {(tier || shown) && (
                   <span className={styles.tabChips}>
                     {shown && <span className={styles.tabShown}>{words.chip}</span>}
-                    {tier && <span className={styles.tabTier}>{tier}</span>}
+                    {tier && <span className={styles.tabTier}>{documentTierWord(tier, t)}</span>}
                   </span>
                 )}
-                <strong className={styles.tabName}>{option.name}</strong>
-                <span className={styles.tabTotal}>{total === null ? "No lines yet" : formatMoneyCents(total)}</span>
+                <strong className={styles.tabName}>{translateLine(t.locale, option.name)}</strong>
+                <span className={styles.tabTotal}>{total === null ? t("No lines yet") : formatMoneyCents(total)}</span>
                 {/* Only in the office: the homeowner looks on at the iPad. */}
                 {mode === "office" && isExampleWarranty(option.warranty) && (
                   <span className={styles.tabFlag}>
                     <Icon name="alert" size={12} />
-                    Example warranty
+                    {t("Example warranty")}
                   </span>
                 )}
               </span>
@@ -214,7 +217,7 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
       {open && options.length < MAX_OPTIONS && (
         <button type="button" className={styles.addTile} onClick={() => setAdding("add")}>
           <Icon name="plus" size={14} />
-          Add an option
+          {t("Add an option")}
         </button>
       )}
       </div>
@@ -226,24 +229,24 @@ export function QuoteOptions({ quote, options, lines, viewing, onView, mode, onC
           ) : (
             // In the office the page's own next step is the solid button; on the iPad, the homeowner's choice is the step.
             <Button size="sm" variant={mode === "visit" ? "primary" : "ghost"} icon="check" loading={show.isPending} onClick={() => choose(current.option)}>
-              {mode === "visit" ? "They chose this one" : "Show this one first"}
+              {mode === "visit" ? t("They chose this one") : t("Show this one first")}
             </Button>
           )}
           <span className="grow" />
           <Menu
-            label={`More for ${current.option.name}`}
-            title={current.option.name}
+            label={t("More for {name}", { name: translateLine(t.locale, current.option.name) })}
+            title={translateLine(t.locale, current.option.name)}
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             items={[
-              { label: "Edit this option", icon: "edit", kbd: "E", onSelect: () => setEditing(current.option) },
-              { label: "Start over from packages", icon: "refresh", onSelect: () => setAdding("startOver") },
+              { label: t("Edit this option"), icon: "edit", kbd: "E", onSelect: () => setEditing(current.option) },
+              { label: t("Start over from packages"), icon: "refresh", onSelect: () => setAdding("startOver") },
               { separator: true },
-              { label: "Take this option off", icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void takeOff(current.option) },
+              { label: t("Take this option off"), icon: "trash", danger: true, disabled: remove.isPending, onSelect: () => void takeOff(current.option) },
             ]}
           />
         </div>
-      ) : signed && tabs.some((t) => t.shown) ? (
-        <p className={styles.note}>They chose {tabs.find((t) => t.shown)!.option.name}. {words.note}</p>
+      ) : signed && tabs.some((tab) => tab.shown) ? (
+        <p className={styles.note}>{t("They chose {name}. {note}", { name: translateLine(t.locale, tabs.find((tab) => tab.shown)!.option.name), note: words.note })}</p>
       ) : null}
 
       {addDialog}
@@ -290,7 +293,7 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
   const locked = startOver ? [] : plan.locked;
   const max = startOver ? MAX_OPTIONS : plan.max;
   const fresh = picked.filter((id) => !locked.includes(id));
-  const nameOf = (id: string) => list.find((p) => p.id === id)?.name ?? "the package";
+  const nameOf = (id: string) => list.find((p) => p.id === id)?.name ?? t("the package");
   const action = addAction(plan, fresh, startOver, nameOf);
   const canStartOver = lines.length > 0 || options.length > 0;
   const current = plan.converting ? (list.find((p) => p.id === quote.roof_package_id) ?? null) : null;
@@ -317,20 +320,22 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
     },
   });
   const submit = async () => {
-    if (startOver && !(await confirm({ title: "Start the estimate over?", body: "Every line and option on it now goes, with any price set on site, and it starts over from the packages you picked.", confirmLabel: "Start over", danger: true }))) return;
+    if (startOver && !(await confirm({ title: t("Start the estimate over?"), body: t("Every line and option on it now goes, with any price set on site, and it starts over from the packages you picked."), confirmLabel: t("Start over"), danger: true }))) return;
     add.mutate();
   };
 
   const note = startOver
-    ? "Pick one package, or two or three to offer as options."
+    ? t("Pick one package, or two or three to offer as options.")
     : plan.converting
-      ? `The estimate as it is now becomes option 1${current ? ` (${current.name})` : ""}, and each package you pick becomes another option.`
+      ? current
+        ? t("The estimate as it is now becomes option 1 ({name}), and each package you pick becomes another option.", { name: translateLine(t.locale, current.name) })
+        : t("The estimate as it is now becomes option 1, and each package you pick becomes another option.")
       : options.length
-        ? `Each package you pick becomes another option, up to ${MAX_OPTIONS}.`
-        : "Pick one package to price the estimate from it, or two or three to offer as options.";
+        ? t("Each package you pick becomes another option, up to {max}.", { max: MAX_OPTIONS })
+        : t("Pick one package to price the estimate from it, or two or three to offer as options.");
 
   return (
-    <Dialog open onClose={onClose} title={startOver ? "Start over from packages" : plan.empty ? "Pick packages" : "Add options"} description={note} size="lg">
+    <Dialog open onClose={onClose} title={startOver ? t("Start over from packages") : plan.empty ? t("Pick packages") : t("Add options")} description={note} size="lg">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -338,9 +343,9 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
         }}
       >
         {canStartOver && (
-          <div className="segmented" role="group" aria-label="How to add them" style={{ justifySelf: "start" }}>
-            <button type="button" aria-pressed={!startOver} onClick={() => { setStartOver(false); setPicked([]); }}>Add to this estimate</button>
-            <button type="button" aria-pressed={startOver} onClick={() => { setStartOver(true); setPicked([]); }}>Start over</button>
+          <div className="segmented" role="group" aria-label={t("How to add them")} style={{ justifySelf: "start" }}>
+            <button type="button" aria-pressed={!startOver} onClick={() => { setStartOver(false); setPicked([]); }}>{t("Add to this estimate")}</button>
+            <button type="button" aria-pressed={startOver} onClick={() => { setStartOver(true); setPicked([]); }}>{t("Start over")}</button>
           </div>
         )}
         {packages.isPending ? (
@@ -355,31 +360,30 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
           <PackagePicker packages={list} value={[...locked, ...fresh]} onChange={(ids) => setPicked(ids.filter((id) => !locked.includes(id)))} max={max} locked={locked} multi flagExamples={mode === "office"} />
         ) : (
           <p className="muted" style={{ margin: 0 }}>
-            No packages yet.{" "}
-            {canEditPackages(session) ? <>Set them up in <Link to={packagesPath(session.company)}>Packages</Link>.</> : "The office sets them up."}
+            {canEditPackages(session) ? <T text="No packages yet. Set them up in <link>Packages</link>." link={(s) => <Link to={packagesPath(session.company)}>{s}</Link>} /> : t("No packages yet. The office sets them up.")}
           </p>
         )}
         {keepable.length > 0 && list.length > 0 && (
           <div className="field" role="group" aria-labelledby={keepId}>
-            <span id={keepId} className="field-label">On every option</span>
-            <span className="hint">Ticked lines count whichever option they pick, like extras found on the job. The rest stay on option 1 only.</span>
+            <span id={keepId} className="field-label">{t("On every option")}</span>
+            <span className="hint">{t("Ticked lines count whichever option they pick, like extras found on the job. The rest stay on option 1 only.")}</span>
             <ul className={styles.keep}>
               {keepable.map((l) => (
                 <li key={l.id}>
                   <label className="checkbox">
                     <input type="checkbox" checked={shared.includes(l.id)} onChange={(e) => setTicked(new Map(ticked).set(l.id, e.target.checked))} />
-                    <span>{l.name.trim() || "A line without a name"}</span>
+                    <span>{l.name.trim() ? translateLine(t.locale, l.name) : t("A line without a name")}</span>
                   </label>
                 </li>
               ))}
             </ul>
-            {noneLeft && <span className="field-error">Leave at least one line on option 1.</span>}
+            {noneLeft && <span className="field-error">{t("Leave at least one line on option 1.")}</span>}
           </div>
         )}
         <FormError error={add.error} />
         <div className="form-actions">
-          {canEditPackages(session) && list.length > 0 && <Link to={packagesPath(session.company)} className="small strong" style={{ marginRight: "auto" }}>Edit packages</Link>}
-          <Button onClick={onClose}>Cancel</Button>
+          {canEditPackages(session) && list.length > 0 && <Link to={packagesPath(session.company)} className="small strong" style={{ marginRight: "auto" }}>{t("Edit packages")}</Link>}
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant={startOver ? "danger-solid" : "primary"} icon="package" loading={add.isPending} disabled={!ready}>{action.label}</Button>
         </div>
       </form>
@@ -391,16 +395,16 @@ export function AddOptionsDialog({ quote, options, lines, startOver: startingOve
 function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow; onClose: () => void; onSaved: () => void }) {
   const tiersId = useId();
   const [name, setName] = useState(option.name);
-  const [tier, setTier] = useState(option.tier ?? "");
+  const [tier, setTier] = useState(option.tier ? documentTierWord(option.tier, t) : "");
   const [highlights, setHighlights] = useState(option.highlights);
   const [warranty, setWarranty] = useState(option.warranty);
   const save = useMutation({
-    meta: { inline: true, success: "Option saved", tone: "quote" },
-    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() || null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
+    meta: { inline: true, success: t("Option saved"), tone: "quote" },
+    mutationFn: () => saveOption(option.id, { name: name.trim(), tier: tier.trim() ? canonicalTierWord(tier, t) : null, highlights: cleanHighlights(highlights), warranty: warranty.trim() }),
     onSuccess: onSaved,
   });
   return (
-    <Dialog open onClose={onClose} title="Edit this option" description="What the customer reads on its card. Its lines are changed on the estimate.">
+    <Dialog open onClose={onClose} title={t("Edit this option")} description={t("What the customer reads on its card. Its lines are changed on the estimate.")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -408,24 +412,24 @@ function EditOptionDialog({ option, onClose, onSaved }: { option: QuoteOptionRow
         }}
       >
         <div className={styles.nameRow}>
-          <Field label="Name" className={styles.nameField}>
+          <Field label={t("Name")} className={styles.nameField}>
             <input className="input" required value={name} maxLength={PACKAGE_LIMITS.name} onChange={(e) => setName(e.target.value.trimStart())} />
           </Field>
-          <Field label="Tier" optional className={styles.tierField}>
-            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder="Good, Better…" onChange={(e) => setTier(e.target.value)} />
+          <Field label={t("Tier")} optional className={styles.tierField}>
+            <input className="input" list={tiersId} value={tier} maxLength={PACKAGE_LIMITS.tier} placeholder={t("Good, Better…")} onChange={(e) => setTier(e.target.value)} />
             <TierWords id={tiersId} />
           </Field>
         </div>
         <HighlightsField value={highlights} onChange={setHighlights} />
-        <Field label="Warranty" optional hint="One line: what it covers, and for how long.">
+        <Field label={t("Warranty")} optional hint={t("One line: what it covers, and for how long.")}>
           <textarea className="textarea" rows={2} style={{ minHeight: 0 }} value={warranty} maxLength={PACKAGE_LIMITS.warranty} onChange={(e) => setWarranty(e.target.value)} />
         </Field>
-        {isExampleWarranty(warranty) && <p className="callout callout-info" style={{ margin: 0 }}>{STARTER_NOTE}</p>}
+        {isExampleWarranty(warranty) && <p className="callout callout-info" style={{ margin: 0 }}>{t(STARTER_NOTE)}</p>}
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

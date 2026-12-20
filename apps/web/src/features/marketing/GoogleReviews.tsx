@@ -61,6 +61,7 @@ import styles from "./Presence.module.css";
 import { SourceMark } from "./SourceMark";
 import { quotePickItem, QuoteReviewsCard, useQuoteReviews, useSetQuoteReviews } from "./QuoteReviews";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
+import { T, t } from "@/lib/i18n";
 
 const ReviewTrend = lazy(() => import("./ReviewTrend").then((m) => ({ default: m.ReviewTrend })));
 
@@ -132,7 +133,7 @@ function useRefresh() {
 
 /** A review's stars, lit and unlit, small enough to sit on its name's line. */
 function Stars({ rating }: { rating: number | null }) {
-  if (!rating) return <span className={styles.noStars}>No stars</span>;
+  if (!rating) return <span className={styles.noStars}>{t("No stars")}</span>;
   return (
     <span className={styles.stars} role="img" aria-label={starsLabel(rating)}>
       <span className={styles.starsOn}>{"★".repeat(rating)}</span>
@@ -150,22 +151,22 @@ export function GoogleNumbers({ g, stats }: { g: GoogleState; stats: ReturnType<
   const total = g.google.total_reviews ?? s.count;
   const rate = responseRate(s.replied_12m, s.count_12m);
   return (
-    <StatStrip label="Google reviews">
+    <StatStrip label={t("Google reviews")}>
       {/* A figure there's nothing to work out yet (no reviews, no replies) is left out, not shown as "—". */}
       {average ? (
         <Stat
-          label="Average rating"
+          label={t("Average rating")}
           value={<><span className={styles.statStar} aria-hidden>★</span>{Number(average).toFixed(1)}</>}
-          note={g.google.average_rating !== null ? "As Google shows it" : "From the reviews here"}
+          note={g.google.average_rating !== null ? t("As Google shows it") : t("From the reviews here")}
         />
       ) : null}
-      <Stat label="Reviews" value={total.toLocaleString("en-US")} note={countHint(g, s.unmatched)} />
-      {rate !== null && <Stat label="Response rate" value={`${rate}%`} note="Reviews in the last 12 months with a reply" />}
-      {replyTimeWords(s.median_reply_hours) && <Stat label="Time to reply" value={replyTimeWords(s.median_reply_hours)!} note="Usually, over the last 12 months" />}
+      <Stat label={t("Reviews")} value={total.toLocaleString("en-US")} note={countHint(g, s.unmatched)} />
+      {rate !== null && <Stat label={t("Response rate")} value={`${rate}%`} note={t("Reviews in the last 12 months with a reply")} />}
+      {replyTimeWords(s.median_reply_hours) && <Stat label={t("Time to reply")} value={replyTimeWords(s.median_reply_hours)!} note={t("Usually, over the last 12 months")} />}
       <Stat
-        label="Asks that led to a review"
+        label={t("Asks that led to a review")}
         value={s.asks_reviewed_12m.toLocaleString("en-US")}
-        note={s.asks_12m ? `Of ${s.asks_12m.toLocaleString("en-US")} asks in the last 12 months` : "No asks in the last 12 months"}
+        note={s.asks_12m ? t("Of {count} asks in the last 12 months", { count: s.asks_12m.toLocaleString("en-US") }) : t("No asks in the last 12 months")}
       />
     </StatStrip>
   );
@@ -179,13 +180,12 @@ function GoogleTitle({ children }: { children: string }) {
 /** Not connected: a short section saying what it adds, and who can connect it. */
 function ConnectGoogleCard({ g }: { g: GoogleState }) {
   return (
-    <Section title={<GoogleTitle>Google reviews</GoogleTitle>}>
+    <Section title={<GoogleTitle>{t("Google reviews")}</GoogleTitle>}>
       <div className={styles.copy}>
         <p className={styles.note}>
-          Connect Google Business Profile to see your reviews here, reply with a suggestion, and stop asking clients who already left one. Google approves each server first, which
-          takes about 2 weeks.
+          {t("Connect Google Business Profile to see your reviews here, reply with a suggestion, and stop asking clients who already left one. Google approves each server first, which takes about 2 weeks.")}
         </p>
-        {g.can_connect ? <Link className={styles.textLink} to="/apps/google_business">Connect Google Business Profile</Link> : <p className={styles.note}>Ask an owner or admin to connect it in Apps.</p>}
+        {g.can_connect ? <Link className={styles.textLink} to="/apps/google_business">{t("Connect Google Business Profile")}</Link> : <p className={styles.note}>{t("Ask an owner or admin to connect it in Apps.")}</p>}
       </div>
     </Section>
   );
@@ -212,7 +212,7 @@ export function GoogleSide({ g, stats }: { g: GoogleState | undefined; stats: Re
           <ApprovalCallout own={g.own_app} projectNumber={g.project_number} admin={g.can_connect} notEnabled={g.state === "not_enabled"}
             onCheck={g.can_connect ? () => check.mutate() : undefined} checking={check.isPending} />
           <FormError error={check.error} />
-          {g.can_connect && <Link className={styles.textLink} to="/apps/google_business">Open Google Business Profile in Apps</Link>}
+          {g.can_connect && <Link className={styles.textLink} to="/apps/google_business">{t("Open Google Business Profile in Apps")}</Link>}
         </div>
       )}
       {copy && (
@@ -228,10 +228,10 @@ export function GoogleSide({ g, stats }: { g: GoogleState | undefined; stats: Re
       {/* Which reviews clients see on their quotes, once there are any to show. */}
       <QuoteReviewsCard hasReviews={Boolean(s && s.count > 0)} />
       {s && s.count > 0 && (
-        <Section title="Reviews each month">
+        <Section title={t("Reviews each month")}>
           <div className={styles.copy}>
             <Suspense fallback={<Skeleton height={150} />}><ReviewTrend months={s.months} timeZone={session.company.timezone} /></Suspense>
-            {s.needs_reply > 0 && canReply(g) && <p className={styles.warnLine}>{s.needs_reply === 1 ? "1 review needs a reply" : `${s.needs_reply.toLocaleString("en-US")} reviews need a reply`}</p>}
+            {s.needs_reply > 0 && canReply(g) && <p className={styles.warnLine}>{t.plural(s.needs_reply, { one: "{count} review needs a reply", other: "{count} reviews need a reply" }, { count: s.needs_reply.toLocaleString("en-US") })}</p>}
           </div>
         </Section>
       )}
@@ -247,30 +247,30 @@ type Shown = "all" | "needs";
  */
 function moreFilters(filters: ReviewFilters, change: (next: ReviewFilters) => void): MenuEntry[] {
   const starWords = (n: number) => (n === 1 ? "1 star" : `${n} stars`);
-  const matchWords = { all: "Any", matched: "Matched", unmatched: "Not matched" } as const;
+  const matchWords = { all: "Any", matched: "Matched", unmatched: t("Not matched") } as const;
   return [
     {
-      label: "Stars",
+      label: t("Stars"),
       icon: "star",
-      end: filters.stars ? starWords(filters.stars) : "Any",
+      end: filters.stars ? starWords(filters.stars) : t("Any"),
       items: [
-        { label: "Any stars", checked: filters.stars === null, onSelect: () => change({ ...filters, stars: null }) },
+        { label: t("Any stars"), checked: filters.stars === null, onSelect: () => change({ ...filters, stars: null }) },
         { separator: true },
         ...[5, 4, 3, 2, 1].map((n) => ({ label: starWords(n), checked: filters.stars === n, onSelect: () => change({ ...filters, stars: n }) })),
       ],
     },
     {
-      label: "Client",
+      label: t("Client"),
       icon: "user",
       end: matchWords[filters.matched],
       items: [
-        { label: "Any review", checked: filters.matched === "all", onSelect: () => change({ ...filters, matched: "all" }) },
-        { label: "Matched to a client", checked: filters.matched === "matched", onSelect: () => change({ ...filters, matched: "matched" }) },
-        { label: "Not matched", checked: filters.matched === "unmatched", onSelect: () => change({ ...filters, matched: "unmatched" }) },
+        { label: t("Any review"), checked: filters.matched === "all", onSelect: () => change({ ...filters, matched: "all" }) },
+        { label: t("Matched to a client"), checked: filters.matched === "matched", onSelect: () => change({ ...filters, matched: "matched" }) },
+        { label: t("Not matched"), checked: filters.matched === "unmatched", onSelect: () => change({ ...filters, matched: "unmatched" }) },
       ],
     },
     { separator: true, hidden: filters.stars === null && filters.matched === "all" },
-    { label: "Clear filters", icon: "x", hidden: filters.stars === null && filters.matched === "all", onSelect: () => change({ ...filters, stars: null, matched: "all" }) },
+    { label: t("Clear filters"), icon: "x", hidden: filters.stars === null && filters.matched === "all", onSelect: () => change({ ...filters, stars: null, matched: "all" }) },
   ];
 }
 
@@ -343,7 +343,7 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
   const setClient = useMutation({
     mutationFn: (v: { review: Review; client: { id: string; display_name: string } | null }) => api.put(`/reviews/${v.review.id}/client`, { client_id: v.client?.id ?? null }),
     onSuccess: (_, v) => {
-      if (v.client) toast.success(`Matched to ${v.client.display_name}. They won't be asked for reviews again.`);
+      if (v.client) toast.success(t("Matched to {name}. They won't be asked for reviews again.", { name: v.client.display_name }));
     },
     onSettled: refresh,
   });
@@ -351,7 +351,7 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
   type Page = { rows: Review[]; total: number };
   const notThem = (review: Review) =>
     undoable({
-      title: `Asks can go to ${review.client?.display_name ?? "them"} again`,
+      title: review.client ? t("Asks can go to {name} again", { name: review.client.display_name }) : t("Asks can go to them again"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<Page>(key, (old) => old && { ...old, rows: old.rows.map((r) => (r.id === review.id ? { ...r, client: null, client_id: null, match: "none" } : r)) });
@@ -387,12 +387,12 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
   return (
     <Section
       id="google-reviews"
-      title={<GoogleTitle>Your Google reviews</GoogleTitle>}
+      title={<GoogleTitle>{t("Your Google reviews")}</GoogleTitle>}
       flush
       action={
         <>
-          <span className={styles.syncNote} data-progress={progress ? "" : undefined} role="status">{progress ?? (g.last_synced_at ? `Last synced ${timeAgo(g.last_synced_at)}` : null)}</span>
-          {canSync(g) && <Button size="sm" variant="ghost" icon="refresh" loading={sync.isPending || g.syncing} onClick={() => sync.mutate()}>Sync now</Button>}
+          <span className={styles.syncNote} data-progress={progress ? "" : undefined} role="status">{progress ?? (g.last_synced_at ? t("Last synced {when}", { when: timeAgo(g.last_synced_at) }) : null)}</span>
+          {canSync(g) && <Button size="sm" variant="ghost" icon="refresh" loading={sync.isPending || g.syncing} onClick={() => sync.mutate()}>{t("Sync now")}</Button>}
         </>
       }
     >
@@ -400,15 +400,15 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
         <FormError error={tooSoon(sync.error) ? null : sync.error} />
         {/* Nothing to filter until there are reviews here. */}
         {g.reviews > 0 && <div className={styles.reviewTools}><Toolbar
-          label="Show"
+          label={t("Show")}
           filters={
             <FilterTabs<Shown>
-              label="Show reviews"
+              label={t("Show reviews")}
               value={shownFilter}
               onChange={(v) => change({ ...filters, needsReply: v === "needs" })}
               options={[
-                { value: "all", label: "All", count: g.reviews },
-                { value: "needs", label: "Needs a reply", count: needsCount },
+                { value: "all", label: t("All"), count: g.reviews },
+                { value: "needs", label: t("Needs a reply"), count: needsCount },
               ]}
             />
           }
@@ -416,13 +416,13 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
             <Menu
               items={moreFilters(filters, change)}
               align="end"
-              label={filters.stars !== null || filters.matched !== "all" ? "More filters, some on" : "More filters"}
-              title="Filter reviews"
+              label={filters.stars !== null || filters.matched !== "all" ? t("More filters, some on") : t("More filters")}
+              title={t("Filter reviews")}
               triggerClassName={cx("btn btn-sm btn-ghost toolbar-btn", (filters.stars !== null || filters.matched !== "all") && "is-on")}
               trigger={
                 <>
                   <Icon name="filter" size={15} />
-                  <span className="toolbar-btn-text">Filter</span>
+                  <span className="toolbar-btn-text">{t("Filter")}</span>
                   {(filters.stars !== null || filters.matched !== "all") && <span className="badge toolbar-btn-count">{Number(filters.stars !== null) + Number(filters.matched !== "all")}</span>}
                 </>
               }
@@ -430,8 +430,8 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
           }
         >
           {filters.client && (
-            <button type="button" className="chip" aria-label="Show every client's reviews" onClick={() => change({ ...filters, client: null })}>
-              {forClient.data?.display_name ?? "One client"}
+            <button type="button" className="chip" aria-label={t("Show every client's reviews")} onClick={() => change({ ...filters, client: null })}>
+              {forClient.data?.display_name ?? t("One client")}
               <Icon name="x" size={12} />
             </button>
           )}
@@ -440,36 +440,36 @@ export function GoogleReviewList({ g }: { g: GoogleState }) {
         {list.error && <ErrorState compact error={list.error} onRetry={() => list.refetch()} />}
         {list.data && !shown.length && (
           filtersOn(filters)
-            ? <EmptyState inline title="No reviews match" action={<Button size="sm" onClick={() => change(NO_FILTERS)}>Clear filters</Button>} />
-            : <EmptyState inline title="No reviews yet">{progress ?? "New Google reviews show here."}</EmptyState>
+            ? <EmptyState inline title={t("No reviews match")} action={<Button size="sm" onClick={() => change(NO_FILTERS)}>{t("Clear filters")}</Button>} />
+            : <EmptyState inline title={t("No reviews yet")}>{progress ?? t("New Google reviews show here.")}</EmptyState>
         )}
         {shown.length > 0 && (
           <InboxList
-            label="Google reviews"
+            label={t("Google reviews")}
             inset
             stale={list.isPlaceholderData}
             className={styles.reviewList}
             foot={total > PAGE && (
               <ListFoot
-                end={rows.length >= total ? <button type="button" className="il-more" onClick={() => setLimit(PAGE)}>Show less</button> : undefined}
+                end={rows.length >= total ? <button type="button" className="il-more" onClick={() => setLimit(PAGE)}>{t("Show less")}</button> : undefined}
                 more={rows.length < total ? { onClick: () => setLimit((l) => l + PAGE), loading: list.isFetching } : undefined}
               >
-                Showing {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")}
+                {t("Showing {shown} of {total}", { shown: rows.length.toLocaleString("en-US"), total: total.toLocaleString("en-US") })}
               </ListFoot>
             )}
           >
             {focused.data && (
-              <InboxGroup label="From your notification" icon="bell" end={<button type="button" onClick={() => setParams({ tab: "reviews" }, { replace: true })}>Show all reviews</button>}>
+              <InboxGroup label={t("From your notification")} icon="bell" end={<button type="button" onClick={() => setParams({ tab: "reviews" }, { replace: true })}>{t("Show all reviews")}</button>}>
                 {row(focused.data, true)}
               </InboxGroup>
             )}
             {grouped ? (
               <>
-                {waitingOnUs.length > 0 && <InboxGroup label="Needs a reply" count={waitingOnUs.length} tone="warning" icon="reply">{waitingOnUs.map((r) => row(r, false))}</InboxGroup>}
-                {answered.length > 0 && <InboxGroup label="Replied" count={answered.length}>{answered.map((r) => row(r, false))}</InboxGroup>}
+                {waitingOnUs.length > 0 && <InboxGroup label={t("Needs a reply")} count={waitingOnUs.length} tone="warning" icon="reply">{waitingOnUs.map((r) => row(r, false))}</InboxGroup>}
+                {answered.length > 0 && <InboxGroup label={t("Replied")} count={answered.length}>{answered.map((r) => row(r, false))}</InboxGroup>}
               </>
             ) : rest.length > 0 && (
-              focused.data ? <InboxGroup label="Other reviews">{rest.map((r) => row(r, !filters.needsReply))}</InboxGroup> : <InboxGroup>{rest.map((r) => row(r, !filters.needsReply))}</InboxGroup>
+              focused.data ? <InboxGroup label={t("Other reviews")}>{rest.map((r) => row(r, !filters.needsReply))}</InboxGroup> : <InboxGroup>{rest.map((r) => row(r, !filters.needsReply))}</InboxGroup>
             )}
           </InboxList>
         )}
@@ -503,7 +503,7 @@ function ReviewRow({ review: r, names, highlight, live, showStatus, onMatch, onN
   const [more, setMore] = useState(false);
   const [broken, setBroken] = useState(false);
   const known = reviewerName(r);
-  const name = known ?? "A Google user";
+  const name = known ?? t("A Google user");
   const text = r.comment ?? "";
   const long = text.length > LONG;
   return (
@@ -523,14 +523,14 @@ function ReviewRow({ review: r, names, highlight, live, showStatus, onMatch, onN
           <RowAge at={r.posted_at} />
           <Menu
             triggerClassName={cx("btn btn-sm btn-ghost btn-icon", styles.rowMore)}
-            label="Review actions"
+            label={t("Review actions")}
             title={name}
             items={[
-              { label: r.client ? "Match to another client…" : "Match to a client…", icon: "user", kbd: "M", onSelect: onMatch },
-              { label: "Not this client", icon: "x", hidden: !r.client, onSelect: onNotThem },
+              { label: r.client ? t("Match to another client…") : t("Match to a client…"), icon: "user", kbd: "M", onSelect: onMatch },
+              { label: t("Not this client"), icon: "x", hidden: !r.client, onSelect: onNotThem },
               { separator: true },
               // A 4 or 5-star review with words can be posted as a card (Marketing → Social).
-              { label: "Post on social", icon: "share", kbd: "P", hidden: (r.rating ?? 0) < 4 || !text.trim(), onSelect: () => navigate(`/marketing?tab=social&compose=review&review=${r.id}`) },
+              { label: t("Post on social"), icon: "share", kbd: "P", hidden: (r.rating ?? 0) < 4 || !text.trim(), onSelect: () => navigate(`/marketing?tab=social&compose=review&review=${r.id}`) },
               quotePick,
             ]}
           />
@@ -538,14 +538,14 @@ function ReviewRow({ review: r, names, highlight, live, showStatus, onMatch, onN
         {text && (
           <p className={cx("pre-wrap", styles.reviewText)}>
             {long && !more ? `${text.slice(0, LONG).trimEnd()}…` : text}
-            {long && <>{" "}<button type="button" className="link-btn small" onClick={() => setMore(!more)}>{more ? "Less" : "More"}</button></>}
+            {long && <>{" "}<button type="button" className="link-btn small" onClick={() => setMore(!more)}>{more ? t("Less") : t("More")}</button></>}
           </p>
         )}
         <MetaLine
           className={styles.reviewMeta}
           parts={[
-            r.client ? <Link to={`/clients/${r.client.id}`}>{r.client.display_name}</Link> : r.reviewer_anonymous ? "Anonymous, so not matched" : "Not matched to a client",
-            r.client && r.match === "auto" && "Matched by name",
+            r.client ? <Link to={`/clients/${r.client.id}`}>{r.client.display_name}</Link> : r.reviewer_anonymous ? t("Anonymous, so not matched") : t("Not matched to a client"),
+            r.client && r.match === "auto" && t("Matched by name"),
           ]}
         />
         <Reply review={r} names={names} live={live} open={highlight && !r.reply_comment} onChanged={onChanged} />
@@ -575,13 +575,13 @@ function Reply({ review: r, names, live, open, onChanged }: { review: Review; na
     meta: { inline: true },
     mutationFn: (comment: string) => api.put(`/reviews/${r.id}/reply`, { comment }),
     onSuccess: () => {
-      toast.success(r.reply_comment ? "Reply updated on Google" : "Reply posted on Google");
+      toast.success(r.reply_comment ? t("Reply updated on Google") : t("Reply posted on Google"));
       setEditing(false);
       onChanged();
     },
   });
   const remove = useMutation({
-    meta: { inline: true, success: "Reply deleted from Google" },
+    meta: { inline: true, success: t("Reply deleted from Google") },
     mutationFn: () => api.delete(`/reviews/${r.id}/reply`),
     onSuccess: () => {
       setText("");
@@ -602,32 +602,32 @@ function Reply({ review: r, names, live, open, onChanged }: { review: Review; na
     if (!comment) return;
     const updating = Boolean(r.reply_comment);
     const ok = await confirm({
-      title: updating ? "Update your reply on Google?" : "Post this reply on Google?",
+      title: updating ? t("Update your reply on Google?") : t("Post this reply on Google?"),
       body: (
         <div className="stack-sm">
-          <p style={{ margin: 0 }}>Everyone can read it on Google, under {reviewer ? `${reviewer}'s review` : "the review"}.</p>
+          <p style={{ margin: 0 }}>{reviewer ? t("Everyone can read it on Google, under {name}'s review.", { name: reviewer }) : t("Everyone can read it on Google, under the review.")}</p>
           <blockquote className={cx("pre-wrap", styles.quote)}>{comment}</blockquote>
         </div>
       ),
-      confirmLabel: updating ? "Update reply" : "Post reply",
+      confirmLabel: updating ? t("Update reply") : t("Post reply"),
     });
     if (ok) post.mutate(comment);
   };
   const askDelete = async () => {
-    if (await confirm({ title: "Delete your reply on Google?", body: "It comes off the review on Google for everyone. The review stays.", confirmLabel: "Delete reply", danger: true })) remove.mutate();
+    if (await confirm({ title: t("Delete your reply on Google?"), body: t("It comes off the review on Google for everyone. The review stays."), confirmLabel: t("Delete reply"), danger: true })) remove.mutate();
   };
 
   if (r.reply_comment && !editing) {
     return (
       <div className={styles.reply}>
-        <span className={styles.replyLabel}>Your reply</span>
+        <span className={styles.replyLabel}>{t("Your reply")}</span>
         <p className={cx("pre-wrap", styles.replyText)}>{r.reply_comment}</p>
         <MetaLine
           className={styles.replyMeta}
           parts={[
             repliedWords(r, names),
-            live && <button type="button" className="link-btn" onClick={() => { setText(r.reply_comment ?? ""); setEditing(true); }}>Edit</button>,
-            live && <button type="button" className="link-btn" onClick={askDelete}>Delete</button>,
+            live && <button type="button" className="link-btn" onClick={() => { setText(r.reply_comment ?? ""); setEditing(true); }}>{t("Edit")}</button>,
+            live && <button type="button" className="link-btn" onClick={askDelete}>{t("Delete")}</button>,
           ]}
         />
         <FormError error={remove.error} />
@@ -635,25 +635,25 @@ function Reply({ review: r, names, live, open, onChanged }: { review: Review; na
     );
   }
   if (!live) return null;
-  if (!editing) return <Button size="sm" className={styles.replyButton} icon="reply" onClick={() => setEditing(true)}>Reply</Button>;
+  if (!editing) return <Button size="sm" className={styles.replyButton} icon="reply" onClick={() => setEditing(true)}>{t("Reply")}</Button>;
   const canAddKey = hasRole(session, "admin") && can(session, "apps");
   return (
     <form className={styles.replyForm} onSubmit={submit}>
-      <textarea className="textarea" aria-label={reviewer ? `Reply to ${reviewer}` : "Reply to the review"} style={{ minHeight: 90 }} value={text} maxLength={REPLY_MAX} onChange={(e) => setText(e.target.value)} placeholder="Thank them, and keep it short." autoFocus={!open} />
+      <textarea className="textarea" aria-label={reviewer ? t("Reply to {name}", { name: reviewer }) : t("Reply to the review")} style={{ minHeight: 90 }} value={text} maxLength={REPLY_MAX} onChange={(e) => setText(e.target.value)} placeholder={t("Thank them, and keep it short.")} autoFocus={!open} />
       <div className={styles.replyBar}>
-        <Button type="submit" size="sm" variant="primary" loading={post.isPending} disabled={!text.trim()}>{r.reply_comment ? "Update reply" : "Post reply"}</Button>
-        <Button size="sm" icon="sparkle" loading={suggest.isPending} disabled={!aiOn} onClick={() => suggest.mutate()}>{text.trim() ? "Rewrite" : "Suggest a reply"}</Button>
-        <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setText(r.reply_comment ?? ""); }}>Cancel</Button>
+        <Button type="submit" size="sm" variant="primary" loading={post.isPending} disabled={!text.trim()}>{r.reply_comment ? t("Update reply") : t("Post reply")}</Button>
+        <Button size="sm" icon="sparkle" loading={suggest.isPending} disabled={!aiOn} onClick={() => suggest.mutate()}>{text.trim() ? t("Rewrite") : t("Suggest a reply")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setText(r.reply_comment ?? ""); }}>{t("Cancel")}</Button>
         <span className="muted small grow" style={{ textAlign: "right", whiteSpace: "nowrap" }}>{text.length.toLocaleString("en-US")} / {REPLY_MAX.toLocaleString("en-US")}</span>
       </div>
       <UsingChatGptPlan />
       {!aiOn && (
         <span className="muted small">
-          {canAddKey ? <><Link to="/apps">Add a Claude or OpenAI key in Apps</Link> to draft replies.</> : "An admin can add a Claude or OpenAI key on the Apps page to draft replies."}
+          {canAddKey ? <T text="<link>Add a Claude or OpenAI key in Apps</link> to draft replies." link={(x) => <Link to="/apps">{x}</Link>} /> : t("An admin can add a Claude or OpenAI key on the Apps page to draft replies.")}
         </span>
       )}
       {/* The words above came from AI: said to whoever posts them. */}
-      {suggested && <span className="muted small" role="status">Written by AI from their review. It can be wrong: read it and make it yours before you post it.</span>}
+      {suggested && <span className="muted small" role="status">{t("Written by AI from their review. It can be wrong: read it and make it yours before you post it.")}</span>}
       <FormError error={post.error ?? suggest.error} />
     </form>
   );
@@ -678,11 +678,11 @@ function MatchDialog({ review, open, onClose, onExited, onPick }: { review: Revi
   });
   const twins = sharedNames(suggestions.data ?? []);
   return (
-    <Dialog open={open} onClose={onClose} onExited={() => { setPicked(null); onExited(); }} title="Match to a client" description={review ? `Who left ${reviewer ? `${reviewer}'s review` : "this review"}? They won't be asked for reviews again.` : undefined}>
+    <Dialog open={open} onClose={onClose} onExited={() => { setPicked(null); onExited(); }} title={t("Match to a client")} description={review ? (reviewer ? t("Who left {name}'s review? They won't be asked for reviews again.", { name: reviewer }) : t("Who left this review? They won't be asked for reviews again.")) : undefined}>
       <form className="dialog-body stack" onSubmit={(e: FormEvent) => { e.preventDefault(); if (picked) onPick({ id: picked.id, display_name: picked.display_name }); }}>
         {(suggestions.data?.length ?? 0) > 0 && (
           <div className={styles.options} role="group" aria-labelledby="names-that-fit">
-            <span id="names-that-fit" className={styles.optionsLabel}>Names that fit</span>
+            <span id="names-that-fit" className={styles.optionsLabel}>{t("Names that fit")}</span>
             {suggestions.data!.map((c) => {
               const detail = clientDetail(c);
               // Two of the same name: a click picks this one below, and Match matches it.
@@ -705,13 +705,13 @@ function MatchDialog({ review, open, onClose, onExited, onPick }: { review: Revi
                 </button>
               );
             })}
-            {twins.size > 0 && <span className="muted small">Two clients have that name: pick the right one, then Match.</span>}
+            {twins.size > 0 && <span className="muted small">{t("Two clients have that name: pick the right one, then Match.")}</span>}
           </div>
         )}
         <ClientPicker value={picked} onChange={setPicked} allowCreate={false} />
         <div className="form-actions">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={!picked}>Match</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" disabled={!picked}>{t("Match")}</Button>
         </div>
       </form>
     </Dialog>

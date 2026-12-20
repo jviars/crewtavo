@@ -14,6 +14,7 @@
  * cf-turnstile-response. botCheckLines() is what the business adds to its form for each.
  */
 import { emailKey } from "./email";
+import { t } from "./i18n";
 
 // The platform's URL (browsers, Node): core is built without DOM types.
 declare const URL: new (input: string) => { href: string; protocol: string; hostname: string };
@@ -112,13 +113,13 @@ export function cleanFields(entries: Iterable<[string, unknown]>): { ok: true; f
       .map((v) => withoutNul(v).replace(/\r\n?/g, "\n").trim())
       .filter(Boolean);
     if (!values.length) continue;
-    if (values.some((v) => v.length > MAX_VALUE)) return { ok: false, error: "Part of the message is too long. Shorten it and try again." };
+    if (values.some((v) => v.length > MAX_VALUE)) return { ok: false, error: t("Part of the message is too long. Shorten it and try again.") };
     size += name.length + values.join("").length;
     const had = out.get(name);
     const all = had === undefined ? values : [...(Array.isArray(had) ? had : [had]), ...values];
     out.set(name, all.length === 1 && !name.endsWith("[]") ? all[0]! : all.slice(0, 50));
   }
-  if (out.size > MAX_FIELDS || size > MAX_TOTAL) return { ok: false, error: "That's too much to send in one message." };
+  if (out.size > MAX_FIELDS || size > MAX_TOTAL) return { ok: false, error: t("That's too much to send in one message.") };
   return { ok: true, fields: [...out] };
 }
 
@@ -155,7 +156,7 @@ export function readSubmission(fields: Array<[string, FieldValue]>): ReadResult 
   const phone = (found.phone ?? "").replace(/\D/g, "").length >= 7 ? found.phone! : null;
   // A bot is told it worked, whatever it typed.
   if (!email && !phone && !bot) {
-    return { ok: false, error: typedEmail ? "That email address doesn't look right. Check it and try again." : "Add an email or phone number so we can reach you." };
+    return { ok: false, error: typedEmail ? t("That email address doesn't look right. Check it and try again.") : t("Add an email or phone number so we can reach you.") };
   }
   const name = found.name || [found.first, found.last].filter(Boolean).join(" ") || null;
 
@@ -279,8 +280,8 @@ export type PromoResult = { code: string; problem: string | null } | null;
 export function promoLine(promo: PromoResult): string | null {
   if (!promo) return null;
   const code = visitorLine(promo.code);
-  if (!promo.problem) return `Promo code ${code}, ready to apply on the quote.`;
-  return `Promo code ${code} wasn't applied: ${promo.problem.charAt(0).toLowerCase()}${promo.problem.slice(1)}`;
+  if (!promo.problem) return t("Promo code {code}, ready to apply on the quote.", { code });
+  return t("Promo code {code} wasn't applied: {problem}", { code, problem: promo.problem.charAt(0).toLowerCase() + promo.problem.slice(1) });
 }
 
 /**
@@ -290,7 +291,7 @@ export function promoLine(promo: PromoResult): string | null {
  */
 export function messageEmail(input: { formName: string; submission: Submission; link: string | null; promo?: PromoResult }): { subject: string; text: string } {
   const { submission: s, formName, link } = input;
-  const who = s.name ?? s.email ?? s.phone ?? "someone";
+  const who = s.name ?? s.email ?? s.phone ?? t("someone");
   const short: string[] = [];
   const long: string[] = [];
   for (const [name, value] of s.fields) {
@@ -301,14 +302,14 @@ export function messageEmail(input: { formName: string; submission: Submission; 
   }
   const first = (s.name ?? "").split(/\s+/)[0];
   return {
-    subject: s.subject ?? `New message from ${who}`,
+    subject: s.subject ?? t("New message from {who}", { who }),
     text: [
-      `New message from your website's ${formName}.`,
+      t("New message from your website's {formName}.", { formName }),
       short.join("\n"),
       ...long,
       promoLine(input.promo ?? null),
-      link ?? "It's in Requests in Crewtavo.",
-      s.email ? `Reply to this email to answer ${first || "them"}.` : null,
+      link ?? t("It's in Requests in Crewtavo."),
+      s.email ? (first ? t("Reply to this email to answer {first}.", { first }) : t("Reply to this email to answer them.")) : null,
     ].filter(Boolean).join("\n\n"),
   };
 }
@@ -327,12 +328,12 @@ const scriptLine = (src: string, defer = false) => `<script src="${attribute(src
  * Crewtavo's check is one script, anywhere on the page. Turnstile is its widget inside the form and
  * Cloudflare's script on the page. Nothing for a form with no check.
  */
-export function botCheckLines(action: string, check: BotCheck, siteKey?: string | null): Array<{ where: string; line: string }> {
-  if (check === "script") return [{ where: "Anywhere on each page that has the form", line: scriptLine(checkScriptUrl(action)) }];
+export function botCheckLines(action: string, check: BotCheck, siteKey?: string | null): Array<{ where: string; line: string; place: "inside" | "page" }> {
+  if (check === "script") return [{ where: t("Anywhere on each page that has the form"), line: scriptLine(checkScriptUrl(action)), place: "page" }];
   if (check === "turnstile") {
     return [
-      { where: "Inside the form, above its Send button", line: turnstileWidget(siteKey) },
-      { where: "Anywhere on each page that has the form", line: scriptLine(TURNSTILE_SCRIPT, true) },
+      { where: t("Inside the form, above its Send button"), line: turnstileWidget(siteKey), place: "inside" },
+      { where: t("Anywhere on each page that has the form"), line: scriptLine(TURNSTILE_SCRIPT, true), place: "page" },
     ];
   }
   return [];
@@ -340,8 +341,8 @@ export function botCheckLines(action: string, check: BotCheck, siteKey?: string 
 
 /** The same lines where an example form has them: what goes above the button, and what goes after the form. */
 export function exampleCheckLines(action: string, check: BotCheck = "off", siteKey?: string | null): { aboveButton: string[]; afterForm: string[] } {
-  if (check === "script") return { aboveButton: [], afterForm: [`<!-- Checks that a person is sending it. Leave it on the page. -->`, scriptLine(checkScriptUrl(action))] };
-  if (check === "turnstile") return { aboveButton: [`  <!-- Cloudflare's check that a person is sending it. -->`, `  ${turnstileWidget(siteKey)}`], afterForm: [scriptLine(TURNSTILE_SCRIPT, true)] };
+  if (check === "script") return { aboveButton: [], afterForm: [t("<!-- Checks that a person is sending it. Leave it on the page. -->"), scriptLine(checkScriptUrl(action))] };
+  if (check === "turnstile") return { aboveButton: [t("  <!-- Cloudflare's check that a person is sending it. -->"), `  ${turnstileWidget(siteKey)}`], afterForm: [scriptLine(TURNSTILE_SCRIPT, true)] };
   return { aboveButton: [], afterForm: [] };
 }
 
@@ -360,7 +361,7 @@ export function exampleForm(action: string, options: { promo?: boolean; botCheck
     `  <label>Address <input type="text" name="address" autocomplete="street-address"></label>`,
     `  <label>Message <textarea name="message" rows="5" required></textarea></label>`,
     ...(options.promo ? [`  <label>Promo code <input type="text" name="promo" autocomplete="off"></label>`] : []),
-    `  <!-- Keeps bots out. Leave it here, hidden. -->`,
+    t("  <!-- Keeps bots out. Leave it here, hidden. -->"),
     `  <input type="text" name="_gotcha" style="display:none" tabindex="-1" autocomplete="off">`,
     ...check.aboveButton,
     `  <button type="submit">Send</button>`,

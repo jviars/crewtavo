@@ -26,6 +26,10 @@ describe("the roofing flow", () => {
     expect(roofServiceKind("area_sqft * pitch_factor * (1 + waste) / 100", "Metal roof")).toBe("roof");
     expect(roofServiceKind("roof_squares", "Tear-off and disposal")).toBe("tearoff");
     expect(roofServiceKind("area_sqft * pitch_factor / 100", "Tear-off and disposal")).toBe("tearoff");
+    // A Spanish or renamed preset service is still the tear-off by its stable key; without the key its Spanish name is the business's own text.
+    expect(roofServiceKind("roof_squares", "Retiro y desecho del techo anterior", "tear-off-and-disposal")).toBe("tearoff");
+    expect(roofServiceKind("roof_squares", "Retiro de segunda capa", "tear-off-second-layer")).toBe("tearoff");
+    expect(roofServiceKind("roof_squares", "Retiro y desecho del techo anterior")).toBe("extra");
     expect(roofServiceKind("eave_ft + rake_ft", "Drip edge")).toBe("extra");
     expect(roofServiceKind("steep_squares", "Steep roof charge")).toBe("extra");
     expect(roofServiceKind("roof_squares", "Synthetic underlayment")).toBe("extra");

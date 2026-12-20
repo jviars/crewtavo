@@ -11,6 +11,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { signedUrls, uploadRefused } from "@/lib/files";
 import { can, hasRole, type Session } from "@/lib/session";
 import type { WebVisit } from "../marketing/website";
+import { t } from "@/lib/i18n";
 
 export const APPLICANT_TONES: Record<ApplicantStatus, Tone> = { new: "warning", reviewing: "info", interview: "info", offer: "info", hired: "good", not_hired: "muted" };
 
@@ -86,10 +87,10 @@ export async function deleteApplicant(a: Pick<Applicant, "id">) {
 /** Store a file the office adds under the applicant, as an application's are, and describe it for job_applicants.files. */
 export async function uploadApplicantFile(companyId: string, applicantId: string, file: File, field: string): Promise<ApplicantFile> {
   const kind = fileKind(file.name, file.type);
-  if (!kind) throw new Error(`${file.name} can't be added. Choose a PDF, a Word document or a photo of it.`);
-  if (file.size > MAX_FILE_BYTES) throw new Error(`${file.name} is too large. Files can be up to 10 MB.`);
+  if (!kind) throw new Error(t("{name} can't be added. Choose a PDF, a Word document or a photo of it.", { name: file.name }));
+  if (file.size > MAX_FILE_BYTES) throw new Error(t("{name} is too large. Files can be up to 10 MB.", { name: file.name }));
   const path = `${companyId}/applicants/${applicantId}/${crypto.randomUUID()}.${kind.ext}`;
   const { error } = await supabase().storage.from("files").upload(path, file, { contentType: kind.type, upsert: false });
-  if (error) throw uploadRefused(error, "You don't have permission to add files for applicants.");
+  if (error) throw uploadRefused(error, t("You don't have permission to add files for applicants."));
   return { path, name: fileName(file.name, kind.ext), type: kind.type, size: file.size, field };
 }

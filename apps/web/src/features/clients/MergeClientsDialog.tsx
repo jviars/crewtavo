@@ -15,6 +15,7 @@ import { useSession } from "@/lib/session";
 import { useCustomFields } from "../customFields/CustomFields";
 import { ClientPicker, type PickedClient } from "./ClientForm";
 import styles from "./clients.module.css";
+import { msg, t } from "@/lib/i18n";
 
 type Client = { id: string; display_name: string };
 interface Preview {
@@ -25,13 +26,24 @@ interface Preview {
   autopay_off: boolean;
 }
 
-const MOVES: Array<[key: string, one: string, many: string]> = [
-  ["properties", "property", "properties"], ["contacts", "contact", "contacts"], ["requests", "request", "requests"], ["quotes", "quote", "quotes"],
-  ["jobs", "job", "jobs"], ["invoices", "invoice", "invoices"], ["payments", "payment", "payments"], ["messages", "note or message", "notes and messages"],
-  ["files", "file", "files"], ["cards", "card on file", "cards on file"], ["reviews", "review", "reviews"], ["referrals", "referral", "referrals"],
+/** What moves over, each with its count: the order they're listed in. */
+const MOVES: Array<[key: string, say: (n: number) => string]> = [
+  ["properties", (n) => t.plural(n, { one: "{count} property", other: "{count} properties" })],
+  ["contacts", (n) => t.plural(n, { one: "{count} contact", other: "{count} contacts" })],
+  ["requests", (n) => t.plural(n, { one: "{count} request", other: "{count} requests" })],
+  ["quotes", (n) => t.plural(n, { one: "{count} quote", other: "{count} quotes" })],
+  ["jobs", (n) => t.plural(n, { one: "{count} job", other: "{count} jobs" })],
+  ["invoices", (n) => t.plural(n, { one: "{count} invoice", other: "{count} invoices" })],
+  ["payments", (n) => t.plural(n, { one: "{count} payment", other: "{count} payments" })],
+  ["messages", (n) => t.plural(n, { one: "{count} note or message", other: "{count} notes and messages" })],
+  ["files", (n) => t.plural(n, { one: "{count} file", other: "{count} files" })],
+  ["cards", (n) => t.plural(n, { one: "{count} card on file", other: "{count} cards on file" })],
+  ["reviews", (n) => t.plural(n, { one: "{count} review", other: "{count} reviews" })],
+  ["referrals", (n) => t.plural(n, { one: "{count} referral", other: "{count} referrals" })],
 ];
+/** What the client kept gets from the other one, when it had none of its own. */
 const FILLS: Record<string, string> = {
-  email: "email", phone: "phone", company_name: "company name", billing_address: "billing address", lead_source: "lead source", notes: "notes", payment_terms_days: "payment terms",
+  email: msg("email"), phone: msg("phone"), company_name: msg("company name"), billing_address: msg("billing address"), lead_source: msg("lead source"), notes: msg("notes"), payment_terms_days: msg("payment terms"),
 };
 
 /** `client` merges into one picked here, or the two given are chosen between. */
@@ -53,7 +65,7 @@ export function MergeClientsDialog({ client, other, onClose }: { client: Client;
     queryFn: async () => unwrap(await supabase().rpc("client_merge_preview", { p_company: company.id, p_keep: keep!.id, p_merge: gone!.id })) as unknown as Preview,
   });
   const merge = useMutation({
-    meta: { success: () => `Merged ${gone!.display_name} into ${keep!.display_name}` },
+    meta: { success: () => t("Merged {gone} into {keep}", { gone: gone!.display_name, keep: keep!.display_name }) },
     mutationFn: async () => unwrap(await supabase().rpc("merge_clients", { p_company: company.id, p_keep: keep!.id, p_merge: gone!.id })),
     onSuccess: () => {
       onClose();
@@ -67,21 +79,21 @@ export function MergeClientsDialog({ client, other, onClose }: { client: Client;
   });
 
   const p = preview.data;
-  const moves = p ? MOVES.filter(([key]) => p.moves[key]).map(([key, one, many]) => `${p.moves[key]} ${p.moves[key] === 1 ? one : many}`) : [];
-  const filled = p ? [...p.fills.map((f) => FILLS[f] ?? f), ...p.fields.flatMap((key) => fields.find((f) => f.key === key)?.label ?? [])] : [];
+  const moves = p ? MOVES.filter(([key]) => p.moves[key]).map(([key, say]) => say(p.moves[key]!)) : [];
+  const filled = p ? [...p.fills.map((f) => (FILLS[f] ? t(FILLS[f]) : f)), ...p.fields.flatMap((key) => fields.find((f) => f.key === key)?.label ?? [])] : [];
 
   return (
-    <Dialog open onClose={onClose} title="Merge clients" description="Everything on one client moves to the other, and the empty one is deleted.">
+    <Dialog open onClose={onClose} title={t("Merge clients")} description={t("Everything on one client moves to the other, and the empty one is deleted.")}>
       <div className="form-grid">
         {!other && (
-          <Field label={`Merge ${client.display_name} with`}>
+          <Field label={t("Merge {name} with", { name: client.display_name })}>
             <ClientPicker value={picked} onChange={setPicked} allowCreate={false} />
           </Field>
         )}
-        {picked?.id === client.id && <span className="muted small" role="status">Pick a different client.</span>}
+        {picked?.id === client.id && <span className="muted small" role="status">{t("Pick a different client.")}</span>}
         {pair && keep && (
           <fieldset className={styles.keep}>
-            <legend>Keep</legend>
+            <legend>{t("Keep")}</legend>
             {pair.map((c) => (
               <label key={c.id} className={styles.keepRow}>
                 <input type="radio" name="merge-keep" checked={keep.id === c.id} onChange={() => setKeepId(c.id)} />
@@ -97,11 +109,11 @@ export function MergeClientsDialog({ client, other, onClose }: { client: Client;
               <Skeleton width="80%" height={12} />
             ) : p ? (
               <>
-                <span>{moves.length ? `Moves to ${keep.display_name}: ${moves.join(", ")}.` : `${gone.display_name} has nothing else to move.`}</span>
-                {!!filled.length && <span>{keep.display_name} gets their {filled.join(", ")}.</span>}
-                {!!p.tags.length && <span>Adds the tags {p.tags.join(", ")}.</span>}
-                {p.autopay_off && <span>Both are on autopay: {keep.display_name}&rsquo;s stays and {gone.display_name}&rsquo;s ends.</span>}
-                <span className={styles.quiet}>Invoice totals and payments don&rsquo;t change. {gone.display_name} is then deleted, and this can&rsquo;t be undone.</span>
+                <span>{moves.length ? t("Moves to {keep}: {moves}.", { keep: keep.display_name, moves: moves.join(", ") }) : t("{gone} has nothing else to move.", { gone: gone.display_name })}</span>
+                {!!filled.length && <span>{t("{keep} gets their {fields}.", { keep: keep.display_name, fields: filled.join(", ") })}</span>}
+                {!!p.tags.length && <span>{t("Adds the tags {tags}.", { tags: p.tags.join(", ") })}</span>}
+                {p.autopay_off && <span>{t("Both are on autopay: {keep}’s stays and {gone}’s ends.", { keep: keep.display_name, gone: gone.display_name })}</span>}
+                <span className={styles.quiet}>{t("Invoice totals and payments don’t change.")} {t("{gone} is then deleted, and this can’t be undone.", { gone: gone.display_name })}</span>
               </>
             ) : null}
           </div>
@@ -109,9 +121,9 @@ export function MergeClientsDialog({ client, other, onClose }: { client: Client;
       </div>
       <FormError error={merge.error ?? preview.error} />
       <div className="form-actions">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t("Cancel")}</Button>
         <Button variant="danger" loading={merge.isPending} disabled={!p || !gone} onClick={() => merge.mutate()}>
-          {gone ? `Merge into ${keep!.display_name}` : "Merge"}
+          {gone ? t("Merge into {keep}", { keep: keep!.display_name }) : t("Merge")}
         </Button>
       </div>
     </Dialog>

@@ -9,7 +9,7 @@ import { pushNewlyUpcomingVisits, runCalendarJob, syncDueCalendars } from "./int
 import { reconcileAutopayProcessing, reconcileBankPayments, syncStripeInvoice } from "./integrations/stripe";
 import { isDemo, SKIPPED_TASKS } from "./lib/demoMode";
 import { noteFailedWrite } from "./lib/dbWrite";
-import { reportError } from "./lib/monitoring";
+import { databaseUnreachable, reportError } from "./lib/monitoring";
 import { emailConfigured, smsConfigured } from "./lib/notify";
 import { adminClient, type Db } from "./lib/supabase";
 import { runAddressTask } from "./services/address";
@@ -43,12 +43,13 @@ import { sendDueChat } from "./services/chatLater";
 import { sendUsageReports } from "./services/usageReports";
 import { deliverWebhooks } from "./services/webhooks";
 import { queueDueReports, runReportJob } from "./services/savedReports";
+import { followScheduleChanges } from "./services/meetings";
 
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
   "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "demo", "chat_later", "usage_reports", "reports", "chatgpt_plans",
-  "webhooks", "webhook_log",
+  "webhooks", "webhook_log", "meetings",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -65,7 +66,9 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // what's due (services/autopay.ts) and sends the invoices over a bank account's limit to their
   // clients to pay (services/bankLimit.ts); its receipts and notices go out through the outbox.
   // A quote's scheduled payments the database made, sent when the company sends them by themselves (services/installments.ts).
-  "*/5 * * * *": ["outbox", "reviews", "autopay", "installments"],
+  // Times booked from someone's booking link whose entry the office cancelled, deleted or moved:
+  // whoever booked is told (services/meetings.ts).
+  "*/5 * * * *": ["outbox", "reviews", "autopay", "installments", "meetings"],
   "*/15 * * * *": ["calendars"],
   // Google reviews come in every 30 minutes for each company with Google Business Profile connected
   // (services/googleReviews.ts); review_syncs_due says which are due.
@@ -209,6 +212,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       if (error) throw new Error(error.message);
       return { events: data };
     }
+    case "meetings":
+      return { told: await followScheduleChanges(env, adminClient(env), env.APP_URL ? env.APP_URL.replace(/\/+$/, "") : null) };
   }
 }
 
@@ -258,6 +263,9 @@ export function reportTaskProblems(task: TaskName, result: Record<string, unknow
 
 /** A run that failed outright, to error monitoring: at most one an hour for each task (REPORT_EVERY_MS). */
 export function reportTaskFailure(task: TaskName, error: unknown, now = Date.now()) {
+  // The database out of reach is one outage, held to its own pace by reportError: it doesn't use up
+  // the task's hour, so the task failing for some other reason just after is still reported.
+  if (databaseUnreachable(error)) return reportError(error, { task }, now);
   const due = reportDue(`${task}:failed`, now);
   if (due) reportError(error, { task, ...(due.heldBack ? { runs_held_back: due.heldBack } : {}) });
 }

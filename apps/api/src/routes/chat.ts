@@ -11,6 +11,7 @@ import type { TablesUpdate } from "@crewtavo/core";
 import { ADMINS, channelSlug, CHAT_COLORS, CHAT_MAX_CHARS, chatRoleKey, isChatColor, isRole, mentionsTavo, ROLE_LABELS, STAFF, TAVO_NAME, type ChatColor, type ChatTavo, type Role } from "@crewtavo/core";
 import { CHAT_LEVELS, CHAT_THINKING } from "@crewtavo/core/assistantChat";
 import { isReactionKind, orderReactions, reactionKind } from "@crewtavo/core/chatEmoji";
+import { msg } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -376,7 +377,7 @@ chat.get("/chat/channels/:id/members", requireUser, requireCompany(), async (c) 
   });
 });
 
-export const messageBody = z.string().max(CHAT_MAX_CHARS, "Messages can be up to 20,000 characters.");
+export const messageBody = z.string().max(CHAT_MAX_CHARS, msg("Messages can be up to 20,000 characters."));
 export const attachment = z.object({
   path: z.string().max(300),
   name: z.string().max(200).optional(),
@@ -486,7 +487,7 @@ chat.post("/chat/messages/:id/pin", requireUser, requireCompany(), async (c) => 
 chat.post("/chat/messages/:id/reactions", requireUser, requireCompany(), async (c) => {
   const id = uuid.parse(c.req.param("id"));
   // A quick reaction's key, or an emoji from core's list (👍 is the thumbs up already).
-  const body = await readJson(c, z.object({ kind: z.string().max(40).transform(reactionKind).refine(isReactionKind, "Pick a reaction from the list."), on: z.boolean() }));
+  const body = await readJson(c, z.object({ kind: z.string().max(40).transform(reactionKind).refine(isReactionKind, msg("Pick a reaction from the list.")), on: z.boolean() }));
   const { db, userId } = c.var;
   await requireOn(c);
   const message = await messageById(db, id);
@@ -535,12 +536,12 @@ chat.post("/chat/channels/:id/typing", requireUser, requireCompany(), async (c) 
 /** A channel's topic: owners, admins and the channel's managers. */
 chat.patch("/chat/channels/:id", requireUser, requireCompany(), async (c) => {
   const id = uuid.parse(c.req.param("id"));
-  const body = await readJson(c, z.object({ topic: z.string().trim().max(300, "Keep the topic under 300 characters.") }));
+  const body = await readJson(c, z.object({ topic: z.string().trim().max(300, msg("Keep the topic under 300 characters.")) }));
   const { db, companyId } = c.var;
   await requireOn(c);
   const { data, error } = await db.from("chat_channels").update({ topic: body.topic || null }).eq("id", id).select("id").maybeSingle();
   if (error) throw chatDbError(error);
-  if (!data) throw new HttpError(403, "Only people who manage this channel can change its topic.");
+  if (!data) throw new HttpError(403, msg("Only people who manage this channel can change its topic."));
   forgetAudiences();
   toCompany(companyId, { type: "channels" });
   return c.json({ ok: true });
@@ -662,7 +663,7 @@ chat.put("/chat/settings/roles", requireUser, requireCompany(ADMINS), async (c) 
     }),
   );
   const refOk = (r: { role?: string | null; role_id?: string | null }) => Boolean(r.role) !== Boolean(r.role_id);
-  if (!body.settings.every(refOk) || !body.rules.every(refOk)) throw new HttpError(400, "Each rule needs one role.");
+  if (!body.settings.every(refOk) || !body.rules.every(refOk)) throw new HttpError(400, msg("Each rule needs one role."));
   const { db, companyId } = c.var;
   const { error } = await db.rpc("chat_save_roles", { p_company: companyId, p_settings: body.settings as never, p_rules: body.rules.filter((r) => r.role !== "owner") as never });
   if (error) throw chatDbError(error);
@@ -675,7 +676,7 @@ chat.post("/chat/settings/channels", requireUser, requireCompany(ADMINS), async 
   const body = await readJson(
     c,
     z.object({
-      name: z.string().trim().min(1, "Give the channel a name.").max(50, "Keep the name under 50 characters."),
+      name: z.string().trim().min(1, msg("Give the channel a name.")).max(50, msg("Keep the name under 50 characters.")),
       preset: z.enum(["everyone", "announcement", "office", "crew"]),
       category: z.string().trim().max(40).optional(),
       topic: z.string().trim().max(300).optional(),
@@ -692,7 +693,7 @@ chat.post("/chat/settings/channels", requireUser, requireCompany(ADMINS), async 
     p_topic: body.topic ?? undefined,
     p_crew: body.crew_id ?? undefined,
   });
-  if (error) throw error.code === "23505" ? new HttpError(409, "There's already a channel with that name.") : chatDbError(error);
+  if (error) throw error.code === "23505" ? new HttpError(409, msg("There's already a channel with that name.")) : chatDbError(error);
   forgetAudiences();
   toCompany(companyId, { type: "channels" });
   return c.json({ id: data }, 201);
@@ -721,7 +722,7 @@ chat.patch("/chat/settings/channels/:id", requireUser, requireCompany(ADMINS), a
   if (body.archived !== undefined) patch.archived_at = body.archived ? new Date().toISOString() : null;
   if (!Object.keys(patch).length) return c.json({ ok: true });
   const { error } = await db.from("chat_channels").update(patch).eq("id", id);
-  if (error) throw error.code === "23505" ? new HttpError(409, "There's already a channel with that name.") : chatDbError(error);
+  if (error) throw error.code === "23505" ? new HttpError(409, msg("There's already a channel with that name.")) : chatDbError(error);
   forgetAudiences();
   toCompany(companyId, { type: "channels" });
   return c.json({ ok: true });

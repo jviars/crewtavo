@@ -5,6 +5,7 @@
  * typical roof, what changed between the range and the signed estimate, and the exact price the
  * salesperson sets on site.
  */
+import { translator, type Translate } from "./i18n";
 import { evaluateFormula, FORMULA_VARIABLES, FormulaError, type FormulaVariable } from "./formulas";
 import { countsOn, discountSplit, inOptionBase, lineTotal, optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsLine, type TotalsOptions } from "./money";
 
@@ -247,6 +248,8 @@ export interface SnapshotLine {
   id: string;
   /** The option it's on; null on every option. Missing from ranges sent before options. */
   option_id?: string | null;
+  /** System lines only (site_adjustment); missing from ranges sent before kinds. */
+  kind?: string | null;
   service_id: string | null;
   name: string;
   quantity: number;
@@ -263,6 +266,8 @@ export interface CurrentLine {
   id: string;
   /** The option it's on; null on every option. Optional only for screens that don't offer options yet: select it. */
   option_id?: string | null;
+  /** System lines only (site_adjustment). */
+  kind?: string | null;
   service_id: string | null;
   name: string;
   quantity: Amount;
@@ -293,12 +298,13 @@ export interface LineChange {
  * snapshot is the same, and each option's lines in it add up to its optionBaseTotal. Select the
  * lines' option_id, or every option's lines are saved as shared.
  */
-export function snapshotLines(lines: ReadonlyArray<CurrentLine & { unit_cost?: Amount; taxable?: boolean; formula?: string | null }>): SnapshotLine[] {
+export function snapshotLines(lines: ReadonlyArray<CurrentLine & { kind?: string | null; unit_cost?: Amount; taxable?: boolean; formula?: string | null }>): SnapshotLine[] {
   return lines
     .filter((l) => inOptionBase(l, l.option_id ?? null))
     .map((l) => ({
       id: l.id,
       option_id: l.option_id ?? null,
+      ...(l.kind ? { kind: l.kind } : {}),
       service_id: l.service_id,
       name: l.name,
       quantity: Number(l.quantity ?? 0),
@@ -360,8 +366,7 @@ export function lineChanges(snapshot: readonly SnapshotLine[] | null | undefined
 /** The line that carries a price set above the estimate, or any price set on an estimate with options. */
 export const SITE_ADJUSTMENT_NAME = "Price adjustment";
 
-export const isSiteAdjustment = (line: { name: string; service_id: string | null; formula?: string | null }) =>
-  line.name === SITE_ADJUSTMENT_NAME && line.service_id === null && !line.formula;
+export const isSiteAdjustment = (line: { kind?: string | null; name: string; service_id: string | null; formula?: string | null }) => line.kind === "site_adjustment";
 
 /**
  * What the lines a price set on site is measured against come to, before tax and any discount: the
@@ -369,7 +374,7 @@ export const isSiteAdjustment = (line: { name: string; service_id: string | null
  * price adjustment. The server (setSitePrice) and the iPad (visit/price.ts) both start from it.
  */
 export function siteSubtotal(
-  lines: ReadonlyArray<{ option_id: string | null; optional?: boolean | null; selected?: boolean | null; name: string; service_id: string | null; formula?: string | null; quantity: Amount; unit_price: Amount }>,
+  lines: ReadonlyArray<{ option_id: string | null; kind?: string | null; optional?: boolean | null; selected?: boolean | null; name: string; service_id: string | null; formula?: string | null; quantity: Amount; unit_price: Amount }>,
   shownOptionId: string | null,
 ): number {
   return lines.filter((l) => countsOn(l, shownOptionId) && !isSiteAdjustment(l)).reduce((sum, l) => sum + toCents(lineTotal(l.quantity, l.unit_price)), 0) / 100;
@@ -416,7 +421,7 @@ export function siteAdjustmentLines(extra: Amount, lines: readonly TotalsLine[])
  */
 export function sitePriceSet(
   quote: { priced_on_site_at: string | null; option_id: string | null; promo_code_id: string | null; discount_amount: Amount },
-  lines: ReadonlyArray<{ option_id: string | null; name: string; service_id: string | null; formula?: string | null; optional?: boolean | null; selected?: boolean | null }>,
+  lines: ReadonlyArray<{ option_id: string | null; kind?: string | null; name: string; service_id: string | null; formula?: string | null; optional?: boolean | null; selected?: boolean | null }>,
 ): boolean {
   if (quote.priced_on_site_at === null) return false;
   if (lines.some((l) => isSiteAdjustment(l) && countsOn(l, quote.option_id))) return true;
@@ -436,10 +441,10 @@ export const SITE_PRICE_SET = "A price was set on site for this estimate, so a p
  * across them. The server's email (services/sales.ts rangeMessage) and the office's send dialog
  * (roofing/flow/model.ts rangeIntro) both use it, so they never drift apart.
  */
-export function rangeIntroText(low: string, high: string, optionCount = 0): string {
+export function rangeIntroText(low: string, high: string, optionCount = 0, t: Translate = translator("en")): string {
   return optionCount >= 2
-    ? `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}, depending on the option you pick. You can see the options and let us know when you'd like us to come out:`
-    : `Thanks for having us look at your roof. From our measurements, your new roof will cost between ${low} and ${high}. You can see what's included and let us know when you'd like us to come out:`;
+    ? t("Thanks for having us look at your roof. From our measurements, your new roof will cost between {low} and {high}, depending on the option you pick. You can see the options and let us know when you'd like us to come out:", { low, high })
+    : t("Thanks for having us look at your roof. From our measurements, your new roof will cost between {low} and {high}. You can see what's included and let us know when you'd like us to come out:", { low, high });
 }
 
 /**
@@ -448,8 +453,8 @@ export function rangeIntroText(low: string, high: string, optionCount = 0): stri
  * (services/sales.ts deliver) uses it, and the roof estimate's send dialog shows it where the
  * message would go, so what's shown is what's sent.
  */
-export function quoteIntroText(amount: string): string {
-  return `Thanks for the opportunity. Here's your quote (${amount}). You can review the details, choose any options and approve it online:`;
+export function quoteIntroText(amount: string, t: Translate = translator("en")): string {
+  return t("Thanks for the opportunity. Here's your quote ({amount}). You can review the details, choose any options and approve it online:", { amount });
 }
 
 /**
@@ -459,8 +464,8 @@ export function quoteIntroText(amount: string): string {
  * options that have a price). The server's email (services/sales.ts optionsMessage) uses it, and so
  * should any screen that shows the words before they go.
  */
-export function optionsIntroText(count: number, from: string): string {
-  return `Thanks for the opportunity. Here's your quote, with ${count} options from ${from}. You can compare them, choose the one you want and approve it online:`;
+export function optionsIntroText(count: number, from: string, t: Translate = translator("en")): string {
+  return t("Thanks for the opportunity. Here's your quote, with {count} options from {from}. You can compare them, choose the one you want and approve it online:", { count, from });
 }
 
 /**

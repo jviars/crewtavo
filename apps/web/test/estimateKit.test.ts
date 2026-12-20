@@ -1,5 +1,7 @@
 import type { Section } from "@crewtavo/core/geo";
 import { lineChanges, snapshotLines, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import type { LineMaterials } from "@crewtavo/core/materials";
 import { optionTotals, quoteTotals } from "@crewtavo/core/money";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
@@ -39,6 +41,7 @@ import {
   unitPricePhrase,
   whenText,
   withLines,
+  withPresetKeys,
   withSavedLine,
 } from "../src/features/roofing/estimate/rows";
 import type { EstimateLine, EstimateService } from "../src/features/roofing/estimate/types";
@@ -47,6 +50,7 @@ let n = 0;
 const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   id: `l${++n}`,
   option_id: null,
+  kind: null,
   service_id: `s${n}`,
   name: "Line",
   description: null,
@@ -85,7 +89,7 @@ describe("what kind of line it is", () => {
     expect(lineKind(line({ name: "Two stories or higher", formula: "roof_squares" }))).toBe("measured");
     expect(lineKind(line({ name: "Gutters off and back on", formula: "eave_ft" }))).toBe("measured");
     expect(lineKind(boots)).toBe("count");
-    expect(lineKind(line({ name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null }))).toBe("adjustment");
+    expect(lineKind(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null }))).toBe("adjustment");
     // A line someone typed called "Price adjustment" that's from the price list is a count.
     expect(lineKind(line({ name: SITE_ADJUSTMENT_NAME }))).toBe("count");
     // One still saving waits before − and + work on it.
@@ -102,9 +106,31 @@ describe("what kind of line it is", () => {
 
   it("knows a business's own item for a layer past the first", () => {
     expect(isExtraLayerService({ name: "Tear-off, second layer", formula: "roof_squares" })).toBe(true);
+    expect(isExtraLayerService({ name: "Retiro de segunda capa", formula: "roof_squares", preset_key: "tear-off-second-layer" })).toBe(true);
     // The first tear-off isn't one, and neither is something that isn't priced from the roof.
     expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares" })).toBe(false);
+    expect(isExtraLayerService({ name: "Tear-off and disposal", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
+    expect(isExtraLayerService({ name: "Retiro y desecho del techo anterior", formula: "roof_squares", preset_key: "tear-off-and-disposal" })).toBe(false);
     expect(isExtraLayerService({ name: "Second layer of felt", formula: null })).toBe(false);
+  });
+
+  it("classifies a Spanish preset tear-off by its service's stable key", () => {
+    const spanish = line({ name: "Retiro y desecho del techo anterior", formula: "roof_squares", preset_key: "tear-off-and-disposal" });
+    expect(lineKind(spanish)).toBe("layers");
+    expect(moreOf(spanish)).toEqual({ op: "layers", layers: 2 });
+    expect(lessOf(spanish)).toEqual({ op: "delete" });
+    expect(lineKind({ ...spanish, preset_key: undefined })).toBe("measured");
+  });
+
+  it("fills lines and range snapshots in with their services' preset keys", () => {
+    const [current, plain] = withPresetKeys(
+      [line({ id: "current", service_id: "tear", name: "Retiro y desecho del techo anterior" }), line({ id: "plain", service_id: null })],
+      [{ id: "tear", preset_key: "tear-off-and-disposal" }, { id: "other", preset_key: null }],
+    );
+    expect(current).toMatchObject({ id: "current", preset_key: "tear-off-and-disposal" });
+    expect(plain).not.toHaveProperty("preset_key");
+    const kept = withPresetKeys([{ service_id: "gone", preset_key: "tear-off-and-disposal" }], []);
+    expect(kept[0]).toMatchObject({ preset_key: "tear-off-and-disposal" });
   });
 
   it("decides what − and + do", () => {
@@ -178,8 +204,8 @@ describe("the words beside a line", () => {
     expect(lineDetail(boots)).toBe("$45 each");
     expect(lineDetail(line({ name: "Building permit", description: "City of Columbus", unit_price: 250 }))).toBe("City of Columbus · $250 each");
     expect(lineDetail(line({ name: "Rotten decking", unit: "sheet", unit_price: 95 }))).toBe("$95 a sheet");
-    expect(lineDetail(line({ name: SITE_ADJUSTMENT_NAME, service_id: null, description: "Extra flashing at the dormer" }))).toBe("Extra flashing at the dormer");
-    expect(lineDetail(line({ name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Set on site");
+    expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, description: "Extra flashing at the dormer" }))).toBe("Extra flashing at the dormer");
+    expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Set on site");
   });
 });
 
@@ -202,7 +228,7 @@ describe("the rows", () => {
   it("leaves out choices the client didn't pick and keeps the site price last", () => {
     const better = line({ id: "better", name: "Designer shingle roof", formula: "squares", unit: "square", optional: true, selected: true, option_group: "Roof", sort: 1 });
     const good = line({ id: "good", name: "Architectural shingle roof", formula: "squares", unit: "square", optional: true, selected: false, option_group: "Roof", sort: 2 });
-    const extra = line({ id: "extra", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 220, sort: 0 });
+    const extra = line({ kind: "site_adjustment", id: "extra", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 220, sort: 0 });
     const { roof, other } = estimateRows([better, good, extra, boots]);
     expect(roof.map((r) => r.key)).toEqual(["better"]);
     expect(other.map((r) => r.key)).toEqual(["boots", "extra"]);
@@ -211,8 +237,8 @@ describe("the rows", () => {
   });
 
   it("shows a price set below the estimate on an option as one row, though it's booked as a taxed and an untaxed line", () => {
-    const taxed = line({ id: "taxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -952.38, sort: 8 });
-    const untaxed = line({ id: "untaxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -47.62, taxable: false, sort: 9 });
+    const taxed = line({ kind: "site_adjustment", id: "taxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -952.38, sort: 8 });
+    const untaxed = line({ kind: "site_adjustment", id: "untaxed", option_id: "o1", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -47.62, taxable: false, sort: 9 });
     const { other } = estimateRows([{ ...boots, option_id: null }, taxed, untaxed], { optionId: "o1" });
     expect(other.map((r) => [r.key, r.kind, r.amount])).toEqual([["boots", "count", 135], ["taxed", "adjustment", -1000]]);
   });
@@ -415,7 +441,7 @@ describe("the office's numbers", () => {
   });
 
   it("takes a discount off the price, leaves the site price out of the cost and flags what's missing", () => {
-    const extra = line({ name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 300 });
+    const extra = line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: 300 });
     const noCost = line({ name: "Building permit", unit_price: 250, unit_cost: null });
     const f = estimateFigures({ subtotal: 1000, discount_amount: 100, lines: [{ ...dumpster, materials: priced(0, true), material_cost: 0 }, extra, noCost] })!;
     expect(f.price).toBe(900);
@@ -567,5 +593,52 @@ describe("notes and photos", () => {
     expect(plain(whenText("2025-12-01T15:00:00Z", "America/New_York", now))).toBe("Dec 1, 2025 at 10:00 AM");
     // 1 AM UTC on the 25th is still the evening of the 24th in New York.
     expect(plain(whenText("2026-10-25T01:00:00Z", "America/New_York", new Date("2026-10-25T02:00:00Z")))).toBe("today at 9:00 PM");
+  });
+});
+
+describe("a roof estimate's words in Spanish", () => {
+  it("reads its fixed words in Spanish and leaves what the business typed as typed", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(unitPricePhrase(560, "square")).toBe("$560 por cuadrado");
+      expect(unitPricePhrase(3.5, "ft")).toBe("$3.50 por pie");
+      expect(unitPricePhrase(45, "ea")).toBe("$45 cada uno");
+      expect(unitPricePhrase(9, "sq ft")).toBe("$9 por pie cuadrado");
+      expect(unitPricePhrase(60, "hour")).toBe("$60 por hora");
+      // A unit word the roof trade uses translates; one the business typed stays as typed.
+      expect(unitPricePhrase(95, "sheet")).toBe("$95 por hoja");
+      expect(unitPricePhrase(250, "panel")).toBe("$250 por panel");
+
+      expect(measuredWhat("eave_ft + rake_ft")).toBe("aleros y remates de frontón");
+      expect(measuredWhat("ridge_ft + hip_ft")).toBe("cumbreras y limatesas");
+      expect(measuredWhat("ridge_ft")).toBe("cumbrera");
+
+      expect(lineDetail(shingles, 10)).toBe("24.2 cuadrados con 10% de desperdicio · $560 por cuadrado");
+      expect(lineDetail(drip)).toBe("210 pies de aleros y remates de frontón · $3.50 por pie");
+      expect(lineDetail({ ...tearoff, formula: "(roof_squares) * 2", quantity: 44 })).toBe("22.0 cuadrados · $85 por cuadrado por cada capa");
+      expect(lineDetail(line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null }))).toBe("Fijado en la visita");
+
+      const layered = { ...tearoff, name: "Tear-off and disposal (2 layers)", formula: "(roof_squares) * 2", quantity: 44 };
+      const rows = estimateRows([layered]);
+      expect(rows.roof[0]!.name).toBe("Tear-off and disposal (2 capas)");
+      expect(rows.roof[0]!.quantity).toBe("2 capas");
+      expect(rows.roof[0]!.lessLabel).toBe("Una capa menos");
+      expect(changeLabel({ kind: "changed", name: "Tear-off and disposal (2 layers)", unit: "square", to: 44 })).toBe("Tear-off and disposal (2 capas)");
+      expect(changeLabel({ kind: "removed", name: "Valley flashing", unit: "ft", to: null })).toBe("Valley flashing");
+      const adjustment = estimateRows([line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null })]);
+      expect(adjustment.other[0]!.name).toBe("Ajuste de precio");
+
+      expect(nothingToMeasure("Ridge vent", "ridge_ft")).toBe("Este techo no tiene nada de donde medir Ridge vent. Marca cumbrera en el mapa primero y luego agrégalo.");
+      expect(countLabel(2, "Low-slope section", "square")).toBe("2 cuadrados");
+      expect(countLabel(1, "Low-slope section", "square")).toBe("1 cuadrado");
+      // What the business typed can't take a Spanish plural, so it reads as a count of one of them.
+      expect(countLabel(3, "Pipe boot", "ea")).toBe("3 × boot");
+      expect(serviceDetail({ formula: "roof_squares", unit: "square", unit_price: 560 })).toBe("$560 por cuadrado · medido del techo");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 });

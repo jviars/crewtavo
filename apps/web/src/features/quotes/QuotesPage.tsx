@@ -2,7 +2,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { useDeferredValue, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
-import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { InboxGroup, InboxList, InboxRow, ListFoot, type GroupTone } from "@/components/ui/InboxList";
 import { Menu } from "@/components/ui/Menu";
@@ -23,25 +22,25 @@ import { choiceLabel, isSignedQuote } from "../documents/build";
 import { NewQuoteDialog } from "./NewQuoteDialog";
 import { duplicateQuote, listPrice, withOptionLines } from "./options";
 import styles from "./QuotesPage.module.css";
+import { msg, T, t } from "@/lib/i18n";
 
 // A tab for one status says it as the status pill does.
 const FILTERS = [
-  { key: "open", label: "Open", statuses: ["draft", "sent", "changes_requested", "approved"] },
+  { key: "open", label: msg("Open", "list"), statuses: ["draft", "sent", "changes_requested", "approved"] },
   { key: "draft", label: statusText("quote", "draft"), statuses: ["draft"] },
   { key: "sent", label: statusText("quote", "sent"), statuses: ["sent"] },
   // Open puts these first, so the tab only shows while it's the one picked (?status=changes).
   { key: "changes", label: statusText("quote", "changes_requested"), statuses: ["changes_requested"] },
   { key: "approved", label: statusText("quote", "approved"), statuses: ["approved"] },
-  { key: "closed", label: "Converted or lost", statuses: ["converted", "lost", "archived"] },
+  { key: "closed", label: msg("Converted or lost"), statuses: ["converted", "lost", "archived"] },
   // Saved quotes that new ones start from (always drafts, without a client): no other tab has them.
-  { key: "templates", label: "Templates", statuses: ["draft"] },
+  { key: "templates", label: msg("Templates"), statuses: ["draft"] },
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 /** The tabs whose number is worth a glance: what's still open. Closed quotes and templates only pile up. */
 const COUNTED: readonly FilterKey[] = ["open", "draft", "sent", "changes", "approved"];
 /** How many quotes the list shows at first, and how many more each "Load more" brings. */
 const PAGE = 200;
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /**
  * The first `limit` quotes (or quote templates) with some statuses, the latest changed first, with
@@ -75,8 +74,8 @@ export async function loadQuotes({ companyId, statuses, templates, term }: { com
  */
 export function optionsNote(status: string, count: number, option: { name: string; tier: string | null } | null): string | null {
   if (!count) return null;
-  if (option && isSignedQuote(status)) return choiceLabel(option);
-  return `${count} ${count === 1 ? "option" : "options"}`;
+  if (option && isSignedQuote(status)) return choiceLabel(option, t);
+  return t.plural(count, { one: "{count} option", other: "{count} options" });
 }
 
 type QuoteRow = Awaited<ReturnType<typeof loadQuotes>>["rows"][number];
@@ -84,8 +83,8 @@ interface QuoteGroup<R> { key: string; label: string; tone?: GroupTone; icon?: I
 
 /** The list's groups, what needs doing first: a client waiting on changes, then quotes ready to become jobs, then the rest. */
 const GROUPS: ReadonlyArray<Omit<QuoteGroup<never>, "rows">> = [
-  { key: "changes_requested", label: "Changes requested", tone: "warning", icon: "alert" },
-  { key: "approved", label: "Approved: ready to become jobs", tone: "good", icon: "check" },
+  { key: "changes_requested", label: msg("Changes requested"), tone: "warning", icon: "alert" },
+  { key: "approved", label: msg("Approved: ready to become jobs"), tone: "good", icon: "check" },
   { key: "sent", label: statusText("quote", "sent") },
   { key: "draft", label: statusText("quote", "draft") },
   { key: "converted", label: statusText("quote", "converted") },
@@ -153,7 +152,7 @@ export function QuotesPage() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["quotes", session.company.id] });
   // A row's own shortcuts (on hover): an approved quote becomes its job, any quote is copied.
   const convert = useMutation({
-    meta: { success: "Converted to a job", tone: "job" },
+    meta: { success: t("Converted to a job"), tone: "job" },
     mutationFn: (id: string) => api.post<{ job_id: string }>(`/quotes/${id}/convert`),
     onSuccess: (res) => {
       void refresh();
@@ -161,7 +160,7 @@ export function QuotesPage() {
     },
   });
   const copy = useMutation({
-    meta: { success: "Quote copied as a new draft", tone: "quote" },
+    meta: { success: t("Quote copied as a new draft"), tone: "quote" },
     mutationFn: (id: string) => duplicateQuote(id),
     onSuccess: (res) => {
       void refresh();
@@ -173,27 +172,31 @@ export function QuotesPage() {
   const count = quotes.data?.total ?? 0;
   const startQuote = (template?: string) => setParams(template ? { new: "1", template } : { new: "1" }, { replace: true });
 
-  // No Send for many at once: each quote is read over before it goes. `ask`: a confirm first (picked in bulk).
-  const archive = async (chosen: QuoteRow[], ask = true) => {
+  // No Send for many at once: each quote is read over before it goes. Archive doesn't ask first: the
+  // quotes leave at once with Undo, and any picked that can't be archived are said once it's saved.
+  const archive = (chosen: QuoteRow[]) => {
     // As on a quote's page: a converted quote is its job's, and isn't archived.
     const archivable = chosen.filter((q) => q.status !== "archived" && q.status !== "converted");
-    const skipped: BulkResult = { done: [], failed: chosen.filter((q) => !archivable.includes(q)).map((q) => ({ id: q.id, reason: q.status === "converted" ? "It became a job" : "Already archived" })) };
+    const skipped: BulkResult = { done: [], failed: chosen.filter((q) => !archivable.includes(q)).map((q) => ({ id: q.id, reason: q.status === "converted" ? t("It became a job") : t("Already archived") })) };
     const numbers = new Map(rows.map((q) => [q.id, q.number]));
-    const words = { verb: "archived", one: "quote", many: "quotes", name: (id: string) => `#${numbers.get(id) ?? "?"}` };
+    const words = {
+      verb: "archived",
+      one: "quote",
+      many: "quotes",
+      name: (id: string) => `#${numbers.get(id) ?? "?"}`,
+      sentences: {
+        done: (count: number) => t.plural(count, { one: "{count} quote archived", other: "{count} quotes archived" }),
+        notDone: (count: number) => t.plural(count, { one: "{count} quote not archived", other: "{count} quotes not archived" }),
+        someDone: (done: number, failed: number) => t.plural(done, { one: "{count} quote archived, {failed} not", other: "{count} quotes archived, {failed} not" }, { failed }),
+        ofNotDone: (failed: number, total: number) => t.plural(total, { one: "{failed} of {count} quote not archived", other: "{failed} of {count} quotes not archived" }, { failed }),
+      },
+    };
     if (!archivable.length) return reportBulk(skipped, words, { tone: "quote" });
-    const ok =
-      !ask ||
-      (await confirm({
-        title: `Archive ${plural(archivable.length, "quote")}?`,
-        body: `They move to Converted or lost, where each can be reopened as a draft.${skipped.failed.length ? ` ${plural(skipped.failed.length, "other")} picked can't be archived and ${skipped.failed.length === 1 ? "stays" : "stay"} as ${skipped.failed.length === 1 ? "it is" : "they are"}.` : ""}`,
-        confirmLabel: "Archive",
-      }));
-    if (!ok) return;
     selection.clear();
     archiveWithUndo<{ rows: typeof rows; total: number }>({
       key: listKey,
       ids: archivable.map((q) => q.id),
-      title: `${plural(archivable.length, "quote")} archived`,
+      title: t.plural(archivable.length, { one: "{count} quote archived", other: "{count} quotes archived" }),
       tone: "quote",
       // Converted or lost shows archived quotes too: there they stay, as archived.
       hide: (d, gone) => {
@@ -216,62 +219,62 @@ export function QuotesPage() {
     if (q.status === "changes_requested") {
       const ask = askOf(q.id);
       // On a phone their words get the whole line.
-      return ask ? [<span className={styles.said}>“{ask.body.trim()}”</span>, <span className={styles.when}>{timeAgo(ask.created_at)}</span>] : ["Asked for changes", timeAgo(q.updated_at)];
+      return ask ? [<span className={styles.said}>“{ask.body.trim()}”</span>, <span className={styles.when}>{timeAgo(ask.created_at)}</span>] : [t("Asked for changes"), timeAgo(q.updated_at)];
     }
-    if (q.status === "approved") return [q.approved_at ? `Approved ${shortDate(q.approved_at, timeZone)}` : null];
+    if (q.status === "approved") return [q.approved_at ? t("Approved {date}", { date: shortDate(q.approved_at, timeZone), context: "quote" }) : null];
     // When the client last opened it in the Client Hub (hub_opens): whether to call them.
-    if (q.status === "sent") return [q.sent_at ? `Sent ${timeAgo(q.sent_at)}` : null, q.opened && `Opened ${timeAgo(q.opened.last_at)}`, isExpired(q, today) && <span className={styles.said}>Expired {shortDate(q.valid_until!, timeZone)}</span>];
-    if (q.status === "draft") return [`Edited ${timeAgo(q.updated_at)}`, isExpired(q, today) && <span className={styles.said}>Expired {shortDate(q.valid_until!, timeZone)}</span>];
-    if (q.status === "converted") return [q.converted_at ? `Converted ${shortDate(q.converted_at, timeZone)}` : null];
-    if (q.status === "lost") return [q.lost_reason, `Changed ${timeAgo(q.updated_at)}`];
-    return [`Changed ${timeAgo(q.updated_at)}`];
+    if (q.status === "sent") return [q.sent_at ? t("Sent {when}", { when: timeAgo(q.sent_at), context: "quote" }) : null, q.opened && t("Opened {when}", { when: timeAgo(q.opened.last_at), context: "quote" }), isExpired(q, today) && <span className={styles.said}>{t("Expired {date}", { date: shortDate(q.valid_until!, timeZone), context: "quote" })}</span>];
+    if (q.status === "draft") return [t("Edited {when}", { when: timeAgo(q.updated_at), context: "quote" }), isExpired(q, today) && <span className={styles.said}>{t("Expired {date}", { date: shortDate(q.valid_until!, timeZone), context: "quote" })}</span>];
+    if (q.status === "converted") return [q.converted_at ? t("Converted {date}", { date: shortDate(q.converted_at, timeZone), context: "quote" }) : null];
+    if (q.status === "lost") return [q.lost_reason, t("Changed {when}", { when: timeAgo(q.updated_at), context: "quote" })];
+    return [t("Changed {when}", { when: timeAgo(q.updated_at), context: "quote" })];
   };
   const priceOf = (q: QuoteRow) => {
     const price = listPrice(q);
-    return price.from ? <span className="il-money" title="Its cheapest option">From {formatMoney(price.amount)}</span> : <span className="il-money">{formatMoney(price.amount)}</span>;
+    return price.from ? <span className="il-money" title={t("Its cheapest option")}>{t("From {price}", { price: formatMoney(price.amount) })}</span> : <span className="il-money">{formatMoney(price.amount)}</span>;
   };
 
   return (
     <>
       <PageHeader
-        title="Quotes"
+        title={t("Quotes")}
         actions={
           <>
-            <Link to="/pipeline" className="btn"><Icon name="pipeline" size={16} />Sales board</Link>
-            {canSell && <Button variant="primary" icon="plus" onClick={() => startQuote()}>New quote</Button>}
+            <Link to="/pipeline" className="btn"><Icon name="pipeline" size={16} />{t("Sales board")}</Link>
+            {canSell && <Button variant="primary" icon="plus" onClick={() => startQuote()}>{t("New quote")}</Button>}
           </>
         }
       />
       <Toolbar
         filters={
           <FilterTabs
-            label="Filter quotes"
+            label={t("Filter quotes")}
             value={filter}
             onChange={setFilter}
             // A zero says nothing a tab without a number doesn't.
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: counts.data && COUNTED.includes(f.key) ? counts.data[f.key] || undefined : undefined, hidden: f.key === "changes" && filter !== "changes" }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: counts.data && COUNTED.includes(f.key) ? counts.data[f.key] || undefined : undefined, hidden: f.key === "changes" && filter !== "changes" }))}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Search title, client or #" label="Search quotes" />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Search title, client or #")} label={t("Search quotes")} />}
       />
       {quotes.error && !quotes.data ? (
         <ErrorState error={quotes.error} onRetry={() => quotes.refetch()} />
       ) : rows.length === 0 ? (
         term ? (
-          <EmptyState icon="search" title="No quotes match" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("No quotes match")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
         ) : templates ? (
-          <EmptyState icon="quote" title="No quote templates yet">On a quote, choose Save as template from its menu. New quotes can then start from it.</EmptyState>
+          <EmptyState icon="quote" title={t("No quote templates yet")}>{t("On a quote, choose Save as template from its menu. New quotes can then start from it.")}</EmptyState>
         ) : (
-          <EmptyState icon="quote" title={filter === "open" ? "No open quotes" : "Nothing here"} action={canSell && filter === "open" && <Button icon="plus" onClick={() => startQuote()}>New quote</Button>}>
-            {filter === "open" ? "Quotes your clients can approve online, with optional add-ons and deposits." : "No quotes have this status."}
+          <EmptyState icon="quote" title={filter === "open" ? t("No open quotes") : t("Nothing here")} action={canSell && filter === "open" && <Button icon="plus" onClick={() => startQuote()}>{t("New quote")}</Button>}>
+            {filter === "open" ? t("Quotes your clients can approve online, with optional add-ons and deposits.") : t("No quotes have this status.")}
           </EmptyState>
         )
       ) : templates ? (
         <InboxList
-          label="Quote templates"
+          label={t("Quote templates")}
           className="il-plain"
           stale={quotes.isPlaceholderData}
-          foot={<ListFoot more={more ? { onClick: () => setLimit((l) => l + PAGE), loading: quotes.isFetching } : undefined}>{more ? `Showing ${rows.length} of ${count}` : plural(rows.length, "quote template")}</ListFoot>}
+          foot={<ListFoot more={more ? { onClick: () => setLimit((l) => l + PAGE), loading: quotes.isFetching } : undefined}>{more ? t("Showing {shown} of {count}", { shown: rows.length, count }) : t.plural(rows.length, { one: "{count} quote template", other: "{count} quote templates" })}</ListFoot>}
         >
           <InboxGroup>
             {rows.map((q) => (
@@ -281,9 +284,9 @@ export function QuotesPage() {
                 title={q.title}
                 avatar={<Icon name="quote" size={16} />}
                 square
-                meta={[`Changed ${timeAgo(q.updated_at)}`, optionsNote(q.status, q.options.length, q.option)]}
+                meta={[t("Changed {when}", { when: timeAgo(q.updated_at), context: "quote" }), optionsNote(q.status, q.options.length, q.option)]}
                 aside={priceOf(q)}
-                actions={canSell && <Button size="sm" icon="plus" onClick={() => startQuote(q.id)}>New quote from it</Button>}
+                actions={canSell && <Button size="sm" icon="plus" onClick={() => startQuote(q.id)}>{t("New quote from it")}</Button>}
               />
             ))}
           </InboxGroup>
@@ -291,21 +294,21 @@ export function QuotesPage() {
       ) : (
         <>
           {selectable && (
-            <SelectionBar selection={selection} noun="quotes" always>
-              <Button size="sm" icon="archive" onClick={() => void archive(rows.filter((q) => selection.has(q.id)))}>Archive</Button>
+            <SelectionBar selection={selection} noun={t("quotes", { context: "list" })} always>
+              <Button size="sm" icon="archive" onClick={() => archive(rows.filter((q) => selection.has(q.id)))}>{t("Archive")}</Button>
             </SelectionBar>
           )}
           <InboxList
-            label="Quotes"
+            label={t("Quotes")}
             className="il-plain"
             stale={quotes.isPlaceholderData}
             foot={
               <ListFoot
                 // The total is of the quotes in the list, so it says so while there are more to load.
-                end={<><b>{formatMoney(sum(rows))}</b> {more ? "shown" : filter === "open" ? "open" : "in all"}</>}
+                end={<T text={more ? "<b>{total}</b> shown" : filter === "open" ? "<b>{total}</b> open" : "<b>{total}</b> in all"} b={(s) => <b>{s}</b>} total={formatMoney(sum(rows))} />}
                 more={more ? { onClick: () => setLimit((l) => l + PAGE), loading: quotes.isFetching } : undefined}
               >
-                {more ? `Showing ${rows.length} of ${count}` : plural(rows.length, filter === "open" ? "open quote" : "quote")}
+                {more ? t("Showing {shown} of {count}", { shown: rows.length, count }) : filter === "open" ? t.plural(rows.length, { one: "{count} open quote", other: "{count} open quotes" }) : t.plural(rows.length, { one: "{count} quote", other: "{count} quotes" })}
               </ListFoot>
             }
           >
@@ -321,14 +324,14 @@ export function QuotesPage() {
                       to={`/quotes/${q.id}`}
                       title={q.client?.display_name ?? q.title}
                       number={q.number}
-                      badge={q.change_order_for ? <span className="tag">Change order</span> : undefined}
+                      badge={q.change_order_for ? <span className="tag">{t("Change order")}</span> : undefined}
                       subject={q.client ? q.title : undefined}
                       unread={q.status === "changes_requested" ? statusText("quote", "changes_requested") : undefined}
                       meta={metaOf(q)}
                       aside={
                         <>
                           {priceOf(q)}
-                          {note && <span className="il-sub">{isSignedQuote(q.status) && q.option ? `chose ${note}` : note}</span>}
+                          {note && <span className="il-sub">{isSignedQuote(q.status) && q.option ? t("chose {option}", { option: note }) : note}</span>}
                         </>
                       }
                       actions={
@@ -336,21 +339,21 @@ export function QuotesPage() {
                           <>
                             {ready && (
                               <Button size="sm" variant="primary" loading={convert.isPending && convert.variables === q.id} disabled={convert.isPending} onClick={() => convert.mutate(q.id)}>
-                                Convert to job
+                                {t("Convert to job")}
                               </Button>
                             )}
                             <Menu
-                              label={`More for quote #${q.number}`}
-                              title={`Quote #${q.number}`}
+                              label={t("More for quote #{number}", { number: q.number })}
+                              title={t("Quote #{number}", { number: q.number })}
                               triggerClassName="btn btn-sm btn-icon"
                               // The Menus board's row menu: open it, what to do with it, its link, then archiving last.
                               items={[
-                                { label: "Open quote", icon: "arrowUpRight", kbd: "↵", onSelect: () => navigate(`/quotes/${q.id}`) },
-                                { label: "Copy as new draft", icon: "copy", kbd: "D", disabled: copy.isPending, onSelect: () => copy.mutate(q.id) },
+                                { label: t("Open quote"), icon: "arrowUpRight", kbd: "↵", onSelect: () => navigate(`/quotes/${q.id}`) },
+                                { label: t("Copy as new draft"), icon: "copy", kbd: "D", disabled: copy.isPending, onSelect: () => copy.mutate(q.id) },
                                 { separator: true },
-                                { label: "Copy link", icon: "link", onSelect: () => void copyText(new URL(`/quotes/${q.id}`, window.location.origin).href, "Link copied") },
+                                { label: t("Copy link"), icon: "link", onSelect: () => void copyText(new URL(`/quotes/${q.id}`, window.location.origin).href, t("Link copied")) },
                                 { separator: true },
-                                { label: "Archive", icon: "archive", kbd: "E", danger: true, hidden: q.status === "archived" || q.status === "converted", onSelect: () => void archive([q], false) },
+                                { label: t("Archive"), icon: "archive", kbd: "E", hidden: q.status === "archived" || q.status === "converted", onSelect: () => archive([q]) },
                               ]}
                             />
                           </>
@@ -358,7 +361,7 @@ export function QuotesPage() {
                       }
                       id={q.id}
                       selection={selectable ? selection : undefined}
-                      selectLabel={`Select quote #${q.number}`}
+                      selectLabel={t("Select quote #{number}", { number: q.number })}
                     />
                   );
                 })}

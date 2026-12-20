@@ -21,7 +21,7 @@ describe("who is offered Change prices", () => {
 
   it("owners, admins and the office with Quotes and sales, as the database decides", () => {
     expect(page).toContain('const canChangePrices = hasRole(session, "admin", "office") && can(session, "sales");');
-    expect(page).toContain("{canChangePrices && <Button icon=\"dollar\" onClick={() => setPricing(true)}>Change prices</Button>}");
+    expect(page).toContain("{canChangePrices && <Button icon=\"dollar\" onClick={() => setPricing(true)}>{t(\"Change prices\")}</Button>}");
     expect(ROLES.filter((role) => offered(member(role)))).toEqual(["owner", "admin", "office"]);
     expect(offered(member("office", ["schedule", "invoices"]))).toBe(false);
     expect(offered(member("estimator", ["sales"]))).toBe(false);
@@ -66,7 +66,7 @@ describe("what the dialog tells the office", () => {
 
   it("offers Undo on an earlier change until an invoice was made at the new prices, and says which", () => {
     expect(dialog).toContain("{!h.undone_at && !h.invoice && <Button size=\"sm\" icon=\"undo\"");
-    expect(dialog).toContain("can't be undone: invoice #${h.invoice} was made at the new prices");
+    expect(dialog).toContain("can't be undone: invoice #{invoice} was made at the new prices");
     expect(dialog).toContain('rpc("undo_price_change", { p_company: company.id, p_id: change.id })');
   });
 

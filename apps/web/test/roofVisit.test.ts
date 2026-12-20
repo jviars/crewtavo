@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { SITE_ADJUSTMENT_NAME, siteAdjustmentLines, siteSubtotal, sitePriceAdjustment, snapshotLines } from "@crewtavo/core/estimates";
+import { isSiteAdjustment, SITE_ADJUSTMENT_NAME, siteAdjustmentLines, siteSubtotal, sitePriceAdjustment, snapshotLines } from "@crewtavo/core/estimates";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { discountSplit, optionTotals, quoteTotals, toCents } from "@crewtavo/core/money";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
@@ -43,6 +45,7 @@ let n = 0;
 const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   id: `l${++n}`,
   option_id: null,
+  kind: null,
   service_id: `s${n}`,
   name: "Line",
   description: null,
@@ -60,7 +63,7 @@ const line = (patch: Partial<EstimateLine>): EstimateLine => ({
   material_cost: null,
   ...patch,
 });
-const adjustment = (amount: number) => line({ name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: amount });
+const adjustment = (amount: number) => line({ kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: amount });
 
 // $13,552 + $1,870 + $135 + $450 = $16,007; the gutter guards weren't picked.
 const shingles = line({ name: "Architectural shingle roof", quantity: 24.2, unit: "square", unit_price: 560, formula: "squares" });
@@ -325,6 +328,16 @@ describe("signed", () => {
     expect(copies.email?.created_at).toBe("2026-10-24T18:14:02Z");
     expect(copies.sms?.subject).toBe("Signed estimate #1042");
     expect(signedCopies([{ channel: "email", subject: "Your roof estimate from Ridgeline Roofing", created_at: "2026-10-24T18:30:00Z" }], approvedAt)).toEqual({ email: null, sms: null });
+    // A client who uses Spanish gets their copy's subject in Spanish, and it still counts as sent.
+    const spanish = signedCopies(
+      [
+        { channel: "email", subject: "Su estimado firmado de Ridgeline Roofing", created_at: "2026-10-24T18:15:00Z" },
+        { channel: "sms", subject: "Estimado firmado n.º 1042", created_at: "2026-10-24T18:21:00Z" },
+      ],
+      approvedAt,
+    );
+    expect(spanish.email?.created_at).toBe("2026-10-24T18:15:00Z");
+    expect(spanish.sms?.created_at).toBe("2026-10-24T18:21:00Z");
   });
 
   it("says when, in the business's time zone", () => {
@@ -371,9 +384,9 @@ describe("the price on site, with options", () => {
   // What the server books for a price (services/roofPackages.ts setSitePrice): lines on the option shown.
   const booked = (q: ReturnType<typeof offered>, price: number) => {
     const { extra } = sitePriceAdjustment((toCents(siteSubtotal(q.lines, q.option_id)) - toCents(q.discount_amount)) / 100, price, { onOption: true });
-    const rest = q.lines.filter((l) => !(l.name === SITE_ADJUSTMENT_NAME && l.option_id === q.option_id));
+    const rest = q.lines.filter((l) => !(isSiteAdjustment(l) && l.option_id === q.option_id));
     const work = rest.filter((l) => (l.option_id === null || l.option_id === q.option_id) && (!l.optional || l.selected));
-    return [...rest, ...siteAdjustmentLines(extra, work).map((a) => line({ option_id: q.option_id, name: SITE_ADJUSTMENT_NAME, service_id: null, ...a }))];
+    return [...rest, ...siteAdjustmentLines(extra, work).map((a) => line({ option_id: q.option_id, kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, ...a }))];
   };
 
   it("prices the option chosen and the shared lines, not the other options", () => {
@@ -417,7 +430,7 @@ describe("the price on site, with options", () => {
     const split = discountSplit(1000, work);
     const converted = offered({
       priced_on_site_at: "2026-10-24T18:00:00Z",
-      lines: [...untaxed, line({ option_id: "good", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.taxed }), line({ option_id: "good", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.untaxed, taxable: false })],
+      lines: [...untaxed, line({ option_id: "good", kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.taxed }), line({ option_id: "good", kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null, unit_price: -split.untaxed, taxable: false })],
     });
     // What the database says, which is what the price came to as a discount, tax and all.
     const stored = optionTotals(converted.lines, "good", "good", money(converted));
@@ -535,6 +548,15 @@ describe("pictures of the price list", () => {
     expect(drawn.map(([name]) => [name, pictureFor(name)])).toEqual(drawn);
   });
 
+  it("draws a Spanish or renamed preset item by its stable key", () => {
+    expect(pictureFor("Retiro y desecho del techo anterior", "tear-off-and-disposal")).toBe("tearOff");
+    expect(pictureFor("Retiro de segunda capa", "tear-off-second-layer")).toBe("tearOff");
+    expect(pictureFor("Tablero podrido", "rotten-decking")).toBe("decking");
+    expect(pictureFor("Flashing de chimenea", "chimney-flashing")).toBe("chimneyFlash");
+    expect(pictureFor("The customer's words", "rotten-decking")).toBe("decking");
+    expect(pictureFor("Tablero podrido")).toBe("house");
+  });
+
   it("draws a house for anything else, a backyard deck included", () => {
     expect(pictureFor("Architectural shingle roof")).toBe("house");
     expect(pictureFor("Composite deck")).toBe("house");
@@ -557,5 +579,47 @@ describe("a roof estimate's custom fields on its document", () => {
     // Read with the estimate's details and the project's.
     expect(source("../src/features/roofing/visit/data.ts")).toMatch(/section_ids, custom_fields, package:/);
     expect(source("../src/features/roofing/flow/data.ts")).toMatch(/created_at, custom_fields, promo:/);
+  });
+});
+
+describe("the visit's words in Spanish", () => {
+  const approvedAt = "2026-10-24T18:14:00Z";
+
+  it("says what signing still needs, how signing went, and where the price sits, in Spanish", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      const ready = { name: "Dana Whitfield", signature: "data:image/png;base64,AAAA", companyNeeded: true, companySignature: "data:image/png;base64,BBBB", company: "Ridgeline Roofing" };
+      expect(signBlocker({ ...ready, signature: null })).toBe("Firme arriba para terminar");
+      expect(signBlocker({ ...ready, name: " D " })).toBe("Escriba su nombre para terminar");
+      expect(signBlocker({ ...ready, companySignature: null })).toBe("Firma por Ridgeline Roofing para terminar");
+
+      const base = { client: "Dana Whitfield", amount: 19524, signedAt: approvedAt, timeZone: "America/New_York", now: new Date("2026-10-24T20:00:00Z") };
+      const say = (s: Parameters<typeof signedSentence>[0]) => {
+        const parts = signedSentence(s);
+        return plain(`${parts.heading} | ${parts.text}`);
+      };
+      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: true })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield y tú firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: "in_person", companySigner: "Mike Torres", byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield y Mike Torres firmaron a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: "in_person", companySigner: null, byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield firmó a las 2:14 p.m.; dale una copia a Dana antes de irte.");
+      expect(say({ ...base, method: null, companySigner: null, byMe: false })).toBe("Firmado por un total de $19,524.00 | Dana Whitfield firmó en línea a las 2:14 p.m.; está guardado en el proyecto.");
+      expect(say({ ...base, method: "manual", companySigner: null, byMe: false })).toBe("Aprobado por un total de $19,524.00 | Se marcó como aprobado a las 2:14 p.m. y está guardado en el proyecto.");
+      expect(say({ ...base, client: " ", method: "in_person", companySigner: null, byMe: true, signedAt: null })).toBe("Firmado por un total de $19,524.00 | El cliente y tú firmaron; dale una copia a tu cliente antes de irte.");
+
+      expect(rangeNote("above", 475, "Dana", true)).toEqual({ text: "$475 por encima del rango. Di por qué en tus notas.", short: "$475 por encima del rango" });
+      expect(rangeNote("inside", 0, "Dana", true).text).toBe("Dentro del rango al que Dana dijo que sí");
+      expect(rangeNote("inside", 0, "Dana", false).text).toBe("Dentro del rango que se envió a Dana");
+      expect(rangeNote("below", 0, "", false)).toEqual({ text: "Por debajo del rango que les enviaron", short: "Por debajo del rango" });
+      expect(rangeNote("below", 0, "", true).text).toBe("Por debajo del rango al que dijeron que sí");
+      expect(rangeNote("inside", 0, "Dana", true, "Better").text).toBe("Dentro del rango de Better");
+
+      expect(adjustmentNote(16007, 16500)).toBe("Los $493 extra se ven en el estimado como un ajuste de precio.");
+      expect(adjustmentNote(16007, 16000)).toBe("El descuento de $7 se ve en el estimado como un descuento.");
+      expect(keptNote(quote({ discount_amount: 500 }))).toBe("Antes de impuestos, con el descuento de $500 ya en el estimado.");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 });

@@ -20,6 +20,7 @@ import { useSession } from "@/lib/session";
 import styles from "./AnalyticsPanel.module.css";
 import { CodeBlock, CodeRow, kit, Step, Steps } from "./PanelKit";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
 
 /** What Check found on the website (routes/analytics.ts). */
 export interface WebsiteCheck {
@@ -55,19 +56,24 @@ export function useAnalyticsSwitch() {
       queryClient.invalidateQueries({ queryKey: ["analytics-setup"] });
       return res;
     },
-    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : "Website Analytics uninstalled") },
+    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : t("Website Analytics uninstalled")) },
   });
   const turnOff = async () => {
     const ok = await confirm({
-      title: "Uninstall Website Analytics?",
-      body: "Crewtavo stops counting visits to your website right away. Everything counted so far is kept, and shows in Marketing again if you install it again. The line on your website does nothing until then.",
-      confirmLabel: "Uninstall",
+      title: t("Uninstall Website Analytics?"),
+      body: t("Crewtavo stops counting visits to your website right away. Everything counted so far is kept, and shows in Marketing again if you install it again. The line on your website does nothing until then."),
+      confirmLabel: t("Uninstall"),
       danger: true,
     });
     if (ok) toggle.mutate(false);
   };
   return { toggle, turnOff };
 }
+
+const bold = (s: ReactNode) => <strong>{s}</strong>;
+/** Code a developer reads as it is, in every language. */
+const HEAD_TAG = <code className={kit.code}>{"<head>"}</code>; // i18n-ignore
+const ROUTER_TAG = <code className={kit.code}>{"<ClientRouter />"}</code>; // i18n-ignore
 
 /** A website builder and where the line goes in it. A site built by a developer gets DeveloperSteps. */
 interface Builder { id: string; label: string; steps?: ReactNode[]; note?: ReactNode }
@@ -79,60 +85,66 @@ export const pageLine = (line: string, path = "/") => line.replace(" src=", ` da
 const BUILDERS: Builder[] = [
   {
     id: "wix",
-    label: "Wix",
+    label: msg("Wix"),
     steps: [
-      <>In your site's dashboard, go to <strong>Settings</strong>, then <strong>Custom Code</strong> (under Development &amp; integrations).</>,
-      <>Click <strong>+ Add Custom Code</strong> at the top right and paste the line. Name it Crewtavo.</>,
-      <>Under <strong>Add Code to Pages</strong>, choose <strong>All pages</strong> and <strong>Load code once</strong>. Under <strong>Place Code in</strong>, choose <strong>Head</strong>.</>,
-      <>Click <strong>Apply</strong>.</>,
+      <T key="1" text="In your site's dashboard, go to <strong>Settings</strong>, then <strong>Custom Code</strong> (under Development & integrations)." strong={bold} />,
+      <T key="2" text="Click <strong>+ Add Custom Code</strong> at the top right and paste the line. Name it Crewtavo." strong={bold} />,
+      <T key="3" text="Under <strong>Add Code to Pages</strong>, choose <strong>All pages</strong> and <strong>Load code once</strong>. Under <strong>Place Code in</strong>, choose <strong>Head</strong>." strong={bold} />,
+      <T key="4" text="Click <strong>Apply</strong>." strong={bold} />,
     ],
-    note: <>Wix only allows this on a paid plan with your own domain connected.</>,
+    note: <T text="Wix only allows this on a paid plan with your own domain connected." />,
   },
   {
     id: "squarespace",
-    label: "Squarespace",
+    label: msg("Squarespace"),
     steps: [
-      <>Open <strong>Code Injection</strong>: in the <strong>Pages</strong> panel, scroll down to <strong>Website Tools</strong> and click <strong>Code Injection</strong>. (On some accounts it's under <strong>Settings</strong>, then <strong>Developer Tools</strong>.)</>,
-      <>Paste the line into <strong>Header</strong>, after anything already there.</>,
-      <>Click <strong>Save</strong>.</>,
+      <T key="1" text="Open <strong>Code Injection</strong>: in the <strong>Pages</strong> panel, scroll down to <strong>Website Tools</strong> and click <strong>Code Injection</strong>. (On some accounts it's under <strong>Settings</strong>, then <strong>Developer Tools</strong>.)" strong={bold} />,
+      <T key="2" text="Paste the line into <strong>Header</strong>, after anything already there." strong={bold} />,
+      <T key="3" text="Click <strong>Save</strong>." strong={bold} />,
     ],
-    note: <>Needs the Core, Plus or Advanced plan (or Business or Commerce on older plans).</>,
+    note: <T text="Needs the Core, Plus or Advanced plan (or Business or Commerce on older plans)." />,
   },
   {
     id: "wordpress",
-    label: "WordPress",
+    label: msg("WordPress"),
     steps: [
-      <>In WordPress, go to <strong>Plugins</strong>, then <strong>Add New</strong>. Search for <strong>WPCode</strong> and install and activate <strong>WPCode – Insert Headers and Footers</strong>.</>,
-      <>Go to <strong>Code Snippets</strong>, then <strong>Header &amp; Footer</strong>.</>,
-      <>Paste the line into <strong>Header</strong> and click <strong>Save Changes</strong>.</>,
+      <T key="1" text="In WordPress, go to <strong>Plugins</strong>, then <strong>Add New</strong>. Search for <strong>WPCode</strong> and install and activate <strong>WPCode – Insert Headers and Footers</strong>." strong={bold} />,
+      <T key="2" text="Go to <strong>Code Snippets</strong>, then <strong>Header & Footer</strong>." strong={bold} />,
+      <T key="3" text="Paste the line into <strong>Header</strong> and click <strong>Save Changes</strong>." strong={bold} />,
     ],
-    note: <>On WordPress.com, plugins need a Business (Creator) plan or higher. WordPress sites hosted anywhere else work as they are.</>,
+    note: <T text="On WordPress.com, plugins need a Business (Creator) plan or higher. WordPress sites hosted anywhere else work as they are." />,
   },
   {
     id: "godaddy",
-    label: "GoDaddy",
+    label: msg("GoDaddy"),
     steps: [
-      <>GoDaddy's website builder has no place for code on every page, so add it to each page you want counted, starting with your home page.</>,
-      <>In the editor, add a section near the bottom of the page, search for <strong>HTML</strong> and add it. Set its height to 1 so it doesn't show.</>,
-      <>Paste the line for GoDaddy below into <strong>Custom Code</strong>. On each other page, change <code className={kit.code}>data-page="/"</code> to that page's address, like <code className={kit.code}>"/services"</code>.</>,
-      <>Publish.</>,
+      <T key="1" text="GoDaddy's website builder has no place for code on every page, so add it to each page you want counted, starting with your home page." />,
+      <T key="2" text="In the editor, add a section near the bottom of the page, search for <strong>HTML</strong> and add it. Set its height to 1 so it doesn't show." strong={bold} />,
+      <T
+        key="3"
+        text={'Paste the line for GoDaddy below into <strong>Custom Code</strong>. On each other page, change {home} to that page\'s address, like {services}.'}
+        strong={bold}
+        home={<code className={kit.code}>data-page="/"</code>}
+        services={<code className={kit.code}>"/services"</code>}
+      />,
+      <T key="4" text="Publish." />,
     ],
-    note: <>GoDaddy runs custom code in a box of its own, so Crewtavo can't see where these visitors came from. Pages and visitors still count.</>,
+    note: <T text="GoDaddy runs custom code in a box of its own, so Crewtavo can't see where these visitors came from. Pages and visitors still count." />,
   },
-  { id: "developer", label: "Built by a developer" },
+  { id: "developer", label: msg("Built by a developer") },
   {
     id: "google-sites",
-    label: "Google Sites",
-    note: <>Google Sites doesn't let a website add its own code to its pages, so Crewtavo can't count its visits. The booking form still works on it.</>,
+    label: msg("Google Sites"),
+    note: <T text="Google Sites doesn't let a website add its own code to its pages, so Crewtavo can't count its visits. The booking form still works on it." />,
   },
   {
     id: "other",
-    label: "Something else",
+    label: msg("Something else"),
     steps: [
-      <>Look in your website's settings for <strong>Code injection</strong>, <strong>Custom code</strong>, <strong>Tracking code</strong> or <strong>Head HTML</strong>: a place for code on every page.</>,
-      <>Paste the line there (in the <strong>head</strong>, if it asks) and publish.</>,
+      <T key="1" text="Look in your website's settings for <strong>Code injection</strong>, <strong>Custom code</strong>, <strong>Tracking code</strong> or <strong>Head HTML</strong>: a place for code on every page." strong={bold} />,
+      <T key="2" text="Paste the line there (in the <strong>head</strong>, if it asks) and publish." strong={bold} />,
     ],
-    note: <>A box for code on one page usually shows it in a frame of its own, and the line doesn't count visits from there. Ask whoever made your website to put it in the head of every page.</>,
+    note: <T text="A box for code on one page usually shows it in a frame of its own, and the line doesn't count visits from there. Ask whoever made your website to put it in the head of every page." />,
   },
 ];
 
@@ -147,27 +159,27 @@ function DeveloperSteps({ line }: { line: string }) {
   const pick = (value: Framework, label: string) => <button type="button" aria-pressed={framework === value} onClick={() => setFramework(value)}>{label}</button>;
   return (
     <div className={styles.dev}>
-      <div className="segmented" role="group" aria-label="Built with">
+      <div className="segmented" role="group" aria-label={t("Built with")}>
         {pick("astro", "Astro")}
         {pick("next", "Next.js")}
-        {pick("other", "Other")}
+        {pick("other", t("Other"))}
       </div>
       {framework === "astro" ? (
-        <Steps label="Steps for Astro">
-          <Step>Paste the line into the <code className={kit.code}>{"<head>"}</code> of the layout every page uses, like <code className={kit.code}>src/layouts/Layout.astro</code>. Astro leaves it as it is.</Step>
-          <Step>With view transitions (<code className={kit.code}>{"<ClientRouter />"}</code>), each page people move to still counts.</Step>
+        <Steps label={t("Steps for Astro")}>
+          <Step><T text="Paste the line into the {head} of the layout every page uses, like {file}. Astro leaves it as it is." head={HEAD_TAG} file={<code className={kit.code}>src/layouts/Layout.astro</code>} /></Step>
+          <Step><T text="With view transitions ({router}), each page people move to still counts." router={ROUTER_TAG} /></Step>
         </Steps>
       ) : framework === "next" ? (
-        <Steps label="Steps for Next.js">
+        <Steps label={t("Steps for Next.js")}>
           <Step>
-            <span>Add it with Next.js's Script component in the root layout, so it loads once and counts every page people move to:</span>
-            <CodeBlock code={component} what="Next.js Script component" />
+            <span>{t("Add it with Next.js's Script component in the root layout, so it loads once and counts every page people move to:")}</span>
+            <CodeBlock code={component} what={t("Next.js Script component")} />
           </Step>
         </Steps>
       ) : (
-        <Steps label="Steps for other sites">
-          <Step>Paste the line into the <code className={kit.code}>{"<head>"}</code> of the template every page uses (Hugo, Eleventy, Jekyll, plain HTML), or of the app's <code className={kit.code}>index.html</code> (React, Vue, Svelte).</Step>
-          <Step>Apps that change pages without reloading count each page too.</Step>
+        <Steps label={t("Steps for other sites")}>
+          <Step><T text="Paste the line into the {head} of the template every page uses (Hugo, Eleventy, Jekyll, plain HTML), or of the app's {index} (React, Vue, Svelte)." head={HEAD_TAG} index={<code className={kit.code}>index.html</code>} /></Step>
+          <Step>{t("Apps that change pages without reloading count each page too.")}</Step>
         </Steps>
       )}
     </div>
@@ -198,11 +210,11 @@ export function AnalyticsPanel() {
   });
 
   if (setup.error) return <ErrorState error={setup.error} onRetry={() => setup.refetch()} />;
-  if (!setup.data) return <div aria-busy="true" aria-label="Loading"><SectionSkeleton rows={3} /></div>;
+  if (!setup.data) return <div aria-busy="true" aria-label={t("Loading")}><SectionSkeleton rows={3} /></div>;
   const data = setup.data;
   const builder = BUILDERS.find((b) => b.id === builderId) ?? BUILDERS[0]!;
   const line = builder.id === "godaddy" ? pageLine(data.snippet) : data.snippet;
-  const visited = data.last_visit_at ? timeAgo(data.last_visit_at) : data.last_visit_day ? `on ${new Date(`${data.last_visit_day}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" })}` : null;
+  const visited = data.last_visit_at ? timeAgo(data.last_visit_at) : data.last_visit_day ? t("on {date}", { date: new Date(`${data.last_visit_day}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" }) }) : null;
   const result = check.data?.check ?? data.check;
   const working = Boolean(result?.found || visited);
   const submit = (e: FormEvent) => {
@@ -213,41 +225,43 @@ export function AnalyticsPanel() {
   return (
     <>
       <Section
-        title={working ? "Counting your website's visits" : "Waiting for your website"}
+        title={working ? t("Counting your website's visits") : t("Waiting for your website")}
         className={kit.panel}
-        action={working && <Link to="/marketing?tab=website"><Icon name="marketing" size={14} />See visits in Marketing</Link>}
+        action={working && <Link to="/marketing?tab=website"><Icon name="marketing" size={14} />{t("See visits in Marketing")}</Link>}
       >
         <div className={styles.status} role="status">
-          <StatusPill label={working ? "Installed" : "Not on your website yet"} tone={working ? "good" : "pending"} />
+          <StatusPill label={working ? t("Installed") : t("Not on your website yet")} tone={working ? "good" : "pending"} />
           <span className={kit.note}>
             {visited
-              ? <>Last visit {visited}{data.counting ? <> to <strong>{data.counting}</strong></> : null}. Each visit shows in Marketing within a minute.</>
-              : <>Once the line below is on your website, visits show up in Marketing within a minute of someone opening it.</>}
+              ? data.counting
+                ? <T text="Last visit {visited} to <strong>{site}</strong>. Each visit shows in Marketing within a minute." strong={bold} visited={visited} site={data.counting} />
+                : <T text="Last visit {visited}. Each visit shows in Marketing within a minute." visited={visited} />
+              : <>{t("Once the line below is on your website, visits show up in Marketing within a minute of someone opening it.")}</>}
           </span>
         </div>
       </Section>
 
-      <Section id="app-setup" title="Put this line on your website" className={kit.panel}>
-        <p className={kit.text}>It goes on every page, in the part of the page called the head. It loads from your own Crewtavo, uses no cookies and keeps nothing that tells who a visitor is.</p>
-        <CodeRow value={line} name={builder.id === "godaddy" ? "The line for GoDaddy" : "The line to paste"} done="Line copied" />
-        <Field label="Your website is on" className={styles.builder}>
+      <Section id="app-setup" title={t("Put this line on your website")} className={kit.panel}>
+        <p className={kit.text}>{t("It goes on every page, in the part of the page called the head. It loads from your own Crewtavo, uses no cookies and keeps nothing that tells who a visitor is.")}</p>
+        <CodeRow value={line} name={builder.id === "godaddy" ? t("The line for GoDaddy") : t("The line to paste")} done={t("Line copied")} />
+        <Field label={t("Your website is on")} className={styles.builder}>
           <Select className="select" value={builder.id} onChange={(e) => setBuilderId(e.target.value)}>
-            {BUILDERS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+            {BUILDERS.map((b) => <option key={b.id} value={b.id}>{t(b.label)}</option>)}
           </Select>
         </Field>
         {builder.id === "developer" ? (
           <DeveloperSteps line={data.snippet} />
         ) : builder.steps ? (
-          <Steps label={`Steps for ${builder.label}`}>{builder.steps.map((step, i) => <Step key={`${builder.id}-${i}`}>{step}</Step>)}</Steps>
+          <Steps label={t("Steps for {builder}", { builder: t(builder.label) })}>{builder.steps.map((step, i) => <Step key={`${builder.id}-${i}`}>{step}</Step>)}</Steps>
         ) : null}
         {builder.note && <p className={kit.note}>{builder.note}</p>}
       </Section>
 
-      <Section title="Check your website" className={kit.panel}>
-        <p className={kit.note}>After you publish, Crewtavo opens your home page and looks for the line. Once it finds it, only that website's pages count, so a copy of your site somewhere else doesn't add to your numbers.</p>
+      <Section title={t("Check your website")} className={kit.panel}>
+        <p className={kit.note}>{t("After you publish, Crewtavo opens your home page and looks for the line. Once it finds it, only that website's pages count, so a copy of your site somewhere else doesn't add to your numbers.")}</p>
         <form className={styles.check} onSubmit={submit}>
-          <input className="input" type="text" inputMode="url" autoComplete="url" spellCheck={false} placeholder="greenlawn.com" aria-label="Your website's address" value={site} onChange={(e) => { setSite(e.target.value); check.reset(); }} />
-          <Button type="submit" variant={working ? "secondary" : "primary"} icon="refresh" loading={check.isPending}>Check</Button>
+          <input className="input" type="text" inputMode="url" autoComplete="url" spellCheck={false} placeholder="greenlawn.com" aria-label={t("Your website's address")} value={site} onChange={(e) => { setSite(e.target.value); check.reset(); }} />
+          <Button type="submit" variant={working ? "secondary" : "primary"} icon="refresh" loading={check.isPending}>{t("Check", { context: "website" })}</Button>
         </form>
         {check.error && <span className="field-error" role="alert">{(check.error as Error).message}</span>}
         {result && !check.isPending && <CheckResult check={result} />}
@@ -262,8 +276,8 @@ function CheckResult({ check }: { check: WebsiteCheck }) {
   if (check.found) {
     return (
       <div className={styles.status} role="status">
-        <StatusPill label={`Installed on ${host}`} tone="good" />
-        <span className={kit.note}>Checked {timeAgo(check.at)}</span>
+        <StatusPill label={t("Installed on {host}", { host })} tone="good" />
+        <span className={kit.note}>{t("Checked {when}", { when: timeAgo(check.at) })}</span>
       </div>
     );
   }
@@ -271,8 +285,8 @@ function CheckResult({ check }: { check: WebsiteCheck }) {
     <div className="callout callout-warning" role="status">
       <Icon name="alert" size={16} />
       <div className="grow">
-        <div>{check.problem ?? <>The line isn't on {host} yet. Paste it, publish your website, and check again.</>}</div>
-        Checked {timeAgo(check.at)}
+        <div>{check.problem ?? t("The line isn't on {host} yet. Paste it, publish your website, and check again.", { host })}</div>
+        {t("Checked {when}", { when: timeAgo(check.at) })}
       </div>
     </div>
   );

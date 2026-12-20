@@ -320,6 +320,10 @@ describe("the paving flow", () => {
     expect([serviceKind("squares"), serviceKind("roof_squares * 1.1"), serviceKind("roof_sqft * depth_in")]).toEqual(["roof", "roof", "roof"]);
     // Gutters read a plain length: only where Roofing's setup files them says whose they are.
     expect([serviceKind("length_ft", "Seamless gutters", "Gutters"), serviceKind("length_ft", "Crack filling", "Sealcoat and repair"), serviceKind("length_ft", "Crack filling")]).toEqual(["roof", "other", "other"]);
+    // A standard row keeps its preset key through translation and renaming, so a generic length or area still classifies as its own trade's work.
+    expect(serviceKind("length_ft", "Canaletas", "Canaletas", "seamless-gutters")).toBe("roof");
+    expect(serviceKind("area_sqft", "Sellado asfáltico", "Sellado y reparación", "sealcoat")).toBe("seal");
+    expect(serviceKind("area_sqft", "Surface course", "Gutters", "hot-mix-asphalt-surface")).toBe("pave");
     expect(serviceKind(null)).toBe("other");
     expect(usesDepth("asphalt_sqyd * depth_in")).toBe(true);
     expect(usesDepth("stripe_ft")).toBe(false);
@@ -396,6 +400,8 @@ describe("the paving flow", () => {
     expect([stallPricing("ada_stalls"), stallPricing("crack_ft"), stallPricing(null), stallPricing("stripe_ft +")]).toEqual([null, null, null, null]);
     // Mobilization has no formula and is charged once, so the estimate offers it; a per-foot one with no formula has no amount to offer.
     expect(pricedOnce({ formula: null, unit: "ea", category: "Paving" })).toBe(true);
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Pavimentación", preset_key: "mobilization-and-trucking" })).toBe(true);
+    expect(pricedOnce({ formula: null, unit: "ea", category: "Pintura de líneas", preset_key: "stall-striping-per-stall" })).toBe(true);
     expect(pricedOnce({ formula: null, unit: "sq ft", category: "Paving" })).toBe(false);
     expect(pricedOnce({ formula: "wheel_stops", unit: "ea", category: "Curb and site" })).toBe(false);
     // Another trade's flat charge on the same price list stays off a lot's estimate.
@@ -497,6 +503,7 @@ describe("What the calculator prices on a takeoff's estimate", () => {
     expect(pavesAsphalt("asphalt_sqyd * depth_in * 100 / 2000")).toBe(true); // Grade and compact stone base
     expect(pavesAsphalt("overlay_sqft")).toBe(true); // Mill and overlay
     expect(pavesAsphalt("area_sqft")).toBe(true);
+    expect(pavesAsphalt("area_sqft", "Roof coating", "Roof")).toBe(false);
   });
 
   it("leaves the extras to the price list", () => {
@@ -505,5 +512,16 @@ describe("What the calculator prices on a takeoff's estimate", () => {
     }
     expect(pavesAsphalt("asphalt_sqft * 0.28", "Sealcoat")).toBe(false); // an older sealcoat priced off the asphalt
     expect(pavesAsphalt("not a formula (")).toBe(false);
+  });
+});
+
+
+describe("the standard paving services the list offers", () => {
+  it("are known by their preset keys, so a renamed starter service still counts", () => {
+    const page = readFileSync(new URL("../src/features/paving/PavingPage.tsx", import.meta.url), "utf8");
+    const part = page.slice(page.indexOf("function PriceBook("));
+    expect(part).toContain('select("preset_key")');
+    expect(part).toContain("missingPresetServices(services.data, standard)");
+    expect(part).not.toContain("s.name.trim().toLowerCase()");
   });
 });

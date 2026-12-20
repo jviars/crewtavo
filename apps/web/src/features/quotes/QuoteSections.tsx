@@ -21,8 +21,12 @@ import { supabase, unwrap } from "@/lib/api";
 import { can, hasRole, useSession } from "@/lib/session";
 import { readApproval, type ApprovalSection } from "../documents/build";
 import { isSignedQuote, useDocumentTemplate } from "../documents/data";
-import { pickSection, placeLabel, useContractSections } from "../settings/ContractSettings";
+import { pickSection, placeLabel as placeWords, useContractSections } from "../settings/ContractSettings";
 import styles from "./QuoteSections.module.css";
+import { T, t } from "@/lib/i18n";
+
+/** Where a section prints, as Contract terms names it. */
+const placeLabel = (place: string) => t(placeWords(place));
 
 const EDITABLE = ["draft", "sent", "changes_requested"];
 
@@ -103,7 +107,7 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
     },
   });
 
-  const termsLink = managesSettings && <Link to="/settings?tab=contracts">Contract terms</Link>;
+  const termsLink = managesSettings && <Link to="/settings?tab=contracts">{t("Contract terms")}</Link>;
 
   // Signed: what it was signed with, whatever the template and the library say now.
   if (signed) {
@@ -111,21 +115,21 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
     const any = Boolean(kept && (kept.terms || kept.sections.length));
     if (!any && !library.data?.length) return null;
     return (
-      <Section title="Contract" level={level} action={termsLink}>
+      <Section title={t("Contract")} level={level} action={termsLink}>
         <div className={styles.body}>
           {kept && any ? (
             <>
-              <p className={styles.note}>Signed with these. Changing your template or your contract terms doesn't change them.</p>
+              <p className={styles.note}>{t("Signed with these. Changing your template or your contract terms doesn't change them.")}</p>
               <ul className={styles.list}>
-                {kept.terms && <Item title="The terms on your template" meta={placeLabel("signatures")} initials={null} />}
+                {kept.terms && <Item title={t("The terms on your template")} meta={placeLabel("signatures")} initials={null} />}
                 {kept.sections.map((s) => (
-                  <Item key={s.id} title={s.title} meta={placeLabel(s.place)} initials={s.initials ? (s.initialed ? "Initialed by the customer" : "Not initialed") : null} />
+                  <Item key={s.id} title={s.title} meta={placeLabel(s.place)} initials={s.initials ? (s.initialed ? t("Initialed by the customer") : t("Not initialed")) : null} />
                 ))}
               </ul>
             </>
           ) : (
             <p className={styles.note}>
-              {kept ? "It was signed without any contract terms." : "It was approved before its contract was kept with it, so its copy shows the terms on its template as they read now."}
+              {kept ? t("It was signed without any contract terms.") : t("It was approved before its contract was kept with it, so its copy shows the terms on its template as they read now.")}
             </p>
           )}
         </div>
@@ -134,7 +138,7 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
   }
 
   if (library.isPending || isPending) return <SectionSkeleton rows={3} />;
-  if (library.error) return <Section title="Contract" level={level}><ErrorState compact title="Your contract sections couldn't load" error={library.error} onRetry={() => library.refetch()} /></Section>;
+  if (library.error) return <Section title={t("Contract")} level={level}><ErrorState compact title={t("Your contract sections couldn't load")} error={library.error} onRetry={() => library.refetch()} /></Section>;
   const rows = library.data;
   if (!rows.length) return managesSettings ? <ContractTermsTip /> : null;
 
@@ -147,25 +151,25 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
   };
 
   return (
-    <Section title="Contract" level={level} action={termsLink}>
+    <Section title={t("Contract")} level={level} action={termsLink}>
       <div className={styles.body}>
         <div className={styles.group}>
-          <span className={styles.label}>What prints</span>
+          <span className={styles.label}>{t("What prints")}</span>
           {terms || printing.length ? (
             <ul className={styles.list}>
-              {terms && <Item title="The terms on your template" meta={`${placeLabel("signatures")} · Every estimate`} initials={null} />}
+              {terms && <Item title={t("The terms on your template")} meta={t("{place} · Every estimate", { place: placeLabel("signatures") })} initials={null} />}
               {printing.map((s) => (
-                <Item key={s.id} title={s.title} meta={`${placeLabel(s.place)} · ${s.from === "template" ? "Every estimate" : "With this option"}`} initials={s.initials ? "The customer initials it when they sign" : null} />
+                <Item key={s.id} title={s.title} meta={s.from === "template" ? t("{place} · Every estimate", { place: placeLabel(s.place) }) : t("{place} · With this option", { place: placeLabel(s.place) })} initials={s.initials ? t("The customer initials it when they sign") : null} />
               ))}
             </ul>
           ) : (
-            <EmptyState inline title={`Nothing from your template${optionSectionIds ? " or this option" : ""} yet`} />
+            <EmptyState inline title={optionSectionIds ? t("Nothing from your template or this option yet") : t("Nothing from your template yet")} />
           )}
         </div>
         {/* Read only, nothing added for this job is said by its leaving no group. */}
         {(editable ? others.length > 0 : others.some((s) => s.added)) && (
           <div className={`${styles.group} ${editable ? styles.picks : ""}`} role="group" aria-labelledby={addId}>
-            <span className={styles.label} id={addId}>{editable ? "Add for this job" : "Added for this job"}</span>
+            <span className={styles.label} id={addId}>{editable ? t("Add for this job") : t("Added for this job")}</span>
             {editable ? (
               others.map((s) => (
                 <label key={s.id} className="checkbox">
@@ -173,8 +177,7 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
                   <span className={styles.pick}>
                     {s.title}
                     <span className={styles.meta}>
-                      {placeLabel(s.place)}
-                      {s.initials ? " · The customer initials it" : ""}
+                      {s.initials ? t("{place} · The customer initials it", { place: placeLabel(s.place) }) : placeLabel(s.place)}
                     </span>
                   </span>
                 </label>
@@ -182,7 +185,7 @@ export function QuoteSections({ quote, optionSectionIds, approval, onChanged, le
             ) : (
               <ul className={styles.list}>
                 {others.filter((s) => s.added).map((s) => (
-                  <Item key={s.id} title={s.title} meta={placeLabel(s.place)} initials={s.initials ? "The customer initials it when they sign" : null} />
+                  <Item key={s.id} title={s.title} meta={placeLabel(s.place)} initials={s.initials ? t("The customer initials it when they sign") : null} />
                 ))}
               </ul>
             )}
@@ -250,9 +253,9 @@ function ContractTermsTip() {
     <div className={`callout ${styles.setup}`}>
       <Icon name="file" size={16} />
       <span className="grow">
-        Print your own contract terms with your estimates, like payment, your warranty and the right to cancel. <Link to="/settings?tab=contracts">Set them up</Link>
+        <T text="Print your own contract terms with your estimates, like payment, your warranty and the right to cancel. <link>Set them up</link>" link={(s) => <Link to="/settings?tab=contracts">{s}</Link>} />
       </span>
-      <button type="button" className="icon-btn" aria-label="Don't show this again" title="Don't show this again" onClick={() => setShown(false)}>
+      <button type="button" className="icon-btn" aria-label={t("Don't show this again")} title={t("Don't show this again")} onClick={() => setShown(false)}>
         <Icon name="x" size={16} />
       </button>
     </div>

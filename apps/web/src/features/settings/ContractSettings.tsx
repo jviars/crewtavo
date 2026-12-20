@@ -39,6 +39,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { ApiError } from "@/lib/errors";
 import { companyCountry, formatMoneyCents } from "@/lib/format";
+import { msg, T, t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -83,8 +84,8 @@ export function useContractSections() {
 
 /** Where a section prints, as the business picks it. */
 export const PLACES: ReadonlyArray<{ id: ContractPlace; label: string }> = [
-  { id: "signatures", label: "Above the signatures" },
-  { id: "terms", label: "On the terms pages" },
+  { id: "signatures", label: msg("Above the signatures") },
+  { id: "terms", label: msg("On the terms pages") },
 ];
 
 export const placeLabel = (place: string) => (place === "signatures" ? PLACES[0]!.label : PLACES[1]!.label);
@@ -250,10 +251,10 @@ export function contractPreview(input: {
 
 /** The template editor's line for its Contract part: how many sections, then the terms' first line. */
 export function contractSummary(terms: string, estimates: number, invoices: number): string {
-  const count = (n: number) => `${n} section${n === 1 ? "" : "s"}`;
-  const sections = estimates && invoices ? `${count(estimates)} on estimates, ${invoices} on invoices` : estimates ? `${count(estimates)} on estimates` : invoices ? `${count(invoices)} on invoices` : null;
+  const count = (n: number) => t.plural(n, { one: "{count} section", other: "{count} sections" });
+  const sections = estimates && invoices ? t("{estimates} on estimates, {invoices} on invoices", { estimates: count(estimates), invoices }) : estimates ? t("{sections} on estimates", { sections: count(estimates) }) : invoices ? t("{sections} on invoices", { sections: count(invoices) }) : null;
   const words = terms.trim().split("\n")[0]?.trim() || null;
-  return [sections, words].filter(Boolean).join(" · ") || "Nothing printed above the signatures";
+  return [sections, words].filter(Boolean).join(" · ") || t("Nothing printed above the signatures");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -294,7 +295,7 @@ export function ContractSettings() {
   const addStarters = useMutation({
     mutationFn: async () => unwrap(await supabase().from("contract_sections").insert(starterRows(company.trade_preset, company.id, nextSort(sections.data ?? []), lateFeeLineOf(company.settings)))),
     onSuccess: () => {
-      toast.success("Example sections added", { description: "Change them to fit your business." });
+      toast.success(t("Example sections added"), { description: t("Change them to fit your business.") });
       return refresh();
     },
   });
@@ -304,7 +305,7 @@ export function ContractSettings() {
     mutationFn: async (starter: { title: string; body: string; place: ContractPlace; initials: boolean }) =>
       unwrap(await supabase().from("contract_sections").insert({ company_id: company.id, title: starter.title, body: starter.body, place: starter.place, initials: starter.initials, sort: nextSort(sections.data ?? []) })),
     onSuccess: () => {
-      toast.success("Example section added", { description: "Change it to fit your business." });
+      toast.success(t("Example section added"), { description: t("Change it to fit your business.") });
       return refresh();
     },
   });
@@ -320,7 +321,7 @@ export function ContractSettings() {
         const packages = unwrap(await supabase().from("roof_packages").select("id, section_ids").eq("company_id", company.id));
         await Promise.all(packagesInOrder(packages, next).map(async (p) => unwrap(await supabase().from("roof_packages").update({ section_ids: p.section_ids }).eq("id", p.id))));
       } catch (error) {
-        throw new TemplatesBehind("The section moved, but your document styles or packages still print the old order. Moving any section again puts them in order.", error instanceof ApiError ? error.status : 500);
+        throw new TemplatesBehind(t("The section moved, but your document styles or packages still print the old order. Moving any section again puts them in order."), error instanceof ApiError ? error.status : 500);
       }
     },
     // The list moves straight away, and back if its new order can't be saved.
@@ -350,7 +351,7 @@ export function ContractSettings() {
 
   if (sections.isPending) {
     return (
-      <Loading label="Loading your contract terms">
+      <Loading label={t("Loading your contract terms")}>
         <SectionSkeleton rows={5} />
       </Loading>
     );
@@ -370,7 +371,7 @@ export function ContractSettings() {
   // Gone at once, with Undo. Signed estimates keep the words they were signed with either way.
   const removeRow = (row: ContractSectionRow) =>
     undoable({
-      title: "Section deleted",
+      title: t("Section deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData<ContractSectionRow[]>(key, (old) => old?.filter((r) => r.id !== row.id));
@@ -385,45 +386,45 @@ export function ContractSettings() {
         <SettingsActions>
           {missing.length > 0 && (
             <Menu
-              label="Add an example section"
-              title="Add an example"
+              label={t("Add an example section")}
+              title={t("Add an example")}
               triggerClassName="btn"
-              trigger={<><Icon name="file" size={16} />Add an example</>}
+              trigger={<><Icon name="file" size={16} />{t("Add an example")}</>}
               items={missing.map((s) => ({ label: s.title, disabled: addStarter.isPending, onSelect: () => addStarter.mutate(s) }))}
             />
           )}
-          <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>Add a section</Button>
+          <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>{t("Add a section")}</Button>
         </SettingsActions>
       )}
 
       <div className={styles.intro}>
         <p>
           {canEdit ? (
-            <>Pick the ones every estimate and invoice prints in <Link to="/settings?tab=templates">Settings → Document style</Link>, which prints them in this order. </>
+            <T text="Pick the ones every estimate and invoice prints in <style>Settings → Document style</style>, which prints them in this order." style={(s) => <Link to="/settings?tab=templates">{s}</Link>} />
           ) : (
-            "Your document style picks the ones every estimate and invoice prints, and prints them in this order. "
-          )}
-          A package can bring its own and a quote can add more for one job; those come after the style's.
+            t("Your document style picks the ones every estimate and invoice prints, and prints them in this order.")
+          )}{" "}
+          {t("A package can bring its own and a quote can add more for one job; those come after the style's.")}
         </p>
       </div>
 
       {!canEdit && (
         <div className="callout">
           <Icon name="lock" size={16} />
-          <span className="grow">Only people in the office who manage Settings can change these.</span>
+          <span className="grow">{t("Only people in the office who manage Settings can change these.")}</span>
         </div>
       )}
 
       {canEdit && examples.size > 0 && (
         <div className="callout callout-info">
           <Icon name="info" size={16} />
-          <span className="grow">{STARTER_NOTE}</span>
+          <span className="grow">{t(STARTER_NOTE)}</span>
         </div>
       )}
 
       {rows.length ? (
-        <Section level={3} title="Sections, in the order they print" count={rows.length} flush>
-          <ol className={styles.list} ref={listRef} aria-label="Contract sections, in order">
+        <Section level={3} title={t("Sections, in the order they print")} count={rows.length} flush>
+          <ol className={styles.list} ref={listRef} aria-label={t("Contract sections, in order")}>
             {rows.map((row, i) => (
               <SectionRow
                 key={row.id}
@@ -447,21 +448,21 @@ export function ContractSettings() {
           <EmptyState
             inline
             icon="file"
-            title="No contract sections yet"
+            title={t("No contract sections yet")}
             action={
               <>
-                <Button loading={addStarters.isPending} onClick={() => addStarters.mutate()}>Add example sections</Button>
-                <Button variant="ghost" onClick={() => setEditing("new")}>Write your own</Button>
+                <Button loading={addStarters.isPending} onClick={() => addStarters.mutate()}>{t("Add example sections")}</Button>
+                <Button variant="ghost" onClick={() => setEditing("new")}>{t("Write your own")}</Button>
               </>
             }
           />
           <p className={styles.starterNote}>
             <Icon name="info" size={14} />
-            {STARTER_NOTE}
+            {t(STARTER_NOTE)}
           </p>
         </div>
       ) : (
-        <EmptyState inline icon="file" title="No contract sections yet">Someone in the office who manages Settings can add them here.</EmptyState>
+        <EmptyState inline icon="file" title={t("No contract sections yet")}>{t("Someone in the office who manages Settings can add them here.")}</EmptyState>
       )}
 
       {editing && <SectionDialog section={editing === "new" ? null : editing} sort={nextSort(rows)} onClose={() => setEditing(null)} />}
@@ -493,23 +494,23 @@ function SectionRow({ row, number, example, canEdit, first, last, moving, arrowI
     <>
       <strong className={styles.title}>{row.title}</strong>
       <span id={metaId} className={styles.meta}>
-        <span>{placeLabel(row.place)}</span>
+        <span>{t(placeLabel(row.place))}</span>
         {row.initials && (
           <span className={styles.initials}>
             <Icon name="pen" size={12} />
-            The customer initials it
+            {t("The customer initials it")}
           </span>
         )}
-        {example && <span className={styles.example}>Example</span>}
+        {example && <span className={styles.example}>{t("Example")}</span>}
       </span>
-      <span className={styles.snippet}>{snippet || "No words yet."}</span>
+      <span className={styles.snippet}>{snippet || t("No words yet.")}</span>
     </>
   );
   return (
     <li className={styles.row}>
       <span className={styles.number} aria-hidden="true">{number}.</span>
       {canEdit ? (
-        <button type="button" className={styles.open} aria-label={`Edit “${row.title}”`} aria-describedby={metaId} onClick={onEdit}>
+        <button type="button" className={styles.open} aria-label={t("Edit “{title}”", { title: row.title })} aria-describedby={metaId} onClick={onEdit}>
           {words}
         </button>
       ) : (
@@ -517,18 +518,18 @@ function SectionRow({ row, number, example, canEdit, first, last, moving, arrowI
       )}
       {canEdit && (
         <div className={styles.actions}>
-          <Button size="sm" variant="ghost" icon="chevronUp" className={styles.arrow} id={arrowIds[0]} aria-label={`Move “${row.title}” up`} disabled={first} aria-disabled={moving || undefined} onClick={() => onMove(-1)} />
-          <Button size="sm" variant="ghost" icon="chevronDown" className={styles.arrow} id={arrowIds[1]} aria-label={`Move “${row.title}” down`} disabled={last} aria-disabled={moving || undefined} onClick={() => onMove(1)} />
+          <Button size="sm" variant="ghost" icon="chevronUp" className={styles.arrow} id={arrowIds[0]} aria-label={t("Move “{title}” up", { title: row.title })} disabled={first} aria-disabled={moving || undefined} onClick={() => onMove(-1)} />
+          <Button size="sm" variant="ghost" icon="chevronDown" className={styles.arrow} id={arrowIds[1]} aria-label={t("Move “{title}” down", { title: row.title })} disabled={last} aria-disabled={moving || undefined} onClick={() => onMove(1)} />
           <Menu
-            label={`More for “${row.title}”`}
+            label={t("More for “{title}”", { title: row.title })}
             title={row.title}
             triggerClassName="btn btn-sm btn-ghost btn-icon"
             items={[
-              { label: "Edit", icon: "edit", kbd: "E", onSelect: onEdit },
-              { label: "Move up", icon: "chevronUp", hidden: first, disabled: moving, onSelect: () => onMove(-1) },
-              { label: "Move down", icon: "chevronDown", hidden: last, disabled: moving, onSelect: () => onMove(1) },
+              { label: t("Edit"), icon: "edit", kbd: "E", onSelect: onEdit },
+              { label: t("Move up"), icon: "chevronUp", hidden: first, disabled: moving, onSelect: () => onMove(-1) },
+              { label: t("Move down"), icon: "chevronDown", hidden: last, disabled: moving, onSelect: () => onMove(1) },
               { separator: true },
-              { label: "Delete section", icon: "trash", danger: true, onSelect: onRemove },
+              { label: t("Delete section"), icon: "trash", danger: true, onSelect: onRemove },
             ]}
           />
         </div>
@@ -553,7 +554,7 @@ function SectionDialog({ section, sort, onClose }: { section: ContractSectionRow
     title !== (section?.title ?? "") || body !== (section?.body ?? "") || place !== (section?.place === "signatures" ? "signatures" : "terms") || initials !== (section?.initials ?? false);
 
   const save = useMutation({
-    meta: { inline: true, success: section ? "Section saved" : "Section added" },
+    meta: { inline: true, success: section ? t("Section saved") : t("Section added") },
     mutationFn: async () => {
       const fields = { title: clean, body, place, initials };
       if (section) unwrap(await supabase().from("contract_sections").update(fields).eq("id", section.id));
@@ -567,11 +568,11 @@ function SectionDialog({ section, sort, onClose }: { section: ContractSectionRow
 
   /** Closing with changes that aren't saved asks first. */
   const close = async () => {
-    if (!dirty || (await confirm({ title: "Discard your changes?", body: "The changes you made to this section aren't saved.", confirmLabel: "Discard changes", danger: true }))) onClose();
+    if (!dirty || (await confirm({ title: t("Discard your changes?"), body: t("The changes you made to this section aren't saved."), confirmLabel: t("Discard changes"), danger: true }))) onClose();
   };
 
   return (
-    <Dialog open onClose={() => void close()} title={section ? "Edit section" : "New section"} description="Fill-ins like {Customer name} are filled in for each estimate." size="lg">
+    <Dialog open onClose={() => void close()} title={section ? t("Edit section") : t("New section")} description={t("Fill-ins like {Customer name} are filled in for each estimate.")} size="lg">
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -579,18 +580,18 @@ function SectionDialog({ section, sort, onClose }: { section: ContractSectionRow
           if (clean && !tooLong) save.mutate();
         }}
       >
-        <Field label="Title" error={titleTouched && !clean ? "Give the section a title." : null} hint="Printed above its words, like “Payment” or “Your right to cancel”.">
+        <Field label={t("Title")} error={titleTouched && !clean ? t("Give the section a title.") : null} hint={t("Printed above its words, like “Payment” or “Your right to cancel”.")}>
           <input className="input" value={title} maxLength={CONTRACT_LIMITS.title} onChange={(e) => setTitle(e.target.value)} onBlur={() => setTitleTouched(true)} />
         </Field>
         <Field
-          label="Words"
-          error={tooLong ? "That's more than one section can hold. Split it into two sections." : null}
-          hint="{Option} and {Warranty} come from the option the customer picks, or the package the estimate was priced from. Without either, they're blank."
+          label={t("Words")}
+          error={tooLong ? t("That's more than one section can hold. Split it into two sections.") : null}
+          hint={t("{Option} and {Warranty} come from the option the customer picks, or the package the estimate was priced from. Without either, they're blank.", { Option: "{Option}", Warranty: "{Warranty}" })}
         >
           <div className={styles.editor}>
             <Suspense
               fallback={
-                <Loading label="Loading the editor">
+                <Loading label={t("Loading the editor")}>
                   <Skeleton height={226} radius={12} />
                 </Loading>
               }
@@ -599,8 +600,8 @@ function SectionDialog({ section, sort, onClose }: { section: ContractSectionRow
                 mode="contract"
                 fillIns={FILL_INS}
                 initialHtml={section?.body ?? ""}
-                label="The section's words"
-                placeholder="Write it the way you'd say it to the customer…"
+                label={t("The section's words")}
+                placeholder={t("Write it the way you'd say it to the customer…")}
                 minHeight={180}
                 // Words, a table or a divider; an empty editor saves nothing.
                 onChange={(html, text) => setBody(text || /<(table|hr)\b/i.test(html) ? html : "")}
@@ -609,25 +610,25 @@ function SectionDialog({ section, sort, onClose }: { section: ContractSectionRow
           </div>
         </Field>
         <div className={styles.group}>
-          <span className={styles.label} id={placeId}>Where it prints</span>
+          <span className={styles.label} id={placeId}>{t("Where it prints")}</span>
           <div className="segmented" role="group" aria-labelledby={placeId} style={{ justifySelf: "start" }}>
             {PLACES.map((p) => (
-              <button key={p.id} type="button" aria-pressed={place === p.id} onClick={() => setPlace(p.id)}>{p.label}</button>
+              <button key={p.id} type="button" aria-pressed={place === p.id} onClick={() => setPlace(p.id)}>{t(p.label)}</button>
             ))}
           </div>
           <span className="set-note">
             {place === "signatures"
-              ? "Right above where the customer signs, for what they must read first."
-              : "On the pages after the estimate, under “Terms and conditions”."}{" "}
-            Invoices print every section after their totals.
+              ? t("Right above where the customer signs, for what they must read first.")
+              : t("On the pages after the estimate, under “Terms and conditions”.")}{" "}
+            {t("Invoices print every section after their totals.")}
           </span>
         </div>
         {/* On its own, with no hairline under it: the dialog's footer has its own. */}
-        <SwitchRow label="The customer initials this section" checked={initials} onChange={setInitials} />
+        <SwitchRow label={t("The customer initials this section")} checked={initials} onChange={setInitials} />
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={() => void close()}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending} disabled={tooLong}>{section ? "Save section" : "Add section"}</Button>
+          <Button onClick={() => void close()}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending} disabled={tooLong}>{section ? t("Save section") : t("Add section")}</Button>
         </div>
       </form>
     </Dialog>

@@ -30,7 +30,7 @@ import { formatMoneyCents, formatNumber } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
 import { AbcPicture } from "../../materials/AbcPicture";
-import { CATALOG_CATEGORIES, priceKey, uomWord, useAllMaterials, useCardLooks, useCardPrices, useSupplier, type CardPrice, type CatalogCategory, type CatalogItem, type ServiceMaterial, type Supplier, type UsualItem } from "../../materials/data";
+import { CATALOG_CATEGORIES, materialNoteText, priceKey, supplierUnitName, uomWord, useAllMaterials, useCardLooks, useCardPrices, useSupplier, type CardPrice, type CatalogCategory, type CatalogItem, type ServiceMaterial, type Supplier, type UsualItem } from "../../materials/data";
 import { canSeePackages, usePriceList, useRoofPackages } from "../packages";
 import { isRoofingCompany } from "../data";
 import { RoofingNotInstalled } from "../RoofingPage";
@@ -38,6 +38,8 @@ import { RoofingTabs } from "../RoofingTabs";
 import { CatalogItemDialog } from "./CatalogItemDialog";
 import styles from "./catalog.module.css";
 import { YourMaterials } from "./YourMaterials";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { getLocale, t } from "@/lib/i18n";
 
 export function RoofCatalogPage() {
   const session = useSession();
@@ -46,20 +48,20 @@ export function RoofCatalogPage() {
   const header = (
     <>
       <PageHeader
-        title="Roofing"
-        documentTitle="Catalog"
-        lede={<span className="hide-mobile">ABC Supply's catalog at your branch, at your prices. Find what you buy, see its colors and sizes, and put it in your price list.</span>}
+        title={t("Roofing")}
+        documentTitle={t("Catalog")}
+        lede={<span className="hide-mobile">{t("ABC Supply's catalog at your branch, at your prices. Find what you buy, see its colors and sizes, and put it in your price list.")}</span>}
       />
       <RoofingTabs />
     </>
   );
   if (!isRoofingCompany(session.company)) return <RoofingNotInstalled />;
-  if (!canSeePackages(session)) return <NoAccess title="Roofing" />;
+  if (!canSeePackages(session)) return <NoAccess title={t("Roofing")} />;
   if (supplier.isPending) {
     return (
       <>
         {header}
-        <Loading className={styles.layout} label="Loading the catalog">
+        <Loading className={styles.layout} label={t("Loading the catalog")}>
           <div className={styles.nav}>
             {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height={12} width={`${60 + ((i * 17) % 30)}%`} style={{ margin: "10px 8px" }} />)}
           </div>
@@ -76,10 +78,10 @@ export function RoofCatalogPage() {
     return (
       <>
         {header}
-        <EmptyState icon="truck" title="Connect ABC Supply to see its catalog" action={canOpenApps && <Link className="btn btn-primary" to="/apps/abc_supply">Set up ABC Supply</Link>}>
+        <EmptyState icon="truck" title={t("Connect ABC Supply to see its catalog")} action={canOpenApps && <Link className="btn btn-primary" to="/apps/abc_supply">{t("Set up ABC Supply")}</Link>}>
           {canOpenApps
-            ? "Once your ABC Supply account is connected, its catalog shows here at your branch's prices, with what you buy most up front."
-            : "An owner or admin can connect your ABC Supply account in Apps. Its catalog then shows here at your branch's prices."}
+            ? t("Once your ABC Supply account is connected, its catalog shows here at your branch's prices, with what you buy most up front.")
+            : t("An owner or admin can connect your ABC Supply account in Apps. Its catalog then shows here at your branch's prices.")}
         </EmptyState>
       </>
     );
@@ -93,7 +95,7 @@ export function RoofCatalogPage() {
 }
 
 /** Where the catalog's items are, in words: "ABC Supply - Madison, WI". Branch names mostly say ABC already. */
-const branchLabel = (supplier: Supplier) => (/abc/i.test(supplier.branch_name) ? supplier.branch_name : `ABC Supply, ${supplier.branch_name}`);
+const branchLabel = (supplier: Supplier) => (/abc/i.test(supplier.branch_name) ? supplier.branch_name : t("ABC Supply, {branch}", { branch: supplier.branch_name }));
 
 function Catalog({ supplier }: { supplier: Supplier }) {
   const session = useSession();
@@ -143,12 +145,12 @@ function Catalog({ supplier }: { supplier: Supplier }) {
 
   return (
     <div className={styles.layout}>
-      <nav ref={navRef} className={styles.nav} aria-label="Catalog">
-        <NavItem current={view === "usual"} icon="star" onClick={() => go({ view: "usual" })}>What you usually buy</NavItem>
-        <NavItem current={view === "yours"} icon="list" badge={flagged} onClick={() => go({ view: "yours" })}>Your materials</NavItem>
-        <span className={styles.navTitle}>Categories</span>
+      <nav ref={navRef} className={styles.nav} aria-label={t("Catalog")}>
+        <NavItem current={view === "usual"} icon="star" onClick={() => go({ view: "usual" })}>{t("What you usually buy")}</NavItem>
+        <NavItem current={view === "yours"} icon="list" badge={flagged} onClick={() => go({ view: "yours" })}>{t("Your materials")}</NavItem>
+        <span className={styles.navTitle}>{t("Categories")}</span>
         {CATALOG_CATEGORIES.map((c) => (
-          <NavItem key={c.key} current={view === c.key} icon={c.icon} onClick={() => go({ view: c.key })}>{c.name}</NavItem>
+          <NavItem key={c.key} current={view === c.key} icon={c.icon} onClick={() => go({ view: c.key })}>{t(c.name)}</NavItem>
         ))}
       </nav>
 
@@ -157,13 +159,13 @@ function Catalog({ supplier }: { supplier: Supplier }) {
           <SearchBox query={view === "search" ? query : ""} onSearch={(text) => (text ? setParams({ view: "search", q: text }, { replace: view === "search" }) : view === "search" && go({ view: "usual" }))} />
           <span className={styles.where}>
             <Icon name="truck" size={14} />
-            Your prices at {branchLabel(supplier)}{supplier.environment === "sandbox" ? " (ABC's sandbox test prices)" : ""}
+            {supplier.environment === "sandbox" ? t("Your prices at {branch} (ABC's sandbox test prices)", { branch: branchLabel(supplier) }) : t("Your prices at {branch}", { branch: branchLabel(supplier) })}
           </span>
         </div>
         {supplier.status === "error" && (
           <div className={`callout callout-danger ${styles.barError}`} role="alert">
             <Icon name="alert" size={16} />
-            <div className="grow">{supplier.last_error ?? "ABC Supply needs attention."} The catalog may not answer until it's fixed in Apps.</div>
+            <div className="grow">{supplier.last_error ? translateError(getLocale(), supplier.last_error) : t("ABC Supply needs attention.")} {t("The catalog may not answer until it's fixed in Apps.")}</div>
           </div>
         )}
 
@@ -172,7 +174,7 @@ function Catalog({ supplier }: { supplier: Supplier }) {
         ) : view === "search" && query.length >= 2 ? (
           <Results key={`q:${query}`} query={query} title={`“${query}”`} usedIn={usedIn} onOpen={open} />
         ) : category ? (
-          <Results key={category.key} query={category.search} title={category.name} icon={category.icon} usedIn={usedIn} onOpen={open} />
+          <Results key={category.key} query={category.search} title={t(category.name)} icon={category.icon} usedIn={usedIn} onOpen={open} />
         ) : (
           <Usual usedIn={usedIn} onOpen={open} onCategory={(c) => go({ view: c.key })} />
         )}
@@ -201,7 +203,7 @@ function NavItem({ current, icon, badge, onClick, children }: { current: boolean
     <button type="button" className={styles.navItem} aria-current={current ? "true" : undefined} onClick={onClick}>
       <Icon name={icon} size={16} />
       <span>{children}</span>
-      {badge ? <span className={styles.navBadge} aria-label={`${badge} ${badge === 1 ? "needs" : "need"} a look`}>{badge}</span> : null}
+      {badge ? <span className={styles.navBadge} aria-label={t.plural(badge, { one: "{count} needs a look", other: "{count} need a look" }, { count: badge })}>{badge}</span> : null}
     </button>
   );
 }
@@ -220,7 +222,7 @@ function SearchBox({ query, onSearch }: { query: string; onSearch: (text: string
     return () => clearTimeout(wait);
   }, [text, query]);
   return (
-    <SearchField value={text} onChange={setText} placeholder="Search brand, product, color or item #" label="Search ABC Supply's catalog" />
+    <SearchField value={text} onChange={setText} placeholder={t("Search brand, product, color or item #")} label={t("Search ABC Supply's catalog")} />
   );
 }
 
@@ -229,10 +231,10 @@ function SearchBox({ query, onSearch }: { query: string; onSearch: (text: string
  * then the price, or ABC's reason there's none.
  */
 function priceOf(prices: { data?: Record<string, CardPrice>; isError: boolean; isFetching: boolean }, item: { item_number: string; uom: string }): { price: number | null | undefined; note: string | null } {
-  if (prices.isError && !prices.isFetching) return { price: null, note: "Couldn't get today's price." };
+  if (prices.isError && !prices.isFetching) return { price: null, note: t("Couldn't get today's price.") };
   if (!prices.data) return { price: undefined, note: null };
   const found = prices.data[priceKey(item)];
-  return { price: found?.unit_price ?? null, note: found?.note ?? null };
+  return { price: found?.unit_price ?? null, note: materialNoteText(found?.note) ?? null };
 }
 
 /** True once `waiting` has lasted `ms`. */
@@ -257,8 +259,8 @@ function PricesNote({ prices }: { prices: ReturnType<typeof useCardPrices> }) {
     return (
       <div className="callout callout-warning" role="alert">
         <Icon name="alert" size={16} />
-        <div className="grow">Today's prices didn't come. {errorMessage(prices.error)}</div>
-        <button type="button" className="btn btn-sm" onClick={() => prices.refetch()}><Icon name="refresh" size={14} />Try again</button>
+        <div className="grow">{t("Today's prices didn't come.")} {errorMessage(prices.error)}</div>
+        <button type="button" className="btn btn-sm" onClick={() => prices.refetch()}><Icon name="refresh" size={14} />{t("Try again")}</button>
       </div>
     );
   }
@@ -266,7 +268,7 @@ function PricesNote({ prices }: { prices: ReturnType<typeof useCardPrices> }) {
   return (
     <div className="callout" role="status">
       <Icon name="clock" size={16} />
-      <div className="grow">ABC Supply is slow to send prices right now. Still asking…</div>
+      <div className="grow">{t("ABC Supply is slow to send prices right now. Still asking…")}</div>
     </div>
   );
 }
@@ -296,9 +298,9 @@ function Card({ item, eyebrow, price, unit, note, used, icon, onOpen }: {
         ) : price !== null ? (
           <span className={styles.price}>{formatMoneyCents(price)} <small>/ {unit.toLowerCase()}</small></span>
         ) : (
-          <span className={styles.noPrice}>{note ?? "No price"}</span>
+          <span className={styles.noPrice}>{note ?? t("No price")}</span>
         )}
-        {used && <span className={styles.used}><Icon name="check" size={12} bold />In your price list</span>}
+        {used && <span className={styles.used}><Icon name="check" size={12} bold />{t("In your price list")}</span>}
       </span>
     </button>
   );
@@ -313,7 +315,7 @@ const CardsSkeleton = () => (
   </div>
 );
 const CardsLoading = () => (
-  <Loading label="Asking ABC Supply">
+  <Loading label={t("Asking ABC Supply")}>
     <CardsSkeleton />
   </Loading>
 );
@@ -331,7 +333,7 @@ function PickMenu({ label, all, icon, options, value, onChange }: { label: strin
   return (
     <Menu
       items={items}
-      label={`${label}: ${value ?? all}`}
+      label={t("{label}: {value}", { label, value: value ?? all })}
       title={label}
       align="end"
       triggerClassName={`btn ${styles.pick}`}
@@ -375,13 +377,13 @@ function Results({ query, title, icon, usedIn, onOpen }: { query: string; title:
       action={
         kinds.length > 1 || brands.length > 1 ? (
           <>
-            {kinds.length > 1 && <PickMenu label="Type" all="All types" icon="filter" options={kinds} value={kind} onChange={(k) => { setKind(k); setBrand(null); }} />}
-            {brands.length > 1 && <PickMenu label="Brand" all="All brands" icon="tag" options={brands} value={brand} onChange={setBrand} />}
+            {kinds.length > 1 && <PickMenu label={t("Type")} all={t("All types")} icon="filter" options={kinds} value={kind} onChange={(k) => { setKind(k); setBrand(null); }} />}
+            {brands.length > 1 && <PickMenu label={t("Brand")} all={t("All brands")} icon="tag" options={brands} value={brand} onChange={setBrand} />}
           </>
         ) : undefined
       }
     >
-      <p className={styles.lede}>{results.data ? `${shown.length} ${shown.length === 1 ? "item" : "items"} at ${results.data.branch_name}` : "Asking ABC Supply…"}</p>
+      <p className={styles.lede}>{results.data ? t.plural(shown.length, { one: "{count} item at {branch}", other: "{count} items at {branch}" }, { count: shown.length, branch: results.data.branch_name }) : t("Asking ABC Supply…")}</p>
       <div className={styles.stack}>
         {shown.length > 0 && <PricesNote prices={prices} />}
         {results.isPending ? (
@@ -389,18 +391,18 @@ function Results({ query, title, icon, usedIn, onOpen }: { query: string; title:
         ) : results.error ? (
           <ErrorState error={results.error} onRetry={() => results.refetch()} />
         ) : !shown.length ? (
-          <EmptyState inline title="Nothing at your branch matches">Try fewer words, the brand's name, or an ABC item number.</EmptyState>
+          <EmptyState inline title={t("Nothing at your branch matches")}>{t("Try fewer words, the brand's name, or an ABC item number.")}</EmptyState>
         ) : (
           <div ref={gridRef} className={styles.grid}>
             {shown.map((item) => {
-              const { price, note } = item.dimensional ? { price: null, note: "Pick a length to see its price." } : priceOf(prices, item);
+              const { price, note } = item.dimensional ? { price: null, note: t("Pick a length to see its price.") } : priceOf(prices, item);
               return (
                 <Card
                   key={item.item_number}
                   item={item}
                   eyebrow={[item.brand, item.kind].filter(Boolean).join(" · ") || null}
                   price={price}
-                  unit={item.uoms.find((u) => u.code === item.uom)?.name ?? uomWord(item.uom)}
+                  unit={supplierUnitName(item.uoms.find((u) => u.code === item.uom)?.name ?? uomWord(item.uom))}
                   note={note}
                   used={usedIn.has(item.item_number)}
                   icon={icon}
@@ -428,8 +430,8 @@ function Usual({ usedIn, onOpen, onCategory }: { usedIn: Map<string, ServiceMate
   const prices = useCardPrices(items);
   const looks = useCardLooks(items.map((i) => i.item_number));
   return (
-    <Section title="What you usually buy" count={usual.data && items.length ? items.length : undefined}>
-      <p className={styles.lede}>From ABC's record of your account's invoices, most often first, at today's prices.</p>
+    <Section title={t("What you usually buy")} count={usual.data && items.length ? items.length : undefined}>
+      <p className={styles.lede}>{t("From ABC's record of your account's invoices, most often first, at today's prices.")}</p>
       <div className={styles.stack}>
         {items.length > 0 && <PricesNote prices={prices} />}
         {usual.isPending ? (
@@ -445,9 +447,9 @@ function Usual({ usedIn, onOpen, onCategory }: { usedIn: Map<string, ServiceMate
                 <Card
                   key={item.item_number}
                   item={{ ...item, image: look?.image, color: look?.color }}
-                  eyebrow={item.at_branch === false ? "Not at your branch" : item.count ? `On ${formatNumber(item.count)} ${item.count === 1 ? "invoice" : "invoices"} lately` : null}
+                  eyebrow={item.at_branch === false ? t("Not at your branch") : item.count ? t.plural(item.count, { one: "On {count} invoice lately", other: "On {count} invoices lately" }, { count: formatNumber(item.count) }) : null}
                   price={price}
-                  unit={item.uom_name ?? uomWord(item.uom)}
+                  unit={supplierUnitName(item.uom_name ?? uomWord(item.uom))}
                   note={note}
                   used={usedIn.has(item.item_number)}
                   onOpen={() => onOpen(item.item_number, { item_number: item.item_number, name: item.name, image: look?.image, color: look?.color, brand: look?.brand })}
@@ -459,14 +461,14 @@ function Usual({ usedIn, onOpen, onCategory }: { usedIn: Map<string, ServiceMate
           <>
             <div className="callout" role="note">
               <Icon name="info" size={16} />
-              <div className="grow">{usual.data?.note ?? "Nothing yet."}</div>
+              <div className="grow">{usual.data?.note ? translateError(getLocale(), usual.data.note) : t("Nothing yet.")}</div>
             </div>
-            <Section title="Start from a category" level={3}>
+            <Section title={t("Start from a category")} level={3}>
               <div className={styles.tiles}>
                 {CATALOG_CATEGORIES.map((c) => (
                   <button key={c.key} type="button" className={styles.tile} onClick={() => onCategory(c)}>
                     <Icon name={c.icon} size={18} />
-                    {c.name}
+                    {t(c.name)}
                   </button>
                 ))}
               </div>

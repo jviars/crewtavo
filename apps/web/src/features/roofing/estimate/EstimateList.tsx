@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { formatNumber } from "@/lib/format";
+import { msg, T, t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { takeoffVariables, type TakeoffRow } from "../../paving/data";
 import { layersOf } from "../data";
@@ -27,7 +28,8 @@ import { counts, destinationText, estimateRows, isExtraLayerService, isPendingLi
 import type { EstimateLine, EstimateQuote, EstimateService, QuickAddService } from "./types";
 import styles from "./estimate.module.css";
 
-const TAGS: Record<RowTag, string> = { added: "Added", changed: "Changed", removed: "Taken off" };
+/** A line's tag, shown with t(); ChangeList says the same words. */
+const TAGS: Record<RowTag, string> = { added: msg("Added", "estimate line"), changed: msg("Changed", "estimate line"), removed: msg("Taken off", "estimate line") };
 /** Whole dollars, or cents when there are some, as money() writes it. */
 const amountFormat = (n: number) => (toCents(n) % 100 === 0 ? MONEY : MONEY_CENTS);
 
@@ -75,9 +77,11 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
   const [place, setPlace] = useState<LinePlace | null>(null);
   const picks = place ?? view?.picks ?? "every";
   const vars = useMemo(() => (takeoff ? takeoffVariables(takeoff, null) : null), [takeoff]);
+  const language = t.locale;
   const { roof, other } = useMemo(
-    () =>
-      estimateRows(quote.lines, {
+    () => {
+      void language;
+      return estimateRows(quote.lines, {
         changes,
         rangeLines: quote.range_lines,
         added: editor?.added,
@@ -85,8 +89,9 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
         removed: editor?.removed,
         wastePct: takeoff ? Number(takeoff.waste_pct) : null,
         optionId,
-      }),
-    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId],
+      });
+    },
+    [quote.lines, quote.range_lines, changes, editor?.added, editor?.changed, editor?.removed, takeoff, optionId, language],
   );
   const onEstimate = useMemo(() => new Set(quote.lines.filter((l) => counts(l, optionId)).flatMap((l) => (l.service_id ? [l.service_id] : []))), [quote.lines, optionId]);
   const chips = quickAdds.filter((s) => !onEstimate.has(s.id));
@@ -101,28 +106,36 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
   const extraLine = extraLayer ? quote.lines.find((l) => l.service_id === extraLayer.id && counts(l, optionId)) ?? null : null;
   const moreLayer = (row: EstimateRow): MoreStep | null => {
     if (!editor || !extraLayer || row.kind !== "layers" || !row.line || row.line.service_id === extraLayer.id) return null;
-    if (extraLine) return { label: "One more layer", enabled: 1 + layersOf(extraLine.formula) < MAX_LAYERS, run: () => editor.inc(extraLine) };
-    return { label: `Add ${extraLayer.name}, ${quickAddPrice(extraLayer, vars)}`, enabled: !editor.adding.includes(extraLayer.id), run: () => editor.addService(extraLayer, extraLayer.quantity, whereTo(extraLayer, "quick")) };
+    if (extraLine) return { label: t("One more layer"), enabled: 1 + layersOf(extraLine.formula) < MAX_LAYERS, run: () => editor.inc(extraLine) };
+    return { label: t("Add {name}, {price}", { name: extraLayer.name, price: quickAddPrice(extraLayer, vars) }), enabled: !editor.adding.includes(extraLayer.id), run: () => editor.addService(extraLayer, extraLayer.quantity, whereTo(extraLayer, "quick")) };
   };
   const squares = vars?.roof_squares ?? null;
-  const pitch = takeoff?.roof_pitch ? (takeoff.roof_pitch === "0/12" ? "flat" : `at ${takeoff.roof_pitch}`) : null;
-  const roofTitle = size === "large" && squares ? `The roof · ${formatNumber(squares, 1)} squares${pitch ? ` ${pitch}` : ""}` : "The roof · from the measurements";
+  const pitch = takeoff?.roof_pitch ?? null;
+  const n = squares ? formatNumber(squares, 1) : "";
+  const roofTitle =
+    size === "large" && squares
+      ? !pitch
+        ? t.plural(squares, { one: "The roof · {n} square", other: "The roof · {n} squares" }, { n })
+        : pitch === "0/12"
+          ? t.plural(squares, { one: "The roof · {n} square flat", other: "The roof · {n} squares flat" }, { n })
+          : t.plural(squares, { one: "The roof · {n} square at {pitch}", other: "The roof · {n} squares at {pitch}" }, { n, pitch })
+      : t("The roof · from the measurements");
 
   return (
     <div className={styles.list} data-size={size}>
       {canEdit && (
         <span className={styles.saving} role="status" aria-live="polite">
-          {editor?.busy && <><Spinner size={12} /> Saving…</>}
+          {editor?.busy && <><Spinner size={12} /> {t("Saving…")}</>}
         </span>
       )}
-      {!roof.length && !other.length && <EmptyState inline title="Nothing on the estimate yet">{canEdit ? "Add something below." : null}</EmptyState>}
+      {!roof.length && !other.length && <EmptyState inline title={t("Nothing on the estimate yet")}>{canEdit ? t("Add something below.") : null}</EmptyState>}
       {roof.length > 0 && <Section title={roofTitle} rows={roof} canEdit={canEdit} editor={editor} onEdit={onEdit} moreOf={moreLayer} />}
-      {other.length > 0 && <Section title="Everything else" rows={other} canEdit={canEdit} editor={editor} onEdit={onEdit} moreOf={moreLayer} />}
+      {other.length > 0 && <Section title={t("Everything else")} rows={other} canEdit={canEdit} editor={editor} onEdit={onEdit} moreOf={moreLayer} />}
 
       {canEdit && editor && (
         <div className={styles.add}>
-          <h3 className={styles.addTitle}>{size === "large" ? "Found something else?" : "Add to the estimate"}</h3>
-          {view && chips.length > 0 && <p className={styles.hint}>Quick adds go on every option, unless they're part of {view.label}'s package.</p>}
+          <h3 className={styles.addTitle}>{size === "large" ? t("Found something else?") : t("Add to the estimate")}</h3>
+          {view && chips.length > 0 && <p className={styles.hint}>{t("Quick adds go on every option, unless they're part of {label}'s package.", { label: view.label })}</p>}
           {chips.length > 0 && (
             <div className={styles.chips}>
               {chips.map((s) => {
@@ -130,7 +143,7 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
                 const price = quickAddPrice(s, vars);
                 const only = onlyHere(s, "quick");
                 return (
-                  <button key={s.id} type="button" className={styles.chip} disabled={adding} aria-busy={adding || undefined} aria-label={`Add ${s.name}, ${price}${only ? `, ${only.toLowerCase()}` : ""}`} onClick={() => editor.addService(s, s.quantity, whereTo(s, "quick"))}>
+                  <button key={s.id} type="button" className={styles.chip} disabled={adding} aria-busy={adding || undefined} aria-label={only && view ? t("Add {name}, {price}, only on {option}", { name: s.name, price, option: view.label }) : t("Add {name}, {price}", { name: s.name, price })} onClick={() => editor.addService(s, s.quantity, whereTo(s, "quick"))}>
                     {adding ? <Spinner size={size === "large" ? 16 : 14} /> : <Icon name="plus" size={size === "large" ? 16 : 14} bold />}
                     {s.name}
                     <small>{only ? `${price} · ${only}` : price}</small>
@@ -140,8 +153,8 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
             </div>
           )}
           {services?.length === 0 ? (
-            <EmptyState inline title="Your price list is empty">
-              Add services in <Link to="/settings?tab=prices">Settings → Price list</Link>.
+            <EmptyState inline title={t("Your price list is empty")}>
+              <T text="Add services in <link>Settings → Price list</link>." link={(s) => <Link to="/settings?tab=prices">{s}</Link>} />
             </EmptyState>
           ) : (
             <div className={styles.searchRow}>
@@ -151,13 +164,13 @@ export function EstimateList({ quote, changes, size = "regular", editable, edito
               ) : (
                 <div className={styles.search} aria-hidden="true">
                   <span className={styles.searchIcon}><Icon name="search" size={16} /></span>
-                  <input className={`input ${styles.searchInput}`} disabled placeholder="Loading your price list…" tabIndex={-1} />
+                  <input className={`input ${styles.searchInput}`} disabled placeholder={t("Loading your price list…")} tabIndex={-1} />
                 </div>
               )}
               {view && (
-                <div className={`segmented ${styles.place}`} role="group" aria-label="What you pick from your price list goes">
-                  <button type="button" aria-pressed={picks === "only"} onClick={() => setPlace("only")}><span>Only on {view.label}</span></button>
-                  <button type="button" aria-pressed={picks === "every"} onClick={() => setPlace("every")}><span>On every option</span></button>
+                <div className={`segmented ${styles.place}`} role="group" aria-label={t("What you pick from your price list goes")}>
+                  <button type="button" aria-pressed={picks === "only"} onClick={() => setPlace("only")}><span>{t("Only on {option}", { option: view.label })}</span></button>
+                  <button type="button" aria-pressed={picks === "every"} onClick={() => setPlace("every")}><span>{t("On every option")}</span></button>
                 </div>
               )}
             </div>
@@ -193,8 +206,8 @@ function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: Estimat
     <>
       <span className={styles.nameLine}>
         <span className={styles.name}>{row.name}</span>
-        {row.tag && <span className={styles.tag} data-tag={row.tag}>{TAGS[row.tag]}</span>}
-        {row.shared && <span className={styles.tag} data-tag="shared">On every option</span>}
+        {row.tag && <span className={styles.tag} data-tag={row.tag}>{t(TAGS[row.tag])}</span>}
+        {row.shared && <span className={styles.tag} data-tag="shared">{t("On every option")}</span>}
       </span>
       {row.detail && <span className={styles.detail}>{row.detail}</span>}
     </>
@@ -204,7 +217,7 @@ function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: Estimat
   return (
     <li className={styles.row} data-removed={removed || undefined} data-single={single || undefined} data-line={row.key}>
       {onEdit && line && !removed ? (
-        <button type="button" className={`${styles.what} ${styles.whatButton}`} disabled={saving} aria-label={`Change ${row.name}`} onClick={() => onEdit(line)}>
+        <button type="button" className={`${styles.what} ${styles.whatButton}`} disabled={saving} aria-label={t("Change {name}", { name: row.name })} onClick={() => onEdit(line)}>
           {what}
         </button>
       ) : (
@@ -224,7 +237,7 @@ function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: Estimat
         )}
         {!editor && row.quantity !== null && !removed && <span className={styles.qty}>{row.quantity}</span>}
         {editor && removed && row.removed && (
-          <button type="button" className={styles.putBack} aria-label={`Put ${row.name} back`} onClick={() => editor.putBack(row.removed!)}>Put back</button>
+          <button type="button" className={styles.putBack} aria-label={t("Put {name} back", { name: row.name })} onClick={() => editor.putBack(row.removed!)}>{t("Put back")}</button>
         )}
       </span>
       {/* Rolls to its new amount on − and +; a line taken off is crossed out, which only plain text shows. */}
@@ -238,7 +251,7 @@ function Row({ row, editor, onEdit, more }: { row: EstimateRow; editor?: Estimat
  * (Base UI's Combobox; the first match is ready for Enter). The results open in this box, so they
  * stay in a dialog the list is in and take the iPad's bigger rows.
  */
-export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placeholder = "Something else? Search your price list" }: { services: readonly EstimateService[]; onEstimate: Set<string>; onlyHere: (service: EstimateService) => string | null; onPick: (service: EstimateService) => void; placeholder?: string }) {
+export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placeholder = t("Something else? Search your price list") }: { services: readonly EstimateService[]; onEstimate: Set<string>; onlyHere: (service: EstimateService) => string | null; onPick: (service: EstimateService) => void; placeholder?: string }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [term, setTerm] = useState("");
   const [open, setOpen] = useState(false);
@@ -267,9 +280,9 @@ export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placehol
         autoHighlight
       >
         <span className={styles.searchIcon} aria-hidden="true"><Icon name="search" size={16} /></span>
-        <Combobox.Input className={`input ${styles.searchInput}`} aria-label="Search your price list" autoComplete="off" enterKeyHint="search" placeholder={placeholder} />
-        <ComboboxPopup container={box} className="picker-popup-fit" label="Your price list">
-          <Combobox.Empty className={styles.noMatch}>{term.trim() && `Nothing in your price list matches “${term.trim()}”.`}</Combobox.Empty>
+        <Combobox.Input className={`input ${styles.searchInput}`} aria-label={t("Search your price list")} autoComplete="off" enterKeyHint="search" placeholder={placeholder} />
+        <ComboboxPopup container={box} className="picker-popup-fit" label={t("Your price list")}>
+          <Combobox.Empty className={styles.noMatch}>{term.trim() && t("Nothing in your price list matches “{term}”.", { term: term.trim() })}</Combobox.Empty>
           <Combobox.List>
             {(s: EstimateService) => (
               <Combobox.Item key={s.id} value={s} className={`${styles.option} picker-option`}>
@@ -277,7 +290,7 @@ export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placehol
                   <span className={styles.optionName}>{s.name}</span>
                   <span className={styles.optionDetail}>{serviceDetail(s)}</span>
                 </span>
-                {onEstimate.has(s.id) ? <span className="chip chip-green">On it</span> : onlyHere(s) && <span className="chip">{onlyHere(s)}</span>}
+                {onEstimate.has(s.id) ? <span className="chip chip-green">{t("On it", { context: "on the estimate" })}</span> : onlyHere(s) && <span className="chip">{onlyHere(s)}</span>}
               </Combobox.Item>
             )}
           </Combobox.List>
@@ -290,7 +303,7 @@ export function ServiceSearch({ services, onEstimate, onlyHere, onPick, placehol
 /** The list's shape while the estimate loads. */
 export function EstimateListSkeleton({ rows = 6, size = "regular" }: { rows?: number; size?: "regular" | "large" }) {
   return (
-    <Loading label="Loading the estimate">
+    <Loading label={t("Loading the estimate")}>
       <div className={styles.list} data-size={size}>
         <Skeleton width={190} height={10} style={{ margin: "8px 0 6px" }} />
         <ul className={styles.rows}>

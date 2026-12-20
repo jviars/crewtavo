@@ -7,15 +7,16 @@
  * Who may: the office with Invoices and payments, always; crew leads, and field crew too, only when
  * the business says so (settings.field_payments, Settings → Company). Never an estimator or a sub.
  */
+import { msg } from "./i18n";
 import { OFFICE } from "./roles";
 
 /** settings.field_payments: who takes payments on site besides the office. */
 export type FieldPayments = "office" | "crew_lead" | "crew";
 
 export const FIELD_PAYMENTS: ReadonlyArray<{ value: FieldPayments; label: string }> = [
-  { value: "office", label: "Owners, admins and office only" },
-  { value: "crew_lead", label: "Crew leads too" },
-  { value: "crew", label: "Crew leads and field crew too" },
+  { value: "office", label: msg("Owners, admins and office only") },
+  { value: "crew_lead", label: msg("Crew leads too") },
+  { value: "crew", label: msg("Crew leads and field crew too") },
 ];
 
 /** The business's choice, read from its settings: the office only unless it chose more. */

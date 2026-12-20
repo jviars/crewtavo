@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION private.assistant_company_guard() RETURNS trigger
 declare
   details constant text[] := array['name', 'phone', 'email', 'website', 'address', 'timezone', 'settings', 'updated_at'];
   settings constant text[] := array['payment_terms_days', 'default_tax_rate', 'quote_valid_days', 'working_hours', 'branding', 'hub_tips', 'depot',
-                                    'minimum_charge', 'late_fee', 'weather_rules'];
+                                    'minimum_charge', 'late_fee', 'weather_rules', 'locale'];
   -- What decides what clients pay, of those: money, which goes with invoices.
   v_money constant text[] := array['payment_terms_days', 'default_tax_rate', 'hub_tips', 'minimum_charge', 'late_fee'];
 begin

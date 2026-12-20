@@ -10,13 +10,19 @@ import { initials } from "@/components/ui/Avatar";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { formatDate } from "@/lib/format";
 import s from "./Onboard.module.css";
+import { getLocale, t } from "@/lib/i18n";
 
 /** The full presets (services, checklists, forms, weather rules), loaded apart from the app since only setup shows them. */
 export function usePresetDetails() {
   const [details, setDetails] = useState<Record<string, TradePreset> | null>(null);
   useEffect(() => {
     let live = true;
-    import("@crewtavo/core/presets").then((m) => live && setDetails(m.PRESETS)).catch(() => undefined);
+    // In Spanish, the starter content as a Spanish business gets it, so the sample quote reads in Spanish
+    // too; the Spanish loads only then (presetsEs.ts), so English never carries it.
+    const spanish = getLocale() === "es";
+    Promise.all([import("@crewtavo/core/presets"), spanish ? import("@crewtavo/core/presetsEs") : null])
+      .then(([m, es]) => live && setDetails(es ? Object.fromEntries(Object.entries(m.PRESETS).map(([id, p]) => [id, es.spanishPreset(p)])) : m.PRESETS))
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -107,18 +113,18 @@ export function QuoteWindow({ business, owner, currency, preset, tradeName, fres
         <div className={s.qh}>
           {logo ? <img key={logo} className={`${s.logo} ${s.new}`} src={logo} alt="" /> : <span className={s.tile} data-empty={business ? undefined : ""}>{business ? initials(business) : <Icon name="home" size={18} />}</span>}
           <div style={{ minWidth: 0 }}>
-            <div className={s.qn} data-empty={business ? undefined : ""}>{business || "Your business"}</div>
+            <div className={s.qn} data-empty={business ? undefined : ""}>{business || t("Your business")}</div>
             {tradeName ? <div key={tradeName} className={`${s.qs} ${fresh ? s.new : ""}`} style={delay(0.15)}>{tradeName}</div> : <div className={s.qs}>&nbsp;</div>}
           </div>
-          <div className={s.qr}><b>Quote #1</b>{formatDate(new Date())}</div>
+          <div className={s.qr}><b>{t("Quote #1")}</b>{formatDate(new Date())}</div>
         </div>
-        <div className={s.qto}>For Jordan Lee · 14 Maple Ct <span className={s.tag}>Sample</span></div>
+        <div className={s.qto}>{t("For Jordan Lee · 14 Maple Ct")} <span className={s.tag}>{t("Sample")}</span></div>
         {lines.length
           ? lines.map((l, i) => (
               <div key={`${preset!.id}:${l.name}`} className={`${s.ql} ${fresh ? s.new : ""}`} style={delay(0.3 + i * 0.2)}>
                 <b>{l.name}</b>
                 <em>{money(l.qty * l.service.unit_price)}</em>
-                <small>{l.qty === 1 ? (l.service.unit === "ea" ? "Each" : `Per ${l.service.unit}`) : `${l.qty.toLocaleString("en-US")} ${l.service.unit} at ${money(l.service.unit_price)}`}</small>
+                <small>{l.qty === 1 ? (l.service.unit === "ea" ? t("Each") : t("Per {unit}", { unit: l.service.unit })) : t("{qty} {unit} at {price}", { qty: l.qty.toLocaleString("en-US"), unit: l.service.unit, price: money(l.service.unit_price) })}</small>
               </div>
             ))
           : [46, 58, 38, 50].map((w, i) => (
@@ -128,11 +134,11 @@ export function QuoteWindow({ business, owner, currency, preset, tradeName, fres
                 <small><span className={s.sk} style={{ width: `${[30, 24, 34, 28][i]}%`, height: 7, marginTop: 6 }} /></small>
               </div>
             ))}
-        <div className={s.qt}><span>Total</span><b>{money(total)}</b></div>
+        <div className={s.qt}><span>{t("Total")}</span><b>{money(total)}</b></div>
         <div className={s.qf}>
           <span className={s.av}>{initials(owner) || "?"}</span>
-          <div>{owner || "You"}<small>{business ? `Owner, ${business}` : "Owner"}</small></div>
-          <span className={s.go}>Approve quote</span>
+          <div>{owner || t("You")}<small>{business ? t("Owner, {business}", { business }) : t("Owner")}</small></div>
+          <span className={s.go}>{t("Approve quote")}</span>
         </div>
       </div>
     </BrowserWindow>
@@ -166,13 +172,13 @@ export function TradeCounts({ preset, counting = true, start = 0.9 }: { preset: 
 export function PhoneQuote({ business }: { business: string }) {
   return (
     <div className={`${s.pq} ${s.phoneOnly}`} aria-hidden="true">
-      <div className={s.pqLbl}><i className={s.pulse} />How your quotes will look</div>
+      <div className={s.pqLbl}><i className={s.pulse} />{t("How your quotes will look")}</div>
       <div className={s.pqCard}>
         <div className={s.qh}>
           <span className={s.tile} data-empty={business ? undefined : ""}>{business ? initials(business) : <Icon name="home" size={16} />}</span>
           <div style={{ minWidth: 0 }}>
-            <div className={s.qn} data-empty={business ? undefined : ""}>{business || "Your business"}</div>
-            <div className={s.qs}>Quote #1 · {formatDate(new Date())}</div>
+            <div className={s.qn} data-empty={business ? undefined : ""}>{business || t("Your business")}</div>
+            <div className={s.qs}>{t("Quote #1 · {date}", { date: formatDate(new Date()) })}</div>
           </div>
         </div>
         <div className={s.pqSk}>{[70, 52, 62].map((w) => <span key={w} className={s.sk} style={{ width: `${w}%` }} />)}</div>

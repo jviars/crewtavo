@@ -1,4 +1,5 @@
 import { contractValues, resolveSections, sectionsHash } from "@crewtavo/core/contracts";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { TRADE_TERMS, templateSettings } from "@crewtavo/core/documents";
 import { snapshotLines } from "@crewtavo/core/estimates";
 import { chosenTotals } from "@crewtavo/core/money";
@@ -257,6 +258,50 @@ afterEach(() => {
   // Back to the real autopay code (and Stripe's link), with any answer a test set and not used gone.
   vi.resetAllMocks();
   vi.restoreAllMocks();
+  setLanguageChoice(false);
+});
+
+describe("the client page's language", () => {
+  it("stays out of the Hub's answers and can't be saved while nobody may choose one", async () => {
+    setLanguageChoice(false);
+    const res = await hub({ t: "quote", id: QUOTE });
+    expect(res.status).toBe(200);
+    expect(await res.json()).not.toHaveProperty("locale");
+    const save = await hub({ t: "quote", id: QUOTE }, "/language", { locale: "es" });
+    expect(save.status).toBe(404);
+    expect(state.tables.clients![0]).not.toHaveProperty("locale");
+  });
+
+  it("is the client's own first, then the business's, and the switch on the page saves it", async () => {
+    setLanguageChoice(true);
+    state.tables.companies![0]!.settings = { ...(state.tables.companies![0]!.settings as Row), locale: "es" };
+    state.tables.clients![0]!.locale = "en";
+    (state.tables.quotes![0]!.client as Row).locale = "en";
+
+    const quote = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(quote.locale).toBe("en");
+    const home = await (await hub({ t: "client", id: CLIENT })).json();
+    expect(home.locale).toBe("en");
+
+    // Nobody of their own: the business's Spanish.
+    state.tables.clients![0]!.locale = null;
+    (state.tables.quotes![0]!.client as Row).locale = null;
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).locale).toBe("es");
+
+    const saved = await hub({ t: "quote", id: QUOTE }, "/language", { locale: "es" });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ ok: true, locale: "es" });
+    expect(state.tables.clients![0]!.locale).toBe("es");
+    (state.tables.quotes![0]!.client as Row).locale = "es";
+    expect((await (await hub({ t: "client", id: CLIENT })).json()).locale).toBe("es");
+  });
+
+  it("isn't saved from the office's preview", async () => {
+    setLanguageChoice(true);
+    const res = await hub({ t: "quote", id: QUOTE, pv: 1 }, "/language", { locale: "es" });
+    expect(res.status).toBe(400);
+    expect(state.tables.clients![0]).not.toHaveProperty("locale");
+  });
 });
 
 describe("a price range in the Client Hub", () => {
@@ -273,6 +318,7 @@ describe("a price range in the Client Hub", () => {
         { name: "Another layer of old shingles", price: 85, per: "square" },
         { name: "Chimney cricket", price: 450, per: null },
       ],
+      tear_off_layers: 1,
     });
     expect(body.quote.lines).toEqual([]);
     for (const field of ["subtotal", "discount_amount", "tax_amount", "total", "deposit_amount"]) expect(body.quote[field]).toBeNull();
@@ -310,6 +356,14 @@ describe("a price range in the Client Hub", () => {
     expect(sentPreview.quote.range).toBeNull();
     expect(sentPreview.quote.total).toBe(18304);
     expect(sentPreview.quote.lines).toHaveLength(6);
+  });
+
+  it("sends a site adjustment's kind with its line, and no kind on an ordinary one", async () => {
+    roofer({ range_low: null, range_high: null, range_sent_at: null });
+    state.tables.quote_line_items!.push(line("adjustment", null, "Ajuste de precio", { kind: "site_adjustment", unit_price: 400, sort: 7 }));
+    const sent = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(sent.quote.lines.find((l: { id: string }) => l.id === "adjustment")).toMatchObject({ kind: "site_adjustment", name: "Ajuste de precio" });
+    expect(sent.quote.lines[0]).not.toHaveProperty("kind");
   });
 
   it("keeps the exact price hidden on a range marked lost or archived", async () => {
@@ -1457,6 +1511,27 @@ describe("hub helpers", () => {
     expect(addressLines("200 Main St")).toEqual([]);
   });
 
+  it("uses preset keys for a Spanish price list's range details", async () => {
+    state.tables.quote_line_items!.find((l) => l.id === "l2")!.name = "Retiro y desecho del techo anterior";
+    state.tables.services!.push(
+      { id: S.tear, company_id: ROOFER, name: "Retiro y desecho del techo anterior", preset_key: "tear-off-and-disposal", unit: "square", unit_price: 85, active: true },
+      { id: "s-second", company_id: ROOFER, name: "Retiro de segunda capa", preset_key: "tear-off-second-layer", unit: "square", unit_price: 45, active: true },
+    );
+    Object.assign(state.tables.services!.find((s) => s.id === S.deck)!, { name: "Tablero podrido", preset_key: "rotten-decking" });
+    Object.assign(state.tables.services!.find((s) => s.id === S.chimney)!, { name: "Flashing de chimenea", preset_key: "chimney-flashing" });
+    Object.assign(state.tables.services!.find((s) => s.id === S.cricket)!, { name: "Contrapendiente de chimenea", preset_key: "chimney-cricket" });
+    state.tables.roof_package_items!.push({ company_id: ROOFER, package_id: PACKAGE, service_id: "s-second", kind: "quick", sort: 5 });
+
+    const body = await (await hub({ t: "quote", id: QUOTE })).json();
+    expect(body.quote.range.included).toContain("Retiro y desecho del techo anterior");
+    expect(body.quote.range.maybe).toEqual([
+      { name: "Tablero podrido", price: 95, per: "sheet" },
+      { name: "Another layer of old shingles", price: 45, per: "square" },
+      { name: "Contrapendiente de chimenea", price: 450, per: null },
+    ]);
+    expect(body.quote.range.tear_off_layers).toBe(1);
+  });
+
   it("keeps only real signatures from an approval", () => {
     expect(publicApproval({ name: "Office", method: "manual" }, "2026-10-25T18:00:00Z")).toEqual({
       name: "Office", signature: null, signed_at: "2026-10-25T18:00:00Z", method: "manual", company: null, option: null, contract: null, initials: null,
@@ -1472,11 +1547,11 @@ describe("hub helpers", () => {
     const details = rangeDetails(
       [
         { service_id: S.roof, name: "Metal roof", unit: "square", unit_price: 1285, formula: "squares", optional: false, selected: true },
-        { service_id: null, name: "Price adjustment", unit: "ea", unit_price: 400, formula: null, optional: false, selected: true },
+        { service_id: null, kind: "site_adjustment", name: "Price adjustment", unit: "ea", unit_price: 400, formula: null, optional: false, selected: true },
       ],
       [],
     );
-    expect(details).toEqual({ included: ["Metal roof"], maybe: [] });
+    expect(details).toEqual({ included: ["Metal roof"], maybe: [], tear_off_layers: null });
   });
 
   it("prices another layer at the business's own second-layer item, where its package has one", () => {
@@ -1490,6 +1565,24 @@ describe("hub helpers", () => {
     expect(rangeDetails(lines, []).maybe).toEqual([{ name: "Another layer of old shingles", price: 85, per: "square" }]);
     // Nothing is torn off, so there's no layer to find.
     expect(rangeDetails(lines.slice(0, 1), [second]).maybe).toEqual([]);
+  });
+
+  it("finds the tear-off and the site finds from Spanish preset services by their stable keys", () => {
+    const lines = [
+      { service_id: "tear", preset_key: "tear-off-and-disposal", name: "Retiro y desecho del techo anterior", unit: "square", unit_price: 85, formula: "(roof_squares) * 2", optional: false, selected: true },
+    ];
+    const quick = [
+      { service_id: "second", preset_key: "tear-off-second-layer", name: "Retiro de segunda capa", unit: "square", unit_price: 45 },
+      { service_id: "deck", preset_key: "rotten-decking", name: "Tablero podrido", unit: "sheet", unit_price: 95 },
+      { service_id: "cricket", preset_key: "chimney-cricket", name: "Contrapendiente de chimenea", unit: "ea", unit_price: 450 },
+    ];
+    const details = rangeDetails(lines, quick);
+    expect(details.maybe).toEqual([
+      { name: "Tablero podrido", price: 95, per: "sheet" },
+      { name: "Another layer of old shingles", price: 45, per: "square" },
+      { name: "Contrapendiente de chimenea", price: 450, per: null },
+    ]);
+    expect(details.tear_off_layers).toBe(2);
   });
 });
 
@@ -1567,7 +1660,7 @@ describe("a promo code on a price set on site", () => {
 
   it("can't go on an option priced on site, where it would come off the price agreed", async () => {
     withOptions({ priced_on_site_at: "2026-10-25T18:00:00Z", subtotal: 14013, total: 14013 });
-    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: GOOD, unit_price: -1000, sort: 9 }));
+    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: GOOD, kind: "site_adjustment", unit_price: -1000, sort: 9 }));
     const res = await promo();
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("Your price was set with you at the visit, so a promo code can't go on it. Give us a call about the code.");
@@ -1591,7 +1684,7 @@ describe("a promo code on a price set on site", () => {
     // An option priced on site that isn't shown any more doesn't count.
     state.calls = [];
     withOptions({ priced_on_site_at: "2026-10-25T18:00:00Z" });
-    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: METAL, unit_price: -1000, selected: false, sort: 9 }));
+    state.tables.quote_line_items!.push(line(ADJUSTMENT, null, "Price adjustment", { option_id: METAL, kind: "site_adjustment", unit_price: -1000, selected: false, sort: 9 }));
     expect((await promo()).status).toBe(200);
   });
 });
@@ -2896,7 +2989,7 @@ describe("checklists in the Client Hub", () => {
       ],
     });
   });
-  const cleanup = { name: "Cleanup sign-off", visit_on: "2026-10-03", answers: [{ label: "Gutters cleared", text: "Yes" }, { label: "Homeowner signature", text: "Dana Whitfield" }] };
+  const cleanup = { name: "Cleanup sign-off", visit_on: "2026-10-03", answers: [{ label: "Gutters cleared", text: "Yes", type: "check" }, { label: "Homeowner signature", text: "Dana Whitfield", type: "signature" }] };
 
   it("shows a done visit's finished checklists that are switched on, and never the internal ones", async () => {
     const home = await (await hub({ t: "client", id: CLIENT })).json();

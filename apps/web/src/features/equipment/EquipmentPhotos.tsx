@@ -17,10 +17,11 @@ import { useListAnimation } from "@/lib/motion";
 import { useSession } from "@/lib/session";
 import { startTask } from "@/lib/tasks";
 import { undoable } from "@/lib/undo";
-import { IN_TRASH } from "../drive/trash";
+import { inTrashWords } from "../drive/trash";
 import { galleryOf, usePhotoGallery } from "../files/PhotoGallery";
 import { managesEquipment } from "./equipmentData";
 import styles from "./Equipment.module.css";
+import { t } from "@/lib/i18n";
 
 interface Photo {
   id: string;
@@ -54,7 +55,7 @@ export function useEquipmentPhotos(equipmentId: string) {
     onMutate: (files: File[]) => setUploading((n) => n + files.length),
     mutationFn: async (files: File[]) => {
       let stopped = false;
-      const task = startTask({ label: files.length === 1 ? "Adding a photo" : `Adding ${files.length} photos`, total: files.length, cancel: () => (stopped = true) });
+      const task = startTask({ label: t.plural(files.length, { one: "Adding a photo", other: "Adding {count} photos" }, { count: files.length }), total: files.length, cancel: () => (stopped = true) });
       const problems: string[] = [];
       let sent = 0;
       for (const file of files) {
@@ -71,8 +72,8 @@ export function useEquipmentPhotos(equipmentId: string) {
         setUploading((n) => n - 1);
       }
       const saved = sent - problems.length;
-      if (problems.length) task.fail(problems.length === 1 ? problems[0]! : `${problems.length} photos didn't upload. ${problems[0]}`);
-      else task.done(saved === 1 ? "Photo added" : `${saved} photos added`);
+      if (problems.length) task.fail(problems.length === 1 ? problems[0]! : t("{count} photos didn't upload. {error}", { count: problems.length, error: problems[0] }));
+      else task.done(t.plural(saved, { one: "Photo added", other: "{count} photos added" }, { count: saved }));
     },
   });
   // Once its Undo has passed, the photo goes to the Trash with its row (the database moves it).
@@ -80,7 +81,7 @@ export function useEquipmentPhotos(equipmentId: string) {
     meta: { inline: true },
     mutationFn: async (p: Photo) => {
       const gone = unwrap(await supabase().from("equipment_photos").delete().eq("id", p.id).select("id"));
-      if (!gone.length) throw new Error("You can only remove photos you added. Ask whoever looks after equipment to remove this one.");
+      if (!gone.length) throw new Error(t("You can only remove photos you added. Ask whoever looks after equipment to remove this one."));
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   });
@@ -93,8 +94,8 @@ export function useEquipmentPhotos(equipmentId: string) {
     canRemove: (p: Photo) => p.created_by === session.userId || managesEquipment(session),
     remove: (p: Photo) =>
       undoable({
-        title: "Photo removed",
-        description: IN_TRASH,
+        title: t("Photo removed"),
+        description: inTrashWords(),
         hide: () => {
           void queryClient.cancelQueries({ queryKey: key });
           setHidden((h) => new Set(h).add(p.id));
@@ -137,24 +138,24 @@ export function EquipmentPhotos({ photos, name }: { photos: EquipmentPhotoList; 
   return (
     <section className={styles.section} aria-labelledby="equipment-photos">
       <div className={styles.head}>
-        <h2 className={styles.h2} id="equipment-photos">Photos</h2>
+        <h2 className={styles.h2} id="equipment-photos">{t("Photos")}</h2>
         {photos.photos.length > 0 && <span className={styles.count}>{photos.photos.length}</span>}
         <span className={styles.headAction}>
           <button type="button" className="btn btn-sm" onClick={() => input.current?.click()}>
             <Icon name="camera" size={16} />
-            {photos.uploading ? "Uploading…" : "Add photos"}
+            {photos.uploading ? t("Uploading…") : t("Add photos")}
           </button>
         </span>
       </div>
       {empty ? (
-        <EmptyState inline title="No photos yet">The machine, its VIN plate, the registration card, damage: anything worth a picture.</EmptyState>
+        <EmptyState inline title={t("No photos yet")}>{t("The machine, its VIN plate, the registration card, damage: anything worth a picture.")}</EmptyState>
       ) : (
         <div ref={grid} className="thumbs">
           {photos.loading && [0, 1, 2].map((i) => <Skeleton key={i} height={96} radius={8} />)}
           {photos.photos.map((p) => (
             <div key={p.id} className="thumb">
-              {p.url ? <a href={p.url} target="_blank" rel="noreferrer" onClick={gallery.opener(shown, p.id, name)}><img src={p.url} alt={alt(p)} loading="lazy" /></a> : <span className="muted small">Unavailable</span>}
-              {photos.canRemove(p) && <button type="button" className="thumb-x" aria-label="Remove photo" onClick={() => photos.remove(p)}><Icon name="x" size={12} bold /></button>}
+              {p.url ? <a href={p.url} target="_blank" rel="noreferrer" onClick={gallery.opener(shown, p.id, name)}><img src={p.url} alt={alt(p)} loading="lazy" /></a> : <span className="muted small">{t("Unavailable")}</span>}
+              {photos.canRemove(p) && <button type="button" className="thumb-x" aria-label={t("Remove photo")} onClick={() => photos.remove(p)}><Icon name="x" size={12} bold /></button>}
             </div>
           ))}
           {Array.from({ length: photos.uploading }, (_, i) => <div key={`u${i}`} className="thumb" style={{ display: "grid", placeItems: "center" }}><span className="spinner" style={{ width: 20, height: 20, color: "var(--text-3)" }} /></div>)}

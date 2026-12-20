@@ -15,6 +15,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { loadSettings, mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
 import { dotted, Fold, kit, Row, RowsSkeleton } from "./PanelKit";
+import { t } from "@/lib/i18n";
 
 type Assistants = { budgets?: Budgets };
 
@@ -54,18 +55,17 @@ export function AiBudgets() {
           return (
             <Row
               key={role}
-              title={ROLE_LABELS[role]}
-              sub={theirs.length ? dotted(theirs.length === 1 ? "1 person" : `${theirs.length} people`, `${usd(theirs.reduce((a, m) => a + spent(m.user_id), 0))} this month`) : "Nobody yet"}
-              end={<BudgetInput value={budgets.roles?.[role] ?? null} label={`Monthly AI budget for each ${ROLE_LABELS[role]}`} onSave={(v) => save.mutateAsync({ roles: { [role]: v } })} />}
+              title={t(ROLE_LABELS[role])}
+              sub={theirs.length ? dotted(t.plural(theirs.length, { one: "{count} person", other: "{count} people" }), t("{amount} this month", { amount: usd(theirs.reduce((a, m) => a + spent(m.user_id), 0)) })) : t("Nobody yet")}
+              end={<BudgetInput value={budgets.roles?.[role] ?? null} label={t("Monthly AI budget for each {role}", { role: t(ROLE_LABELS[role]) })} onSave={(v) => save.mutateAsync({ roles: { [role]: v } })} />}
             />
           );
         })}
       </div>
       <p className={kit.note}>
-        For each person in the role, in US dollars: what Claude or ChatGPT charge for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never
-        limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.
+        {t("For each person in the role, in US dollars: what Claude or ChatGPT charge for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.")}
       </p>
-      <Fold summary="Each person this month" note={spend.data ? `${usd(total)} in all` : undefined}>
+      <Fold summary={t("Each person this month")} note={spend.data ? t("{amount} in all", { amount: usd(total) }) : undefined}>
         {team.isPending || spend.isPending ? (
           <RowsSkeleton rows={3} />
         ) : (
@@ -79,15 +79,15 @@ export function AiBudgets() {
               return (
                 <Row
                   key={m.user_id}
-                  title={m.profile?.full_name || "Someone"}
-                  sub={dotted(ROLE_LABELS[role], budget === null ? `${usd(used)}${role === "owner" ? ", never limited" : ", no limit"}` : `${usd(used)} of ${usd(budget)}`, own !== null && role !== "owner" && "their own budget")}
-                  problem={budget !== null && used >= budget ? "Used up this month" : null}
+                  title={m.profile?.full_name || t("Someone")}
+                  sub={dotted(t(ROLE_LABELS[role]), budget === null ? (role === "owner" ? t("{amount}, never limited", { amount: usd(used) }) : t("{amount}, no limit", { amount: usd(used) })) : t("{used} of {budget}", { used: usd(used), budget: usd(budget) }), own !== null && role !== "owner" && t("their own budget"))}
+                  problem={budget !== null && used >= budget ? t("Used up this month") : null}
                   end={
                     role === "owner" ? null : (
                       <BudgetInput
                         value={own}
-                        placeholder={roleBudget === null ? "No limit" : roleBudget.toFixed(2)}
-                        label={`Monthly AI budget for ${m.profile?.full_name || "this person"}`}
+                        placeholder={roleBudget === null ? t("No limit") : roleBudget.toFixed(2)}
+                        label={t("Monthly AI budget for {name}", { name: m.profile?.full_name || t("this person") })}
                         onSave={(v) => save.mutateAsync({ people: { [m.user_id]: v } })}
                       />
                     )
@@ -97,14 +97,14 @@ export function AiBudgets() {
             })}
           </div>
         )}
-        <p className={kit.note}>A budget here is theirs instead of their role's. Leave it empty to follow the role.</p>
+        <p className={kit.note}>{t("A budget here is theirs instead of their role's. Leave it empty to follow the role.")}</p>
       </Fold>
     </>
   );
 }
 
 /** Dollars a month, saved as it's left: empty is no budget of its own. One that didn't save goes back to what's saved. */
-function BudgetInput({ value, placeholder = "No limit", label, onSave }: { value: number | null; placeholder?: string; label: string; onSave: (v: number | null) => Promise<unknown> }) {
+function BudgetInput({ value, placeholder = t("No limit"), label, onSave }: { value: number | null; placeholder?: string; label: string; onSave: (v: number | null) => Promise<unknown> }) {
   const shown = value === null ? "" : value.toFixed(2);
   const [draft, setDraft] = useState(shown);
   useEffect(() => setDraft(shown), [shown]);

@@ -109,25 +109,25 @@ describe("saving company settings", () => {
     expect(code).toContain("clock_mode: clockMode(s)");
     // Both choices are offered, each with its one line.
     expect(code).toContain("(Object.keys(CLOCK_MODE_LABELS) as ClockMode[]).map");
-    expect(code).toContain("hint={CLOCK_MODE_HINTS[f.clock_mode as ClockMode]}");
+    expect(code).toContain("hint={t(CLOCK_MODE_HINTS[f.clock_mode as ClockMode])}");
     const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261113000610_whole_day_clock.sql", import.meta.url)), "utf8");
     expect(sql).toContain("c.settings -> 'clock' ->> 'mode'");
   });
 
   it("says under Breaks what each choice does, from the one text the tests hold to the federal rule's own words", () => {
     const code = source("CompanySettings.tsx");
-    expect(code).toContain("hint={BREAK_PAY_HINTS[f.breaks as BreakPay]}");
+    expect(code).toContain("hint={t(BREAK_PAY_HINTS[f.breaks as BreakPay])}");
     // The claim that the 20-minute cutoff "follows federal rules" is gone from the screen.
     expect(code).not.toMatch(/follows federal rules/i);
   });
 
   it("says by the tips switch that tips belong to the crew", () => {
-    expect(source("CompanySettings.tsx")).toContain("Off: no tip choice anywhere, and no tip is charged. {TIPS_LAW_NOTE}");
+    expect(source("CompanySettings.tsx")).toContain("Off: no tip choice anywhere, and no tip is charged.\")} {t(TIPS_LAW_NOTE)}");
   });
 
   it("says under each pay period that state daily overtime isn't worked out", () => {
     const pay = readFileSync(fileURLToPath(new URL("../src/features/timesheets/PayPeriods.tsx", import.meta.url)), "utf8");
-    expect(pay).toContain("{STATE_OVERTIME_NOTE}");
+    expect(pay).toContain("{t(STATE_OVERTIME_NOTE)}");
   });
 
   it("saves the workdays with the workday hours", () => {

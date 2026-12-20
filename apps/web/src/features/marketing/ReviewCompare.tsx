@@ -65,9 +65,10 @@ import {
 } from "./reviewCompareState";
 import styles from "./Presence.module.css";
 import { comparisonKey, PLACE_GONE, PlacesProblem, readPlace, searchPlaces, type FoundPlace, type Provider } from "./reviewPlaces";
+import { T, msg, t } from "@/lib/i18n";
 
 const stars = (rating: number | null) => (rating == null ? "—" : `${rating.toFixed(1)} ★`);
-const TRY_AGAIN = "Something went wrong. Try again.";
+const TRY_AGAIN = msg("Something went wrong. Try again.");
 
 export function ReviewCompare() {
   const session = useSession();
@@ -111,7 +112,7 @@ function CompareCard() {
 
   const set = (next: Omit<CompareState, "can_switch">) => queryClient.setQueryData(queryKey, (old: CompareState | undefined) => ({ ...next, can_switch: old?.can_switch ?? false }));
   const toggle = useMutation({
-    meta: { inline: true, success: (s: CompareState) => (s.enabled ? "Comparing with competitors on Google" : "Comparing is off") },
+    meta: { inline: true, success: (s: CompareState) => (s.enabled ? t("Comparing with competitors on Google") : t("Comparing is off")) },
     mutationFn: (enabled: boolean) => (enabled ? turnOn(googleKey, company.name) : switchComparison(false)),
     onSuccess: (next) => {
       set(next);
@@ -157,10 +158,10 @@ function CompareCard() {
   return (
     <Section
       id="review-compare"
-      title="How you compare"
+      title={t("How you compare")}
       action={s.can_switch && (
         <label className={styles.headSwitch}>
-          <span>Compare on Google</span>
+          <span>{t("Compare on Google")}</span>
           <input type="checkbox" role="switch" className="switch" checked={toggle.isPending ? Boolean(toggle.variables) : s.enabled} disabled={toggle.isPending || (!s.enabled && !googleKey)} onChange={(e) => toggle.mutate(e.target.checked)} />
         </label>
       )}
@@ -170,11 +171,11 @@ function CompareCard() {
           <>
             {/* Where the figures come from and what it costs is an (i), so the page says what it does first. */}
             <p className={styles.note}>
-              See your Google rating and number of reviews next to up to five nearby competitors'.
-              <InfoTip text={`Your browser reads them from Google Places with ${ownKey ? "your Google key from Settings → Maps" : googleKey ? "the Google key this Crewtavo was set up with" : "a Google key"} when you press Compare now: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says.`} />
+              {t("See your Google rating and number of reviews next to up to five nearby competitors'.")}
+              <InfoTip text={t("Your browser reads them from Google Places with {key} when you press Compare now: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says.", { key: ownKey ? t("your Google key from Settings → Maps") : googleKey ? t("the Google key this Crewtavo was set up with") : t("a Google key") })} />
             </p>
             {!googleKey && <NoKey />}
-            {!s.can_switch && <p className={styles.note}>An owner or admin can turn it on here.</p>}
+            {!s.can_switch && <p className={styles.note}>{t("An owner or admin can turn it on here.")}</p>}
             <FormError error={toggle.error} />
           </>
         ) : (
@@ -182,28 +183,30 @@ function CompareCard() {
             {!googleKey && <NoKey />}
             {run.problem && <div className="callout callout-warning" role="alert"><Icon name="alert" size={16} /><div className="grow">{run.problem}</div></div>}
             {!rows.length ? (
-              <EmptyState inline icon="star" title="Pick who to compare with">Add your own business and up to five competitors from Google.</EmptyState>
+              <EmptyState inline icon="star" title={t("Pick who to compare with")}>{t("Add your own business and up to five competitors from Google.")}</EmptyState>
             ) : (
               <CompareTable rows={rows} running={run.running} removing={remove.isPending || run.running} onRemove={(id) => remove.mutate(id)} />
             )}
             {where && (
               <p className={styles.standing}>
                 <strong>{standingWords(where)}</strong>
-                {where.ratingVsAverage != null && ` · ${where.ratingVsAverage === 0 ? "the same rating as" : `${Math.abs(where.ratingVsAverage).toFixed(1)} ${where.ratingVsAverage > 0 ? "above" : "below"}`} the others' average`}
-                {where.reviewsVsAverage != null && ` · ${Math.abs(where.reviewsVsAverage).toLocaleString("en-US")} ${where.reviewsVsAverage >= 0 ? "more" : "fewer"} reviews than their average`}
+                {[
+                  where.ratingVsAverage != null && (where.ratingVsAverage === 0 ? t("the same rating as the others' average") : where.ratingVsAverage > 0 ? t("{diff} above the others' average", { diff: Math.abs(where.ratingVsAverage).toFixed(1) }) : t("{diff} below the others' average", { diff: Math.abs(where.ratingVsAverage).toFixed(1) })),
+                  where.reviewsVsAverage != null && reviewDiffWords(where.reviewsVsAverage),
+                ].filter((part): part is string => Boolean(part)).map((part) => <span key={part}> · {part}</span>)}
               </p>
             )}
-            {!hasOwn && rows.length > 0 && <p className={styles.note}>Add your own business too, to see how you stand.</p>}
+            {!hasOwn && rows.length > 0 && <p className={styles.note}>{t("Add your own business too, to see how you stand.")}</p>}
             <div className={styles.inline}>
-              <Button size="sm" icon="plus" disabled={(full && hasOwn) || !googleKey || run.running} onClick={() => setAdding(true)}>Add a business</Button>
-              <Button size="sm" icon="refresh" loading={run.running} disabled={!canCompare({ places: s.places.length, running: run.running, waiting, key: googleKey })} onClick={() => googleKey && compare(s.places, googleKey)}>Compare now</Button>
+              <Button size="sm" icon="plus" disabled={(full && hasOwn) || !googleKey || run.running} onClick={() => setAdding(true)}>{t("Add a business")}</Button>
+              <Button size="sm" icon="refresh" loading={run.running} disabled={!canCompare({ places: s.places.length, running: run.running, waiting, key: googleKey })} onClick={() => googleKey && compare(s.places, googleKey)}>{t("Compare now")}</Button>
             </div>
             <FormError error={remove.error ?? toggle.error} />
             <p className={styles.fine}>
               {run.at
-                ? `Google's figures as of ${formatTime(run.at)}. Crewtavo doesn't keep them, so there's no change over time to show: Compare now reads them from Google again.`
-                : "Compare now reads each place's rating and number of reviews from Google: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says, only which places to ask about."}
-              {waiting && !run.running ? " You can compare again in a minute." : ""}
+                ? t("Google's figures as of {when}. Crewtavo doesn't keep them, so there's no change over time to show: Compare now reads them from Google again.", { when: formatTime(run.at) })
+                : t("Compare now reads each place's rating and number of reviews from Google: one lookup for each place every time, which Google may bill to the key's account. Crewtavo doesn't keep what Google says, only which places to ask about.")}
+              {waiting && !run.running ? t(" You can compare again in a minute.") : ""}
             </p>
           </>
         )}
@@ -224,9 +227,17 @@ function CompareCard() {
   );
 }
 
+// How far above or below the others' review count, in words; the plural is picked by the difference itself.
+const reviewDiffWords = (diff: number) => {
+  const count = Math.abs(diff);
+  return diff >= 0
+    ? t.plural(count, { one: "{count} more review than their average", other: "{count} more reviews than their average" }, { count: count.toLocaleString("en-US") })
+    : t.plural(count, { one: "{count} fewer review than their average", other: "{count} fewer reviews than their average" }, { count: count.toLocaleString("en-US") });
+};
+
 const NoKey = () => (
   <p className={styles.warnLine}>
-    Add a Google key in <Link to="/settings?tab=maps" style={{ textDecoration: "underline" }}>Settings → Maps</Link> first, with Places API (New) turned on for it.
+    <T text="Add a Google key in <link>Settings → Maps</link> first, with Places API (New) turned on for it." link={(x) => <Link to="/settings?tab=maps" style={{ textDecoration: "underline" }}>{x}</Link>} />
   </p>
 );
 
@@ -239,7 +250,7 @@ export function CompareTable({ rows, running, removing, onRemove }: { rows: Comp
     <GoogleBox notice={showsGoogle(rows) ? <GoogleNotice providers={providersOn(rows)} /> : null}>
       <div style={{ overflowX: "auto" }}>
         <table className="table">
-          <thead><tr><th>Business</th><th style={{ textAlign: "right" }}>Rating</th><th style={{ textAlign: "right" }}>Reviews</th><th aria-label="Remove" /></tr></thead>
+          <thead><tr><th>{t("Business")}</th><th style={{ textAlign: "right" }}>{t("Rating")}</th><th style={{ textAlign: "right" }}>{t("Reviews")}</th><th aria-label={t("Remove")} /></tr></thead>
           <tbody>
             {rows.map((row) => <PlaceRow key={row.id} row={row} running={running} removing={removing} onRemove={() => onRemove(row.id)} />)}
           </tbody>
@@ -252,22 +263,22 @@ export function CompareTable({ rows, running, removing, onRemove }: { rows: Comp
 /** One place: Google's name, rating and count once read; until then which place it is on the card, still to be read. */
 function PlaceRow({ row, running, removing, onRemove }: { row: CompareRow; running: boolean; removing: boolean; onRemove: () => void }) {
   const note =
-    row.status === "gone" ? PLACE_GONE : row.closed ? "Google says this place is permanently closed." : row.status === "read" ? null : running ? "Reading from Google…" : "Not read yet";
+    row.status === "gone" ? PLACE_GONE : row.closed ? t("Google says this place is permanently closed.") : row.status === "read" ? null : running ? t("Reading from Google…") : t("Not read yet");
   const warn = row.status === "gone" || row.closed;
   return (
     <tr style={row.is_own ? { fontWeight: 700 } : undefined}>
       <td>
         {row.fromGoogle && row.maps_url ? <a href={row.maps_url} target="_blank" rel="noreferrer">{row.label}</a> : <span className={row.fromGoogle ? undefined : "muted"}>{row.label}</span>}
-        {row.is_own && <span className="tag" style={{ marginLeft: 6 }}>You</span>}
+        {row.is_own && <span className="tag" style={{ marginLeft: 6 }}>{t("You")}</span>}
         {note && <span className={warn ? styles.warnLine : styles.note} style={{ display: "block", fontWeight: warn ? 600 : 400 }}>{note}</span>}
       </td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>{stars(row.rating)}</td>
       <td style={{ textAlign: "right" }}>{row.ratings_total == null ? "—" : row.ratings_total.toLocaleString("en-US")}</td>
       <td style={{ textAlign: "right" }}>
         {row.status === "gone" ? (
-          <Button size="sm" disabled={removing} onClick={onRemove}>Remove</Button>
+          <Button size="sm" disabled={removing} onClick={onRemove}>{t("Remove")}</Button>
         ) : (
-          <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label={`Remove ${row.label}`} disabled={removing} onClick={onRemove}><Icon name="x" size={14} /></button>
+          <button type="button" className="btn btn-sm btn-ghost btn-icon" aria-label={t("Remove {name}", { name: row.label })} disabled={removing} onClick={onRemove}><Icon name="x" size={14} /></button>
         )}
       </td>
     </tr>
@@ -346,11 +357,11 @@ export function FoundList({ results, places, busy, onPick }: { results: FoundPla
             {p.address && <span className="muted small ellipsis" style={{ display: "block" }}>{p.address}</span>}
           </div>
           {have.has(p.place_id) ? (
-            <span className="muted small">On the card</span>
+            <span className="muted small">{t("On the card")}</span>
           ) : (
             <>
-              {!hasOwn && <Button size="sm" disabled={busy} onClick={() => onPick(p, true)}>This is us</Button>}
-              <Button size="sm" variant="primary" disabled={busy || full} onClick={() => onPick(p, false)}>Add</Button>
+              {!hasOwn && <Button size="sm" disabled={busy} onClick={() => onPick(p, true)}>{t("This is us")}</Button>}
+              <Button size="sm" variant="primary" disabled={busy || full} onClick={() => onPick(p, false)}>{t("Add")}</Button>
             </>
           )}
         </div>
@@ -374,7 +385,7 @@ function AddPlaceDialog({ googleKey, places, onClose, onAdded }: { googleKey: st
 
   async function find(kind: "name" | "trade") {
     const text = kind === "name" ? searchText(q, company.address) : tradeSearchText(company.trade_preset, company.address);
-    if (!text) return setSearch({ busy: null, error: "Add your company's town in Settings → Company, so Crewtavo knows where to look. You can still search by name.", results: null });
+    if (!text) return setSearch({ busy: null, error: t("Add your company's town in Settings → Company, so Crewtavo knows where to look. You can still search by name."), results: null });
     setSearch({ busy: kind, error: null, results: null });
     try {
       const found = await searchPlaces(googleKey, text);
@@ -388,22 +399,22 @@ function AddPlaceDialog({ googleKey, places, onClose, onAdded }: { googleKey: st
   }
 
   return (
-    <Dialog open onClose={onClose} title="Add a business" description="Search Google for a competitor near you, or your own business." size="md">
+    <Dialog open onClose={onClose} title={t("Add a business")} description={t("Search Google for a competitor near you, or your own business.")} size="md">
       <div className="stack">
         <form className="row" style={{ gap: 8 }} onSubmit={(e: FormEvent) => { e.preventDefault(); if (q.trim().length >= 2 && !search.busy) void find("name"); }}>
-          <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Business name" maxLength={120} aria-label="Business name" autoFocus />
-          <Button type="submit" icon="search" loading={search.busy === "name"} disabled={q.trim().length < 2 || Boolean(search.busy)}>Search</Button>
+          <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Business name")} maxLength={120} aria-label={t("Business name")} autoFocus />
+          <Button type="submit" icon="search" loading={search.busy === "name"} disabled={q.trim().length < 2 || Boolean(search.busy)}>{t("Search")}</Button>
         </form>
-        <div><Button size="sm" variant="ghost" icon="pin" loading={search.busy === "trade"} disabled={Boolean(search.busy)} onClick={() => void find("trade")}>Suggest businesses in my trade nearby</Button></div>
+        <div><Button size="sm" variant="ghost" icon="pin" loading={search.busy === "trade"} disabled={Boolean(search.busy)} onClick={() => void find("trade")}>{t("Suggest businesses in my trade nearby")}</Button></div>
         {search.error && <div className="form-error" role="alert">{search.error}</div>}
         <FormError error={add.error} />
         {search.busy ? <Skeleton height={120} /> : search.results && (
-          !search.results.length ? <span className="muted small">Nothing found. Try another name.</span> : (
+          !search.results.length ? <span className="muted small">{t("Nothing found. Try another name.")}</span> : (
             <FoundList results={search.results} places={places} busy={add.isPending} onPick={(found, own) => add.mutate({ place_id: found.place_id, own })} />
           )
         )}
-        {full && <span className="muted small">You're comparing with five competitors already. Remove one to add another.</span>}
-        <span className="muted small">Each search is one lookup, which Google may bill to the key's account. Only the place you pick is remembered, by Google's ID for it.</span>
+        {full && <span className="muted small">{t("You're comparing with five competitors already. Remove one to add another.")}</span>}
+        <span className="muted small">{t("Each search is one lookup, which Google may bill to the key's account. Only the place you pick is remembered, by Google's ID for it.")}</span>
       </div>
     </Dialog>
   );

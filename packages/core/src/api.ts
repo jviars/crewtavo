@@ -10,6 +10,7 @@
  * AI assistant never does (apps/api/src/lib/noAssistants.ts): those stay with people signed in.
  */
 import { assistantAreaLabel, type AssistantArea } from "./assistants";
+import { msg, t } from "./i18n";
 
 /** What every key starts with, so a leaked one is easy to spot (and to search code for). */
 export const API_KEY_PREFIX = "ctk_";
@@ -44,13 +45,13 @@ export function toApiKeyAccess(row: { level?: string | null; areas?: readonly st
 
 /** The records /api/v1 offers, each in the area a key needs to add one. */
 export const API_RESOURCES = [
-  { key: "clients", object: "client", area: "clients", label: "Clients" },
-  { key: "requests", object: "request", area: "records", label: "Requests" },
-  { key: "quotes", object: "quote", area: "quotes", label: "Quotes" },
-  { key: "jobs", object: "job", area: "jobs", label: "Jobs" },
-  { key: "visits", object: "visit", area: "schedule", label: "Visits" },
-  { key: "invoices", object: "invoice", area: "invoices", label: "Invoices" },
-  { key: "payments", object: "payment", area: "invoices", label: "Payments" },
+  { key: "clients", object: "client", area: "clients", label: msg("Clients") },
+  { key: "requests", object: "request", area: "records", label: msg("Requests") },
+  { key: "quotes", object: "quote", area: "quotes", label: msg("Quotes") },
+  { key: "jobs", object: "job", area: "jobs", label: msg("Jobs") },
+  { key: "visits", object: "visit", area: "schedule", label: msg("Visits") },
+  { key: "invoices", object: "invoice", area: "invoices", label: msg("Invoices") },
+  { key: "payments", object: "payment", area: "invoices", label: msg("Payments") },
 ] as const satisfies ReadonlyArray<{ key: string; object: string; area: ApiArea; label: string }>;
 export type ApiResource = (typeof API_RESOURCES)[number]["key"];
 export const isApiResource = (value: unknown): value is ApiResource => API_RESOURCES.some((r) => r.key === value);
@@ -64,18 +65,18 @@ export function apiKeyMayCreate(access: ApiKeyAccess, resource: ApiResource): bo
 
 /** What a key may do, in a few words ("Read only", "Reads everything; adds clients, requests"). */
 export function describeApiKeyAccess(access: ApiKeyAccess): string {
-  if (access.level === "full") return "Reads and adds everything";
-  if (access.level === "areas" && access.areas.length) return `Reads everything, adds ${access.areas.map((a) => apiAreaLabel(a).toLowerCase()).join(", ")}`;
-  return "Read only";
+  if (access.level === "full") return t("Reads and adds everything");
+  if (access.level === "areas" && access.areas.length) return t("Reads everything, adds {areas}", { areas: access.areas.map((a) => apiAreaLabel(a).toLowerCase()).join(", ") });
+  return t("Read only");
 }
 
 /** An area's name for a key: what the API adds there. */
 export function apiAreaLabel(area: ApiArea): string {
-  if (area === "records") return "Requests";
-  if (area === "schedule") return "Visits";
-  if (area === "jobs") return "Jobs";
-  if (area === "clients") return "Clients and properties";
-  return assistantAreaLabel(area);
+  if (area === "records") return t("Requests");
+  if (area === "schedule") return t("Visits");
+  if (area === "jobs") return t("Jobs");
+  if (area === "clients") return t("Clients and properties");
+  return t(assistantAreaLabel(area));
 }
 
 /** Why a key was refused adding something, in the API's answer. */
@@ -84,23 +85,27 @@ export const apiKeyRefusal = (resource: ApiResource) =>
 
 /** Events a webhook endpoint can choose. The database keeps the same list (webhook_endpoints.events). */
 export const WEBHOOK_EVENTS = [
-  { type: "client.created", label: "Client added", group: "Clients and requests" },
-  { type: "request.created", label: "Request came in", group: "Clients and requests" },
-  { type: "quote.sent", label: "Quote sent", group: "Quotes and jobs" },
-  { type: "quote.approved", label: "Quote approved", group: "Quotes and jobs" },
-  { type: "job.created", label: "Job added", group: "Quotes and jobs" },
-  { type: "visit.completed", label: "Visit finished", group: "Quotes and jobs" },
-  { type: "invoice.sent", label: "Invoice sent", group: "Money" },
-  { type: "invoice.paid", label: "Invoice paid in full", group: "Money" },
-  { type: "payment.received", label: "Payment received", group: "Money" },
-  { type: "payment.refunded", label: "Payment refunded", group: "Money" },
+  { type: "client.created", label: msg("Client added"), group: msg("Clients and requests") },
+  { type: "request.created", label: msg("Request came in"), group: msg("Clients and requests") },
+  { type: "quote.sent", label: msg("Quote sent"), group: msg("Quotes and jobs") },
+  { type: "quote.approved", label: msg("Quote approved"), group: msg("Quotes and jobs") },
+  { type: "job.created", label: msg("Job added"), group: msg("Quotes and jobs") },
+  { type: "visit.completed", label: msg("Visit finished"), group: msg("Quotes and jobs") },
+  { type: "invoice.sent", label: msg("Invoice sent"), group: msg("Money") },
+  { type: "invoice.paid", label: msg("Invoice paid in full"), group: msg("Money") },
+  { type: "payment.received", label: msg("Payment received"), group: msg("Money") },
+  { type: "payment.refunded", label: msg("Payment refunded"), group: msg("Money") },
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number]["type"];
 export const WEBHOOK_EVENT_TYPES: WebhookEventType[] = WEBHOOK_EVENTS.map((e) => e.type);
 export const isWebhookEvent = (value: unknown): value is WebhookEventType => (WEBHOOK_EVENT_TYPES as unknown[]).includes(value);
 /** The event "Send test event" sends: no endpoint chooses it. */
 export const WEBHOOK_TEST_EVENT = "webhook.test";
-export const webhookEventLabel = (type: string) => WEBHOOK_EVENTS.find((e) => e.type === type)?.label ?? (type === WEBHOOK_TEST_EVENT ? "Test event" : type);
+export const webhookEventLabel = (type: string) => {
+  const label = WEBHOOK_EVENTS.find((e) => e.type === type)?.label;
+  if (label) return t(label);
+  return type === WEBHOOK_TEST_EVENT ? t("Test event") : type;
+};
 
 /** Endpoints a business may have. */
 export const WEBHOOK_ENDPOINTS_MAX = 20;

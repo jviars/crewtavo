@@ -46,6 +46,7 @@ import { clockChange, showClockTap, type ClockChange, type ClockTarget, type Sho
 import { onDayClock, recordsPlaces, useRunningTimer, type ClockPlace } from "./fieldData";
 import { dayOrder, useMyDay, type MyDayVisit } from "./myDay";
 import { t } from "@/lib/i18n";
+import { visitTitleText } from "@/lib/visitText";
 
 // ---------------------------------------------------------------------------------------------
 // What the geofence asks, waiting on the screen
@@ -132,9 +133,10 @@ export function restorePrompts(key: string) {
 
 /** The question as one line, for the card and the phone's notification. */
 export function promptText(p: GeofencePrompt): { title: string; question: string } {
-  if (p.kind === "start") return { title: t("You're at {place}", { place: p.place }), question: p.clockOnly ? t("Start your clock?") : t("Start the visit?") };
+  const place = p.place === p.title ? visitTitleText(p.place) : p.place;
+  if (p.kind === "start") return { title: t("You're at {place}", { place }), question: p.clockOnly ? t("Start your clock?") : t("Start the visit?") };
   const question = p.complete && p.stopClock ? t("Complete the visit, or stop your clock?") : p.complete ? t("Complete the visit?") : t("Stop your clock?");
-  return { title: t("Leaving {place}", { place: p.place }), question };
+  return { title: t("Leaving {place}", { place }), question };
 }
 
 /** Whether a question still means anything, now the visit and the clock are as they are. */
@@ -376,6 +378,7 @@ export function useGeofence(): { mode: "off" | "remind" | "clock"; watching: boo
       const visit = visits.find((v) => v.id === action.visitId);
       if (!visit) return null;
       const place = visit.property?.line1 || visit.title;
+      const shownPlace = visit.property?.line1 || visitTitleText(visit.title);
       if (action.kind === "start-clock" || action.kind === "stop-clock") {
         // Where the phone was, only where the company keeps that; six places is about 10 cm.
         const where: ClockPlace | undefined = !recordsPlaces(s.company)
@@ -385,7 +388,7 @@ export function useGeofence(): { mode: "off" | "remind" | "clock"; watching: boo
           action.kind === "start-clock" ? { category: "visit", visit: { id: visit.id, jobId: visit.job?.id ?? null, title: visit.title } } : { category: "drive" };
         const change: ClockChange = { ...clockChange(s, [s.userId], target, where, new Date(action.at).toISOString()), geofence: true, ...(action.kind === "stop-clock" && { fromVisit: visit.id }) };
         send(change);
-        const words = actionWords(action, place)!;
+        const words = actionWords(action, shownPlace)!;
         toast.success(words, onlineManager.isOnline() ? undefined : { description: t("Saved on this phone. It sends when you have signal.") });
         return words;
       }

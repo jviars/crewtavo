@@ -27,6 +27,7 @@ import { setPhotoShareable } from "../field/fieldActions";
 import { SHARE_NOTES, ShareToggle, shareToggleState } from "../marketing/ShareToggle";
 import styles from "./files.module.css";
 import { galleryOf, usePhotoGallery } from "./PhotoGallery";
+import { t } from "@/lib/i18n";
 
 interface RecordPhoto {
   id: string;
@@ -58,8 +59,8 @@ export function groupPhotos(photos: readonly RecordPhoto[], withJob = true): Arr
   const groups = new Map<string, { key: string; title: string; jobId: string | null; photos: RecordPhoto[] }>();
   for (const p of photos) {
     const key = p.visit_id ?? `${p.owner_type}:${p.job_id ?? "none"}`;
-    const title = p.visit_on ? `Visit on ${formatDate(p.visit_on)}` : p.owner_type === "quote" ? "From the quote" : p.owner_type === "job" ? "On the job" : "On the client";
-    const job = withJob && p.job_number != null ? ` · Job #${p.job_number}` : "";
+    const title = p.visit_on ? t("Visit on {date}", { date: formatDate(p.visit_on) }) : p.owner_type === "quote" ? t("From the quote") : p.owner_type === "job" ? t("On the job") : t("On the client");
+    const job = withJob && p.job_number != null ? ` · ${t("Job #{number}", { number: p.job_number })}` : "";
     if (!groups.has(key)) groups.set(key, { key, title: `${title}${job}`, jobId: p.job_id, photos: [] });
     groups.get(key)!.photos.push(p);
   }
@@ -68,9 +69,9 @@ export function groupPhotos(photos: readonly RecordPhoto[], withJob = true): Arr
 
 /** "3 photos marked OK to share. 1 photo can't be posted, so it was left as it is" */
 export function markedWords(marked: number, skipped: number): string {
-  const done = `${marked === 1 ? "1 photo" : `${marked} photos`} marked OK to share`;
+  const done = t.plural(marked, { one: "{count} photo marked OK to share", other: "{count} photos marked OK to share" });
   if (!skipped) return done;
-  return `${done}. ${skipped === 1 ? "1 photo can't be posted, so it was left as it is" : `${skipped} photos can't be posted, so they were left as they are`}`;
+  return `${done}. ${t.plural(skipped, { one: "{count} photo can't be posted, so it was left as it is", other: "{count} photos can't be posted, so they were left as they are" })}`;
 }
 
 export function PhotosCard(props: { jobId: string } | { clientId: string } | { quoteId: string }) {
@@ -116,7 +117,7 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
       }
       const marked = todo.length - refused.length;
       if (refused.length) {
-        throw new Error(`${marked === 1 ? "1 photo was" : `${marked} photos were`} marked OK to share. ${refused.length === 1 ? "1 wasn't" : `${refused.length} weren't`}: ${refused[0]}`);
+        throw new Error(`${t.plural(marked, { one: "{count} photo was marked OK to share.", other: "{count} photos were marked OK to share." })} ${t.plural(refused.length, { one: "{count} wasn't: {reason}", other: "{count} weren't: {reason}" }, { reason: refused[0] })}`);
       }
       return { marked, skipped: left };
     },
@@ -134,21 +135,21 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
 
   return (
     <Section
-      title="Photos"
+      title={t("Photos")}
       count={rows.length || undefined}
       id={`photos-${jobId ?? clientId ?? quoteId}`}
       className={styles.photos}
       // One action: posting them once some are OK to share, marking them until then (Mark all also sits under the photos then).
       action={
         posts && shared.length > 0 ? (
-          <Button size="sm" icon="share" onClick={postThese}>Post these photos</Button>
+          <Button size="sm" icon="share" onClick={postThese}>{t("Post these photos")}</Button>
         ) : posts && markable.length > 0 ? (
-          <Button size="sm" loading={marking} onClick={() => markAll.mutate()}>Mark all OK to share</Button>
+          <Button size="sm" loading={marking} onClick={() => markAll.mutate()}>{t("Mark all OK to share")}</Button>
         ) : undefined
       }
     >
       {photos.data && !rows.length && !markAll.error ? (
-        <EmptyState inline title="No photos yet">Photos the crew takes on visits show here.</EmptyState>
+        <EmptyState inline title={t("No photos yet")}>{t("Photos the crew takes on visits show here.")}</EmptyState>
       ) : (
       <div className={styles.photoBody}>
         {photos.isPending ? (
@@ -156,7 +157,7 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
         ) : photos.error ? (
           <ErrorState compact error={photos.error} onRetry={() => photos.refetch()} />
         ) : !rows.length ? (
-          <EmptyState inline title="No photos yet">Photos the crew takes on visits show here.</EmptyState>
+          <EmptyState inline title={t("No photos yet")}>{t("Photos the crew takes on visits show here.")}</EmptyState>
         ) : (
           groupPhotos(rows, Boolean(clientId)).map((group) => {
             const shown = galleryOf(group.photos, (p) => p.file_name);
@@ -164,21 +165,21 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
               <div key={group.key} className={styles.photoSet}>
                 <div className={styles.photoHead}>
                   <h3 className={styles.photoGroup}>{group.title}</h3>
-                  {clientId && group.jobId && <Link className={styles.photoGroupLink} to={`/jobs/${group.jobId}`}>Open job</Link>}
+                  {clientId && group.jobId && <Link className={styles.photoGroupLink} to={`/jobs/${group.jobId}`}>{t("Open job")}</Link>}
                 </div>
                 <div className={cx("thumbs", styles.photoGrid)}>
                   {group.photos.map((p) => {
                     const state = shareToggleState(session, p, p.cant_share === "client_opt_out");
-                    const note = !p.can_share && p.cant_share && p.cant_share !== "client_opt_out" && state !== "hidden" ? (p.cant_share === "format" ? SHARE_NOTES.unsupported : CANT_SHARE[p.cant_share as CantShare]) : null;
+                    const note = !p.can_share && p.cant_share && p.cant_share !== "client_opt_out" && state !== "hidden" ? (p.cant_share === "format" ? t(SHARE_NOTES.unsupported) : t(CANT_SHARE[p.cant_share as CantShare])) : null;
                     return (
                       <div key={p.id} className={styles.photo}>
                         <div className="thumb">
-                          {p.url ? <a href={p.url} target="_blank" rel="noreferrer" aria-label={`Open ${p.file_name}`} onClick={gallery.opener(shown, p.id, group.title)}><img src={p.url} alt={p.file_name} loading="lazy" /></a> : <span className="muted small">Unavailable</span>}
+                          {p.url ? <a href={p.url} target="_blank" rel="noreferrer" aria-label={t("Open {title}", { title: p.file_name })} onClick={gallery.opener(shown, p.id, group.title)}><img src={p.url} alt={p.file_name} loading="lazy" /></a> : <span className="muted small">{t("Unavailable")}</span>}
                           {p.can_share && <ShareToggle photo={p} onShown={(shareable) => show(p.id, shareable)} />}
                           {p.marked_path && <OriginalLink url={p.originalUrl} label={p.file_name} />}
                           {canDrawOn(session, p) && <DrawOnPhoto photo={p} label={p.file_name} onSaved={() => void queryClient.invalidateQueries({ queryKey: key })} />}
                         </div>
-                        {p.shareable && p.can_share && state === "ready" && <span className={styles.okToShare}>OK to share</span>}
+                        {p.shareable && p.can_share && state === "ready" && <span className={styles.okToShare}>{t("OK to share")}</span>}
                         {note && <span className={styles.photoNote}>{note}</span>}
                       </div>
                     );
@@ -189,11 +190,11 @@ export function PhotosCard(props: { jobId: string } | { clientId: string } | { q
           })
         )}
         <FormError error={markAll.error} />
-        {optedOut && <span className={styles.photoNote}>{CLIENT_OPT_OUT} Their photos stay out of Marketing → Social.</span>}
+        {optedOut && <span className={styles.photoNote}>{t(CLIENT_OPT_OUT)} {t("Their photos stay out of Marketing → Social.")}</span>}
         {marketing && rows.some((p) => p.can_share) && (
           <span className={styles.photoNote}>
-            Photos marked OK to share can be posted from Marketing → Social. Check a photo doesn't show a house number, a car plate or people's faces.
-            {posts && shared.length > 0 && markable.length > 0 && <> <button type="button" className="link-btn" disabled={marking} onClick={() => markAll.mutate()}>{marking ? "Marking…" : "Mark all OK to share"}</button></>}
+            {t("Photos marked OK to share can be posted from Marketing → Social. Check a photo doesn't show a house number, a car plate or people's faces.")}
+            {posts && shared.length > 0 && markable.length > 0 && <> <button type="button" className="link-btn" disabled={marking} onClick={() => markAll.mutate()}>{marking ? t("Marking…") : t("Mark all OK to share")}</button></>}
           </span>
         )}
       </div>

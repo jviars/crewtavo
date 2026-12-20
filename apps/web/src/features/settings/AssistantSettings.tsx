@@ -15,28 +15,29 @@ import { AssistantAccess, ConnectedAssistants, TeamAssistants } from "@/features
 import { ChatGptPlanCard } from "@/features/apps/ChatGptPlan";
 import { CONNECTOR_STEPS } from "@/features/apps/assistantConnections";
 import styles from "./settings.module.css";
+import { t } from "@/lib/i18n";
 
 export function AssistantSettings() {
   const session = useSession();
   const mcpUrl = `${window.location.origin}/mcp`;
   return (
     <>
-      <Section level={3} title="Connect Claude or ChatGPT">
+      <Section level={3} title={t("Connect Claude or ChatGPT")}>
         <div className="set-stack">
           <p className="set-note">
-            Ask about your clients and schedule, or have it set up your price list, crews, checklists, booking forms, guides and automations for you. It signs in as you, so it never sees more than you can.
+            {t("Ask about your clients and schedule, or have it set up your price list, crews, checklists, booking forms, guides and automations for you. It signs in as you, so it never sees more than you can.")}
           </p>
           <div className={styles.connector}>
             <code className="code-pill">{mcpUrl}</code>
-            <Button icon="copy" onClick={() => copyText(mcpUrl, "Connector link copied")}>Copy</Button>
+            <Button icon="copy" onClick={() => copyText(mcpUrl, t("Connector link copied"))}>{t("Copy")}</Button>
           </div>
           <details className={styles.howTo}>
-            <summary>How to add it</summary>
+            <summary>{t("How to add it")}</summary>
             <div className="set-stack">
               <strong className="small">Claude</strong>
-              <ol className="app-steps">{CONNECTOR_STEPS.anthropic.map((s) => <li key={s}>{s}</li>)}</ol>
+              <ol className="app-steps">{CONNECTOR_STEPS.anthropic.map((s) => <li key={s}>{t(s)}</li>)}</ol>
               <strong className="small">ChatGPT</strong>
-              <ol className="app-steps">{CONNECTOR_STEPS.chatgpt.map((s) => <li key={s}>{s}</li>)}</ol>
+              <ol className="app-steps">{CONNECTOR_STEPS.chatgpt.map((s) => <li key={s}>{t(s)}</li>)}</ol>
             </div>
           </details>
         </div>
@@ -45,7 +46,7 @@ export function AssistantSettings() {
       {/* Not an assistant that uses Crewtavo, but Crewtavo's own AI on this person's ChatGPT plan: shown to whoever may connect one. */}
       {session.role !== "subcontractor" && <ChatGptPlanCard where="settings" />}
       {hasRole(session, "admin") && (
-        <Section level={3} title={`For everyone at ${session.company.name}`}>
+        <Section level={3} title={t("For everyone at {company}", { company: session.company.name })}>
           <AssistantAccess />
         </Section>
       )}

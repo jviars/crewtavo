@@ -97,7 +97,7 @@ export function ProfileSettings() {
       </form>
       {signs && <SignatureCard />}
       <NotificationSettings phone={session.profile.phone} />
-      {/* The language choice is hidden for now (languageChoice), so the heading doesn't promise one. */}
+      {/* Everyone picks their own language here, subs included, while people may choose one (languageChoice); without it the heading doesn't promise one. */}
       <Section level={3} title={languageChoice() ? t("Appearance and language") : t("Appearance")}>
         <div className="set-items">
           <Appearance />

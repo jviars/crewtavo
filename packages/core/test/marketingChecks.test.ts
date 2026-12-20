@@ -65,7 +65,7 @@ describe("an invoice's amount paid", () => {
     expect(fieldsFor("quote").some((f) => f.field === "amount_paid")).toBe(false);
     const paidSomething = [{ field: "amount_paid", op: "gte" as const, value: 0.01 }];
     expect(evaluateConditions(paidSomething, { amount_paid: 15.8 }, "invoice").pass).toBe(true);
-    expect(evaluateConditions(paidSomething, { amount_paid: 0 }, "invoice")).toEqual({ pass: false, failed: "Amount paid is at least $0.01" });
+    expect(evaluateConditions(paidSomething, { amount_paid: 0 }, "invoice")).toEqual({ pass: false, failed: "Amount paid is at least $0.01", failedAt: 0 });
     expect(describeCondition(paidSomething[0]!, "invoice")).toBe("Amount paid is at least $0.01");
   });
 });

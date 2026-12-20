@@ -22,6 +22,7 @@ import type { PlanFile } from "@/features/plans/plans";
 import { isTyping, type ViewerFile } from "./files";
 import { StageLoading, ViewerBoundary } from "./ViewerParts";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 export { editKind, previewKind, type EditKind, type PreviewKind, type ViewerFile } from "./files";
 
@@ -168,7 +169,7 @@ export function FileViewer(props: FileViewerProps) {
         <h2 id={titleId} className={styles.title}>{props.file.title}</h2>
       </div>
       <div className={styles.headActions}>
-        <button type="button" className={`icon-btn ${styles.close}`} aria-label="Close" title="Close" onClick={close}>
+        <button type="button" className={`icon-btn ${styles.close}`} aria-label={t("Close")} title={t("Close")} onClick={close}>
           <Icon name="x" size={20} />
         </button>
       </div>

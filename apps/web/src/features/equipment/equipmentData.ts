@@ -9,6 +9,7 @@ import { supabase } from "@/lib/api";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, type Session } from "@/lib/session";
 import type { Reading, UpkeepCost } from "./equipmentFigures";
+import { msg } from "@/lib/i18n";
 
 export interface Equipment {
   id: string;
@@ -71,7 +72,7 @@ export interface EquipmentLog {
   expense: { amount: number; vendor: string | null } | null;
 }
 
-export const STATUS_LABELS: Record<Equipment["status"], string> = { active: "In service", in_shop: "In the shop", retired: "Retired" };
+export const STATUS_LABELS: Record<Equipment["status"], string> = { active: msg("In service"), in_shop: msg("In the shop"), retired: msg("Retired") };
 export const STATUS_TONES = { active: "good", in_shop: "pending", retired: "muted" } as const;
 
 /** People who add, change and retire equipment and its schedules. Everyone can log work. */

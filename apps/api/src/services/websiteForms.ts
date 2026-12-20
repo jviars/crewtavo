@@ -5,7 +5,7 @@
  * server, so they work whatever the website is built with, without the web app.
  */
 import { documentColor } from "@crewtavo/core/documents";
-import { PRIVACY_LINK_LABEL } from "@crewtavo/core/privacyPolicy";
+import { forClients, translator } from "@crewtavo/core/i18n";
 import { cardColors } from "@crewtavo/core/social";
 import { messageEmail, type PromoResult, type Submission } from "@crewtavo/core/websiteForms";
 import type { Env } from "../env";
@@ -68,13 +68,16 @@ export interface FormPage {
   /** A button back to the page people came from (shown only when there is one). */
   back?: string;
   tone?: "good" | "problem";
+  /** The language its own words (the privacy link, the page's `lang`) are in: the business's, while language choice is on. */
+  locale?: string | null;
 }
 
 /**
  * One of the form address's own pages. Always light, as every page a business's clients see is, in the
  * business's brand color; without one, the navy its quotes and invoices print in (as the Client Hub).
  */
-export function formPage({ title, heading, text, company, back, tone = "good" }: FormPage): string {
+export function formPage({ title, heading, text, company, back, tone = "good", locale }: FormPage): string {
+  const t = forClients(translator(locale));
   const color = /^#[0-9a-f]{6}$/i.test(company?.color ?? "") ? company!.color! : documentColor({ color: null }, null);
   // White or ink on the button, whichever reads; a light brand color's check is drawn in that ink too.
   const onColor = cardColors(color).text;
@@ -88,7 +91,7 @@ export function formPage({ title, heading, text, company, back, tone = "good" }:
     ? `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 7v6M12 16.5v.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<html lang="${t.locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>${escape(title)}</title>
 <style>
 :root{color-scheme:light;--bg:#f6f5f1;--card:#fff;--text:#0f2a35;--muted:#5f6f76;--line:#e3e2dd;--brand:${color};--on-brand:${onColor};--good:${good};--good-bg:color-mix(in srgb,${color} 12%,#fff);--problem:#a3461b;--problem-bg:#f8e7dc}
@@ -112,6 +115,6 @@ ${brand}
 <p>${escape(text)}</p>
 ${back ? `<button type="button" id="back" hidden>${escape(back)}</button>
 <script>if (history.length > 1) { var b = document.getElementById("back"); b.hidden = false; b.onclick = function () { history.back(); }; }</script>` : ""}
-${company?.privacy_url ? `<p class="foot"><a href="${escape(company.privacy_url)}" target="_blank" rel="noopener noreferrer">${PRIVACY_LINK_LABEL}</a></p>` : ""}
+${company?.privacy_url ? `<p class="foot"><a href="${escape(company.privacy_url)}" target="_blank" rel="noopener noreferrer">${t("Privacy policy")}</a></p>` : ""}
 </main></body></html>`;
 }

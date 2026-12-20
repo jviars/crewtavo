@@ -1,12 +1,26 @@
 import { DEFAULT_TEMPLATE } from "@crewtavo/core/documents";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { describe, expect, it } from "vitest";
 import {
   autopayPayNote,
+  clientChecklistAnswerText,
+  clientChoiceLabel,
+  clientCreditLabel,
+  clientImageryCredit,
+  clientLicenseLine,
+  clientMeasuredLabel,
+  clientMeasuredTitle,
+  clientMethodText,
+  clientReferrerLine,
+  clientNotIncludedText,
+  clientTaxLine,
   depositToBook,
   firstOption,
   groupTiers,
   hubChoice,
   hubLetterhead,
+  hubPaymentSchedule,
   hubSteps,
   hubTemplate,
   hubTotals,
@@ -280,7 +294,7 @@ describe("an open quote that offers options", () => {
   });
 
   it("lists a price set below the estimate on an option as one line, though it's booked as two", () => {
-    const adjustment = (id: string, unit_price: number) => ({ id, option_id: A, name: "Price adjustment", description: null, quantity: 1, unit: "ea", unit_price, optional: false, selected: true });
+    const adjustment = (id: string, unit_price: number) => ({ id, option_id: A, kind: "site_adjustment", name: "Price adjustment", description: null, quantity: 1, unit: "ea", unit_price, optional: false, selected: true });
     const lines = [...optionLinesOf(offering().quote.lines, A), adjustment("x1", -952.38), adjustment("x2", -47.62)];
     const listed = listedLines(lines);
     expect(listed).toHaveLength(lines.length - 1);
@@ -383,6 +397,11 @@ describe("an open quote that offers options", () => {
       sections: [{
         id: "checklist-0", title: "Cleanup sign-off · Oct 3, 2026", place: "terms", initials: false,
         html: "<table><tbody><tr><td>Gutters cleared</td><td>Yes</td></tr><tr><td>Notes</td><td>Moved &lt;b&gt;pots&lt;/b&gt;<br>back</td></tr></tbody></table>",
+        // Its rows too, as a browser reads that table, for a PDF the server makes with no browser to read it.
+        blocks: [
+          { kind: "row", table: 1, head: false, columns: 2, cells: [{ tag: "td", html: "Gutters cleared", colSpan: 1 }, { tag: "td", html: "Yes", colSpan: 1 }] },
+          { kind: "row", table: 1, head: false, columns: 2, cells: [{ tag: "td", html: "Notes", colSpan: 1 }, { tag: "td", html: "Moved &lt;b&gt;pots&lt;/b&gt;<br>back", colSpan: 1 }] },
+        ],
       }],
     });
   });
@@ -412,6 +431,85 @@ describe("the price range page", () => {
     expect(maybePrice({ price: 3.5, per: "ft" })).toBe("$3.50 a foot");
     expect(maybePrice({ price: 120, per: "hr" })).toBe("$120 an hour");
     expect(maybePrice({ price: 40, per: "ea" })).toBe("$40");
+  });
+
+  it("reads its fixed client-facing words in Spanish, and leaves what the business typed as typed", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(signedThanks({ company: { name: "Summit Roofing" }, quote: { deposit_amount: 500 }, deposit: null, deposit_due: { amount: 500, balance_due: 500, link: "https://app.test/hub/t" } })).toBe(
+        "Gracias. Su anticipo de $500.00 está pendiente y Summit Roofing se comunicará con usted sobre el pago y la programación del trabajo.",
+      );
+      expect(maybePrice({ price: 85, per: "square" })).toBe("$85 por cuadrado");
+      // A unit the business typed stays as typed; no English plural is made from it.
+      expect(maybePrice({ price: 95, per: "sheet" })).toBe("$95 por sheet");
+      const roof = rangeWords({ roof: true, options: 0, first: "Dana" });
+      expect(roof).toMatchObject({ kind: "Estimado de techo", heading: "Su techo nuevo, Dana", maybe: "Si encontramos algo en el techo" });
+      expect(clientLicenseLine("RC-104882")).toBe("Licencia RC-104882");
+      expect(clientLicenseLine("License RC-104882")).toBe("License RC-104882");
+      expect(clientTaxLine({ taxName: "Tax" }, { taxRate: 0.08875 })).toBe("Impuestos (8.875%)");
+      expect(clientTaxLine({ taxName: "VAT" }, { taxRate: 0.2 })).toBe("VAT (20%)");
+      expect(hubPaymentSchedule({ payment_schedule: [{ kind: "percent", value: 50, due: "approval" }, { kind: "rest", due: "work_done" }], approval: null, total: 1000 }, false)).toEqual([
+        { name: "Pago 1", due: "Cuando se apruebe la cotización", amount: 500 },
+        { name: "Pago 2", due: "Cuando termine el trabajo", amount: 500 },
+      ]);
+      const tiered = quoteView({
+        lines: [
+          { id: "g1", name: "Standard", description: null, quantity: 1, unit: "ea", unit_price: 10, optional: true, option_group: "Level" },
+          { id: "g2", name: "Deluxe", description: null, quantity: 1, unit: "ea", unit_price: 20, optional: true, option_group: "Level" },
+        ],
+      });
+      expect([...groupTiers(tiered).values()]).toEqual(["Bueno", "Mejor"]);
+      expect(clientNotIncludedText([{ name: "Drip edge", option_id: null, shown: true }, { name: "Ridge cap", option_id: null, shown: true }], null, [])).toBe("No incluye: Drip edge y Ridge cap.");
+      expect(clientChoiceLabel({ tier: "Better", name: "Designer shingle" })).toBe("Mejor · Designer shingle");
+      expect(clientMeasuredLabel("Ridge 2")).toBe("Cumbrera 2");
+      expect(clientMeasuredLabel("Asphalt 1")).toBe("Asfalto 1");
+      expect(clientMeasuredLabel("Bed 1")).toBe("Cama 1");
+      expect(clientMeasuredLabel("Building")).toBe("Edificio");
+      expect(clientMeasuredLabel("Building 2")).toBe("Edificio 2");
+      expect(clientMeasuredLabel("Roof area")).toBe("Área del techo");
+      expect(clientMeasuredLabel("North ridge")).toBe("North ridge");
+      expect(clientMeasuredLabel("Asphalt one")).toBe("Asphalt one");
+      expect(clientMeasuredTitle("Measurement")).toBe("Medición");
+      expect(clientMeasuredTitle("Front roof")).toBe("Front roof");
+      expect(clientImageryCredit("Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Elevation courtesy of the U.S. Geological Survey (3D Elevation Program) · Building outlines © OpenStreetMap contributors")).toBe(
+        "Con tecnología de Esri · Imágenes: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Elevación cortesía del U.S. Geological Survey (3D Elevation Program) · Contornos de edificios © OpenStreetMap contributors",
+      );
+      expect(clientImageryCredit("Imagery: DC GIS (CC BY 4.0)")).toBe("Imágenes: DC GIS (CC BY 4.0)");
+      expect(clientImageryCredit("A credit nobody knows")).toBe("A credit nobody knows");
+      expect(clientMethodText("Your card")).toBe("Su tarjeta");
+      expect(clientMethodText("Your bank account")).toBe("Su cuenta bancaria");
+      expect(clientReferrerLine("You'll get 12.5% of their first job back as a credit on your next invoice.")).toBe("Recibirá un crédito equivalente al 12.5% del primer trabajo de esa persona en su próxima factura.");
+      expect(clientReferrerLine("You'll get a $50 credit on your next invoice once they pay their first one.")).toBe("Recibirá un crédito de $50 en su próxima factura cuando esa persona pague su primera factura.");
+      expect(clientReferrerLine("A reward worded another way")).toBe("A reward worded another way");
+      expect(clientCreditLabel("Referral credit")).toBe("Crédito por referidos");
+      expect(clientCreditLabel("Referral credit: thanks for referring Dana")).toBe("Crédito por referidos: gracias por recomendar a Dana");
+      expect(clientChecklistAnswerText({ text: "Yes", type: "check" })).toBe("Sí");
+      expect(clientChecklistAnswerText({ text: "No", type: "check" })).toBe("No");
+      expect(clientChecklistAnswerText({ text: "Signed", type: "signature" })).toBe("Firmado");
+      // A choice the business typed, even one spelled like a fixed answer, stays as typed.
+      expect(clientChecklistAnswerText({ text: "Yes", type: "choice" })).toBe("Yes");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
+  });
+});
+
+describe("fixed words the Hub's API sends", () => {
+  it("stays exactly as it came in English", () => {
+    expect(clientMethodText("Your card")).toBe("Your card");
+    expect(clientMethodText("Your bank account")).toBe("Your bank account");
+    expect(clientReferrerLine("You'll get 12.5% of their first job back as a credit on your next invoice.")).toBe("You'll get 12.5% of their first job back as a credit on your next invoice.");
+    expect(clientCreditLabel("Referral credit: thanks for referring Dana")).toBe("Referral credit: thanks for referring Dana");
+    expect(clientChecklistAnswerText({ text: "Yes", type: "check" })).toBe("Yes");
+    expect(clientMeasuredLabel("Roof area")).toBe("Roof area");
+    expect(clientMeasuredLabel("Building 2")).toBe("Building 2");
+    expect(clientMeasuredTitle("Measurement")).toBe("Measurement");
+    const credit = "Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community · Elevation courtesy of the U.S. Geological Survey (3D Elevation Program) · Building outlines © OpenStreetMap contributors";
+    expect(clientImageryCredit(credit)).toBe(credit);
+    expect(clientImageryCredit("Imagery: DC GIS (CC BY 4.0)")).toBe("Imagery: DC GIS (CC BY 4.0)");
   });
 });
 
@@ -452,6 +550,21 @@ describe("autopay on the Client Hub's invoices", () => {
     expect(yoursToPayNote(false, 600)).toBeNull();
     // An older server says nothing about it.
     expect(yoursToPayNote(undefined, 600)).toBeNull();
+  });
+
+
+  it("says what its automatic charge is doing in Spanish", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(invoiceAutopayLine(visa("charging"), "UTC", 0)).toBe("Haciendo el cargo a su Visa terminada en 4242 ahora");
+      expect(autopayPayNote(visa("failed"))).toBe("No pudimos hacer el cargo a su Visa terminada en 4242. Lo intentaremos de nuevo en unos días, o puede pagar ahora.");
+      expect(yoursToPayNote(true, 600)).toBe("Esta factura supera el monto que usted aceptó que se cobrara automáticamente, así que le corresponde pagarla.");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 
   it("leaves what autopay is charging out of what's waiting on the client", () => {

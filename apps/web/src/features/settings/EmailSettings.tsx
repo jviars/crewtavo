@@ -29,10 +29,10 @@ import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { PASSWORD_HINT } from "../apps/catalog";
 import styles from "./EmailSettings.module.css";
 import { SaveBar } from "./SettingsKit";
 import { Select } from "@/components/ui/Select";
+import { msg, t } from "@/lib/i18n";
 
 interface Mailbox {
   preset: MailPreset["id"];
@@ -90,13 +90,13 @@ export function EmailSettings() {
     meta: { inline: true },
     mutationFn: () => api.post<{ to: string }>("/email/test", {}),
     onSuccess: (r) => {
-      toast.success(`Test email sent to ${r.to}`);
+      toast.success(t("Test email sent to {address}", { address: r.to }));
       queryClient.invalidateQueries({ queryKey: key });
     },
   });
   const [askDisconnect, setAskDisconnect] = useState(false);
   const disconnect = useMutation({
-    meta: { success: "Email disconnected", inline: true },
+    meta: { success: t("Email disconnected"), inline: true },
     mutationFn: (password: string) => api.delete("/email", undefined, { current_password: password }),
     onSuccess: () => {
       setAskDisconnect(false);
@@ -105,7 +105,7 @@ export function EmailSettings() {
   });
 
   if (state.error) return <ErrorState error={state.error} onRetry={() => state.refetch()} />;
-  if (state.isPending) return <Loading label="Loading email settings"><div className="settings-body"><Skeleton width="70%" height={12} /><SectionSkeleton rows={2} /></div></Loading>;
+  if (state.isPending) return <Loading label={t("Loading email settings")}><div className="settings-body"><Skeleton width="70%" height={12} /><SectionSkeleton rows={2} /></div></Loading>;
   const { mailbox, fallback, on_railway: onRailway = false } = state.data;
   const preset = mailPreset(mailbox?.preset);
   // Only an owner connects, changes or disconnects it (routes/email.ts says so for each person).
@@ -114,58 +114,58 @@ export function EmailSettings() {
   return (
     <>
       <p className="set-note">
-        Resend is free for up to 100 emails a day, or you can use the email account you already have; there's nothing to buy.
+        {t("Resend is free for up to 100 emails a day, or you can use the email account you already have; there's nothing to buy.")}
       </p>
 
       {mailbox && !editing ? (
-        <Section level={3} title="Sending from">
+        <Section level={3} title={t("Sending from")}>
           <div className={styles.status}>
             <ProviderMark preset={mailbox.preset} />
             <div className={styles.statusText}>
               <div className={styles.address}>{mailbox.from_email}</div>
-              <span className={styles.statusMeta}>{preset?.label ?? "Email"}{mailbox.kind === "smtp" ? ` · ${mailbox.host}` : ""}{mailbox.connected_at ? ` · connected ${timeAgo(mailbox.connected_at)}` : ""}</span>
+              <span className={styles.statusMeta}>{[t(preset?.label ?? "Email"), mailbox.kind === "smtp" ? mailbox.host : null, mailbox.connected_at ? t("connected {when}", { when: timeAgo(mailbox.connected_at) }) : null].filter(Boolean).join(" · ")}</span>
             </div>
-            <StatusPill label={mailbox.status === "connected" ? "Connected" : "Needs attention"} tone={mailbox.status === "connected" ? "good" : "danger"} />
+            <StatusPill label={mailbox.status === "connected" ? t("Connected") : t("Needs attention")} tone={mailbox.status === "connected" ? "good" : "danger"} />
           </div>
           {mailbox.status === "error" && (
             <div className={`callout callout-danger ${styles.gap}`}>
               <Icon name="alert" size={16} />
               <div className="grow">
-                <div>Emails aren't going out</div>
+                <div>{t("Emails aren't going out")}</div>
                 {mailbox.kind === "resend"
-                  ? `${mailbox.last_error ?? "Resend stopped accepting the API key."} Once it's fixed in Resend, connect again with the new key.`
-                  : `${mailbox.last_error ?? "The mail server stopped accepting the sign-in."} If you changed the account's password or deleted the app password, connect it again.`}
+                  ? `${mailbox.last_error ?? t("Resend stopped accepting the API key.")} ${t("Once it's fixed in Resend, connect again with the new key.")}`
+                  : `${mailbox.last_error ?? t("The mail server stopped accepting the sign-in.")} ${t("If you changed the account's password or deleted the app password, connect it again.")}`}
               </div>
             </div>
           )}
           {preset?.dailyLimit && (
             <p className={`set-note ${styles.gap}`}>
-              {preset.kind === "resend" ? `Resend sends ${preset.dailyLimit}.` : `${preset.label} lets one mailbox send ${preset.dailyLimit}. For big email campaigns, Resend handles more.`}
+              {sendingLimit(preset.id)}
             </p>
           )}
           {canChange && mailbox.owner_connected === false && (
             <div className={`callout callout-info ${styles.gap}`}>
               <Icon name="info" size={16} />
               <div className="grow">
-                Someone who isn't an owner connected this email, so sign-in and password reset links for owners and admins don't go out through it. Connect it again yourself to use it for those too.
+                {t("Someone who isn't an owner connected this email, so sign-in and password reset links for owners and admins don't go out through it. Connect it again yourself to use it for those too.")}
               </div>
             </div>
           )}
           <FormError error={test.error} />
           <div className={styles.actions}>
-            <Button icon="send" loading={test.isPending} onClick={() => test.mutate()}>Send me a test</Button>
+            <Button icon="send" loading={test.isPending} onClick={() => test.mutate()}>{t("Send me a test")}</Button>
             {canChange && (
               <>
-                <Button variant="ghost" icon="edit" onClick={() => setEditing(true)}>{mailbox.status === "error" || mailbox.owner_connected === false ? "Connect again" : "Change"}</Button>
+                <Button variant="ghost" icon="edit" onClick={() => setEditing(true)}>{mailbox.status === "error" || mailbox.owner_connected === false ? t("Connect again") : t("Change")}</Button>
                 <span className="grow" />
-                <Button variant="ghost" className={styles.disconnect} loading={disconnect.isPending} onClick={() => setAskDisconnect(true)}>Disconnect</Button>
+                <Button variant="ghost" className={styles.disconnect} loading={disconnect.isPending} onClick={() => setAskDisconnect(true)}>{t("Disconnect")}</Button>
               </>
             )}
           </div>
-          {!canChange && <p className={`set-note ${styles.gap}`}>{OWNERS_ONLY}</p>}
+          {!canChange && <p className={`set-note ${styles.gap}`}>{t(OWNERS_ONLY)}</p>}
           {askDisconnect && (
             <DisconnectWithPassword
-              body={fallback === "server" ? "Emails will go out from the address whoever installed Crewtavo set up." : "Quotes, invoices and invites won't be emailed until you connect a mailbox again. You can still copy their links."}
+              body={fallback === "server" ? t("Emails will go out from the address whoever installed Crewtavo set up.") : t("Quotes, invoices and invites won't be emailed until you connect a mailbox again. You can still copy their links.")}
               busy={disconnect.isPending}
               error={disconnect.error}
               onDisconnect={(password) => disconnect.mutate(password)}
@@ -179,8 +179,8 @@ export function EmailSettings() {
       ) : canChange ? (
         <ConnectForm existing={mailbox} onRailway={onRailway} onCancel={mailbox ? () => setEditing(false) : undefined} onSaved={() => { setEditing(false); refresh(); }} />
       ) : (
-        <Section level={3} title="Your business's own email isn't connected yet">
-          <p className="set-note">{OWNERS_ONLY}</p>
+        <Section level={3} title={t("Your business's own email isn't connected yet")}>
+          <p className="set-note">{t(OWNERS_ONLY)}</p>
         </Section>
       )}
 
@@ -189,8 +189,12 @@ export function EmailSettings() {
           <Icon name="info" size={16} />
           <div className="grow">
             {fallback === "dev"
-              ? `Test mode: until ${canChange ? "you connect" : "an owner connects"} a mailbox, emails go to the local Mailpit inbox.`
-              : `Until ${canChange ? "you connect" : "an owner connects"} a mailbox, emails go out from the address whoever installed Crewtavo set up.`}
+              ? canChange
+                ? t("Test mode: until you connect a mailbox, emails go to the local Mailpit inbox.")
+                : t("Test mode: until an owner connects a mailbox, emails go to the local Mailpit inbox.")
+              : canChange
+                ? t("Until you connect a mailbox, emails go out from the address whoever installed Crewtavo set up.")
+                : t("Until an owner connects a mailbox, emails go out from the address whoever installed Crewtavo set up.")}
           </div>
         </div>
       )}
@@ -198,14 +202,27 @@ export function EmailSettings() {
   );
 }
 
+/** How many emails a day each provider lets through, as a whole sentence (the preset's dailyLimit says it in a few words). */
+function sendingLimit(id: MailPreset["id"]): string | null {
+  switch (id) {
+    case "resend": return t("Resend sends up to 100 emails a day (3,000 a month) on the free plan, more on paid plans.");
+    case "gmail": return t("Gmail lets one mailbox send about 500 emails a day. For big email campaigns, Resend handles more.");
+    case "google_workspace": return t("Google Workspace lets one mailbox send about 2,000 emails a day. For big email campaigns, Resend handles more.");
+    case "microsoft": return t("Microsoft 365 / Outlook lets one mailbox send about 10,000 emails a day. For big email campaigns, Resend handles more.");
+    case "yahoo": return t("Yahoo Mail lets one mailbox send a few hundred emails a day. For big email campaigns, Resend handles more.");
+    case "icloud": return t("iCloud Mail lets one mailbox send about 1,000 emails a day. For big email campaigns, Resend handles more.");
+    default: return null;
+  }
+}
+
 /** What an admin sees in place of the buttons: the API says the same if asked (routes/email.ts). */
-const OWNERS_ONLY = "Only an owner can connect, change or disconnect the company's email, since whoever connects it can read the sign-in links it sends. Ask an owner to do it.";
+const OWNERS_ONLY = msg("Only an owner can connect, change or disconnect the company's email, since whoever connects it can read the sign-in links it sends. Ask an owner to do it.");
 
 /** Disconnect's question, with the person's password; it's cleared once sent, and a wrong one says so here. */
 function DisconnectWithPassword({ body, busy, error, onDisconnect, onClose }: { body: string; busy: boolean; error: unknown; onDisconnect: (password: string) => void; onClose: () => void }) {
   const [password, setPassword] = useState("");
   return (
-    <Dialog open onClose={onClose} title="Disconnect email?" size="sm">
+    <Dialog open onClose={onClose} title={t("Disconnect email?")} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -215,13 +232,13 @@ function DisconnectWithPassword({ body, busy, error, onDisconnect, onClose }: { 
         }}
       >
         <p className="set-note">{body}</p>
-        <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+        <Field label={t("Your Crewtavo password")} hint={t("To make sure it's you. No password yet? Set one under Settings → Profile.")}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus />
         </Field>
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="danger-solid" loading={busy}>Disconnect</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="danger-solid" loading={busy}>{t("Disconnect")}</Button>
         </div>
       </form>
     </Dialog>
@@ -235,11 +252,11 @@ function ProviderButton({ preset: p, pressed, onChoose }: { preset: MailPreset; 
       <ProviderMark preset={p.id} />
       <span className="grow">
         <span className={styles.providerName}>
-          {p.label}
-          {p.recommended && <span className="chip chip-green">Recommended</span>}
+          {t(p.label)}
+          {p.recommended && <span className="chip chip-green">{t("Recommended")}</span>}
         </span>
-        {p.summary && <small>{p.summary}</small>}
-        {p.id === "other" && <small>Any SMTP server</small>}
+        {p.summary && <small>{t(p.summary)}</small>}
+        {p.id === "other" && <small>{t("Any SMTP server")}</small>}
       </span>
     </button>
   );
@@ -287,7 +304,7 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
         current_password: currentPassword,
       }),
     onSuccess: (r) => {
-      toast.success("Email connected", { description: r.test_sent_to ? `We sent a test email to ${r.test_sent_to}.` : undefined });
+      toast.success(t("Email connected"), { description: r.test_sent_to ? t("We sent a test email to {address}.", { address: r.test_sent_to }) : undefined });
       onSaved();
     },
     onSettled: () => setCurrentPassword(""),
@@ -295,36 +312,36 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
 
   // Catch the two usual Resend slips before sending: a key copied only partly, and a Gmail-style address.
   const fromDomain = emailDomain(fromEmail);
-  const keyProblem = resend && password.trim() && !password.trim().startsWith("re_") ? "Resend API keys start with re_. Copy the key itself (shown once, right after you create it), not its name or ID." : null;
-  const fromProblem = resend && isPersonalMailDomain(fromDomain) ? `Resend can't send from a ${fromDomain} address. Use one on the domain you added in Resend, like office@yourcompany.com.` : null;
+  const keyProblem = resend && password.trim() && !password.trim().startsWith("re_") ? t("Resend API keys start with re_. Copy the key itself (shown once, right after you create it), not its name or ID.") : null;
+  const fromProblem = resend && isPersonalMailDomain(fromDomain) ? t("Resend can't send from a {domain} address. Use one on the domain you added in Resend, like office@yourcompany.com.", { domain: fromDomain }) : null;
 
   return (
     <form className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); if (!keyProblem && !fromProblem) save.mutate(); }}>
-      <Section level={3} title="How do you want to send email?">
-        <div className={styles.choose} role="group" aria-label="How do you want to send email?">
+      <Section level={3} title={t("How do you want to send email?")}>
+        <div className={styles.choose} role="group" aria-label={t("How do you want to send email?")}>
           {MAIL_PRESETS.filter((p) => p.recommended).map((p) => <ProviderButton key={p.id} preset={p} pressed={presetId === p.id} onChoose={choose} />)}
-          <span className={styles.or}>Or send from a mailbox you already have</span>
+          <span className={styles.or}>{t("Or send from a mailbox you already have")}</span>
           <div className={styles.providers}>
             {MAIL_PRESETS.filter((p) => !p.recommended).map((p) => <ProviderButton key={p.id} preset={p} pressed={presetId === p.id} onChoose={choose} />)}
           </div>
-          {onRailway && <p className="set-note">Crewtavo is running on Railway. Railway's trial and Hobby plans block sending from a mailbox, so choose Resend unless you're on Railway Pro.</p>}
+          {onRailway && <p className="set-note">{t("Crewtavo is running on Railway. Railway's trial and Hobby plans block sending from a mailbox, so choose Resend unless you're on Railway Pro.")}</p>}
         </div>
       </Section>
 
       {preset && (
-        <Section level={3} title={`Connect ${preset.label}`}>
+        <Section level={3} title={t("Connect {name}", { name: t(preset.label) })}>
           <div className={styles.form}>
           {preset.steps.some((s) => typeof s !== "string") ? (
-            <ol className={styles.guide} aria-label={`Set up ${preset.label}`}>
+            <ol className={styles.guide} aria-label={t("Set up {name}", { name: t(preset.label) })}>
               {(preset.steps as MailStep[]).map((s, i) => (
                 <li key={s.title}>
                   <span className={styles.stepNumber} aria-hidden="true">{i + 1}</span>
                   <div className={styles.stepText}>
-                    <strong>{s.title}</strong>
-                    <span>{s.text}</span>
+                    <strong>{t(s.title)}</strong>
+                    <span>{t(s.text)}</span>
                     {s.url && (
                       <a className="btn btn-sm" href={s.url} target="_blank" rel="noreferrer">
-                        <Icon name="external" size={14} />{s.urlLabel ?? "Open"}
+                        <Icon name="external" size={14} />{t(s.urlLabel ?? "Open")}
                       </a>
                     )}
                   </div>
@@ -333,36 +350,36 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
             </ol>
           ) : (
             <div className={styles.simple}>
-              <ol className={styles.steps}>{preset.steps.map((s) => <li key={String(s)}>{String(s)}</li>)}</ol>
+              <ol className={styles.steps}>{preset.steps.map((s) => <li key={String(s)}>{t(String(s))}</li>)}</ol>
               {preset.helpUrl && (
                 <a className="btn btn-sm" style={{ justifySelf: "start" }} href={preset.helpUrl} target="_blank" rel="noreferrer">
-                  <Icon name="external" size={14} />{preset.helpLabel ?? "Open help"}
+                  <Icon name="external" size={14} />{t(preset.helpLabel ?? "Open help")}
                 </a>
               )}
-              {preset.note && <p className="set-note">{preset.note}</p>}
+              {preset.note && <p className="set-note">{t(preset.note)}</p>}
             </div>
           )}
 
           {resend ? (
             <div className="set-grid">
-              <Field label="API key" error={keyProblem} hint={keepsPassword ? "Leave blank to keep the saved one." : "From step 3. It starts with re_."}>
-                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required={!keepsPassword} maxLength={500} autoComplete="off" spellCheck={false} placeholder="re_…" />
+              <Field label={t("API key")} error={keyProblem} hint={keepsPassword ? t("Leave blank to keep the saved one.") : t("From step 3. It starts with re_.")}>
+                <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required={!keepsPassword} maxLength={500} autoComplete="off" spellCheck={false} placeholder={t("re_…")} />
               </Field>
-              <Field label="Send from" error={fromProblem} hint="Any address on the domain you added in Resend.">
+              <Field label={t("Send from")} error={fromProblem} hint={t("Any address on the domain you added in Resend.")}>
                 <input className="input" type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} required maxLength={200} autoComplete="email" placeholder="office@yourcompany.com" />
               </Field>
             </div>
           ) : (
             <div className="set-grid">
-              <Field label="Email address" hint="The mailbox you're connecting. Emails come from this address.">
+              <Field label={t("Email address")} hint={t("The mailbox you're connecting. Emails come from this address.")}>
                 <input className="input" type="email" value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} required maxLength={200} autoComplete="email" />
               </Field>
-              <Field label={preset.passwordLabel} hint={keepsPassword ? "Leave blank to keep the saved one." : preset.id !== "other" && preset.id !== "microsoft" ? "Not your regular password." : undefined}>
+              <Field label={t(preset.passwordLabel)} hint={keepsPassword ? t("Leave blank to keep the saved one.") : preset.id !== "other" && preset.id !== "microsoft" ? t("Not your regular password.") : undefined}>
                 <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required={!keepsPassword} maxLength={500} autoComplete="new-password" spellCheck={false} />
               </Field>
             </div>
           )}
-          <Field label="Sender name" hint="What clients see as who it's from.">
+          <Field label={t("Sender name")} hint={t("What clients see as who it's from.")}>
             <input className="input" value={fromName} onChange={(e) => setFromName(e.target.value)} maxLength={120} />
           </Field>
 
@@ -370,26 +387,26 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
             <>
               {preset.id !== "other" && (
                 <button type="button" className={styles.more} onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
-                  <Icon name={advanced ? "chevronDown" : "chevronRight"} size={14} />Server settings
+                  <Icon name={advanced ? "chevronDown" : "chevronRight"} size={14} />{t("Server settings")}
                 </button>
               )}
               {advanced && (
                 <div className="set-grid">
-                  <Field label="Outgoing mail (SMTP) server"><input className="input" value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.example.com" required maxLength={200} spellCheck={false} /></Field>
-                  <Field label="Port"><input className="input" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} placeholder="465" required maxLength={5} /></Field>
-                  <Field label="Security">
+                  <Field label={t("Outgoing mail (SMTP) server")}><input className="input" value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.example.com" required maxLength={200} spellCheck={false} /></Field>
+                  <Field label={t("Port")}><input className="input" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} placeholder="465" required maxLength={5} /></Field>
+                  <Field label={t("Security")}>
                     <Select className="select" value={security} onChange={(e) => setSecurity(e.target.value as "tls" | "starttls")} required>
-                      <option value="tls">SSL/TLS (usually port 465)</option>
-                      <option value="starttls">STARTTLS (usually port 587)</option>
+                      <option value="tls">{t("SSL/TLS (usually port 465)")}</option>
+                      <option value="starttls">{t("STARTTLS (usually port 587)")}</option>
                     </Select>
                   </Field>
-                  <Field label="Sign-in name" optional hint="Usually the email address."><input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={fromEmail} maxLength={200} spellCheck={false} /></Field>
+                  <Field label={t("Sign-in name")} optional hint={t("Usually the email address.")}><input className="input" value={username} onChange={(e) => setUsername(e.target.value)} placeholder={fromEmail} maxLength={200} spellCheck={false} /></Field>
                 </div>
               )}
             </>
           )}
 
-          <Field label="Your Crewtavo password" hint={PASSWORD_HINT}>
+          <Field label={t("Your Crewtavo password")} hint={t("To make sure it's you. No password yet? Set one under Settings → Profile.")}>
             <input className="input" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required maxLength={200} autoComplete="current-password" />
           </Field>
 
@@ -400,14 +417,14 @@ function ConnectForm({ existing, onRailway, onSaved, onCancel }: { existing: Mai
         <>
           <FormError error={save.error} />
           <SaveBar>
-            <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{save.isPending ? "Connecting and sending a test…" : "Connect"}</Button>
-            {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+            <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{save.isPending ? t("Connecting and sending a test…") : t("Connect")}</Button>
+            {onCancel && <Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button>}
             <FormChecks />
           </SaveBar>
         </>
       )}
       {!preset && onCancel && (
-        <div><Button variant="ghost" onClick={onCancel}>Cancel</Button></div>
+        <div><Button variant="ghost" onClick={onCancel}>{t("Cancel")}</Button></div>
       )}
     </form>
   );

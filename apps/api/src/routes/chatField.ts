@@ -18,6 +18,8 @@
 import { ADMINS, levelLabel, mentionsTavo, SALES, toEditable } from "@crewtavo/core";
 import { CUSTOM_STATUS, isAudio, STATUS_KINDS, STATUS_TEXT_MAX } from "@crewtavo/core/chatField";
 import { fileTitle } from "@crewtavo/core/drive";
+import { formatter } from "@crewtavo/core/format";
+import { msg } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -55,7 +57,7 @@ chatField.put("/chat/settings/voice-words", requireUser, requireCompany(ADMINS),
   if (body.on) {
     // It spends the business's own OpenAI key, so the key is asked about first.
     const key = (await loadSecret(c.env, adminClient(c.env), c.var.companyId, "chatgpt").catch(() => null))?.api_key;
-    if (!key) throw new HttpError(400, "Add an OpenAI key under Apps → ChatGPT first, then turn this on.");
+    if (!key) throw new HttpError(400, msg("Add an OpenAI key under Apps → ChatGPT first, then turn this on."));
     const checked = await checkOpenAiKey(c.env, key);
     if ("problem" in checked) throw new HttpError(400, `${checked.problem} The key is under Apps → ChatGPT.`);
   }
@@ -78,7 +80,7 @@ const EDITS_JOBS = SALES;
 
 /** "Nov 28, 6:30 AM", where the business is. */
 function whenWritten(iso: string, timeZone: string | null) {
-  return new Date(iso).toLocaleString("en-US", { timeZone: timeZone || "UTC", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatter("en").time(iso, timeZone || "UTC", { month: "short", day: "numeric", hour: "numeric" });
 }
 
 /**
@@ -219,7 +221,7 @@ chatField.put("/chat/status", requireUser, requireCompany(), async (c) => {
     z
       .object({
         kind: z.enum([CUSTOM_STATUS, ...STATUS_KINDS.map((k) => k.key)] as [string, ...string[]]),
-        words: z.string().trim().max(STATUS_TEXT_MAX, `Keep it under ${STATUS_TEXT_MAX} characters.`).nullable().default(null),
+        words: z.string().trim().max(STATUS_TEXT_MAX, c.var.t(msg("Keep it under {count} characters."), { count: STATUS_TEXT_MAX })).nullable().default(null),
         until: z.iso.datetime({ offset: true }).nullable().default(null),
       })
       .refine((b) => b.kind !== CUSTOM_STATUS || Boolean(b.words), { message: "Write your status first.", path: ["words"] }),

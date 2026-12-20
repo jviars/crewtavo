@@ -24,6 +24,7 @@
  * made while they're on stays on the bell. It isn't pushed, emailed or texted, then or later. A
  * reminder someone set for themselves (chat_reminder) goes as usual.
  */
+import { msg } from "@crewtavo/core/i18n";
 import { byEmail, byText, chatQuietAt, DEFAULT_NOTIFICATION_PREFS, isPlaceholderEmail, notificationTopic, type ChatQuiet, type NotificationChannel, type NotificationTopic } from "@crewtavo/core";
 import { translator } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";
@@ -189,11 +190,11 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
           ].filter(Boolean).join("\n\n");
           const result = await sendEmail(
             env,
-            { to: emailTo, subject: forEmail.length === 1 ? shown(forEmail[0]!).title : t("{count} updates from {company}", { count: forEmail.length, company: company.name }), ...renderEmail({ companyName: company.name, text }), replyTo: company.email ?? undefined, fromName: company.name },
+            { to: emailTo, subject: forEmail.length === 1 ? shown(forEmail[0]!).title : t("{count} updates from {company}", { count: forEmail.length, company: company.name }), ...renderEmail({ companyName: company.name, text, locale: person.locale }), replyTo: company.email ?? undefined, fromName: company.name },
             companyId,
           );
           const problem = result.sent ? null : sendProblem(result);
-          const reason = result.reason ?? "The email didn't go.";
+          const reason = result.reason ?? msg("The email didn't go.");
           if (result.sent) {
             counts.email++;
             await note(ids, "email", "sent");
@@ -222,7 +223,7 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
           const more = forSms.length > 1 ? t(" (+{count} more)", { count: forSms.length - 1 }) : "";
           const link = url(forSms.length > 1 ? batchLink(forSms) : first.link);
           const result = await sendSms(env, { to: phoneTo, body: `${company.name}: ${first.title}${more}${link ? ` ${link}` : ""}` }, companyId);
-          const reason = result.reason ?? "The text didn't go.";
+          const reason = result.reason ?? msg("The text didn't go.");
           if (result.sent) {
             counts.sms++;
             await note(ids, "sms", "sent");

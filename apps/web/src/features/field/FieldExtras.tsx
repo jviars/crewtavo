@@ -8,9 +8,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
 import { pendingVisitExtras, type JobLineAdd } from "./fieldActions";
-import { intlLocale, t } from "@/lib/i18n";
+import { formatNumber } from "@/lib/format";
+import { t } from "@/lib/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
+import { quantityUnit } from "@/lib/units";
 
-const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(n);
+const qty = (n: number) => formatNumber(n, 2, 0);
 
 export interface ExtraScopeLine {
   id: string;
@@ -52,10 +55,10 @@ export function WorkLines({ lines }: { lines: ReadonlyArray<{ id: string; name: 
     <ul className="work-lines">
       {lines.map((l) => (
         <li key={l.id}>
-          <span className="work-line-name">{l.name}</span>
-          {Number(l.quantity) !== 1 || l.unit !== "ea" ? <span className="work-line-qty tabular">{qty(Number(l.quantity))} {l.unit}</span> : null}
+          <span className="work-line-name">{translateLine(t.locale, l.name)}</span>
+          {Number(l.quantity) !== 1 || l.unit !== "ea" ? <span className="work-line-qty tabular">{qty(Number(l.quantity))} {quantityUnit(l.unit, Number(l.quantity))}</span> : null}
           {l.waiting && <span className="work-line-note">{t("Sends when you have signal")}</span>}
-          {l.description && <span className="work-line-note pre-wrap">{l.description}</span>}
+          {l.description && <span className="work-line-note pre-wrap">{translateLine(t.locale, l.description)}</span>}
         </li>
       ))}
     </ul>

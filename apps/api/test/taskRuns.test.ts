@@ -169,6 +169,19 @@ describe("a run that failed outright", () => {
     reportTaskFailure("automations", error, start + 61 * 60_000);
     expect(reported[2]).toEqual({ message: "The database is busy", context: { task: "automations", runs_held_back: 29 } });
   });
+
+  it("leaves the database out of reach to reportError's own pace, without using up the task's hour", () => {
+    const start = Date.UTC(2026, 11, 14, 7, 38);
+    reportTaskFailure("pins", new Error("Timed out acquiring connection from connection pool."), start);
+    reportTaskFailure("pins", new Error("Timed out acquiring connection from connection pool."), start + 60_000);
+    // The database back, the task fails for a reason of its own: reported now, not an hour on.
+    reportTaskFailure("pins", new Error("Google said no"), start + 2 * 60_000);
+    expect(reported).toEqual([
+      { message: "Timed out acquiring connection from connection pool.", context: { task: "pins" } },
+      { message: "Timed out acquiring connection from connection pool.", context: { task: "pins" } },
+      { message: "Google said no", context: { task: "pins" } },
+    ]);
+  });
 });
 
 describe("work left running after a response", () => {

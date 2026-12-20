@@ -10,6 +10,7 @@ import { VISIT_MOVED_WORDS, VISIT_NOTICE_SETTLE_MIN } from "@crewtavo/core/autom
 import { AUTOMATED_CAMPAIGNS, type StarterRule } from "@crewtavo/core/campaigns";
 import { askRuleUpdate } from "@crewtavo/core/marketing";
 import type { RuleRow } from "../automations/AutomationsPage";
+import { msg, t } from "@/lib/i18n";
 
 export interface ClientNotification {
   label: string;
@@ -18,20 +19,26 @@ export interface ClientNotification {
   added?: boolean;
   /** About one of the client's own visits: these are shown together, in the order they happen. */
   visit?: boolean;
-  /** When it goes and when it doesn't, in more words than the rule's sentence has. */
-  note?: string;
+  /** When it goes and when it doesn't, in more words than the rule's sentence has: whole sentences, each shown with t(). */
+  note?: string[];
+  /** The note goes on to say how long the message waits for the change to settle (SETTLES). */
+  settles?: boolean;
 }
 
-const SETTLES = `Goes ${VISIT_NOTICE_SETTLE_MIN} minutes after the change, with the visit as it is by then, so changing your mind sends one message or none.`;
+/** A row's note as it reads: its sentences, and for a visit notice the one on how long it waits. */
+export function noteText(n: Pick<ClientNotification, "note" | "settles">): string {
+  const settles = n.settles ? [t("Goes {minutes} minutes after the change, with the visit as it is by then, so changing your mind sends one message or none.", { minutes: VISIT_NOTICE_SETTLE_MIN })] : [];
+  return [...(n.note ?? []).map((s) => t(s)), ...settles].join(" ");
+}
 
 export const CLIENT_NOTIFICATIONS: ClientNotification[] = [
   {
-    label: "Request received",
+    label: msg("Request received"),
     added: true,
     recipe: {
       template_key: "request_received",
-      name: "Tell clients their request came in",
-      description: "Sent when someone asks for work from a booking or website form, the Client Hub or a referral.",
+      name: msg("Tell clients their request came in"),
+      description: msg("Sent when someone asks for work from a booking or website form, the Client Hub or a referral."),
       trigger: "request.created",
       delay_minutes: 0,
       // Not for requests the office types in: the client already knows.
@@ -40,117 +47,120 @@ export const CLIENT_NOTIFICATIONS: ClientNotification[] = [
         {
           type: "send_email",
           subject: "{{company.name}} got your request",
-          body: "Hi {{client.first_name}},\n\nThanks for reaching out. We got your request and will be in touch soon about the next step.\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}",
+          body: msg("Hi {{client.first_name}},\n\nThanks for reaching out. We got your request and will be in touch soon about the next step.\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}"),
         },
       ],
       enabled: false,
     },
   },
   {
-    label: "Visit booked",
+    label: msg("Visit booked"),
     visit: true,
-    note: `When a visit or assessment goes on the schedule. Not for the visits a recurring job makes: those get the reminder. ${SETTLES}`,
+    note: [msg("When a visit or assessment goes on the schedule. Not for the visits a recurring job makes: those get the reminder.")],
+    settles: true,
     recipe: {
       template_key: "visit_scheduled",
-      name: "Tell clients when a visit is booked",
-      description: "Sent ten minutes after a visit or assessment goes on the schedule, with the time it has by then. Not for the visits a recurring job makes.",
+      name: msg("Tell clients when a visit is booked"),
+      description: msg("Sent ten minutes after a visit or assessment goes on the schedule, with the time it has by then. Not for the visits a recurring job makes."),
       trigger: "visit.scheduled",
       delay_minutes: 0,
       conditions: [],
       actions: [
         {
           type: "send_email",
-          subject: "Your visit with {{company.name}} is booked for {{date}}",
-          body: "Hi {{client.first_name}},\n\nYour {{title}} visit is booked for {{date}}{{time}}.\n\nYou can see your visits, and ask to move one, here:\n\n{{link}}\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}",
+          subject: msg("Your visit with {{company.name}} is booked for {{date}}"),
+          body: msg("Hi {{client.first_name}},\n\nYour {{title}} visit is booked for {{date}}{{time}}.\n\nYou can see your visits, and ask to move one, here:\n\n{{link}}\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}"),
         },
       ],
       enabled: false,
     },
   },
   {
-    label: "Visit moved",
+    label: msg("Visit moved"),
     visit: true,
-    note: `${VISIT_MOVED_WORDS} Changing a recurring job's whole schedule doesn't message anyone either. ${SETTLES}`,
+    note: [VISIT_MOVED_WORDS, msg("Changing a recurring job's whole schedule doesn't message anyone either.")],
+    settles: true,
     recipe: {
       template_key: "visit_rescheduled",
-      name: "Tell clients when a visit is moved",
-      description: "Sent ten minutes after a visit moves to another day, or its start time changes by an hour or more.",
+      name: msg("Tell clients when a visit is moved"),
+      description: msg("Sent ten minutes after a visit moves to another day, or its start time changes by an hour or more."),
       trigger: "visit.rescheduled",
       delay_minutes: 0,
       conditions: [],
       actions: [
         {
           type: "send_email",
-          subject: "Your visit with {{company.name}} has moved to {{date}}",
-          body: "Hi {{client.first_name}},\n\nYour {{title}} visit has moved. It was {{old.date}}{{old.time}} and is now {{date}}{{time}}.\n\nIf that doesn't suit you, you can ask for another time here:\n\n{{link}}\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}",
+          subject: msg("Your visit with {{company.name}} has moved to {{date}}"),
+          body: msg("Hi {{client.first_name}},\n\nYour {{title}} visit has moved. It was {{old.date}}{{old.time}} and is now {{date}}{{time}}.\n\nIf that doesn't suit you, you can ask for another time here:\n\n{{link}}\n\nQuestions? Reply to this email or call {{company.phone}}.\n\n{{company.name}}"),
         },
       ],
       enabled: false,
     },
   },
   {
-    label: "Visit cancelled",
+    label: msg("Visit cancelled"),
     visit: true,
-    note: `When a visit still to come is cancelled, deleted or taken off the schedule. Not when a recurring job is paused, closed or its schedule changed. ${SETTLES}`,
+    note: [msg("When a visit still to come is cancelled, deleted or taken off the schedule. Not when a recurring job is paused, closed or its schedule changed.")],
+    settles: true,
     recipe: {
       template_key: "visit_cancelled",
-      name: "Tell clients when a visit is cancelled",
-      description: "Sent ten minutes after a visit still to come is cancelled, deleted or taken off the schedule.",
+      name: msg("Tell clients when a visit is cancelled"),
+      description: msg("Sent ten minutes after a visit still to come is cancelled, deleted or taken off the schedule."),
       trigger: "visit.cancelled",
       delay_minutes: 0,
       conditions: [],
       actions: [
         {
           type: "send_email",
-          subject: "Your visit with {{company.name}} on {{date}} is cancelled",
-          body: "Hi {{client.first_name}},\n\nYour {{title}} visit on {{date}}{{time}} is cancelled.\n\nQuestions, or want another time? Reply to this email or call {{company.phone}}.\n\n{{company.name}}",
+          subject: msg("Your visit with {{company.name}} on {{date}} is cancelled"),
+          body: msg("Hi {{client.first_name}},\n\nYour {{title}} visit on {{date}}{{time}} is cancelled.\n\nQuestions, or want another time? Reply to this email or call {{company.phone}}.\n\n{{company.name}}"),
         },
       ],
       enabled: false,
     },
   },
   {
-    label: "Visit and assessment reminders",
+    label: msg("Visit and assessment reminders"),
     visit: true,
-    note: "From 8 in the morning the day before, for every visit and assessment, a recurring job's too. A visit moved to another day after its reminder went gets one for its new day.",
+    note: [msg("From 8 in the morning the day before, for every visit and assessment, a recurring job's too. A visit moved to another day after its reminder went gets one for its new day.")],
     recipe: {
       template_key: "visit_reminder",
-      name: "Remind clients the day before a visit",
-      description: "Sent the day before each scheduled visit or assessment.",
+      name: msg("Remind clients the day before a visit"),
+      description: msg("Sent the day before each scheduled visit or assessment."),
       trigger: "visit.reminder",
       delay_minutes: 0,
       conditions: [],
       actions: [
         {
           type: "send_email",
-          subject: "Reminder: {{company.name}} is coming {{date}}",
-          body: "Hi {{client.first_name}},\n\nThis is a reminder that {{company.name}} is scheduled to visit {{address}} on {{date}}{{time}}.\n\nQuestions? Reply to this email or call {{company.phone}}.",
+          subject: msg("Reminder: {{company.name}} is coming {{date}}"),
+          body: msg("Hi {{client.first_name}},\n\nThis is a reminder that {{company.name}} is scheduled to visit {{address}} on {{date}}{{time}}.\n\nQuestions? Reply to this email or call {{company.phone}}."),
         },
       ],
       enabled: false,
     },
   },
   {
-    label: "On my way",
+    label: msg("On my way"),
     visit: true,
     recipe: {
       template_key: "on_my_way",
-      name: "Text the client when the crew is on the way",
-      description: "Sent when a crew taps “On my way” in the app.",
+      name: msg("Text the client when the crew is on the way"),
+      description: msg("Sent when a crew taps “On my way” in the app."),
       trigger: "visit.en_route",
       delay_minutes: 0,
       conditions: [],
       // {{eta}}: " and should arrive in about 20 minutes", or nothing when that isn't known.
-      actions: [{ type: "send_sms", body: "Hi {{client.first_name}}, this is {{company.name}}. Our crew is on the way to {{address}} now{{eta}}." }],
+      actions: [{ type: "send_sms", body: msg("Hi {{client.first_name}}, this is {{company.name}}. Our crew is on the way to {{address}} now{{eta}}.") }],
       enabled: false,
     },
   },
-  { label: "Quote follow-up", recipe: AUTOMATED_CAMPAIGNS.close_quotes.starter },
+  { label: msg("Quote follow-up"), recipe: AUTOMATED_CAMPAIGNS.close_quotes.starter },
   {
-    label: "Invoice follow-up",
+    label: msg("Invoice follow-up"),
     recipe: {
       template_key: "invoice_overdue",
-      name: "Remind clients when an invoice is past due",
+      name: msg("Remind clients when an invoice is past due"),
       description: null,
       trigger: "invoice.overdue",
       delay_minutes: 0,
@@ -158,15 +168,15 @@ export const CLIENT_NOTIFICATIONS: ClientNotification[] = [
       actions: [
         {
           type: "send_email",
-          subject: "Reminder: invoice #{{number}} from {{company.name}} is past due",
-          body: "Hi {{client.first_name}},\n\nThis is a friendly reminder that invoice #{{number}} has a balance of {{balance}}. You can view and pay it here:\n\n{{link}}\n\nThank you,\n{{company.name}}",
+          subject: msg("Reminder: invoice #{{number}} from {{company.name}} is past due"),
+          body: msg("Hi {{client.first_name}},\n\nThis is a friendly reminder that invoice #{{number}} has a balance of {{balance}}. You can view and pay it here:\n\n{{link}}\n\nThank you,\n{{company.name}}"),
         },
       ],
       enabled: true,
     },
   },
   // Marketing → Reviews edits the same rule.
-  { label: "Review request after a job", recipe: askRuleUpdate(null, "after_job", { when: "job.completed", channel: "email", enabled: false }) as StarterRule },
+  { label: msg("Review request after a job"), recipe: askRuleUpdate(null, "after_job", { when: "job.completed", channel: "email", enabled: false }) as StarterRule },
 ];
 
 type Rule = Pick<RuleRow, "id" | "template_key" | "trigger" | "actions" | "enabled">;
@@ -193,5 +203,5 @@ export const otherVisitRules = <R extends Rule>(rules: R[], shown: ReadonlyArray
 export function channelsOf(r: Pick<Rule, "actions">): string {
   const email = sendsEmail(r);
   const text = sendsText(r);
-  return email && text ? "Email and text" : text ? "Text" : email ? "Email" : "No message";
+  return email && text ? t("Email and text") : text ? t("Text") : email ? t("Email") : t("No message");
 }

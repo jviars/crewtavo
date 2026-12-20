@@ -4,7 +4,8 @@
  * tomorrow for three weeks.
  * Pure: the caller reads the schedule and passes the busy times in.
  */
-import { dateTag, endWithStop } from "./regional";
+import { msg, translator, type Locale, type Translate } from "./i18n";
+import { dateTag } from "./regional";
 import { scheduleSettings } from "./routing";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "./time";
 
@@ -130,24 +131,24 @@ export const changeableOnline = (visit: { status: string; scheduled_on: string |
 // The times and days below are written the way the business's country writes them (core regional
 // dateTag): "Tue, Nov 10, 9:00–11:00 AM" in the US, "Tue 10 Nov, 9:00–11:00" in the UK. Without a
 // country, the US's way.
-const clock = (ms: number, timeZone: string, country?: string | null) => new Date(ms).toLocaleTimeString(dateTag(country), { hour: "numeric", minute: "2-digit", timeZone });
+const clock = (ms: number, timeZone: string, country?: string | null, language: Locale = "en") => new Date(ms).toLocaleTimeString(dateTag(country, language), { hour: "numeric", minute: "2-digit", timeZone });
 
 /** The half of the day a time ends with, " AM", " p.m.", " pm", which two times can share; none on a 24-hour clock. */
 const HALF = /\s(?:[AP]M|[ap]\.m\.|[ap]m)$/;
 
 /** "9:00 AM", or with the business's arrival window "9:00–11:00 AM" (one AM or PM when both ends share it). */
-export function slotTime(startsAt: string, timeZone: string, windowMin = 0, country?: string | null): string {
-  const start = clock(Date.parse(startsAt), timeZone, country);
+export function slotTime(startsAt: string, timeZone: string, windowMin = 0, country?: string | null, language: Locale = "en"): string {
+  const start = clock(Date.parse(startsAt), timeZone, country, language);
   if (!windowMin) return start;
-  const end = clock(Date.parse(startsAt) + windowMin * 60_000, timeZone, country);
+  const end = clock(Date.parse(startsAt) + windowMin * 60_000, timeZone, country, language);
   const half = HALF.exec(end)?.[0];
   return half && start.endsWith(half) ? `${start.slice(0, -half.length)}–${end}` : `${start}–${end}`;
 }
 
 /** "Tue, Nov 10, 9:00–11:00 AM", or "Tue, Nov 10" for a whole day. */
-export function slotLabel(slot: { date: string; starts_at: string | null }, timeZone: string, windowMin = 0, country?: string | null): string {
-  const day = new Date(`${slot.date}T12:00:00Z`).toLocaleDateString(dateTag(country), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-  return slot.starts_at ? `${day}, ${slotTime(slot.starts_at, timeZone, windowMin, country)}` : day;
+export function slotLabel(slot: { date: string; starts_at: string | null }, timeZone: string, windowMin = 0, country?: string | null, language: Locale = "en"): string {
+  const day = new Date(`${slot.date}T12:00:00Z`).toLocaleDateString(dateTag(country, language), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  return slot.starts_at ? `${day}, ${slotTime(slot.starts_at, timeZone, windowMin, country, language)}` : day;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -236,25 +237,28 @@ export function bookingOpenings(look: BookingLook): OpenSlot[] {
   }).filter((slot) => Date.parse(slot.starts_at!) >= soonest && !(Number.isFinite(most) && most > 0 && (look.booked?.[slot.date] ?? 0) >= most) && once(slot));
 }
 
+const PLACE_TIME = msg("{place} time");
+
 /** "Eastern Time (New York)": a time zone as a booking page names it, so nobody reads the times as their own. */
-export function timeZoneLabel(timeZone: string, at = new Date()): string {
+export function timeZoneLabel(timeZone: string, at = new Date(), language: Locale = "en"): string {
   const place = timeZone.split("/").pop()!.replace(/_/g, " ");
   try {
-    const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longGeneric" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
-    return timeZone === "UTC" ? "UTC" : name && !/^GMT/.test(name) ? `${name} (${place})` : `${place} time`;
+    const name = new Intl.DateTimeFormat(language === "es" ? "es-US" : "en-US", { timeZone, timeZoneName: "longGeneric" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value;
+    return timeZone === "UTC" ? "UTC" : name && !/^GMT/.test(name) ? `${name} (${place})` : translator(language)(PLACE_TIME, { place });
   } catch {
     return timeZone;
   }
 }
 
 /** "Tue, Jan 14, 10:00 to 11:00 AM": a time asked for or booked, start to end, as the office reads it. */
-export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: string, country?: string | null): string {
-  const day = new Date(startsAt).toLocaleDateString(dateTag(country), { weekday: "short", month: "short", day: "numeric", timeZone });
-  const start = clock(Date.parse(startsAt), timeZone, country);
-  if (!endsAt) return `${day}, ${start}`;
-  const end = clock(Date.parse(endsAt), timeZone, country);
+export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: string, country?: string | null, t: Translate = translator("en")): string {
+  const language = t.locale;
+  const day = new Date(startsAt).toLocaleDateString(dateTag(country, language), { weekday: "short", month: "short", day: "numeric", timeZone });
+  const start = clock(Date.parse(startsAt), timeZone, country, language);
+  if (!endsAt) return t("{day}, {start}", { day, start });
+  const end = clock(Date.parse(endsAt), timeZone, country, language);
   const half = HALF.exec(end)?.[0];
-  return `${day}, ${half && start.endsWith(half) ? start.slice(0, -half.length) : start} to ${end}`;
+  return t("{day}, {start} to {end}", { day, start: half && start.endsWith(half) ? start.slice(0, -half.length) : start, end });
 }
 
 /**
@@ -262,8 +266,8 @@ export function bookingSpan(startsAt: string, endsAt: string | null, timeZone: s
  * notification: asked for and waiting while the request is new, booked once it isn't. Null for a
  * request with no time.
  */
-export function askedTimeLine(request: { status: string; asked_starts_at?: string | null; asked_ends_at?: string | null }, timeZone: string, country?: string | null): string | null {
+export function askedTimeLine(request: { status: string; asked_starts_at?: string | null; asked_ends_at?: string | null }, timeZone: string, country?: string | null, t: Translate = translator("en")): string | null {
   if (!request.asked_starts_at) return null;
-  const when = bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, country);
-  return request.status === "new" ? `${endWithStop(`Asked for ${when}`)} It waits for your OK.` : endWithStop(`Booked online for ${when}`);
+  const when = bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, country, t);
+  return request.status === "new" ? t("Asked for {when}. It waits for your OK.", { when }) : t("Booked online for {when}.", { when });
 }

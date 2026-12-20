@@ -30,8 +30,9 @@ import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { SIGNIN_LOST, type MetaExtra, type MetaSettings } from "./social";
+import { msg } from "@crewtavo/core/i18n";
 
-export const USER_SIGNIN_ENDED = "Meta's sign-in ran out. Sign in again to change the Page or its permissions. Posts keep going meanwhile.";
+export const USER_SIGNIN_ENDED = msg("Meta's sign-in ran out. Sign in again to change the Page or its permissions. Posts keep going meanwhile.");
 
 /** The permissions posting can't do without (business_management only reaches Pages in a portfolio). */
 export const NEEDED_SCOPES = META_SCOPES.filter((s) => s !== "business_management");
@@ -73,7 +74,7 @@ const withoutPageExtra = (extra: MetaExtra): MetaExtra => {
  */
 export async function connectMeta(env: Env, admin: Db, companyId: string, userId: string, code: string, redirect: string): Promise<"pick" | "permissions" | "no_pages" | null> {
   const before = await current(env, admin, companyId);
-  if (!before.keys) throw new IntegrationError("Add your Meta app's App ID and secret first.");
+  if (!before.keys) throw new IntegrationError(msg("Add your Meta app's App ID and secret first."));
   const short = await exchangeMetaCode(env, before.keys, code, redirect);
   const long = await longLivedToken(env, before.keys, short.access_token);
   const [me, permissions, pages, info] = await Promise.all([
@@ -145,7 +146,7 @@ async function withUserToken<T>(admin: Db, companyId: string, settings: MetaSett
 /** The Pages to pick from, read from Meta again. */
 export async function metaPages(env: Env, admin: Db, companyId: string) {
   const now = await current(env, admin, companyId);
-  if (!now.row || now.row.status === "disconnected" || !now.secret?.access_token) throw new HttpError(409, "Sign in to Facebook first.");
+  if (!now.row || now.row.status === "disconnected" || !now.secret?.access_token) throw new HttpError(409, msg("Sign in to Facebook first."));
   const pages = await withUserToken(admin, companyId, now.settings, () => listPages(env, now.secret!.access_token!));
   return pages.map((p) => ({ id: p.id, name: p.name, picture: p.picture, can_post: p.tasks.includes(CREATE_CONTENT), instagram: p.instagram, business: Boolean(p.business) }));
 }
@@ -157,11 +158,11 @@ export async function metaPages(env: Env, admin: Db, companyId: string) {
  */
 export async function chooseMetaPage(env: Env, admin: Db, companyId: string, pageId: string, instagram: boolean) {
   const now = await current(env, admin, companyId);
-  if (!now.row || now.row.status === "disconnected" || !now.secret?.access_token) throw new HttpError(409, "Sign in to Facebook first.");
+  if (!now.row || now.row.status === "disconnected" || !now.secret?.access_token) throw new HttpError(409, msg("Sign in to Facebook first."));
   const pages = await withUserToken(admin, companyId, now.settings, () => listPages(env, now.secret!.access_token!));
   const page = pages.find((p) => p.id === pageId);
-  if (!page) throw new HttpError(404, "That Page isn't one you manage anymore.");
-  if (!page.tasks.includes(CREATE_CONTENT)) throw new HttpError(409, "You can't post as this Page. Ask its admin to give you full control of it, then sign in again.");
+  if (!page) throw new HttpError(404, msg("That Page isn't one you manage anymore."));
+  if (!page.tasks.includes(CREATE_CONTENT)) throw new HttpError(409, msg("You can't post as this Page. Ask its admin to give you full control of it, then sign in again."));
   const useInstagram = instagram && Boolean(page.instagram);
   const extra: MetaExtra = { ...withoutPageExtra(now.extra), page_id: page.id, page_token: page.access_token, ...(useInstagram ? { ig_user_id: page.instagram!.id } : {}) };
   await saveSecret(env, admin, companyId, "meta", { ...now.secret, extra: extra as Record<string, string> });
@@ -178,7 +179,7 @@ export async function chooseMetaPage(env: Env, admin: Db, companyId: string, pag
 /** I switched my app to Live, or not: Meta's API can't tell. */
 export async function confirmMetaLive(admin: Db, companyId: string, confirmed: boolean) {
   const { data } = await admin.from("integrations").select("settings").match({ company_id: companyId, provider: "meta" }).maybeSingle();
-  if (!data) throw new HttpError(409, "Sign in to Facebook first.");
+  if (!data) throw new HttpError(409, msg("Sign in to Facebook first."));
   const settings = { ...((data.settings ?? {}) as MetaSettings), live_confirmed_at: confirmed ? new Date().toISOString() : null };
   const { error } = await admin.from("integrations").update({ settings: settings as never }).match({ company_id: companyId, provider: "meta" });
   if (error) throw new Error(error.message);
@@ -192,7 +193,7 @@ export async function confirmMetaLive(admin: Db, companyId: string, confirmed: b
  */
 export async function checkMeta(env: Env, admin: Db, companyId: string) {
   const now = await current(env, admin, companyId);
-  if (!now.row || now.row.status === "disconnected") throw new HttpError(409, "Sign in to Facebook first.");
+  if (!now.row || now.row.status === "disconnected") throw new HttpError(409, msg("Sign in to Facebook first."));
   const settings = { ...now.settings };
   if (now.extra.page_token && settings.page_id && now.keys) {
     try {

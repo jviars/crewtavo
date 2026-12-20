@@ -8,7 +8,7 @@ import type { Database } from "@crewtavo/core/database";
 import { createClient, isAuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
 import { ApiError, friendlyDbError, isRestarting, OFFLINE, SESSION_EXPIRED } from "./errors";
 import { startMonitoring, type MonitoringConfig } from "./monitoring";
-import { msg, t } from "@/lib/i18n";
+import { getLocale, languageChoice, msg, t } from "@/lib/i18n";
 
 export { ApiError } from "./errors";
 
@@ -23,7 +23,7 @@ export interface AppConfig {
   platform?: "railway" | "compose" | "server";
   mapsBrowserKey: string | null;
   turnstileSiteKey: string | null;
-  /** Error reporting (Sentry or GlitchTip), when the deployment sets CREWTAVO_SENTRY_DSN. */
+  /** Error reporting (GlitchTip or Sentry), when the deployment sets CREWTAVO_SENTRY_DSN. */
   sentry: MonitoringConfig | null;
   /**
    * `emailCodes`: a sub can get a sign-in code by email, since this Crewtavo sends email in some way
@@ -201,6 +201,7 @@ async function send(method: string, path: string, body: unknown, options: Reques
   }
   const companyId = options.companyId ?? activeCompanyId;
   if (companyId) headers["X-Company-Id"] = companyId;
+  if (languageChoice()) headers["X-Crewtavo-Locale"] = getLocale();
   if (body !== undefined) headers["Content-Type"] = "application/json";
   try {
     return await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });

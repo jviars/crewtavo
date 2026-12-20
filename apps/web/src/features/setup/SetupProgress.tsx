@@ -1,35 +1,38 @@
 /**
  * Setting Crewtavo up, as one count from its first screen to its last: the steps in their groups
  * (You, Your business, Your server) across each screen's top, "About 4 min left", and the road ahead
- * on the owner's first screen. A new instance (one business) starts with its owner's account and key
- * file; on Railway it ends with connecting Railway and, if they like, a web address
+ * on the owner's first screen. While people may choose a language, setup starts by asking theirs
+ * (LanguageStep), so everything after it is in it. A new instance (one business) then has its owner's
+ * account and key file; on Railway it ends with connecting Railway and, if they like, a web address
  * (features/setup/RailwaySetupPage.tsx). A Crewtavo that crewtavo.com's guided setup deployed is
  * connected to Railway already (railwayHanded), so it has no Connect Railway step.
  */
 import { useQuery } from "@tanstack/react-query";
 import { loadConfig, type AppConfig } from "@/lib/api";
+import { languageChoice, msg, t } from "@/lib/i18n";
 
-export type SetupStep = "owner" | "keys" | "name" | "trade" | "terms" | "railway" | "address";
+export type SetupStep = "language" | "owner" | "keys" | "name" | "trade" | "terms" | "railway" | "address";
 
 export const SETUP_STEPS: Record<SetupStep, { title: string; text: string }> = {
-  owner: { title: "Your owner account", text: "You can do everything, and invite others." },
-  keys: { title: "Save a spare key", text: "Gets you back in if you forget your password." },
-  name: { title: "Name your business", text: "It goes on your quotes, invoices and client page." },
-  trade: { title: "Pick your trade", text: "Services, checklists and forms to start from." },
-  terms: { title: "Agree to the terms", text: "The short version, the full terms a click away." },
-  railway: { title: "Connect Railway", text: "So Crewtavo shows what it costs and warns you in time." },
-  address: { title: "Your web address", text: "If you'd like one now. It can wait." },
+  language: { title: msg("Your language"), text: msg("Every screen, and the emails Crewtavo sends you.") },
+  owner: { title: msg("Your owner account"), text: msg("You can do everything, and invite others.") },
+  keys: { title: msg("Save a spare key"), text: msg("Gets you back in if you forget your password.") },
+  name: { title: msg("Name your business"), text: msg("It goes on your quotes, invoices and client page.") },
+  trade: { title: msg("Pick your trade"), text: msg("Services, checklists and forms to start from.") },
+  terms: { title: msg("Agree to the terms"), text: msg("The short version, the full terms a click away.") },
+  railway: { title: msg("Connect Railway"), text: msg("So Crewtavo shows what it costs and warns you in time.") },
+  address: { title: msg("Your web address"), text: msg("If you'd like one now. It can wait.") },
 };
 
 /** The steps in the groups the bars are drawn in, each with what it's for on the owner's first screen. */
 export const SETUP_GROUPS: { label: string; steps: SetupStep[]; text: string }[] = [
-  { label: "You", steps: ["owner", "keys"], text: "Your account, then a spare key in case you ever forget your password." },
-  { label: "Your business", steps: ["name", "trade", "terms"], text: "Its name, your trade and the terms. Crewtavo fills in services, prices and forms to start from." },
-  { label: "Your server", steps: ["railway", "address"], text: "Connect Railway so Crewtavo can warn you before it stops. Your own web address can wait." },
+  { label: msg("You"), steps: ["language", "owner", "keys"], text: msg("Your account, then a spare key in case you ever forget your password.") },
+  { label: msg("Your business"), steps: ["name", "trade", "terms"], text: msg("Its name, your trade and the terms. Crewtavo fills in services, prices and forms to start from.") },
+  { label: msg("Your server"), steps: ["railway", "address"], text: msg("Connect Railway so Crewtavo can warn you before it stops. Your own web address can wait.") },
 ];
 
 /** "Your server" when Railway was connected while Crewtavo deployed: there's only the address left. */
-const SERVER_CONNECTED = "Railway is already connected, so Crewtavo can warn you before it stops. Pick your web address and save your link.";
+const SERVER_CONNECTED = msg("Railway is already connected, so Crewtavo can warn you before it stops. Pick your web address and save your link.");
 
 /** This setup's groups with the steps it has; a group none of whose steps are here is left out. */
 export function setupGroups(steps: SetupStep[]) {
@@ -39,7 +42,7 @@ export function setupGroups(steps: SetupStep[]) {
 }
 
 /** About how long each step takes, in minutes, for "About 4 min left". */
-const MINUTES: Record<SetupStep, number> = { owner: 0.5, keys: 0.5, name: 0.5, trade: 0.25, terms: 0.25, railway: 1, address: 1 };
+const MINUTES: Record<SetupStep, number> = { language: 0.25, owner: 0.5, keys: 0.5, name: 0.5, trade: 0.25, terms: 0.25, railway: 1, address: 1 };
 
 /** Whole minutes left, from `from` (included) to the end; at least 1. */
 export function minutesLeft(steps: SetupStep[], from: SetupStep | null): number {
@@ -71,16 +74,20 @@ export interface SetupStatus {
 
 export async function loadSetup(): Promise<SetupStatus> {
   const res = await fetch("/api/setup", { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error("setup");
+  if (!res.ok) throw new Error(t("setup"));
   return (await res.json()) as SetupStatus;
 }
 
 /** crewtavo.com's guided setup connected Railway while it deployed: the owner isn't asked to. */
 export const railwayHanded = (status: Pick<SetupStatus, "railwayToken"> | undefined) => status?.railwayToken === "held" || status?.railwayToken === "used";
 
-/** This deployment's steps, in order. `handed`: Railway is connected already (railwayHanded). */
+/**
+ * This deployment's steps, in order. `handed`: Railway is connected already (railwayHanded). The
+ * language comes first while people may choose one.
+ */
 export function setupSteps(config: Pick<AppConfig, "singleCompany" | "platform"> | undefined, handed = false): SetupStep[] {
   return [
+    ...(languageChoice() ? (["language"] as const) : []),
     ...(config?.singleCompany ? (["owner", "keys"] as const) : []),
     "name", "trade", "terms",
     ...(config?.platform === "railway" ? (handed ? (["address"] as const) : (["railway", "address"] as const)) : []),

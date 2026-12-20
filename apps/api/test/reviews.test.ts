@@ -535,6 +535,33 @@ describe("the reminder task", () => {
   const refused = (fn: string, id: string) => (call: Call) =>
     call.path === `rpc/${fn}` && call.body?.p_id === id ? Response.json({ message: "Connection reset", code: "08006" }, { status: 400 }) : undefined;
 
+  it("reminds a client who reads Spanish in Spanish while the business sends Crewtavo's own reminder, and in English once it wrote its own", async () => {
+    const { setLanguageChoice } = await import("@crewtavo/core/i18n");
+    const { installSpanish } = await import("@crewtavo/core/i18n/es");
+    installSpanish();
+    setLanguageChoice(true);
+    try {
+      at("2026-10-30T17:30:00Z");
+      remind([due()], { clients: [{ ...ANA, locale: "es" }] });
+      await runTask("reviews", env);
+      let message = sendEmail.mock.calls[0]![1];
+      expect(message.subject).toBe("Un breve recordatorio de Acme Lawn");
+      expect(message.text).toContain("Hola Ana, le escribimos de Acme Lawn para recordarle nuestra solicitud.");
+      expect(message.text).toContain("Cancelar la suscripción: https://");
+      expect(message.html).toContain('<html lang="es-US">');
+      // The business's own reminder goes as it wrote it, English all through.
+      sendEmail.mockClear();
+      remind([due()], { clients: [{ ...ANA, locale: "es" }], settings: { reviews: { reminder_message: "Hey {{client.first_name}}, still there? {{link}}" } } });
+      await runTask("reviews", env);
+      message = sendEmail.mock.calls[0]![1];
+      expect(message.subject).toBe("A quick reminder from Acme Lawn");
+      expect(message.text).toContain("Hey Ana, still there? https://");
+      expect(message.text).toContain("Unsubscribe: https://");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
   it("sends a due reminder by the ask's channel, with the same tracked link, into the client's messages", async () => {
     at("2026-10-30T17:30:00Z");
     const calls = remind([due()]);

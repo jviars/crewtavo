@@ -7,18 +7,19 @@ import { autopaySettings, isBankAccount, methodLabel, tipsAllowed } from "@crewt
 import { TEXT_LINK_TOKEN } from "@crewtavo/core/campaigns";
 import { lateFeeCouldApply, lateFeeSettings } from "@crewtavo/core/billing";
 import { contractValues, fillIn } from "@crewtavo/core/contracts";
-import { shownCustomFields } from "@crewtavo/core/customFields";
 import { pickTemplate, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import { hidesExactPrice, inRangeMode, isSiteAdjustment, notIncluded, optionsRange, priceRange, rangeSettings, rangeWithin, sentRangeLines } from "@crewtavo/core/estimates";
-import { clientAnswers, inServiceArea, type ClientChecklist } from "@crewtavo/core/forms";
+import { inServiceArea } from "@crewtavo/core/forms";
 import { marketingOn, referralSettings, referralsReady, referrerDisclosure, referrerLine } from "@crewtavo/core/marketing";
 import { chosenTotals, countsOn, optionBaseTotal, optionTotals, scheduleRows } from "@crewtavo/core/money";
 import { isPackagePicturePath, packagePictureSrc } from "@crewtavo/core/presets";
 import { privacyUrl } from "@crewtavo/core/privacyPolicy";
 import { quotePromoRule } from "@crewtavo/core/promos";
-import { isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
+import { ROOFING_CHIMNEY_PRESET_KEYS, ROOFING_DECKING_PRESET_KEYS, TEAR_OFF_PRESET_KEYS, TEAR_OFF_SECOND_LAYER_PRESET_KEY, isReportRoof, roofReportOf } from "@crewtavo/core/roofing";
 import { brandColor } from "@crewtavo/core/social";
 import { BOOK_ONLINE_MAX } from "@crewtavo/core/bookOnline";
+import { languageChoice, LOCALES, msg, translator, type Locale } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { changeableOnline, openSlots, SLOT_DAYS, SLOT_LEAD_DAYS, slotStep, workdays, type OpenSlot } from "@crewtavo/core/slots";
 import { addDays, arrivalWindowMin, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { visitPeople } from "@crewtavo/core/visitPeople";
@@ -71,6 +72,7 @@ import { isDrawnPng, isPng, LOGO_MAX_BYTES, logoImage, logoOf } from "../service
 import { PACKAGE_PICTURE_MAX_BYTES } from "../services/packagePictures";
 import { bookFormTime, bookingCalendar, bookingView, bookedVisitTitle, callOffBookedNotice, confirmBooking, firstOpenWeek, formOpenings, visitBusyTimes, type BookingForm } from "../services/onlineBooking";
 import { hubMemberships, membershipError } from "../services/memberships";
+import { clientChecklists, HUB_INVOICE_COLUMNS, hubFields, invoiceChecklists } from "../services/hubRecords";
 import { bookingMenu, bookingSummary, bookPricedTime, formBooking, offersServices, paidFormBooking, PRICED_FORM_FIELDS, releaseFormBooking, type PricedForm } from "../services/formBookings";
 import { isJpeg } from "../services/photos";
 import { isRoofWork, quoteMeasurement, roofingOn, sitePriceSet, workKind } from "../services/roofPackages";
@@ -83,7 +85,7 @@ import { smsReady } from "../lib/notify";
 import { noteTextConsent } from "../services/textsOff";
 import { fromBase64Url, signToken, verifyToken } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { appUrl, asJson, dbError, HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
+import { appUrl, asJson, clientTranslator, dbError, HttpError, isoDate, must, pageLocale, param, readJson, savedLocale, uuid } from "../lib/http";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
 import { uploadLinks, uploadsLeftToday } from "../lib/publicUploads";
@@ -93,7 +95,7 @@ import { THUMBNAIL_PX, thumbnail } from "../lib/thumbnail";
 import { keptSettings } from "../lib/keptSettings";
 import { adminClient } from "../lib/supabase";
 import { clientIp, visitorBlock } from "../lib/visitor";
-import { buildCalendar } from "../lib/ics";
+import { buildCalendar, clientVisitDescription } from "../lib/ics";
 import { bookingVisit } from "../services/analytics";
 import { StripeError, verifyStripeSignature, type StripeEvent } from "../services/stripe";
 import { readStopToken } from "../services/savedReports";
@@ -122,8 +124,11 @@ export async function link(c: Parameters<typeof appUrl>[0], kinds: LinkKind[] = 
 const SITE_PATHS = /\/hub\/[^/]+(?:\/(?:pay|print-ticket|autopay\/(?:setup|finish|confirm)|(?:drawings|photos)\/[^/]+))?$/;
 export const SITE_ONLY = "This code is only for paying or saving a card. Ask the business for your own link to see the rest.";
 
-/** An invoice reached through a copy of a link made without the money. */
-export const NO_MONEY_INVOICE = "This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.";
+/**
+ * An invoice reached through a copy of a link made without the money. Marked with msg() so its usted
+ * version (es/clientErrors.ts) is found: the office reads it too, and the plain line speaks to the team.
+ */
+export const NO_MONEY_INVOICE = msg("This copy of the link leaves out invoices and payments. Open the invoice in Crewtavo instead.");
 
 /**
  * Stops a quote, invoice or client link the office has replaced: "Reset this client's links" on the
@@ -241,7 +246,7 @@ async function limitSubmissions(c: Parameters<typeof appUrl>[0], kind: "form" | 
 }
 
 /** This server's own Turnstile check: unlike a website form's, a check that can't be made doesn't let the request through. */
-async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
+export async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | undefined) {
   if (!c.env.TURNSTILE_SECRET_KEY) return;
   const result = await siteverify(c.env.TURNSTILE_SECRET_KEY, token ?? "");
   if (!result?.success) throw new HttpError(400, "Please complete the verification and try again.");
@@ -253,7 +258,7 @@ async function verifyTurnstile(c: Parameters<typeof appUrl>[0], token: string | 
 // trade only picks the starter terms. The country, the tax's name and the business's number for it
 // are sent: its quotes and invoices print them (core taxName).
 const BRANDING =
-  "name, phone, email, website, timezone, currency, country, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url, settings->tax_name, settings->tax_number";
+  "name, phone, email, website, timezone, currency, country, address, trade_preset, settings->branding, settings->hub_tips, settings->roofing_app, settings->paving_app, settings->autopay, settings->privacy_url, settings->tax_name, settings->tax_number, settings->locale";
 
 /** The company as its clients see it, with where its logo loads from (null without one). */
 const withLogo = <T extends { branding?: unknown }>(companyId: string, company: T) => ({ ...company, logo: logoImage("", companyId, { branding: company.branding })?.src ?? null });
@@ -267,10 +272,10 @@ export { addressLines };
  */
 async function hubCompany(admin: ReturnType<typeof adminClient>, companyId: string) {
   const [found, kept] = await Promise.all([admin.from("companies").select(BRANDING).eq("id", companyId).maybeSingle(), keptSettings(admin, companyId)]);
-  const { address, roofing_app, paving_app, autopay, trade_preset: trade, privacy_url, ...row } = must(found);
+  const { address, roofing_app, paving_app, autopay, trade_preset: trade, privacy_url, locale: businessLocale, ...row } = must(found);
   const roofing = kept.roofing ?? null;
   // privacy_url: the business's privacy policy link for the page's footer, when it set one (core privacyPolicy.ts).
-  return { company: withLogo(companyId, { ...row, address: addressLines(address), privacy_url: privacyUrl({ privacy_url }) }), roofing, roofer: roofingOn({ roofing_app }), apps: { roofing_app, paving_app }, cardRequired: autopaySettings({ autopay }).card_required, trade };
+  return { company: withLogo(companyId, { ...row, address: addressLines(address), privacy_url: privacyUrl({ privacy_url }) }), businessLocale, roofing, roofer: roofingOn({ roofing_app }), apps: { roofing_app, paving_app }, cardRequired: autopaySettings({ autopay }).card_required, trade };
 }
 
 /**
@@ -326,11 +331,26 @@ export function publicApproval(raw: unknown, approvedAt: string | null) {
 }
 
 /** The parts of a quote line the range reads: what's on it, the option it's on, and which line takes off the old roof. */
-interface RangeLine { service_id: string | null; option_id?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
+interface RangeLine { service_id: string | null; option_id?: string | null; kind?: string | null; preset_key?: string | null; name: string; unit: string; unit_price: number; formula: string | null; optional: boolean; selected: boolean }
 /** A package's quick add, priced from the price list. */
-interface RangeQuickAdd { service_id: string; name: string; unit: string; unit_price: number }
+interface RangeQuickAdd { service_id: string; preset_key?: string | null; name: string; unit: string; unit_price: number }
 
 const TEAR_OFF = /tear|remov|dispos/i;
+// The preset services' keys stay English in a Spanish price list; the name regexes are the fallback for a business's own services.
+const isTearOff = (line: { preset_key?: string | null; name: string }) => (line.preset_key ? TEAR_OFF_PRESET_KEYS.has(line.preset_key) : false) || TEAR_OFF.test(line.name);
+const isDecking = (service: { preset_key?: string | null; name: string }) => (service.preset_key ? ROOFING_DECKING_PRESET_KEYS.has(service.preset_key) : false) || /deck/i.test(service.name);
+const isChimney = (service: { preset_key?: string | null; name: string }) => (service.preset_key ? ROOFING_CHIMNEY_PRESET_KEYS.has(service.preset_key) : false) || /chimney/i.test(service.name);
+const isSecondLayer = (service: { preset_key?: string | null; name: string }) => service.preset_key === TEAR_OFF_SECOND_LAYER_PRESET_KEY || (/layer/i.test(service.name) && isTearOff(service));
+const layerCount = (formula: string | null) => Number(/^\(.*\) \* (\d+)$/.exec(formula ?? "")?.[1] ?? 1);
+
+/** Quote lines with their price-list services' stable preset keys filled in (the key isn't a line column). */
+async function withPresetKeys<T extends { service_id: string | null; preset_key?: string | null }>(admin: ReturnType<typeof adminClient>, companyId: string, lines: readonly T[]): Promise<T[]> {
+  const ids = [...new Set(lines.map((line) => line.service_id).filter((id): id is string => Boolean(id)))];
+  if (!ids.length) return [...lines];
+  const rows = must(await admin.from("services").select("id, preset_key").eq("company_id", companyId).in("id", ids));
+  const keys = new Map(rows.map((row) => [row.id, row.preset_key]));
+  return lines.map((line) => (!line.preset_key && line.service_id && keys.get(line.service_id) ? { ...line, preset_key: keys.get(line.service_id) } : line));
+}
 // "Each" and the like read as a plain price ("$650"); anything else as "$95 a sheet".
 const perUnit = (unit: string) => (/^(ea|each|lump ?sum|job|flat)$/i.test(unit.trim()) ? null : unit.trim() || null);
 
@@ -347,14 +367,15 @@ export function rangeDetails(lines: readonly RangeLine[], quickAdds: readonly Ra
   const onIt = new Set(counted.map((l) => l.service_id).filter(Boolean));
   const offered = quickAdds.filter((q) => !onIt.has(q.service_id) && Number(q.unit_price) > 0);
   const item = (name: string, price: number, unit: string) => ({ name, price: Number(price), per: perUnit(unit) });
-  const decking = offered.filter((q) => /deck/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
-  const chimney = offered.filter((q) => /chimney/i.test(q.name)).map((q) => item(q.name, q.unit_price, q.unit));
-  const tearOff = counted.find((l) => l.formula && TEAR_OFF.test(l.name) && Number(l.unit_price) > 0);
-  const extraLayer = quickAdds.find((q) => /layer/i.test(q.name) && TEAR_OFF.test(q.name) && Number(q.unit_price) > 0) ?? tearOff;
+  const decking = offered.filter(isDecking).map((q) => item(q.name, q.unit_price, q.unit));
+  const chimney = offered.filter(isChimney).map((q) => item(q.name, q.unit_price, q.unit));
+  const tearOff = counted.find((l) => l.formula && isTearOff(l) && Number(l.unit_price) > 0);
+  const extraLayer = quickAdds.find((q) => isSecondLayer(q) && Number(q.unit_price) > 0) ?? tearOff;
   const layer = tearOff && extraLayer ? [item("Another layer of old shingles", extraLayer.unit_price, extraLayer.unit)] : [];
   return {
     included: [...new Set(counted.map((l) => l.name.trim()).filter(Boolean))],
     maybe: [...decking.slice(0, 1), ...layer, ...decking.slice(1), ...chimney].slice(0, 3),
+    tear_off_layers: tearOff ? layerCount(tearOff.formula) : null,
   };
 }
 
@@ -363,11 +384,11 @@ async function packageQuickAdds(admin: ReturnType<typeof adminClient>, companyId
   const { data: items } = await admin.from("roof_package_items").select("service_id, sort").eq("company_id", companyId).eq("package_id", packageId).eq("kind", "quick").order("sort");
   const ids = (items ?? []).map((i) => i.service_id);
   if (!ids.length) return [];
-  const { data: services } = await admin.from("services").select("id, name, unit, unit_price, active").eq("company_id", companyId).in("id", ids);
+  const { data: services } = await admin.from("services").select("id, name, preset_key, unit, unit_price, active").eq("company_id", companyId).in("id", ids);
   const byId = new Map((services ?? []).filter((s) => s.active !== false).map((s) => [s.id, s]));
   return ids.flatMap((id) => {
     const s = byId.get(id);
-    return s ? [{ service_id: s.id, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
+    return s ? [{ service_id: s.id, preset_key: s.preset_key, name: s.name, unit: s.unit, unit_price: Number(s.unit_price) }] : [];
   });
 }
 
@@ -432,22 +453,6 @@ async function hubDrawings(admin: ReturnType<typeof adminClient>, companyId: str
 }
 
 /**
- * A quote's or invoice's custom fields the business marked to print (pdf_fields) and to show on the
- * Hub (portal_fields), as they read: the other fields, and the values behind them, are never sent.
- */
-async function hubFields(admin: ReturnType<typeof adminClient>, companyId: string, record: "quote" | "invoice", values: unknown, country?: string | null) {
-  const { data } = await admin
-    .from("custom_field_definitions")
-    .select("key, label, type, choices, show_on_pdf, show_in_portal, sort, archived_at")
-    .eq("company_id", companyId)
-    .eq("record_type", record)
-    .is("archived_at", null)
-    .order("sort");
-  const shown = (where: "pdf" | "portal") => shownCustomFields(data ?? [], values, where, country).map(({ label, text }) => ({ label, text }));
-  return { pdf_fields: shown("pdf"), portal_fields: shown("portal") };
-}
-
-/**
  * Who is signed in to Crewtavo in the browser a Hub page was opened in, as the page says it (their
  * user id; apps/web features/hub/document.ts teamMemberHere). Nothing is trusted to it: it only ever
  * keeps an open from being counted as the client's.
@@ -491,14 +496,14 @@ function opened(c: Context<AppEnv>, l: ClientLink) {
 publicRoutes.get("/hub/:token", async (c) => {
   const l = await link(c);
   const admin = adminClient(c.env);
-  const { company, roofing, roofer, apps, cardRequired, trade } = await hubCompany(admin, l.c);
-  if (l.t === "client") return c.json(await clientHome(c, admin, l, company));
+  const { company, businessLocale, roofing, roofer, apps, cardRequired, trade } = await hubCompany(admin, l.c);
+  if (l.t === "client") return c.json(await clientHome(c, admin, l, company, businessLocale));
   if (l.t === "quote") {
     const quote = must(
       await admin
         .from("quotes")
         .select(
-          "id, number, status, title, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, deposit_invoice_id, valid_until, sent_at, created_at, approved_at, approval, client_id, change_order_for, template_id, roof_package_id, work_kind, option_id, section_ids, recurrence_rule, active_months, range_low, range_high, range_sent_at, range_lines, range_accepted_at, priced_on_site_at, exact_sent_at, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, min_subtotal, every_visit), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), property:properties(line1, city, region, postal_code), custom_fields, left_out, payment_schedule",
+          "id, number, status, title, message, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, deposit_percent, deposit_invoice_id, valid_until, sent_at, created_at, approved_at, approval, client_id, change_order_for, template_id, roof_package_id, work_kind, option_id, section_ids, recurrence_rule, active_months, range_low, range_high, range_sent_at, range_lines, range_accepted_at, priced_on_site_at, exact_sent_at, promo_code_id, promo_every_visit, promo:promo_codes(code, kind, value, description, min_subtotal, every_visit), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note, locale), property:properties(line1, city, region, postal_code), custom_fields, left_out, payment_schedule",
         )
         .eq("company_id", l.c)
         .eq("id", l.id)
@@ -512,7 +517,7 @@ publicRoutes.get("/hub/:token", async (c) => {
     const signed = quote.status === "approved" || quote.status === "converted";
     const [lineRows, options, drawings, template, roofPackage, home, fields, reviews] = await Promise.all([
       // The formula only tells the server which line is the tear-off; it's never sent.
-      admin.from("quote_line_items").select("id, option_id, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
+      admin.from("quote_line_items").select("id, option_id, kind, service_id, name, description, quantity, unit, unit_price, list_price, taxable, optional, selected, option_group, sort, formula").eq("company_id", l.c).eq("quote_id", quote.id).order("sort"),
       loadOptions(admin, l.c, quote.id),
       hubDrawings(admin, l.c, "quote_id", quote.id),
       // Signed, it prints with the template it was signed with.
@@ -562,6 +567,7 @@ publicRoutes.get("/hub/:token", async (c) => {
         ? (quote.range_lines as unknown as Array<Record<string, unknown>>).filter((s) => s && typeof s === "object").map((s) => ({
             service_id: typeof s.service_id === "string" ? s.service_id : null,
             option_id: typeof s.option_id === "string" ? s.option_id : null,
+            kind: typeof s.kind === "string" ? s.kind : null,
             name: String(s.name ?? ""),
             unit: String(s.unit ?? ""),
             unit_price: Number(s.unit_price ?? 0),
@@ -570,7 +576,7 @@ publicRoutes.get("/hub/:token", async (c) => {
             selected: true,
           }))
         : null;
-      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(sentLines ?? lines, quickAdds, shown) };
+      range = { ...between, sent_at: quote.range_sent_at, accepted_at: quote.range_accepted_at, ...rangeDetails(await withPresetKeys(admin, l.c, sentLines ?? lines), quickAdds, shown) };
     }
     // Each option's own range. A range that was sent keeps the lines it was sent with, so editing the
     // estimate after doesn't move an option's range away from the range the homeowner got (an option
@@ -644,8 +650,10 @@ publicRoutes.get("/hub/:token", async (c) => {
     // that reads no `deposit` and says an invoice is coming).
     const depositPayable = !depositInvoice || depositInvoice.balance_due <= 0 || Boolean(await stripeAccess(c.env, admin, l.c));
     const deposit = depositPayable ? depositInvoice : null;
+    const locale = pageLocale(quote.client?.locale, businessLocale);
     return c.json({
       kind: "quote",
+      ...(locale ? { locale } : {}),
       company,
       template,
       contract,
@@ -682,7 +690,7 @@ publicRoutes.get("/hub/:token", async (c) => {
         options: cards,
         range,
         lines: sent.map((line) => ({
-          id: line.id, option_id: line.option_id, name: line.name, description: line.description, quantity: line.quantity, unit: line.unit, unit_price: line.unit_price,
+          id: line.id, option_id: line.option_id, ...(line.kind ? { kind: line.kind } : {}), name: line.name, description: line.description, quantity: line.quantity, unit: line.unit, unit_price: line.unit_price,
           taxable: line.taxable, optional: line.optional, selected: line.selected, option_group: line.option_group, sort: line.sort,
         })),
         ...fields,
@@ -695,9 +703,7 @@ publicRoutes.get("/hub/:token", async (c) => {
   const invoice = must(
     await admin
       .from("invoices")
-      .select(
-        "id, number, kind, status, subject, notes, issued_on, due_on, late_fee_at, no_late_fee, subtotal, discount_amount, credit_amount, tax_rate, tax_amount, total, retainage_amount, amount_paid, balance_due, client_id, job_id, billing_month, promo:promo_codes(code, kind, value, description), credits:referral_credits(amount, note, created_at), client:clients(display_name, billing_address, tax_exempt, tax_exempt_note), job:jobs(property:properties(line1, city, region, postal_code), quote:quotes!jobs_company_id_quote_id_fkey(approval, option_id, roof_package_id, option:quote_options!quotes_option_fkey(name, warranty))), lines:invoice_line_items(name, description, quantity, unit, unit_price, list_price, sort, discount_quote_id), payments(amount, tip_amount, received_at), custom_fields",
-      )
+      .select(HUB_INVOICE_COLUMNS)
       .eq("company_id", l.c)
       .eq("id", l.id)
       .maybeSingle(),
@@ -750,8 +756,9 @@ publicRoutes.get("/hub/:token", async (c) => {
   const contract = await invoiceContract(admin, l.c, template, facts);
   // A line with the job's promo code on it: the invoice takes no other code (apply_promo_code says so too).
   const lines = lineRows.map(({ discount_quote_id: _key, ...line }) => line);
+  const locale = pageLocale(client?.locale, businessLocale);
   return c.json({
-    kind: "invoice", company, template, contract, invoice: { ...billed, lines, client: client ? { display_name: client.display_name, tax_exempt: client.tax_exempt, tax_exempt_note: client.tax_exempt_note } : null, ...fields, checklists }, preview: Boolean(l.pv), tips,
+    kind: "invoice", ...(locale ? { locale } : {}), company, template, contract, invoice: { ...billed, lines, client: client ? { display_name: client.display_name, tax_exempt: client.tax_exempt, tax_exempt_note: client.tax_exempt_note } : null, ...fields, checklists }, preview: Boolean(l.pv), tips,
     promo_line: lineRows.some((line) => line.discount_quote_id),
     drawings,
     // Not while the saved card is being charged for it: paying by hand then could charge twice. Nor
@@ -1026,7 +1033,7 @@ publicRoutes.post("/hub/:token/promo", async (c) => {
     // The answer has the new total, and a range doesn't show the exact price yet.
     if (inRangeMode(quote)) throw new HttpError(409, "A promo code goes on the exact price. Mention it at the visit.");
     // A price agreed on site already has its discount in it (roofPackages.ts sitePriceSet).
-    const lines = must(await admin.from("quote_line_items").select("option_id, name, service_id, formula, optional, selected").eq("company_id", l.c).eq("quote_id", l.id));
+    const lines = must(await admin.from("quote_line_items").select("option_id, kind, name, service_id, formula, optional, selected").eq("company_id", l.c).eq("quote_id", l.id));
     if (sitePriceSet(quote, lines)) throw new HttpError(409, "Your price was set with you at the visit, so a promo code can't go on it. Give us a call about the code.");
     if (body.option_id && !(await loadOptions(admin, l.c, l.id)).some((o) => o.id === body.option_id)) {
       throw new HttpError(409, "The options on this estimate changed. Please look it over again.");
@@ -1236,7 +1243,9 @@ publicRoutes.post("/public/forms/:company/:form/promo", async (c) => {
 
 publicRoutes.get("/public/forms/:company/:form", async (c) => {
   const { admin, company, form } = await findForm(c);
+  const locale = languageChoice() ? savedLocale((company.settings as Record<string, unknown> | null)?.locale) : null;
   return c.json({
+    ...(locale ? { locale } : {}),
     // `texts`: the business can text, so the phone box says what giving a number agrees to.
     // `logo` and `color`: the page wears the business's own logo and brand color (null without them).
     // `country`: the address boxes are called what they are there (core addressLabels).
@@ -1363,7 +1372,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
       request = { id: made.made.request_id, number: made.made.number ?? null };
       booking = {
         status: made.made.booked ? "booked" : "asked", starts_at: made.made.starts_at, ends_at: made.made.ends_at, ...made.told,
-        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address) }),
+        ...(made.made.visit_id && { calendar: bookingCalendar(company, { id: made.made.visit_id, title: made.booking.title, starts_at: made.made.starts_at, ends_at: made.made.ends_at }, body.address, savedLocale((company.settings as Record<string, unknown> | null)?.locale)) }),
       };
     }
   } else if (form.pick_time && body.starts_at) {
@@ -1384,7 +1393,7 @@ publicRoutes.post("/public/forms/:company/:form", async (c) => {
     if (made.visit_id) await callOffBookedNotice(admin, made.visit_id);
     booking = {
       status: made.booked ? "booked" : "asked", starts_at: made.starts_at, ends_at: made.ends_at, ...told,
-      ...(made.visit_id && { calendar: bookingCalendar(company, { id: made.visit_id, title, starts_at: made.starts_at, ends_at: made.ends_at }, body.address) }),
+      ...(made.visit_id && { calendar: bookingCalendar(company, { id: made.visit_id, title, starts_at: made.starts_at, ends_at: made.ends_at }, body.address, savedLocale((company.settings as Record<string, unknown> | null)?.locale)) }),
     };
   } else {
     // The client Crewtavo already has (by email, else phone) or a new lead, and their property.
@@ -1634,55 +1643,11 @@ async function overLimitInvoices(admin: ReturnType<typeof adminClient>, companyI
   return yours;
 }
 
-/**
- * The finished checklists on these visits that the business shows clients (Show to client, in
- * Settings → Checklists), as clientAnswers words them. The others' answers are never read.
- */
-async function clientChecklists(admin: ReturnType<typeof adminClient>, companyId: string, visits: ReadonlyArray<{ id: string; scheduled_on: string | null }>) {
-  const byVisit = new Map<string, ClientChecklist[]>();
-  if (!visits.length) return byVisit;
-  const shown = await admin.from("checklist_templates").select("id, name, items").eq("company_id", companyId).eq("show_to_client", true);
-  if (shown.error) throw dbError(shown.error);
-  if (!shown.data.length) return byVisit;
-  const { data, error } = await admin
-    .from("checklist_responses")
-    .select("visit_id, template_id, answers")
-    .eq("company_id", companyId)
-    .in("visit_id", visits.map((v) => v.id))
-    .in("template_id", shown.data.map((t) => t.id))
-    .not("completed_at", "is", null)
-    .order("created_at");
-  if (error) throw dbError(error);
-  for (const r of data) {
-    const template = shown.data.find((t) => t.id === r.template_id);
-    const answers = template ? clientAnswers(template.items, r.answers) : [];
-    if (!template || !answers.length) continue;
-    const visit_on = visits.find((v) => v.id === r.visit_id)?.scheduled_on ?? null;
-    byVisit.set(r.visit_id, [...(byVisit.get(r.visit_id) ?? []), { name: template.name, visit_on, answers }]);
-  }
-  return byVisit;
-}
-
-/**
- * The checklists an invoice prints (clientChecklists): those on the visits it bills, or with none
- * linked to it, its job's done visits (a monthly invoice's, that month's), by day.
- */
-async function invoiceChecklists(admin: ReturnType<typeof adminClient>, companyId: string, invoice: { id: string; job_id: string | null; billing_month: string | null }) {
-  if (!invoice.job_id) return [];
-  const { data, error } = await admin.from("visits").select("id, scheduled_on, invoice_id").eq("company_id", companyId).eq("job_id", invoice.job_id).eq("status", "completed").order("scheduled_on");
-  if (error) throw dbError(error);
-  const billed = data.filter((v) => v.invoice_id === invoice.id);
-  const month = invoice.billing_month?.slice(0, 7);
-  const visits = billed.length ? billed : data.filter((v) => !month || v.scheduled_on?.startsWith(month));
-  const byVisit = await clientChecklists(admin, companyId, visits);
-  return visits.flatMap((v) => byVisit.get(v.id) ?? []);
-}
-
 /** Autopay while it's being set up (not on yet, or a card saved and waiting for a yes): what a quote approved through any link goes on to. */
 const SETTING_UP = new Set(["off", "agree"]);
 
-async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
-  if (l.site === 1) return siteHome(c, admin, l, company);
+async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown, businessLocale: unknown) {
+  if (l.site === 1) return siteHome(c, admin, l, company, businessLocale);
   const companyId = l.c;
   const clientId = l.id;
   // An office copy made by someone who doesn't see the business's money (nm, lib/links.ts) leads to
@@ -1690,7 +1655,7 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
   // only while it's being set up, so a quote approved through it can still go on to adding a card.
   const money = l.nm !== 1;
   const none = { data: [] as never[], error: null };
-  const client = must(await admin.from("clients").select("id, display_name, properties(id, line1, city)").eq("company_id", companyId).eq("id", clientId).maybeSingle(), "This link isn't valid anymore.");
+  const client = must(await admin.from("clients").select("id, display_name, locale, properties(id, line1, city)").eq("company_id", companyId).eq("id", clientId).maybeSingle(), "This link isn't valid anymore.");
   const settings = must(await admin.from("companies").select("timezone, currency, settings").eq("id", companyId).maybeSingle());
   const today = new Date().toLocaleDateString("en-CA", { timeZone: settings.timezone || "UTC" });
   const [quotes, invoices, jobs, payments, requests, services, found] = await Promise.all([
@@ -1810,8 +1775,10 @@ async function clientHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typ
     ? (await admin.from("referrals").select("reward_amount, given_amount, credits:referral_credits(amount)").eq("company_id", companyId).eq("referrer_client_id", clientId).eq("reward_status", "earned").eq("auto_apply", true)).data ?? []
     : [];
   const creditLeft = earned.reduce((sum, r) => sum + Number(r.reward_amount) - Number(r.given_amount ?? 0) - (r.credits as Array<{ amount: number }>).reduce((on, x) => on + Number(x.amount), 0), 0);
+  const locale = pageLocale(client.locale, businessLocale);
   return {
     kind: "client",
+    ...(locale ? { locale } : {}),
     company,
     arrival_window_min: arrivalWindowMin(companySettings),
     preview: Boolean(l.pv),
@@ -1874,15 +1841,17 @@ const unnamed = <T extends { type: string; label: string; exp: string | null }>(
  * and agreeing to it, and nothing else of theirs. No quotes, invoices, visits, payments or referral
  * link, and a card saved before is only "Your card", so whoever holds the code learns nothing.
  */
-async function siteHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown) {
+async function siteHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeof adminClient>, l: ClientLink, company: unknown, businessLocale: unknown) {
   const [client, settings] = await Promise.all([
-    admin.from("clients").select("id, display_name").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
+    admin.from("clients").select("id, display_name, locale").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
     admin.from("companies").select("settings").eq("id", l.c).maybeSingle(),
   ]);
   const found = must(client, "This link isn't valid anymore.");
   const autopay = await hubAutopay(c.env, admin, l.c, found.id, { trust: trustOf(l) });
+  const locale = pageLocale(found.locale, businessLocale);
   return {
     kind: "client",
+    ...(locale ? { locale } : {}),
     company,
     arrival_window_min: arrivalWindowMin(must(settings).settings),
     preview: false,
@@ -1900,6 +1869,20 @@ async function siteHome(c: Parameters<typeof appUrl>[0], admin: ReturnType<typeo
     refer: null,
   };
 }
+
+// The language the client chose on their page, saved with them. A preview is the office looking,
+// so it changes nothing; a crew's on-site code never reaches this route (SITE_PATHS).
+publicRoutes.post("/hub/:token/language", async (c) => {
+  if (!languageChoice()) throw new HttpError(404, "This link has expired or isn't valid. Ask for a new one.");
+  const l = await link(c);
+  if (l.pv) throw new HttpError(400, "A preview doesn't save a language.");
+  const body = await readJson(c, z.object({ locale: z.enum(LOCALES) }));
+  const admin = adminClient(c.env);
+  const clientId = await linkClient(admin, l);
+  const { error } = await admin.from("clients").update({ locale: body.locale }).eq("company_id", l.c).eq("id", clientId);
+  if (error) throw dbError(error);
+  return c.json({ ok: true, locale: body.locale });
+});
 
 // A message to the office from the portal (also used for "ask to change a visit").
 publicRoutes.post("/hub/:token/message", async (c) => {
@@ -2141,21 +2124,30 @@ publicRoutes.get("/hub/:token/visits/:file", async (c) => {
   if (!z.uuid().safeParse(id).success) throw new HttpError(404, "Visit not found.");
   const admin = adminClient(c.env);
   const visit = must(
-    await admin.from("visits").select("id, title, scheduled_on, starts_at, ends_at, status, job:jobs(client_id), request:requests(client_id, asked_starts_at), property:properties(line1, city), company:companies(name)").eq("company_id", l.c).eq("id", id).maybeSingle(),
+    await admin.from("visits").select("id, title, scheduled_on, starts_at, ends_at, status, job:jobs(client_id), request:requests(client_id, asked_starts_at), property:properties(line1, city), company:companies(name, settings)").eq("company_id", l.c).eq("id", id).maybeSingle(),
     "Visit not found.",
   );
   if (!clientsVisit(visit, l.id) || !visit.scheduled_on) throw new HttpError(404, "Visit not found.");
   const place = visit.property as unknown as { line1: string; city: string | null } | null;
-  const companyName = (visit.company as unknown as { name: string }).name;
-  const ics = buildCalendar(companyName, [
-    {
-      uid: `${visit.id}@crewtavo`,
-      title: `${companyName}: ${visit.title}`,
-      ...(visit.starts_at && visit.ends_at ? { start: new Date(visit.starts_at), end: new Date(visit.ends_at) } : { date: visit.scheduled_on }),
-      location: place ? [place.line1, place.city].filter(Boolean).join(", ") : null,
-      cancelled: visit.status === "cancelled",
-    },
-  ]);
+  const { name: companyName, settings } = visit.company as unknown as { name: string; settings: unknown };
+  // The client's language (else the business's), which adds a line in it to the entry while language choice is on.
+  const { data: who } = await admin.from("clients").select("locale").eq("company_id", l.c).eq("id", l.id).maybeSingle();
+  const t = clientTranslator(who?.locale, settings);
+  const description = clientVisitDescription(t, companyName, visit.status === "cancelled");
+  const ics = buildCalendar(
+    companyName,
+    [
+      {
+        uid: `${visit.id}@crewtavo`,
+        title: `${companyName}: ${translateLine(t.locale, visit.title)}`,
+        ...(visit.starts_at && visit.ends_at ? { start: new Date(visit.starts_at), end: new Date(visit.ends_at) } : { date: visit.scheduled_on }),
+        location: place ? [place.line1, place.city].filter(Boolean).join(", ") : null,
+        cancelled: visit.status === "cancelled",
+        ...(description && { description }),
+      },
+    ],
+    t.locale,
+  );
   return c.body(ics, 200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": 'attachment; filename="visit.ics"' });
 });
 
@@ -2175,7 +2167,7 @@ async function changeableVisit(admin: ReturnType<typeof adminClient>, l: ClientL
   if (!visit || !clientsVisit(visit, l.id)) throw new HttpError(404, "Visit not found.");
   const co = must(company);
   const tz = co.timezone || "UTC";
-  if (!changeableOnline(visit, localDate(new Date(), tz))) throw new HttpError(409, `This visit can't be changed online now. ${co.phone ? `Call us at ${co.phone}.` : "Message us instead."}`);
+  if (!changeableOnline(visit, localDate(new Date(), tz))) throw new HttpError(409, co.phone ? `This visit can't be changed online now. Call us at ${co.phone}.` : msg("This visit can't be changed online now. Message us instead."));
   return { visit, tz, settings: (co.settings ?? {}) as Record<string, any> };
 }
 
@@ -2296,11 +2288,13 @@ publicRoutes.get("/public/unsubscribe/:token", async (c) => {
   const admin = adminClient(c.env);
   const [company, client] = await Promise.all([
     admin.from("companies").select("name, settings").eq("id", l.c).maybeSingle(),
-    admin.from("clients").select("marketing_opt_out").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
+    admin.from("clients").select("marketing_opt_out, locale").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
   ]);
   if (!company.data || !client.data) throw new HttpError(404, "This link isn't valid anymore.");
   // `logo` and `color`: the page wears the business's own logo and brand color (null without them).
+  const locale = pageLocale(client.data.locale, (company.data.settings as Record<string, unknown> | null)?.locale);
   return c.json({
+    ...(locale ? { locale } : {}),
     company: company.data.name, logo: logoImage("", l.c, company.data.settings)?.src ?? null, color: brandColor(company.data.settings),
     unsubscribed: client.data.marketing_opt_out, privacy_url: privacyUrl(company.data.settings as Record<string, unknown> | null),
   });
@@ -2336,9 +2330,14 @@ async function reportStop(c: Parameters<typeof appUrl>[0]) {
 
 publicRoutes.get("/public/report-stop/:token", async (c) => {
   const { t, admin, company, report } = await reportStop(c);
-  const stopped = await admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle();
+  const [stopped, profile] = await Promise.all([
+    admin.from("saved_report_optouts").select("user_id").eq("report_id", report.id).eq("user_id", t.u).maybeSingle(),
+    // These go to a team member, not a client: the page takes their own language, then the business's.
+    admin.from("profiles").select("locale").eq("user_id", t.u).maybeSingle(),
+  ]);
   if (stopped.error) throw dbError(stopped.error);
-  return c.json({ company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
+  const locale = pageLocale(profile.data?.locale, (company.settings as Record<string, unknown> | null)?.locale);
+  return c.json({ ...(locale ? { locale } : {}), company: company.name, logo: logoImage("", t.c, company.settings)?.src ?? null, color: brandColor(company.settings), report: report.name, stopped: Boolean(stopped.data) });
 });
 
 publicRoutes.post("/public/report-stop/:token", async (c) => {
@@ -2484,16 +2483,19 @@ publicRoutes.get("/public/refer/:token", async (c) => {
   const admin = adminClient(c.env);
   const [company, client] = await Promise.all([
     admin.from("companies").select("name, phone, website, country, settings").eq("id", l.c).maybeSingle(),
-    admin.from("clients").select("display_name").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
+    admin.from("clients").select("display_name, locale").eq("company_id", l.c).eq("id", l.id).maybeSingle(),
   ]);
   if (!company.data || !client.data) throw new HttpError(404, "This referral link isn't valid anymore.");
   const referrals = referralSettings(company.data.settings as Record<string, unknown> | null);
+  const locale = pageLocale(client.data.locale, (company.data.settings as Record<string, unknown> | null)?.locale);
+  const tr = translator(locale);
   return c.json({
+    ...(locale ? { locale } : {}),
     company: { name: company.data.name, phone: company.data.phone, website: company.data.website, country: company.data.country, logo: logoImage("", l.c, company.data.settings)?.src ?? null, color: brandColor(company.data.settings), texts: await smsReady(c.env, l.c), privacy_url: privacyUrl(company.data.settings as Record<string, unknown> | null) },
     referrer: firstName(client.data.display_name),
     offer: referrals.offer,
     // That the person recommending gets a credit, for the friend to know (core referrerDisclosure). Null when none is set.
-    disclosure: referrerDisclosure(firstName(client.data.display_name), company.data.name, referrals.reward) || null,
+    disclosure: referrerDisclosure(firstName(client.data.display_name), company.data.name, referrals.reward, tr) || null,
   });
 });
 

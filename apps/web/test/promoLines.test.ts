@@ -38,7 +38,7 @@ describe("a promo code's line", () => {
 
   it("offers no Duplicate, and no price or quantity to type", () => {
     const lineItems = source("../src/features/quotes/LineItems.tsx");
-    expect(lineItems).toContain(`{ label: "Duplicate", icon: "copy", hidden: isPromoLine(table, line),`);
+    expect(lineItems).toContain(`{ label: t("Duplicate"), icon: "copy", hidden: isPromoLine(table, line),`);
     expect(lineItems.match(/disabled=\{promo\}/g)).toHaveLength(2);
   });
 });
@@ -112,7 +112,7 @@ describe("a promo discount that moves to or off another of the job's drafts", ()
     expect(refresh).toContain("if (inv?.job) refreshJobInvoices(queryClient, { jobId: inv.job.id, clientId: inv.client_id });");
     expect(invoicePage).toContain("if (inv?.job) refreshJobInvoices(queryClient, { jobId: inv.job.id, clientId: inv.client_id, gone: id });");
     // Void goes through refresh, and so do the lines' Remove and its Undo (LineItems' onChanged).
-    expect(invoicePage).toMatch(/if \(patch\.status === "void"\) toast\.success\("Invoice voided"[^\n]*\n\s*refresh\(\);/);
+    expect(invoicePage).toMatch(/if \(patch\.status === "void"\) toast\.success\(t\("Invoice voided"\)[^\n]*\n\s*refresh\(\);/);
     expect(invoicePage).toMatch(/<LineItems\s+table="invoice_line_items"[\s\S]*?onChanged=\{refresh\}/);
     const lineItems = source("../src/features/quotes/LineItems.tsx");
     const remove = /const remove = useMutation\(\{([\s\S]*?)\n  \}\);/.exec(lineItems)![1]!;
@@ -133,7 +133,7 @@ describe("the toast when one of a draft's promo lines comes off", () => {
   it("knows what the draft still has, as an every-visit code has a copy on each visit", () => {
     const lineItems = source("../src/features/quotes/LineItems.tsx");
     expect(lineItems).toContain("const rest = lines.filter((l) => l.id !== line.id);");
-    expect(lineItems).toContain("removedPromoWords(key, parentId, before, after, promoJob.repeats, rest)");
+    expect(lineItems).toContain("removedPromoWords(key, parentId, before, after, promoJob.repeats, rest, t)");
   });
 });
 
@@ -142,7 +142,7 @@ describe("the Jobs list", () => {
     const jobsPage = source("../src/features/jobs/JobsPage.tsx");
     expect(jobsPage).toContain("lines:job_line_items(quantity, unit_price, discount_billing)");
     // The unit is quiet after the figure (Page-Jobs.dc.html): "$285/visit".
-    expect(jobsPage).toContain("{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>/visit</span>");
+    expect(jobsPage).toContain("{formatMoney(visitPrice(j.financials?.contract_total, j.lines))}<span className={styles.per}>{t(\"/visit\")}</span>");
     expect(jobsPage).not.toContain("{formatMoney(j.financials?.contract_total ?? 0)}<span className={styles.per}>/visit");
   });
 });

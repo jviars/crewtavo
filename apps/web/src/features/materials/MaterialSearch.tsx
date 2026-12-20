@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import type { CatalogItem } from "./data";
+import { materialNoteText, supplierUnitName, type CatalogItem } from "./data";
+import { errorMessage } from "@/lib/errors";
+import { T, t } from "@/lib/i18n";
 
 export function MaterialSearch({ initial = "", onPick, autoFocus }: { initial?: string; onPick?: (item: CatalogItem) => void; autoFocus?: boolean }) {
   const { company } = useSession();
@@ -39,16 +41,16 @@ export function MaterialSearch({ initial = "", onPick, autoFocus }: { initial?: 
           value={text}
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Brand, color or item number, like Timberline Charcoal"
-          aria-label="Search ABC Supply's catalog"
+          placeholder={t("Brand, color or item number, like Timberline Charcoal")}
+          aria-label={t("Search ABC Supply's catalog")}
           style={{ paddingLeft: 32 }}
         />
       </div>
       {query.length < 2 ? (
-        <span className="muted small">Search by brand, product and color, like <strong>Timberline Charcoal</strong> or <strong>drip edge white</strong>, or paste an ABC item number.</span>
+        <span className="muted small"><T text="Search by brand, product and color, like <strong>Timberline Charcoal</strong> or <strong2>drip edge white</strong2>, or paste an ABC item number." strong={(inner) => <strong>{inner}</strong>} strong2={(inner) => <strong>{inner}</strong>} /></span>
       ) : results.isPending ? (
         <div className="material-results" role="status">
-          <span className="sr-only">Looking at your branch…</span>
+          <span className="sr-only">{t("Looking at your branch…")}</span>
           {[0, 1, 2].map((i) => (
             <div key={i} className="material-result" aria-hidden="true">
               <span className="grow" style={{ gap: 6 }}><Skeleton width={["52%", "40%", "46%"][i]} height={11} /><Skeleton width="22%" height={9} /></span>
@@ -57,11 +59,11 @@ export function MaterialSearch({ initial = "", onPick, autoFocus }: { initial?: 
           ))}
         </div>
       ) : results.error ? (
-        <span className="field-error" role="alert">{(results.error as Error).message}</span>
+        <span className="field-error" role="alert">{errorMessage(results.error)}</span>
       ) : !items.length ? (
-        <span className="muted small" role="status">Nothing at {results.data?.branch_name ?? "your branch"} matches “{query}”. Try fewer words, or the brand's name.</span>
+        <span className="muted small" role="status">{t("Nothing at {branch} matches “{query}”. Try fewer words, or the brand's name.", { branch: results.data?.branch_name ?? t("your branch"), query })}</span>
       ) : (
-        <div className="material-results" role="list" aria-label={`Items at ${results.data?.branch_name}`}>
+        <div className="material-results" role="list" aria-label={t("Items at {branch}", { branch: results.data?.branch_name })}>
           {items.map((item) => {
             const unit = item.uoms.find((u) => u.code === item.uom)?.name ?? item.uom;
             const body = (
@@ -71,7 +73,7 @@ export function MaterialSearch({ initial = "", onPick, autoFocus }: { initial?: 
                   <span className="muted">{[item.item_number, item.color].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="num material-price">
-                  {item.unit_price !== null ? <><strong>{formatMoneyCents(item.unit_price)}</strong> / {unit.toLowerCase()}</> : (item.note ?? "No price")}
+                  {item.unit_price !== null ? <><strong>{formatMoneyCents(item.unit_price)}</strong> / {supplierUnitName(unit)}</> : (materialNoteText(item.note) ?? t("No price"))}
                 </span>
                 {onPick && <span className="icon-chevron" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>}
               </>

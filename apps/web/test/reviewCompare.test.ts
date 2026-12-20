@@ -136,7 +136,7 @@ describe("the card, before anything is read", () => {
     expect(card).toContain("useQuery({ queryKey, queryFn: loadComparison })");
     expect(card.match(/readPlace\(/g)).toHaveLength(1);
     expect(card).toMatch(/async function compare\([^)]*\) \{[\s\S]*readPlace\(/);
-    expect(card).toMatch(/onClick=\{\(\) => googleKey && compare\(s\.places, googleKey\)\}>Compare now</);
+    expect(card).toMatch(/onClick=\{\(\) => googleKey && compare\(s\.places, googleKey\)\}>\{t\("Compare now"\)\}</);
     expect(card.match(/searchPlaces\(/g)).toHaveLength(1);
     // No effect starts a read or a search.
     for (const effect of card.match(/useEffect\(\(\) => \{[\s\S]*?\n {2}\}, \[[^\]]*\]\);/g) ?? []) expect(effect).not.toMatch(/readPlace|searchPlaces|runComparison|compare\(/);
@@ -265,7 +265,7 @@ describe("Compare now", () => {
 
   it("says the figures are Google's as of now, with no change over time", () => {
     const card = source("features/marketing/ReviewCompare.tsx");
-    expect(card).toContain("Google's figures as of ${formatTime(run.at)}. Crewtavo doesn't keep them, so there's no change over time to show");
+    expect(card).toContain("Google's figures as of {when}. Crewtavo doesn't keep them, so there's no change over time to show");
     expect(card).not.toMatch(/Checked again every week|Last checked|week to week|Since \$\{/);
   });
 });

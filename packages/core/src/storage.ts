@@ -17,6 +17,7 @@
  * Sizes are in decimal units throughout (1 GB is 1,000,000,000 bytes), as Railway counts them and
  * as Settings → Hosting shows them.
  */
+import { msg, translator, type Translate } from "./i18n";
 import { STORAGE_PRICES, type RailwayPlan, type StorageBackend } from "./hosting";
 import type { Role } from "./roles";
 
@@ -83,10 +84,10 @@ export const GB = 1_000_000_000;
  * is a safety net (about $15 a month if it filled). The trial and Free plans hold far less.
  */
 export const BUCKET_DEFAULTS: Record<RailwayPlan, { bytes: number; basis: string }> = {
-  trial: { bytes: 45 * GB, basis: "Railway trial bucket" },
-  free: { bytes: 9 * GB, basis: "Railway Free bucket" },
-  hobby: { bytes: 900 * GB, basis: "Railway Hobby bucket" },
-  pro: { bytes: 1000 * GB, basis: "Railway Pro bucket" },
+  trial: { bytes: 45 * GB, basis: msg("Railway trial bucket") },
+  free: { bytes: 9 * GB, basis: msg("Railway Free bucket") },
+  hobby: { bytes: 900 * GB, basis: msg("Railway Hobby bucket") },
+  pro: { bytes: 1000 * GB, basis: msg("Railway Pro bucket") },
 };
 
 /** On a volume, the default limit is this share of its size, so it never quite fills. */
@@ -97,9 +98,9 @@ export const VOLUME_SHARE = 0.9;
  * service's volume, or what the Railway plan allows a bucket. Null (no default limit) when that's
  * not known: not on Railway, Railway not connected, or not read yet.
  */
-export function defaultStorageLimit({ backend, volumeBytes, plan }: { backend: StorageBackend | null; volumeBytes: number | null; plan: RailwayPlan | null }): { bytes: number | null; basis: string | null } {
+export function defaultStorageLimit({ backend, volumeBytes, plan }: { backend: StorageBackend | null; volumeBytes: number | null; plan: RailwayPlan | null }, t: Translate = translator("en")): { bytes: number | null; basis: string | null } {
   if (backend === "volume" && volumeBytes && volumeBytes > 0) {
-    return { bytes: Math.floor(volumeBytes * VOLUME_SHARE), basis: `${Math.round(VOLUME_SHARE * 100)}% of your ${formatBytes(volumeBytes)} volume` };
+    return { bytes: Math.floor(volumeBytes * VOLUME_SHARE), basis: t("{percent}% of your {size} volume", { percent: Math.round(VOLUME_SHARE * 100), size: formatBytes(volumeBytes) }) };
   }
   if (backend === "bucket" && plan) return { ...BUCKET_DEFAULTS[plan] };
   return { bytes: null, basis: null };

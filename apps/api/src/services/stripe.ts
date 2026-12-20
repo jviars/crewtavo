@@ -7,6 +7,9 @@
  * directly (apps/api/test/stripe.test.ts).
  */
 import { taxLineLabel } from "@crewtavo/core";
+import { formatter } from "@crewtavo/core/format";
+import { translator, type Translate } from "@crewtavo/core/i18n";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { serviceUrl, type Env } from "../env";
 import { providerTimeout } from "../integrations/registry";
 import { hmacSha256Hex, safeEqual } from "../lib/crypto";
@@ -363,42 +366,55 @@ export interface BillableInvoice {
 /** Past this many lines, the Stripe invoice gets one summary line instead (each line is an API call). */
 const MAX_LINES = 20;
 
+/** A referral credit's note in the client's language: the server's own two shapes translate (as the documents do), a note anyone typed stays as typed. */
+export function creditNote(note: string, t: Translate): string {
+  if (note === "Referral credit") return t("Referral credit");
+  const friend = /^Referral credit: thanks for referring (.+)$/.exec(note);
+  return friend ? t("Referral credit: thanks for referring {friend}", { friend: friend[1]! }) : note;
+}
+
 /**
  * A Crewtavo invoice as Stripe invoice items. They add up to exactly what's owed plus the tip:
  * the lines, then the discount, referral credits, tax, retainage held back and what was already
  * paid, so the client sees the same arithmetic in Stripe as in the Client Hub.
  */
-export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency = "USD", taxName = "Tax"): Array<{ description: string; amount: number }> {
+export function stripeLineItems(invoice: BillableInvoice, tipCents = 0, currency = "USD", taxName = "Tax", t: Translate = translator("en")): Array<{ description: string; amount: number }> {
   const items: Array<{ description: string; amount: number }> = [];
+  const format = formatter(t.locale, { currency });
   const lines = [...invoice.lines].sort((a, b) => a.sort - b.sort);
   if (lines.length <= MAX_LINES) {
     for (const line of lines) {
       const quantity = Number(line.quantity);
       const amount = cents(Math.round(quantity * Number(line.unit_price) * 100) / 100);
       if (!amount) continue;
-      const each = new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(Number(line.unit_price));
-      items.push({ description: (quantity === 1 ? line.name : `${line.name} (${quantity.toLocaleString("en-US")} ${line.unit} × ${each})`).slice(0, 500), amount });
+      const each = format.moneyCents(Number(line.unit_price));
+      // A name the database wrote ("Deposit for …") in the client's language; the business's own as typed.
+      const name = translateLine(t.locale, line.name);
+      // "ea" is English; in Spanish a count is just its number, as the printed page has it.
+      const unit = t.locale === "es" && /^(ea|each)$/i.test(line.unit.trim()) ? "" : ` ${line.unit}`;
+      items.push({ description: (quantity === 1 ? name : `${name} (${format.number(quantity, 3, 0)}${unit} × ${each})`).slice(0, 500), amount });
     }
   } else if (cents(invoice.subtotal)) {
-    items.push({ description: `Invoice #${invoice.number}${invoice.subject ? `: ${invoice.subject}` : ""} (${lines.length} items)`.slice(0, 500), amount: cents(invoice.subtotal) });
+    const count = t.plural(lines.length, { one: "{count} item", other: "{count} items" });
+    items.push({ description: `${t("Invoice #{number}", { number: String(invoice.number), context: "client" })}${invoice.subject ? `: ${translateLine(t.locale, invoice.subject)}` : ""} (${count})`.slice(0, 500), amount: cents(invoice.subtotal) });
   }
   const discount = Math.min(Number(invoice.discount_amount), Math.max(Number(invoice.subtotal), 0));
-  if (discount > 0) items.push({ description: invoice.promo?.code ? `Discount (${invoice.promo.code})` : "Discount", amount: -cents(discount) });
+  if (discount > 0) items.push({ description: invoice.promo?.code ? t("Discount ({code})", { code: invoice.promo.code }) : t("Discount"), amount: -cents(discount) });
   // Each credit under its note, as much of them as the invoice takes (credit_amount).
   let credit = cents(invoice.credit_amount ?? 0);
   for (const c of invoice.credits ?? []) {
     const amount = Math.min(cents(c.amount), credit);
     if (amount <= 0) break;
-    items.push({ description: c.note.slice(0, 500), amount: -amount });
+    items.push({ description: creditNote(c.note, t).slice(0, 500), amount: -amount });
     credit -= amount;
   }
   // Named as the business's documents name it (core taxName): "VAT (20%)" in the UK, "Tax (8.875%)" in the US.
-  if (cents(invoice.tax_amount)) items.push({ description: taxLineLabel(taxName, invoice.tax_rate), amount: cents(invoice.tax_amount) });
-  if (cents(invoice.retainage_amount)) items.push({ description: `Retainage held (${Number(invoice.retainage_pct)}%), billed later`, amount: -cents(invoice.retainage_amount) });
-  if (cents(invoice.amount_paid)) items.push({ description: "Already paid", amount: -cents(invoice.amount_paid) });
-  if (tipCents > 0) items.push({ description: "Tip for the crew", amount: tipCents });
+  if (cents(invoice.tax_amount)) items.push({ description: taxLineLabel(taxName === "Tax" ? t("Tax", { context: "invoice" }) : taxName, invoice.tax_rate), amount: cents(invoice.tax_amount) });
+  if (cents(invoice.retainage_amount)) items.push({ description: t("Retainage held ({pct}%), billed later", { pct: Number(invoice.retainage_pct) }), amount: -cents(invoice.retainage_amount) });
+  if (cents(invoice.amount_paid)) items.push({ description: t("Already paid"), amount: -cents(invoice.amount_paid) });
+  if (tipCents > 0) items.push({ description: t("Tip for the crew"), amount: tipCents });
   const off = cents(invoice.balance_due) + tipCents - items.reduce((sum, item) => sum + item.amount, 0);
-  if (off) items.push({ description: "Rounding", amount: off });
+  if (off) items.push({ description: t("Rounding"), amount: off });
   return items;
 }
 

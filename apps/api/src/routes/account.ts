@@ -1,7 +1,9 @@
 /** Public config, the signed-in user, onboarding (company + trade preset), the license and team invites. */
-import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
+import { ADMINS, adminLevel, currencyOffered, emailKey, getPreset, isPlaceholderEmail, isSubLogin, isTimeZoneName, memberPermissions, OFFICE, PERMISSIONS, presetCustomFields, presetServiceKey, presetSummaries, presetWeatherRules, ROLE_LABELS, seesPayRates, ROLES, settingsFor, signInPhone, STAFF, subSettings, TERMS_VERSION, WITH_SUBS, type Permission, type Role, type TradePreset } from "@crewtavo/core";
 import { countryCode, countryFor } from "@crewtavo/core/countries";
-import { LOCALES } from "@crewtavo/core/i18n";
+import { isLocale, languageChoice, LOCALES, translator, msg, type Translate } from "@crewtavo/core/i18n";
+import { starterWords } from "@crewtavo/core/starterWords";
+import { spanishPreset, spanishText } from "@crewtavo/core/presetsEs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv, Env } from "../env";
@@ -18,6 +20,7 @@ import { adminClient, publishableKey, type Db } from "../lib/supabase";
 import { connectedPlans } from "../integrations/chatgptPlan";
 import { timeRates } from "../services/payRates";
 import { saveLetterheadPicture } from "../services/letterhead";
+import { addSpanishStarters } from "../services/spanishStarters";
 import { emailCodesOffered, textCodesOffered } from "../services/signInCodes";
 import { refreshErrorReports } from "../services/usageReports";
 import { removeLogo, setLogo } from "../services/logo";
@@ -87,7 +90,8 @@ account.get("/config", async (c) =>
 
 account.get("/health", (c) => c.json({ ok: true }));
 
-account.get("/presets", (c) => c.json(presetSummaries()));
+// The trades to pick from, in the language of the request (English until people may choose one).
+account.get("/presets", (c) => c.json(c.var.locale === "es" ? presetSummaries().map((p) => ({ id: p.id, name: spanishText(p.name, p.id), description: spanishText(p.description, p.id) })) : presetSummaries()));
 
 /**
  * The signed-in person and their companies. A sub's company is company_basics() (the companies row
@@ -293,6 +297,10 @@ account.post("/companies", requireUser, async (c) => {
       // The box on the setup's last step (ticked unless the owner unticked it); a page from before
       // it was asked sends none, and the owner hears of reports by the bell (services/usageReports.ts).
       usage_reports: z.boolean().optional(),
+      // The language asked on setup's first step, only while people may choose one: the owner's own
+      // (profiles.locale, as Settings → Profile saves it) and the one the clients' side starts in
+      // (settings.locale, Settings → Company). A page that doesn't ask sends none, and both stay unset.
+      locale: z.enum(LOCALES).optional(),
     }),
   );
   checkTermsVersion(body.terms_version);
@@ -330,7 +338,9 @@ account.post("/companies", requireUser, async (c) => {
     const set = await db.from("companies").update({ ...(currency !== "USD" && { currency }), ...(country !== "US" && { country }) }).eq("id", companyId as string);
     if (set.error) console.error("Couldn't set the currency and country", set.error.message);
   }
-  await applyPreset(db, adminClient(c.env), companyId as string, preset);
+  // A business whose language is Spanish starts with its services, checklists and forms in Spanish
+  // (only while people may choose a language); each service keeps the key its English name gives it.
+  await applyPreset(db, adminClient(c.env), companyId as string, languageChoice() && body.locale === "es" ? spanishPreset(preset) : preset);
   // Where texting is connected (a business this new has no Twilio account of its own yet, so the
   // server's), the starters that tell clients about their visits text as well as email, and the
   // on-my-way text starts on. If this fails they're as every company's start, and can be changed
@@ -339,13 +349,35 @@ account.post("/companies", requireUser, async (c) => {
     const texting = await adminClient(c.env).rpc("texting_starters", { p_company: companyId as string });
     if (texting.error) console.error("Couldn't add texts to the starter rules", texting.error.message);
   }
-  // Asked during setup: their answer, with nothing more to tell them.
+  // While people may choose a language, the starter rules and the review message have their Spanish
+  // beside the English (a client who reads Spanish is sent it). If this fails they're English only,
+  // and Settings → Client notifications adds them.
+  if (languageChoice()) {
+    try {
+      await addSpanishStarters(adminClient(c.env), companyId as string);
+    } catch (error) {
+      console.error("Couldn't add Spanish to the starter rules", error instanceof Error ? error.message : error);
+    }
+  }
+  // Asked during setup: their answers, with nothing more to tell them.
+  const answers = {
+    ...(body.usage_reports !== undefined && { usage_reports: { enabled: body.usage_reports, asked: true } }),
+    ...(body.locale && { locale: body.locale }),
+  };
+  if (Object.keys(answers).length) {
+    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: answers });
+    if (asked.error) console.error("Couldn't keep the answers given during setup", asked.error.message);
+  }
   if (body.usage_reports !== undefined) {
-    const asked = await db.rpc("merge_company_settings", { p_company: companyId as string, p_settings: { usage_reports: { enabled: body.usage_reports, asked: true } } });
-    if (asked.error) console.error("Couldn't keep the answer about usage reports", asked.error.message);
     // The same answer is for the server's errors (lib/monitoring.ts).
     if (!body.usage_reports) setOwnersAllowErrorReports(false);
     void refreshErrorReports(adminClient(c.env)).catch(() => undefined);
+  }
+  // Their own screens follow once the app sees it (lib/i18n.tsx followProfile). If this fails they
+  // stay as they were, and Settings → Profile changes it.
+  if (body.locale) {
+    const theirs = await db.from("profiles").update({ locale: body.locale }).eq("user_id", c.var.userId);
+    if (theirs.error) console.error("Couldn't keep the owner's language", theirs.error.message);
   }
   // An instance on Railway: the next screens are for its web address, after connecting Railway
   // unless crewtavo.com's guided setup already did while it deployed (connectFromSetup).
@@ -418,6 +450,7 @@ export async function applyPreset(db: Db, admin: Db, companyId: string, preset: 
           id: ids[i],
           company_id: companyId,
           name: s.name,
+          preset_key: presetServiceKey(s),
           unit: s.unit,
           unit_price: s.unit_price,
           unit_cost: s.unit_cost ?? null,
@@ -532,7 +565,7 @@ account.post("/time/rates", requireUser, requireCompany(OFFICE, "job_costs"), as
       to: z.iso.datetime({ offset: true }).optional(),
     }),
   );
-  if (!body.job_ids && !(body.from && body.to)) throw new HttpError(400, "Choose the jobs or the dates.");
+  if (!body.job_ids && !(body.from && body.to)) throw new HttpError(400, msg("Choose the jobs or the dates."));
   // Approved time at the rate it was approved at, the rest at the person's current rate (services/payRates.ts).
   return c.json(await timeRates(adminClient(c.env), c.var.companyId, body));
 });
@@ -540,17 +573,32 @@ account.post("/time/rates", requireUser, requireCompany(OFFICE, "job_costs"), as
 /** The person's own password, asked for before admin-level access is given (confirmAdminGrant). */
 const currentPassword = z.string().max(200).optional();
 
-const ADMIN_IF_NOT_YOU = "If this wasn't you, sign in, check Settings → People, and change your password.";
+const ADMIN_IF_NOT_YOU = msg("If this wasn't you, sign in, check Settings → People, and change your password.");
+const ADMIN_TITLE = msg("Someone was given admin access");
 
 /**
  * Admin-level access given (an invite, someone's new role, or a role's new areas): on record, on
  * every owner's bell (tellOwners) and by email, after the response, so it never holds up the change.
+ * The record and the bell are English (the bell shows each owner their own language, notices.ts);
+ * `what` says it again in each owner's language for their email.
  */
-function noteAdminGrant(c: Context<AppEnv>, who: { email: string; full_name: string | null }, what: string) {
-  const summary = `${who.full_name || who.email} ${what}`;
-  const title = "Someone was given admin access";
+function noteAdminGrant(c: Context<AppEnv>, who: { email: string; full_name: string | null }, what: (t: Translate) => string) {
+  const english = what(translator("en"));
+  const summary = `${who.full_name || who.email} ${english}`;
   const link = "/settings?tab=team";
-  runInBackground(c, tellOwners(c, { verb: "team.admin_access", summary, title, body: `${summary}. ${ADMIN_IF_NOT_YOU}`, link }).then((ownerIds) => emailOwners(c, ownerIds, { title, who, details: `What: ${what}`, ifNotYou: ADMIN_IF_NOT_YOU, link })));
+  runInBackground(
+    c,
+    tellOwners(c, { verb: "team.admin_access", summary, title: ADMIN_TITLE, body: `${summary}. ${ADMIN_IF_NOT_YOU}`, link }).then((ownerIds) =>
+      emailOwners(c, ownerIds, {
+        title: ADMIN_TITLE,
+        who,
+        details: `What: ${english}`,
+        ifNotYou: ADMIN_IF_NOT_YOU,
+        link,
+        words: (t) => ({ title: t(ADMIN_TITLE), details: t(msg("What: {what}"), { what: what(t) }), ifNotYou: t(ADMIN_IF_NOT_YOU) }),
+      }),
+    ),
+  );
 }
 
 /** A level or custom role, as people read it. */
@@ -573,13 +621,19 @@ account.post("/team/invite", requireUser, requireCompany(ADMINS, "team"), async 
       full_name: z.string().trim().max(120).optional(),
       role: z.enum(ROLES).default("field_crew"),
       role_id: uuid.nullable().optional(),
+      // The language someone new starts in (services/team.ts invitePerson); ignored while nobody may choose one.
+      locale: z.enum(LOCALES).optional(),
       current_password: currentPassword,
     }),
   );
   // Admin-level access asks for the password before any account is made (services/team.ts).
   const grant: { who?: { email: string; full_name: string | null } } = {};
   const invited = await invitePerson(teamScope(c), body, async () => (grant.who = await confirmAdminGrant(c, current_password)));
-  if (grant.who) noteAdminGrant(c, grant.who, `invited ${body.email.toLowerCase()} as ${await accessName(c, body.role, body.role_id)}`);
+  if (grant.who) {
+    const email = body.email.toLowerCase();
+    const level = await accessName(c, body.role, body.role_id);
+    noteAdminGrant(c, grant.who, (t) => t(msg("invited {email} as {level}"), { email, level: starterWords(level, t) }));
+  }
   // The link comes back either way, so the admin can text it too (or instead, when email isn't connected).
   return c.json(invited, 201);
 });
@@ -612,7 +666,11 @@ account.patch("/team/:userId/access", requireUser, requireCompany(ADMINS, "team"
   const { data, error } = await db.from("memberships").update({ role: level, role_id: roleId }).eq("company_id", companyId).eq("user_id", targetId).select("user_id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That person isn't on your team.");
-  if (who) noteAdminGrant(c, who, `made ${await personName(c, targetId)} ${custom?.name ?? ROLE_LABELS[level]}`);
+  if (who) {
+    const person = await personName(c, targetId);
+    const role = custom?.name ?? ROLE_LABELS[level];
+    noteAdminGrant(c, who, (t) => t(msg("made {person} {level}"), { person, level: starterWords(role, t) }));
+  }
   return c.json({ ok: true });
 });
 
@@ -639,7 +697,11 @@ account.post("/team/:userId/restore", requireUser, requireCompany(ADMINS, "team"
   const { data, error } = await db.from("memberships").update({ active: true }).eq("company_id", companyId).eq("user_id", targetId).select("user_id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That person isn't on your team.");
-  if (who) noteAdminGrant(c, who, `gave ${await personName(c, targetId)} their access back, as ${await accessName(c, member.role as Role, member.role_id)}`);
+  if (who) {
+    const person = await personName(c, targetId);
+    const level = await accessName(c, member.role as Role, member.role_id);
+    noteAdminGrant(c, who, (t) => t(msg("gave {person} their access back, as {level}"), { person, level: starterWords(level, t) }));
+  }
   return c.json({ ok: true });
 });
 
@@ -675,7 +737,7 @@ account.post("/team/roles", requireUser, requireCompany(ADMINS, "team"), async (
   const id = crypto.randomUUID();
   const who = await roleGrant(c, id, row, null, current_password);
   const made = must(await c.var.db.from("company_roles").insert({ id, company_id: c.var.companyId, ...row }).select("id").single());
-  if (who) noteAdminGrant(c, who, `made the ${row.name} role, with admin access`);
+  if (who) noteAdminGrant(c, who, (t) => t(msg("made the {role} role, with admin access"), { role: starterWords(row.name, t) }));
   return c.json(made, 201);
 });
 
@@ -690,7 +752,7 @@ account.put("/team/roles/:id", requireUser, requireCompany(ADMINS, "team"), asyn
   const { data, error } = await db.from("company_roles").update(row).eq("id", id).eq("company_id", companyId).select("id");
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, "That role no longer exists.");
-  if (who) noteAdminGrant(c, who, `gave the ${row.name} role admin access`);
+  if (who) noteAdminGrant(c, who, (t) => t(msg("gave the {role} role admin access"), { role: starterWords(row.name, t) }));
   return c.json({ id });
 });
 
@@ -733,7 +795,7 @@ account.delete("/team/:userId/photo", requireUser, requireCompany(WITH_SUBS), as
  */
 account.put("/company/logo", requireUser, requireCompany(ADMINS), async (c) => {
   const body = await readJson(c, z.object({ logo: z.string().min(100).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }));
-  if (!(await allow(c.env, `logo:${c.var.companyId}`, 30, 3600))) throw new HttpError(429, "Too many logo changes. Wait a while and try again.");
+  if (!(await allow(c.env, `logo:${c.var.companyId}`, 30, 3600))) throw new HttpError(429, msg("Too many logo changes. Wait a while and try again."));
   return c.json({ logo: await setLogo(adminClient(c.env), c.var.companyId, body.logo) });
 });
 
@@ -749,7 +811,7 @@ account.delete("/company/logo", requireUser, requireCompany(ADMINS), async (c) =
  */
 account.put("/templates/letterhead", requireUser, requireCompany(OFFICE, "settings"), async (c) => {
   const body = await readJson(c, z.object({ picture: z.string().min(100).max(1_900_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }));
-  if (!(await allow(c.env, `letterhead:${c.var.companyId}`, 60, 3600))) throw new HttpError(429, "Too many letterhead changes. Wait a while and try again.");
+  if (!(await allow(c.env, `letterhead:${c.var.companyId}`, 60, 3600))) throw new HttpError(429, msg("Too many letterhead changes. Wait a while and try again."));
   return c.json(await saveLetterheadPicture(adminClient(c.env), c.var.companyId, body.picture));
 });
 
@@ -800,8 +862,8 @@ account.post("/team/:userId/invite-link", requireUser, requireCompany(ADMINS, "t
   }
 
   const link = await welcomeLink(c.env, appUrl(c), invite.email);
-  const profile = (await c.var.db.from("profiles").select("full_name").eq("user_id", targetId).maybeSingle()).data;
-  const sent = await sendInvite(teamScope(c), { email: invite.email, name: profile?.full_name }, link, adminAccount);
+  const profile = (await c.var.db.from("profiles").select("full_name, locale").eq("user_id", targetId).maybeSingle()).data;
+  const sent = await sendInvite(teamScope(c), { email: invite.email, name: profile?.full_name, locale: profile?.locale }, link, adminAccount);
   return c.json({ emailed: sent.sent, reason: sent.sent ? null : sent.reason ?? null, link });
 });
 
@@ -819,7 +881,7 @@ account.post("/auth/email-link", async (c) => {
   const email = body.email.trim().toLowerCase();
   const ip = clientIp(c);
   if (!(await allow(c.env, `auth-link:ip:${ip}`, 20, 3600)) || !(await allow(c.env, `auth-link:email:${email}`, 4, 900))) {
-    throw new HttpError(429, "Too many requests. Wait a few minutes and try again.");
+    throw new HttpError(429, msg("Too many requests. Wait a few minutes and try again."));
   }
   // A sub's stand-in address (no email of their own) is never sent anything.
   if (isPlaceholderEmail(email)) return c.json({ sent: true });
@@ -880,10 +942,14 @@ async function emailSignInLink(env: Env, home: string, email: string, kind: "rec
     return;
   }
   const link = await emailAuthLink(env, data.properties.hashed_token, kind);
+  // In the person's own language (their profile's), while anyone may choose one. Supabase's own
+  // mailer, which sends when nothing here can, writes its own English.
+  const theirs = languageChoice() ? (await admin.from("profiles").select("locale").eq("user_id", userId).maybeSingle()).data?.locale : null;
+  const t = translator(languageChoice() && isLocale(theirs) ? theirs : "en");
   const text = kind === "recovery"
-    ? `Someone asked to reset the password for your ${sender.name} account on Crewtavo. Choose a new password here:\n\n${link}\n\nIf that wasn't you, ignore this email. Your password stays the same.`
-    : `Here's your link to sign in to ${sender.name} on Crewtavo. It works once and expires soon:\n\n${link}\n\nIf you didn't ask for it, ignore this email.`;
-  const message = { to: email, subject: kind === "recovery" ? `Reset your ${sender.name} password` : `Your ${sender.name} sign-in link`, ...renderEmail({ companyName: sender.name, text }), replyTo: sender.email ?? undefined, fromName: sender.name };
+    ? `${t("Someone asked to reset the password for your {company} account on Crewtavo. Choose a new password here:", { company: sender.name })}\n\n${link}\n\n${t("If that wasn't you, ignore this email. Your password stays the same.")}`
+    : `${t("Here's your link to sign in to {company} on Crewtavo. It works once and expires soon:", { company: sender.name })}\n\n${link}\n\n${t("If you didn't ask for it, ignore this email.")}`;
+  const message = { to: email, subject: kind === "recovery" ? t("Reset your {company} password", { company: sender.name }) : t("Your {company} sign-in link", { company: sender.name }), ...renderEmail({ companyName: sender.name, text, locale: t.locale }), replyTo: sender.email ?? undefined, fromName: sender.name };
   let result = await sendEmail(env, message, sender.id, { adminAccount });
   // The company mailbox didn't take it: the install's own email still can (Supabase's mailer can't
   // now, see above).

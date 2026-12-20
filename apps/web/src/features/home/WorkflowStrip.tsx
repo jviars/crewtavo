@@ -16,6 +16,7 @@ import { formatMoney, formatMoneyCompact } from "@/lib/format";
 import { cameWords, type Stage, type Trends } from "./trends";
 import type { Dashboard } from "./types";
 import styles from "./WorkflowStrip.module.css";
+import { t } from "@/lib/i18n";
 
 interface Row {
   label: string;
@@ -48,40 +49,40 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
   const openQuotes = quotes.awaiting + (quotes.approved ?? 0) + quotes.draft;
   const columns: Column[] = [
     {
-      key: "requests", label: "Requests", icon: "requests", to: "/requests",
-      value: requests.new + requests.assessment_complete, unit: "open",
-      trend: { stage: "requests", verb: "came in", noun: "Requests that came in" },
+      key: "requests", label: t("Requests"), icon: "requests", to: "/requests",
+      value: requests.new + requests.assessment_complete, unit: t("open"),
+      trend: { stage: "requests", verb: "came in", noun: t("Requests that came in") },
       // Late work, not late money: a new request nobody has answered in two days.
-      rows: requests.overdue > 0 ? [{ label: "Waiting over 2 days", value: String(requests.overdue), tone: "warning" }] : [],
-      note: requests.overdue > 0 ? `${requests.overdue} waiting` : `${requests.new} new`,
+      rows: requests.overdue > 0 ? [{ label: t("Waiting over 2 days"), value: String(requests.overdue), tone: "warning" }] : [],
+      note: requests.overdue > 0 ? t("{count} waiting", { count: requests.overdue }) : t("{count} new", { count: requests.new }),
       noteTone: requests.overdue > 0 ? "warning" : undefined,
     },
     {
-      key: "quotes", label: "Quotes", icon: "quote", to: "/quotes",
-      value: quotes.awaiting_value + (quotes.approved_value ?? 0) + quotes.draft_value, money: true, unit: `${openQuotes} open`,
-      trend: { stage: "quoted", verb: "sent", noun: "Quotes sent" },
+      key: "quotes", label: t("Quotes"), icon: "quote", to: "/quotes",
+      value: quotes.awaiting_value + (quotes.approved_value ?? 0) + quotes.draft_value, money: true, unit: t("{count} open", { count: openQuotes }),
+      trend: { stage: "quoted", verb: "sent", noun: t("Quotes sent") },
       // Approved and waiting to become a job.
-      rows: quotes.approved ? [{ label: `${statusText("quote", "approved")}, ${quotes.approved}`, value: formatMoney(quotes.approved_value ?? 0) }] : [],
-      note: `${openQuotes} open`,
+      rows: quotes.approved ? [{ label: t("{status}, {count}", { status: statusText("quote", "approved"), count: quotes.approved }), value: formatMoney(quotes.approved_value ?? 0) }] : [],
+      note: t("{count} open", { count: openQuotes }),
     },
     {
-      key: "jobs", label: "Jobs", icon: "job", to: "/jobs",
-      value: jobs.active, unit: "active",
-      trend: { stage: "jobs", verb: "started", noun: "Jobs started" },
-      rows: jobs.to_invoice > 0 ? [{ label: `${statusText("job", "requires_invoicing")}, ${jobs.to_invoice}`, value: formatMoney(jobs.to_invoice_value) }] : [],
-      note: `${jobs.to_invoice} to invoice`,
+      key: "jobs", label: t("Jobs"), icon: "job", to: "/jobs",
+      value: jobs.active, unit: t("active"),
+      trend: { stage: "jobs", verb: "started", noun: t("Jobs started") },
+      rows: jobs.to_invoice > 0 ? [{ label: t("{status}, {count}", { status: statusText("job", "requires_invoicing"), count: jobs.to_invoice }), value: formatMoney(jobs.to_invoice_value) }] : [],
+      note: t("{count} to invoice", { count: jobs.to_invoice }),
     },
     {
-      key: "invoices", label: "Invoices", icon: "invoice", to: "/invoices",
-      value: invoices.awaiting_value, money: true, unit: "awaiting",
-      trend: { stage: "invoiced", verb: "invoiced", noun: "Invoiced" },
+      key: "invoices", label: t("Invoices"), icon: "invoice", to: "/invoices",
+      value: invoices.awaiting_value, money: true, unit: t("awaiting"),
+      trend: { stage: "invoiced", verb: "invoiced", noun: t("Invoiced") },
       rows: [
-        ...(invoices.past_due > 0 ? [{ label: `${statusText("invoice", "overdue")}, ${invoices.past_due}`, value: formatMoney(invoices.past_due_value), tone: "danger" as const }] : []),
+        ...(invoices.past_due > 0 ? [{ label: t("{status}, {count}", { status: statusText("invoice", "overdue"), count: invoices.past_due }), value: formatMoney(invoices.past_due_value), tone: "danger" as const }] : []),
         // Autopay's, only when there's one: charges that failed, and ones waiting for the office's OK.
-        ...(invoices.autopay_failed ? [{ label: `Autopay failed, ${invoices.autopay_failed}`, value: formatMoney(invoices.autopay_failed_value ?? 0), tone: "danger" as const }] : []),
-        ...(invoices.autopay_approval ? [{ label: "Needs your OK", value: String(invoices.autopay_approval) }] : []),
+        ...(invoices.autopay_failed ? [{ label: t("Autopay failed, {count}", { count: invoices.autopay_failed }), value: formatMoney(invoices.autopay_failed_value ?? 0), tone: "danger" as const }] : []),
+        ...(invoices.autopay_approval ? [{ label: t("Needs your OK"), value: String(invoices.autopay_approval) }] : []),
       ],
-      note: invoices.past_due > 0 ? `${formatMoney(invoices.past_due_value)} past due` : `${invoices.awaiting} awaiting`,
+      note: invoices.past_due > 0 ? t("{amount} past due", { amount: formatMoney(invoices.past_due_value) }) : t("{count} awaiting", { count: invoices.awaiting }),
       noteTone: invoices.past_due > 0 ? "danger" : undefined,
     },
   ];
@@ -94,7 +95,7 @@ export function workflowColumns(workflow: Dashboard["workflow"], showInvoices = 
  */
 export function WorkflowStrip({ workflow, showInvoices = true, trends, vs }: { workflow: Dashboard["workflow"]; showInvoices?: boolean; trends?: Trends | null; vs: string }) {
   return (
-    <StatStrip label="Workflow" className={styles.flow}>
+    <StatStrip label={t("Workflow")} className={styles.flow}>
       {workflowColumns(workflow, showInvoices).map((col) => {
         const trend = trends?.[col.trend.stage];
         const words = trend && cameWords(trend, { verb: col.trend.verb, money: (n) => (col.money ? formatMoneyCompact(n) : undefined) }, vs);
@@ -118,7 +119,7 @@ export function WorkflowStrip({ workflow, showInvoices = true, trends, vs }: { w
               <>
                 <span className={styles.trend}>
                   {trend && trend.weeks.length > 0 ? (
-                    <TrendLine weeks={trend.weeks} label={`${col.trend.noun} each week, the last ${trend.weeks.length} weeks: ${trend.weeks.map((n) => (col.money ? formatMoney(n) : String(n))).join(", ")}`} />
+                    <TrendLine weeks={trend.weeks} label={t("{what} each week, the last {count} weeks: {figures}", { what: col.trend.noun, count: trend.weeks.length, figures: trend.weeks.map((n) => (col.money ? formatMoney(n) : String(n))).join(", ") })} />
                   ) : (
                     trends === undefined && <span className={styles.waiting} aria-hidden="true" />
                   )}

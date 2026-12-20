@@ -1,12 +1,12 @@
-#!/usr/bin/env node
 /**
  * Translation upkeep (packages/core/src/i18n). Reads the code with the TypeScript compiler.
  *
  *   node scripts/i18n.mjs report [paths...]   English still typed straight into the screens, by file
- *                                             (default: the screens a crew uses, COVERED below)
+ *                                             (default: the whole web app, COVERED below)
  *   node scripts/i18n.mjs missing             t()/msg()/<T> text with no Spanish line, as catalog lines to fill in
  *   node scripts/i18n.mjs wrap <files...>     wraps the plain cases in t() and lists the rest
  *                                             (sentences built around {values} or <links>) for a person
+ *   node scripts/i18n.mjs check               catalog coverage and its upkeep: tone, glossary, style and length
  *
  * The tests use the same reading: packages/core/test/i18n.test.ts (every line has its Spanish) and
  * apps/web/test/i18nCoverage.test.ts (the covered screens have no English typed outside t()).
@@ -19,57 +19,39 @@ import ts from "typescript";
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CATALOG_DIR = "packages/core/src/i18n/es";
 /** Catalog files that hold pattern tables (patterns.ts) rather than t() lines. */
-const PATTERN_FILES = new Set(["index.ts", "notices.ts", "errors.ts"]);
+const PATTERN_FILES = new Set(["index.ts", "web.ts", "notices.ts", "errors.ts", "lines.ts", "activity.ts", "database.ts", "apiPatterns.ts"]);
 
 /**
- * The screens a team member works in, which must have no English outside t() (Español is offered
- * for these). Office screens are left for later: see docs/spanish-support-plan.md.
+ * Where no English may be typed outside t(): the whole web app, since every screen has its Spanish.
+ * A line that must stay English (a GitHub issue for the developer, another company's own button
+ * name, text a model is told) says why with i18n-ignore.
  */
-export const COVERED = [
-  // The shell: navigation, header, account menu, dialogs, empty states, toasts, sign-in and sign-out.
-  "apps/web/src/components",
-  "apps/web/src/features/auth/LoginPage.tsx",
-  "apps/web/src/features/auth/textCode.ts",
-  "apps/web/src/features/settings/Language.tsx",
-  // The public demo's own screens: its start screen (beside the sign-in page's Español), bar and tour.
-  "apps/web/src/features/demo",
-  // Team chat (all of it but its settings page, an office screen: that page's voice notes and direct messages parts are files of their own, so covered), and reading guides.
-  ...fs.readdirSync(path.join(ROOT, "apps/web/src/features/chat")).filter((f) => /\.tsx?$/.test(f) && f !== "ChatSettingsPage.tsx").sort().map((f) => `apps/web/src/features/chat/${f}`),
-  ...["KnowledgeBasePage.tsx", "KbLanding.tsx", "SopPage.tsx", "GuideContents.tsx", "QuizDialog.tsx", "GuideFeedback.tsx", "PictureViewer.tsx", "GuideCover.tsx", "kbData.ts", "finder.ts", "quiz.ts"].map((f) => `apps/web/src/features/kb/${f}`),
-  // The schedule as a crew sees it.
-  ...["SchedulePage.tsx", "TimeGrid.tsx", "VisitDetails.tsx", "ScheduleMap.tsx"].map((f) => `apps/web/src/features/schedule/${f}`),
-  // Their own profile and notifications, and timesheets.
-  ...["NotificationSettings.tsx", "ProfileSettings.tsx", "SpareKeysCard.tsx", "CalendarFeedCard.tsx", "ProfilePhoto.tsx"].map((f) => `apps/web/src/features/settings/${f}`),
-  ...["TimesheetsPage.tsx", "TimeHistory.tsx", "timeChanges.ts", "clockPlace.ts", "weekData.ts", "WeekGrid.tsx", "weekHours.ts", "Mileage.tsx", "mileageWeek.ts", "TripDialog.tsx", "mileageData.ts"].map((f) => `apps/web/src/features/timesheets/${f}`),
-  // The field app.
-  "apps/web/src/features/field",
-  // What the field app opens: receipts, materials, equipment hours, truck stock (My truck's dialogs, and Inventory's own
-  // screens, which "See every truck" and a scanned shelf label open; its order screens are the office's), plans, paperwork,
-  // sending an invoice.
-  ...["jobs/ExpensesCard.tsx", "jobs/ReceiptDrafts.tsx", "jobs/receiptReading.ts", "jobs/JobMaterials.tsx", "jobs/ScopeOfWork.tsx", "plans/FieldPlans.tsx", "clients/PropertyEquipment.tsx", "customFields/CustomFields.tsx", "equipment/CrewEquipmentCard.tsx", "inventory/StockDialogs.tsx", "inventory/Scanner.tsx", "inventory/inventoryData.ts", "inventory/InventoryPage.tsx", "inventory/StockTab.tsx", "inventory/stockFigures.ts", "inventory/LocationPage.tsx", "inventory/LabelsDialog.tsx", "subs/paperwork.ts", "public/PaperworkPage.tsx", "quotes/SendDialog.tsx"].map((f) => `apps/web/src/features/${f}`),
-  ...["api.ts", "clipboard.ts", "errors.ts", "files.ts", "offline.ts", "offlinePhotos.ts", "photoMarkup.ts", "push.ts", "queryClient.ts", "resumable.ts", "session.tsx", "undo.ts"].map((f) => `apps/web/src/lib/${f}`),
-];
+export const COVERED = ["apps/web/src"];
 
 /** Where t()/msg()/<T> text is read from. */
 const SOURCES = ["apps/web/src", "apps/api/src", "packages/core/src"];
 
 /** Props whose text people read. */
 const TEXT_PROPS = new Set([
-  "label", "title", "placeholder", "aria-label", "alt", "hint", "description", "emptyText", "confirmLabel", "cancelLabel",
-  "subtitle", "caption", "help", "tooltip", "message", "heading", "actionLabel", "empty", "aria-description", "aria-valuetext", "note",
+  "label", "title", "placeholder", "aria-label", "alt", "hint", "description", "emptyText", "confirmLabel", "cancelLabel", "data-label",
+  "subtitle", "sub", "caption", "help", "tooltip", "message", "heading", "actionLabel", "empty", "aria-description", "aria-valuetext", "note",
   "eyebrow", "detail", "summary", "doneLabel", "saveLabel", "submitLabel", "busyLabel", "addLabel", "lede", "body", "slowHint", "requiredMessage",
 ]);
 /** Object keys whose text people read (toasts' meta, confirm()'s question, a menu's items). */
-const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "label", "hint", "description", "confirmLabel", "cancelLabel", "placeholder", "empty", "note", "detail", "heading"]);
+const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "label", "hint", "description", "confirmLabel", "cancelLabel", "placeholder", "empty", "note", "detail", "heading", "end"]);
 /** Calls whose string arguments people read. */
 const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.prompt|new Error|set(Problem|Error|Note|Message|Failed|Warning)|useDocumentTitle|done)$/;
 /** Text that reads the same in every language. */
-const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "PDF", "SMS", "GPS", "Email", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "ChatGPT", "OpenAI", "OpenRouter", "Ollama", "Codex", "Tavo", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+
+// The translator's names: t in the app, currentText where t is taken (core's marketing), tr where
+// the caller passes one in. msg marks a constant for t() where it's shown.
+const TRANSLATE_NAMES = new Set(["t", "msg", "tr", "currentText"]);
 
 const isTranslateCall = (node) =>
   ts.isCallExpression(node) &&
-  ((ts.isIdentifier(node.expression) && (node.expression.text === "t" || node.expression.text === "msg")) ||
-    (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "plural" && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === "t"));
+  ((ts.isIdentifier(node.expression) && TRANSLATE_NAMES.has(node.expression.text)) ||
+    (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "plural" && ts.isIdentifier(node.expression.expression) && TRANSLATE_NAMES.has(node.expression.expression.text)));
 
 const FUNCTION_KINDS = new Set([
   ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.FunctionExpression, ts.SyntaxKind.ArrowFunction, ts.SyntaxKind.MethodDeclaration,
@@ -107,7 +89,8 @@ export function listFiles(paths) {
 
 const lineOf = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 const stringValue = (node) => (node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) ? node.text : null);
-export const placeholders = (text) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
+// {{client.name}} is an automation template's merge field, not a t() value: leave double braces out.
+export const placeholders = (text) => [...new Set([...text.replace(/\{\{[^}]*\}\}/g, "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 export const tags = (text) => [...new Set([...text.matchAll(/<(\w+)>/g)].map((m) => m[1]))].sort();
 
 /**
@@ -124,7 +107,7 @@ export function keysIn(file) {
       const callee = node.expression.getText(sf);
       const line = lineOf(sf, node);
       if (callee !== "msg" && !insideFunction(node)) problems.push({ file, line, problem: `${callee}() runs as the file loads, before the language is known: use msg() there and t() where it's shown` });
-      if (callee === "t.plural") {
+      if (callee.endsWith(".plural")) {
         const forms = node.arguments[1];
         const one = stringValue(objectProp(forms, "one")?.initializer);
         const other = stringValue(objectProp(forms, "other")?.initializer);
@@ -139,9 +122,9 @@ export function keysIn(file) {
           const context = callee === "msg" ? stringValue(node.arguments[1]) : stringValue(objectProp(node.arguments[1], "context")?.initializer);
           keys.push({ file, line, kind: callee === "msg" ? "msg" : "t", key: context ? `${context}::${value}` : value, english: value });
           const params = node.arguments[1];
-          if (callee === "t" && placeholders(value).length && !(params && ts.isObjectLiteralExpression(params))) {
+          if (callee !== "msg" && placeholders(value).length && !(params && ts.isObjectLiteralExpression(params))) {
             problems.push({ file, line, problem: `"${value}" has {placeholders} but no values` });
-          } else if (callee === "t" && params && ts.isObjectLiteralExpression(params) && !params.properties.some((p) => ts.isSpreadAssignment(p))) {
+          } else if (callee !== "msg" && params && ts.isObjectLiteralExpression(params) && !params.properties.some((p) => ts.isSpreadAssignment(p))) {
             const given = new Set(params.properties.map((p) => p.name?.getText(sf).replace(/["']/g, "")));
             for (const name of placeholders(value)) if (!given.has(name)) problems.push({ file, line, problem: `"${value}" has {${name}} but no value for it` });
           }
@@ -243,7 +226,9 @@ export function catalogProblems() {
       if (tags(k.english).join() !== tags(line.value).join()) out.push(`${line.file}:${line.line} "${k.key}": the <tags> differ from the English`);
     }
   }
-  for (const [key, line] of lines) if (!used.has(key)) out.push(`${line.file}:${line.line} "${key}" isn't used anywhere any more`);
+  // A "client::" line is also used when its plain line is: the API answers clients with it where it has one (lib/http.ts forClients).
+  const usedByClients = (key) => key.startsWith("client::") && used.has(key.slice("client::".length));
+  for (const [key, line] of lines) if (!used.has(key) && !usedByClients(key)) out.push(`${line.file}:${line.line} "${key}" isn't used anywhere any more`);
   return out;
 }
 
@@ -341,7 +326,6 @@ export function rawStrings(file) {
       const init = node.initializer;
       if (init && ts.isStringLiteral(init) && readable(init.text)) add(init, init.text, `${node.name.getText(sf)}=`, [init.getStart(sf), init.getEnd(), `{t(${JSON.stringify(init.text)})}`]);
       else if (init && ts.isJsxExpression(init)) literalLeaves(init.expression, `${node.name.getText(sf)}=`);
-      return;
     } else if (ts.isJsxExpression(node) && node.parent && (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))) {
       literalLeaves(node.expression, "text");
     } else if (ts.isBindingElement(node) && node.initializer && TEXT_PROPS.has((node.propertyName ?? node.name).getText(sf))) {
@@ -382,7 +366,18 @@ const CODE_ATTRIBUTES = /^(className|class|style|id|key|type|name|role|href|to|s
  *     where a value is being chosen for showing: a branch of `?:`, a `??`/`||` fallback, a `${}`
  *     of a template literal, a variable or a return.
  *
- * What it still can't see is listed in docs/spanish-support-plan.md ("What the coverage check can't see").
+ * What it still can't see, so some English gets past it:
+ *   - One word by itself (or lower-case words) given as an argument, kept in a list, or kept under a
+ *     key that isn't a text key: `label("Draft")`, `["Day", "Week"]`, `{ status: "Queued" }`.
+ *   - A sentence that starts lower-case and isn't in a template literal, unless it's a branch of
+ *     `?:`, a fallback, a variable or a return.
+ *   - Words given to CODE_CALLS (`join(" and ")`, `replace(x, "words")`), and words put together
+ *     with `+` from pieces of one word each.
+ *   - `t(variable)`: nothing checks that the variable's text was marked with `msg()`.
+ *   - Text that arrives from elsewhere: a file that isn't covered (a shared helper, a component
+ *     from another folder), the server, the database. Those are translated by their shape
+ *     (`es/errors.ts`, `es/notices.ts`) or not at all, so look at a screen in Spanish too.
+ *   - Anything on a line marked `i18n-ignore`.
  */
 function looseStrings(sf, found, add) {
   const seen = new Set(found.map((f) => `${f.line}:${f.text}`));
@@ -493,7 +488,7 @@ export function wrapFile(file, lines = null) {
 }
 
 function addImport(text, file, names) {
-  const from = file.startsWith("apps/web/") ? "@/lib/i18n" : "@crewtavo/core/i18n";
+  const from = file.startsWith("apps/web/") ? "@/lib/i18n" : file.startsWith("packages/core/") ? "./i18n" : "@crewtavo/core/i18n";
   const existing = text.match(new RegExp(`import \\{([^}]*)\\} from "${from.replace(/[/@]/g, "\\$&")}";`));
   if (existing) {
     const have = existing[1].split(",").map((s) => s.trim()).filter(Boolean);
@@ -512,7 +507,7 @@ function addImport(text, file, names) {
   return `${text.slice(0, at)}\n${line}${text.slice(at)}`;
 }
 
-function main() {
+async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === "report") {
     let total = 0;
@@ -546,6 +541,8 @@ function main() {
     }
   } else if (command === "check") {
     const problems = catalogProblems();
+    const { upkeepProblems } = await import("./i18n-upkeep.mjs");
+    problems.push(...upkeepProblems());
     problems.forEach((p) => console.log(p));
     console.log(`\n${problems.length} problems`);
     process.exitCode = problems.length ? 1 : 0;
@@ -554,4 +551,4 @@ function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) main();
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) void main();

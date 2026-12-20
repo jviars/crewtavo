@@ -11,6 +11,7 @@ import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { DirectMessagesSwitch } from "../chat/DirectSwitch";
 import { kit } from "./PanelKit";
+import { T, t } from "@/lib/i18n";
 
 export function useTeamChatSwitch() {
   const session = useSession();
@@ -24,13 +25,13 @@ export function useTeamChatSwitch() {
       return res;
     },
     // Installing shows on the page itself (its ring, then Uninstall).
-    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : "Team chat uninstalled") },
+    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : t("Team chat uninstalled")) },
   });
   const turnOff = async () => {
     const ok = await confirm({
-      title: "Uninstall team chat?",
-      body: "Chat disappears for everyone on your team. Every channel and message is kept, and comes back if you install it again.",
-      confirmLabel: "Uninstall",
+      title: t("Uninstall team chat?"),
+      body: t("Chat disappears for everyone on your team. Every channel and message is kept, and comes back if you install it again."),
+      confirmLabel: t("Uninstall"),
       danger: true,
     });
     if (ok) toggle.mutate(false);
@@ -41,10 +42,12 @@ export function useTeamChatSwitch() {
 /** Once it's installed: where its channels are set up. */
 export function TeamChatPanel() {
   return (
-    <Section className={kit.panel} id="app-setup" title="Team chat is on" action={<Link to="/chat/settings"><Icon name="settings" size={14} />Chat settings</Link>}>
+    <Section className={kit.panel} id="app-setup" title={t("Team chat is on")} action={<Link to="/chat/settings"><Icon name="settings" size={14} />{t("Chat settings")}</Link>}>
       <p className={kit.text}>
-        Everyone on your team has <strong>Team chat</strong> in the menu. Crewtavo started you with <strong>Announcements</strong>, <strong>#general</strong>, a channel for each
-        crew and one for the office. Set up channels and who sees each one in Chat settings: field crew start with only their own crew's.
+        <T
+          text="Everyone on your team has <strong>Team chat</strong> in the menu. Crewtavo started you with <strong>Announcements</strong>, <strong>#general</strong>, a channel for each crew and one for the office. Set up channels and who sees each one in Chat settings: field crew start with only their own crew's."
+          strong={(s) => <strong>{s}</strong>}
+        />
       </p>
       <DirectMessagesSwitch />
     </Section>

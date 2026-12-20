@@ -52,10 +52,10 @@ describe("what a client sees of a checklist", () => {
   it("is the answered items in words: no photos, drawings, or answers to items it no longer has", () => {
     const shown = clientAnswers(items, { gate: true, notes: "", grass: "Healthy", sign: { name: "Dana Whitfield", image: PNG }, gate_code: "4821" });
     expect(shown).toEqual([
-      { label: "Gate closed", text: "Yes" },
-      { label: "Edges trimmed", text: "No" },
-      { label: "Grass looked", text: "Healthy" },
-      { label: "Customer signature", text: "Dana Whitfield" },
+      { label: "Gate closed", text: "Yes", type: "check" },
+      { label: "Edges trimmed", text: "No", type: "check" },
+      { label: "Grass looked", text: "Healthy", type: "choice" },
+      { label: "Customer signature", text: "Dana Whitfield", type: "signature" },
     ]);
     expect(JSON.stringify(shown)).not.toMatch(/4821|base64|photos/);
   });

@@ -1,9 +1,10 @@
 /**
  * The language someone uses Crewtavo in (profiles.locale): chosen in Settings → Profile, or by
- * answering My day's question when their phone speaks Spanish. Their screens for the day, chat,
- * guides and the notifications they get are in it; office screens stay in English for now.
+ * answering My day's question when their phone speaks Spanish. Every screen, their notifications
+ * and the emails Crewtavo sends them are in it.
  */
 import { useMutation } from "@tanstack/react-query";
+import { BetaTag, SpanishBetaNote } from "@/components/SpanishBeta";
 import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
 import { getLocale, LOCALE_NAMES, switchLocale, t, type Locale } from "@/lib/i18n";
@@ -28,10 +29,12 @@ export function LanguageCard() {
         {(["en", "es"] as const).map((locale) => (
           <button key={locale} type="button" lang={locale} aria-pressed={current === locale} disabled={save.isPending} onClick={() => save.mutate(locale)}>
             {LOCALE_NAMES[locale]}
+            {locale === "es" && <BetaTag />}
           </button>
         ))}
       </div>
-      <span className="hint">{t("My day, visits, the clock, chat, guides and your notifications. Office screens stay in English for now.")}</span>
+      <span className="hint">{t("Every screen, with your notifications and the emails Crewtavo sends you. What people type, like a client's notes or a chat message, stays as they wrote it.")}</span>
+      <SpanishBetaNote />
       <FormError error={save.error} />
     </div>
   );

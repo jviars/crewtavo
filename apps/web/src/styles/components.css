@@ -63,6 +63,9 @@ a.card-row:hover, button.card-row:hover { background: var(--fill); color: inheri
   .callout:has(> :is(.btn, .row)) { flex-wrap: wrap; row-gap: 10px; }
   .callout:has(> :is(.btn, .row)) > :is(.grow, div:not(.row)) { flex: 1 1 calc(100% - 26px); }
   .callout:has(> svg) > :is(.btn, .row) { margin-left: 26px; }
+  /* A row whose buttons don't fit side by side (longer words in Spanish) wraps inside the card instead of running past its edge. */
+  .callout > .row { flex-wrap: wrap; row-gap: 8px; max-width: 100%; }
+  .callout:has(> svg) > .row { max-width: calc(100% - 26px); }
   /* On a grouped screen's grey ground a plain one takes the cards' white, or it has no edge. */
   .content:has(.m-grouped) .callout:not(.callout-good, .callout-warning, .callout-danger, .callout-info) { background: var(--m-card); }
 }
@@ -223,6 +226,8 @@ label.btn:focus-within { box-shadow: var(--ring); }
 .pill.pill-quiet { background: none; }
 /* A label on something (Volume, Autopay): a quiet fill. A colored one (a change, a margin, Texts off) is colored words, with no box. */
 .chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--fill-2); color: var(--text-2); font-size: var(--fs-12); font-weight: 500; white-space: nowrap; }
+/* Beside Español while Spanish is in beta (components/SpanishBeta.tsx), as an app's Beta. */
+.beta-tag { margin-left: 6px; font-size: var(--fs-11); font-weight: 600; color: var(--quiet); }
 button.chip:hover { background: var(--fill-3); color: var(--ink); }
 .chip button { display: grid; place-items: center; width: 16px; height: 16px; margin-right: -4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; padding: 0; }
 .chip button:hover { background: var(--fill-3); }
@@ -711,6 +716,46 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
 @media (prefers-reduced-motion: reduce) {
   .dialog { transform: none; }
   @starting-style { .dialog[open] { transform: none; } }
+}
+
+/* ---------- A question (components/ui/Confirm.tsx) ---------- */
+/*
+ * No close button, so the title runs to the edge. The cost as short lists, a cross or a check on
+ * each line; "Can't be undone" at the start of the foot; Escape's key beside Cancel on a desktop. A
+ * type-to-confirm button waits in grey rather than a washed-out red. A choose()'s two answers are
+ * equal rows, the first lightly green as the one Enter picks. On a phone the buttons stack full
+ * width: the action first, Cancel under it, where they're easy to tell apart.
+ */
+.confirm .dialog-head { padding-right: 20px; }
+.confirm-lists { display: grid; gap: 12px; }
+.confirm-list-head { margin: 0 0 4px; font-size: var(--fs-12); font-weight: 600; color: var(--text-3); }
+.confirm-list ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.confirm-list li { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--ink); }
+.confirm-list li svg { flex: none; color: var(--danger); }
+.confirm-list[data-kept] li svg { color: var(--green); }
+.confirm-note { margin-right: auto; font-size: var(--fs-12); color: var(--text-3); }
+.confirm .form-actions .kbd { margin-left: 2px; }
+.confirm .form-actions .btn:disabled { opacity: 1; background: var(--fill-2); border: 1px dashed var(--border-strong); color: var(--text-3); }
+.confirm-word { padding: 1px 6px; border-radius: 4px; background: var(--fill-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+.confirm-answers { display: grid; gap: 8px; }
+.confirm-answer {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 12px 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-14); font-weight: 600; text-align: left; -webkit-tap-highlight-color: transparent;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+.confirm-answer > span { flex: 1; min-width: 0; }
+.confirm-answer:hover { background: var(--fill-2); }
+.confirm-answer[data-first] { border-color: color-mix(in srgb, var(--green) 45%, var(--border)); background: var(--green-tint); }
+.confirm-answer[data-first]:hover { background: var(--green-tint-2); }
+.confirm-answer:focus-visible { box-shadow: var(--ring); }
+@media (pointer: coarse), (max-width: 900px) { .confirm .kbd { display: none; } }
+@media (max-width: 900px) {
+  .confirm .form-actions { flex-direction: column; align-items: stretch; gap: 10px; }
+  .confirm .form-actions .btn { flex: none; height: 48px; font-size: var(--fs-16); }
+  .confirm .form-actions > [type="submit"] { order: 1; }
+  .confirm .form-actions > .btn:not([type="submit"]) { order: 2; border: 0; background: var(--fill-2); }
+  .confirm-note { margin: 0; text-align: center; }
+  .confirm-answer { min-height: 52px; font-size: var(--fs-16); }
 }
 
 /* ---------- Toasts ---------- */

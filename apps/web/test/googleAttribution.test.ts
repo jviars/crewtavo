@@ -7,7 +7,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { GOOGLE_CREDIT_FALLBACK, watchCredit } from "../src/features/measure/googleAttribution";
+import { watchCredit } from "../src/features/measure/googleAttribution";
+import { imageryCredit } from "../src/features/measure/imagery";
 import { googleViewport, googleViewportCredit, rasterSource } from "../src/features/measure/imagery";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -95,10 +96,10 @@ describe("keeping the credit in step with the map", () => {
   it("shows the plain credit at once when Google's tiles come on, then Google's own", async () => {
     const { watch, shown, asked } = setup(async () => "Imagery ©2026 Maxar Technologies");
     watch.show(true);
-    expect(shown).toEqual([GOOGLE_CREDIT_FALLBACK]);
+    expect(shown).toEqual([imageryCredit("google")]);
     await vi.advanceTimersByTimeAsync(0);
     expect(asked).toEqual([VIEW]);
-    expect(shown).toEqual([GOOGLE_CREDIT_FALLBACK, "Imagery ©2026 Maxar Technologies"]);
+    expect(shown).toEqual([imageryCredit("google"), "Imagery ©2026 Maxar Technologies"]);
   });
 
   it("asks once the map rests, not at every move, and not again for the same view", async () => {
@@ -132,7 +133,7 @@ describe("keeping the credit in step with the map", () => {
     // The first view's answer comes back late.
     answers[0]!("Imagery ©2026 for the first view");
     await vi.advanceTimersByTimeAsync(0);
-    expect(shown).toEqual([GOOGLE_CREDIT_FALLBACK]);
+    expect(shown).toEqual([imageryCredit("google")]);
     answers[1]!("Imagery ©2026 for the second view");
     await vi.advanceTimersByTimeAsync(0);
     expect(shown.at(-1)).toBe("Imagery ©2026 for the second view");
@@ -142,7 +143,7 @@ describe("keeping the credit in step with the map", () => {
     await vi.advanceTimersByTimeAsync(400);
     answers[2]!(null);
     await vi.advanceTimersByTimeAsync(0);
-    expect(shown.at(-1)).toBe(GOOGLE_CREDIT_FALLBACK);
+    expect(shown.at(-1)).toBe(imageryCredit("google"));
     // And the same view is asked about again next time.
     watch.moved();
     await vi.advanceTimersByTimeAsync(400);
@@ -160,7 +161,7 @@ describe("keeping the credit in step with the map", () => {
     watch.show(false);
     answers[0]!("Imagery ©2026 Maxar Technologies");
     await vi.advanceTimersByTimeAsync(0);
-    expect(shown).toEqual([GOOGLE_CREDIT_FALLBACK]);
+    expect(shown).toEqual([imageryCredit("google")]);
     watch.moved();
     await vi.advanceTimersByTimeAsync(1000);
     expect(asked).toHaveLength(1);

@@ -35,6 +35,8 @@ import { msg, t } from "@/lib/i18n";
 /** Digits and at most one decimal point. */
 const decimal = (value: string) => value.replace(/[^0-9.]/g, "").replace(/(\..*)\./g, "$1");
 const toNumber = (value: string) => (value.trim() === "" ? null : Number(value));
+const EQUIPMENT_UPKEEP = "Equipment upkeep"; // i18n-ignore
+const UPKEEP = "Upkeep"; // i18n-ignore
 
 function useCrews(companyId: string) {
   return useQuery({
@@ -96,10 +98,10 @@ export function EquipmentDialog({ equipment, onClose, onSaved }: { equipment: Eq
   };
 
   const save = useMutation({
-    meta: { inline: true, success: equipment ? "Equipment saved" : "Equipment added" },
+    meta: { inline: true, success: equipment ? t("Equipment saved") : t("Equipment added") },
     mutationFn: async () => {
       // The year's field says so too, but it may be folded away under More options.
-      if (!yearOk) throw new Error("Enter a year like 2021, or leave the year empty.");
+      if (!yearOk) throw new Error(t("Enter a year like 2021, or leave the year empty."));
       const reading = f.meter === "none" ? null : toNumber(f.meter_reading);
       const photo_path = photo ? await uploadFile(session.company.id, "equipment", photo) : equipment?.photo_path ?? null;
       const row = {
@@ -149,49 +151,49 @@ export function EquipmentDialog({ equipment, onClose, onSaved }: { equipment: Eq
   const meterHint =
     equipment && f.meter !== equipment.meter && equipment.meter !== "none"
       ? f.meter === "none"
-        ? `Schedules counted only in ${equipment.meter} stop coming due.`
-        : `Schedules set in ${equipment.meter} count ${f.meter} instead. Check their numbers.`
+        ? t("Schedules counted only in {unit} stop coming due.", { unit: meterUnit(equipment.meter) })
+        : t("Schedules set in {old} count {unit} instead. Check their numbers.", { old: meterUnit(equipment.meter), unit: meterUnit(f.meter) })
       : undefined;
 
   return (
-    <Dialog open onClose={onClose} title={equipment ? "Edit equipment" : "Add equipment"} size="lg">
+    <Dialog open onClose={onClose} title={equipment ? t("Edit equipment") : t("Add equipment")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Name" hint="What the crew calls it.">
-          <input className="input" value={f.name} onChange={set("name")} required maxLength={120} placeholder='Truck 2, 61" Scag, Skid steer' autoFocus />
+        <Field label={t("Name")} hint={t("What the crew calls it.")}>
+          <input className="input" value={f.name} onChange={set("name")} required maxLength={120} placeholder={t("Truck 2, 61\" Scag, Skid steer")} autoFocus />
         </Field>
         <div className="form-grid">
-          <Field label="Type">
+          <Field label={t("Type")}>
             <Select className="select" value={f.kind} onChange={(e) => pickKind(e.target.value as EquipmentKind)}>
-              {EQUIPMENT_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+              {EQUIPMENT_KINDS.map((k) => <option key={k.key} value={k.key}>{t(k.label)}</option>)}
             </Select>
           </Field>
-          <Field label="Tracks" hint={meterHint}>
+          <Field label={t("Tracks")} hint={meterHint}>
             <Select className="select" value={f.meter} onChange={(e) => pickMeter(e.target.value as Meter)}>
-              <option value="hours">Engine hours</option>
-              <option value="miles">Miles</option>
-              <option value="none">Dates only</option>
+              <option value="hours">{t("Engine hours")}</option>
+              <option value="miles">{t("Miles")}</option>
+              <option value="none">{t("Dates only")}</option>
             </Select>
           </Field>
           {f.meter !== "none" && (
-            <Field label={f.meter === "miles" ? "Odometer now" : "Hour meter now"} optional>
+            <Field label={f.meter === "miles" ? t("Odometer now") : t("Hour meter now")} optional>
               <span className="input-group">
                 <DecimalInput className="input" inputMode="decimal" value={f.meter_reading} onChange={(e) => setF({ ...f, meter_reading: decimal(e.target.value) })} placeholder="0" />
                 <span className="addon addon-right addon-unit">{meterUnit(f.meter)}</span>
               </span>
             </Field>
           )}
-          <Field label="Crew" optional>
+          <Field label={t("Crew")} optional>
             <Select className="select" value={f.crew_id} onChange={set("crew_id")}>
-              <option value="">No crew (shared)</option>
+              <option value="">{t("No crew (shared)")}</option>
               {crews.data?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </Field>
           {equipment && (
-            <Field label="Status">
+            <Field label={t("Status")}>
               <Select className="select" value={f.status} onChange={set("status")}>
-                <option value="active">In service</option>
-                <option value="in_shop">In the shop</option>
-                <option value="retired">Retired (sold or scrapped)</option>
+                <option value="active">{t("In service")}</option>
+                <option value="in_shop">{t("In the shop")}</option>
+                <option value="retired">{t("Retired (sold or scrapped)")}</option>
               </Select>
             </Field>
           )}
@@ -199,25 +201,25 @@ export function EquipmentDialog({ equipment, onClose, onSaved }: { equipment: Eq
 
         {suggestions.length > 0 && (
           <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className={styles.legend}>Maintenance to track</legend>
+            <legend className={styles.legend}>{t("Maintenance to track")}</legend>
             {suggestions.map((p) => (
               <label key={p.name} className="checkbox">
                 <input type="checkbox" checked={presets.includes(p.name)} onChange={(e) => setPresets(e.target.checked ? [...presets, p.name] : presets.filter((x) => x !== p.name))} />
-                <span>{p.name} <span className="muted">· {describeInterval(presetInterval(p, f.meter), f.meter)}</span></span>
+                <span>{t(p.name)} <span className="muted">· {describeInterval(presetInterval(p, f.meter), f.meter)}</span></span>
               </label>
             ))}
-            <span className="muted small">Counted from today{f.meter !== "none" && f.meter_reading ? ` at ${formatMeter(Number(f.meter_reading), f.meter)}` : ""}. Change the intervals to match your manual any time.</span>
+            <span className="muted small">{f.meter !== "none" && f.meter_reading ? t("Counted from today at {reading}. Change the intervals to match your manual any time.", { reading: formatMeter(Number(f.meter_reading), f.meter) }) : t("Counted from today. Change the intervals to match your manual any time.")}</span>
           </fieldset>
         )}
 
         {!equipment && vehicle && (
           <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className={styles.legend}>Tags and inspection</legend>
+            <legend className={styles.legend}>{t("Tags and inspection")}</legend>
             <div className="form-grid">
-              <Field label="Tags good through" optional hint="The month on the decal runs through its last day.">
+              <Field label={t("Tags good through")} optional hint={t("The month on the decal runs through its last day.")}>
                 <input className="input" type="date" value={f.registration_on} onChange={set("registration_on")} />
               </Field>
-              <Field label="Inspection sticker good through" optional hint="Leave either empty to add it later.">
+              <Field label={t("Inspection sticker good through")} optional hint={t("Leave either empty to add it later.")}>
                 <input className="input" type="date" value={f.inspection_on} onChange={set("inspection_on")} />
               </Field>
             </div>
@@ -225,32 +227,32 @@ export function EquipmentDialog({ equipment, onClose, onSaved }: { equipment: Eq
         )}
 
         <details className="more-options" open={Boolean(equipment && (equipment.make || equipment.model || equipment.serial || equipment.notes)) || undefined}>
-          <summary>Make, model, serial and notes</summary>
+          <summary>{t("Make, model, serial and notes")}</summary>
           <div className="form-grid">
-            <Field label="Make" optional><input className="input" value={f.make} onChange={set("make")} maxLength={80} placeholder="Ford, Scag, Bobcat" /></Field>
-            <Field label="Model" optional><input className="input" value={f.model} onChange={set("model")} maxLength={80} /></Field>
-            <Field label="Year" optional error={yearOk ? null : "Enter a year like 2021."}><input className="input" inputMode="numeric" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, "").slice(0, 4) })} /></Field>
-            <Field label={f.kind === "truck" || f.kind === "trailer" ? "VIN or serial" : "Serial number"} optional><input className="input" value={f.serial} onChange={set("serial")} maxLength={80} /></Field>
-            {(f.kind === "truck" || f.kind === "trailer") && <Field label="Plate" optional><input className="input" value={f.plate} onChange={set("plate")} maxLength={20} /></Field>}
-            <Field label="Bought on" optional><input className="input" type="date" value={f.purchased_on} onChange={set("purchased_on")} /></Field>
+            <Field label={t("Make")} optional><input className="input" value={f.make} onChange={set("make")} maxLength={80} placeholder={t("Ford, Scag, Bobcat")} /></Field>
+            <Field label={t("Model")} optional><input className="input" value={f.model} onChange={set("model")} maxLength={80} /></Field>
+            <Field label={t("Year")} optional error={yearOk ? null : t("Enter a year like 2021.")}><input className="input" inputMode="numeric" value={f.year} onChange={(e) => setF({ ...f, year: e.target.value.replace(/\D/g, "").slice(0, 4) })} /></Field>
+            <Field label={f.kind === "truck" || f.kind === "trailer" ? t("VIN or serial") : t("Serial number")} optional><input className="input" value={f.serial} onChange={set("serial")} maxLength={80} /></Field>
+            {(f.kind === "truck" || f.kind === "trailer") && <Field label={t("Plate")} optional><input className="input" value={f.plate} onChange={set("plate")} maxLength={20} /></Field>}
+            <Field label={t("Bought on")} optional><input className="input" type="date" value={f.purchased_on} onChange={set("purchased_on")} /></Field>
             {showCosts && (
-              <Field label="Price paid" optional hint="Only people who see job costs see this.">
+              <Field label={t("Price paid")} optional hint={t("Only people who see job costs see this.")}>
                 <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" inputMode="decimal" style={{ paddingLeft: 22 }} value={priceValue} onChange={(e) => setF({ ...f, purchase_price: decimal(e.target.value) })} /></span>
               </Field>
             )}
           </div>
-          <Field label="Notes" optional hint="Oil type, filter part numbers, where the keys are."><textarea className="textarea" value={f.notes} onChange={set("notes")} maxLength={4000} rows={3} /></Field>
+          <Field label={t("Notes")} optional hint={t("Oil type, filter part numbers, where the keys are.")}><textarea className="textarea" value={f.notes} onChange={set("notes")} maxLength={4000} rows={3} /></Field>
           <label className="dropzone" style={{ padding: 14 }}>
             <Icon name="camera" size={20} />
-            <span className="small strong">{photo ? photo.name : equipment?.photo_path ? "Replace the main photo" : "Add a main photo"}</span>
+            <span className="small strong">{photo ? photo.name : equipment?.photo_path ? t("Replace the main photo") : t("Add a main photo")}</span>
             <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
           </label>
         </details>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} slowHint={photo ? false : undefined}>{equipment ? "Save" : "Add equipment"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} slowHint={photo ? false : undefined}>{equipment ? t("Save") : t("Add equipment")}</Button>
         </div>
       </form>
     </Dialog>
@@ -260,7 +262,7 @@ export function EquipmentDialog({ equipment, onClose, onSaved }: { equipment: Eq
 const planRow = (companyId: string, equipmentId: string, p: PlanPreset, meter: Meter) => ({
   company_id: companyId,
   equipment_id: equipmentId,
-  name: p.name,
+  name: t(p.name),
   ...presetInterval(p, meter),
 });
 
@@ -287,13 +289,13 @@ export function PlanDialog({ equipment, plan, hasHistory, onClose }: { equipment
   const presets = presetsFor(equipment.kind, equipment.meter);
   const applyPreset = (p: PlanPreset) => {
     const every = presetInterval(p, equipment.meter);
-    setF({ ...f, name: p.name, every_meter: every.every_meter ? String(every.every_meter) : "", every_count: every.every_count ? String(every.every_count) : "", every_unit: (every.every_unit as IntervalUnit | null) ?? f.every_unit });
+    setF({ ...f, name: t(p.name), every_meter: every.every_meter ? String(every.every_meter) : "", every_count: every.every_count ? String(every.every_count) : "", every_unit: (every.every_unit as IntervalUnit | null) ?? f.every_unit });
   };
 
   const save = useMutation({
-    meta: { inline: true, success: plan ? "Schedule saved" : "Schedule added" },
+    meta: { inline: true, success: plan ? t("Schedule saved") : t("Schedule added") },
     mutationFn: async () => {
-      if (!valid) throw new Error(usesMeter ? `Enter how many ${meterUnit(equipment.meter)}, how often, or both.` : "Enter how often it's due.");
+      if (!valid) throw new Error(usesMeter ? t("Enter how many {unit}, how often, or both.", { unit: meterUnit(equipment.meter) }) : t("Enter how often it's due."));
       const row = {
         name: f.name.trim(),
         every_meter: everyMeter,
@@ -312,52 +314,52 @@ export function PlanDialog({ equipment, plan, hasHistory, onClose }: { equipment
   });
 
   return (
-    <Dialog open onClose={onClose} title={plan ? "Edit maintenance schedule" : "Add maintenance schedule"} description={equipment.name}>
+    <Dialog open onClose={onClose} title={plan ? t("Edit maintenance schedule") : t("Add maintenance schedule")} description={equipment.name}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!plan && presets.length > 0 && (
-          <div className="add-chips" role="group" aria-label="Common schedules">
-            {presets.map((p) => <Button key={p.name} size="sm" icon="plus" className="add-chip" onClick={() => applyPreset(p)}>{p.name}</Button>)}
+          <div className="add-chips" role="group" aria-label={t("Common schedules")}>
+            {presets.map((p) => <Button key={p.name} size="sm" icon="plus" className="add-chip" onClick={() => applyPreset(p)}>{t(p.name)}</Button>)}
           </div>
         )}
-        <Field label="What's done"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} placeholder="Oil change, sharpen blades" autoFocus /></Field>
+        <Field label={t("What's done")}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} placeholder={t("Oil change, sharpen blades")} autoFocus /></Field>
         <div className="form-grid">
           {usesMeter && (
-            <Field label={`Every so many ${meterUnit(equipment.meter)}`} optional>
+            <Field label={t("Every so many {unit}", { unit: meterUnit(equipment.meter) })} optional>
               <span className="input-group">
                 <DecimalInput className="input" inputMode="decimal" value={f.every_meter} onChange={(e) => setF({ ...f, every_meter: decimal(e.target.value) })} placeholder={equipment.meter === "miles" ? "5000" : "100"} />
                 <span className="addon addon-right addon-unit">{meterUnit(equipment.meter)}</span>
               </span>
             </Field>
           )}
-          <Field label={usesMeter ? "Or every" : "Every"} optional={usesMeter} hint={usesMeter ? "Whichever comes first." : undefined}>
+          <Field label={usesMeter ? t("Or every") : t("Every")} optional={usesMeter} hint={usesMeter ? t("Whichever comes first.") : undefined}>
             <span className="row" style={{ gap: 6 }}>
-              <input className="input" inputMode="numeric" style={{ width: 80 }} value={f.every_count} onChange={(e) => setF({ ...f, every_count: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label="How many" />
-              <Select className="select" value={f.every_unit} onChange={(e) => setF({ ...f, every_unit: e.target.value as IntervalUnit })} aria-label="Unit">
-                <option value="day">days</option>
-                <option value="week">weeks</option>
-                <option value="month">months</option>
-                <option value="year">years</option>
+              <input className="input" inputMode="numeric" style={{ width: 80 }} value={f.every_count} onChange={(e) => setF({ ...f, every_count: e.target.value.replace(/\D/g, "").slice(0, 4) })} aria-label={t("How many")} />
+              <Select className="select" value={f.every_unit} onChange={(e) => setF({ ...f, every_unit: e.target.value as IntervalUnit })} aria-label={t("Unit")}>
+                <option value="day">{t("days", { context: "unit" })}</option>
+                <option value="week">{t("weeks", { context: "unit" })}</option>
+                <option value="month">{t("months", { context: "unit" })}</option>
+                <option value="year">{t("years", { context: "unit" })}</option>
               </Select>
             </span>
           </Field>
         </div>
         {!hasHistory && (
           <div className="form-grid">
-            <Field label="Last done" hint="So we know when it's next due."><input className="input" type="date" value={f.baseline_on} onChange={(e) => setF({ ...f, baseline_on: e.target.value })} max={todayIn(session.company.timezone)} /></Field>
+            <Field label={t("Last done")} hint={t("So we know when it's next due.")}><input className="input" type="date" value={f.baseline_on} onChange={(e) => setF({ ...f, baseline_on: e.target.value })} max={todayIn(session.company.timezone)} /></Field>
             {usesMeter && everyMeter != null && (
-              <Field label={`At ${meterUnit(equipment.meter)}`} optional>
+              <Field label={t("At {unit}", { unit: meterUnit(equipment.meter) })} optional>
                 <DecimalInput className="input" inputMode="decimal" value={f.baseline_meter} onChange={(e) => setF({ ...f, baseline_meter: decimal(e.target.value) })} />
               </Field>
             )}
           </div>
         )}
-        <Field label="Notes" optional hint="Parts, fluids, steps."><textarea className="textarea" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={2000} /></Field>
-        {valid && <div className="muted small">{describeInterval({ every_meter: everyMeter, every_count: everyCount, every_unit: f.every_unit }, equipment.meter)}{everyMeter && everyCount ? ", whichever comes first" : ""}.</div>}
+        <Field label={t("Notes")} optional hint={t("Parts, fluids, steps.")}><textarea className="textarea" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={2000} /></Field>
+        {valid && <div className="muted small">{everyMeter && everyCount ? t("{interval}, whichever comes first.", { interval: describeInterval({ every_meter: everyMeter, every_count: everyCount, every_unit: f.every_unit }, equipment.meter) }) : t("{interval}.", { interval: describeInterval({ every_meter: everyMeter, every_count: everyCount, every_unit: f.every_unit }, equipment.meter) })}</div>}
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{plan ? "Save" : "Add schedule"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{plan ? t("Save") : t("Add schedule")}</Button>
         </div>
       </form>
     </Dialog>
@@ -408,8 +410,8 @@ async function saveCost(companyId: string, equipment: Pick<Equipment, "id" | "na
       .insert({
         company_id: companyId,
         equipment_id: equipment.id,
-        category: "Equipment upkeep",
-        description: `${what || "Upkeep"}: ${equipment.name}`.slice(0, 300),
+        category: EQUIPMENT_UPKEEP,
+        description: `${what || UPKEEP}: ${equipment.name}`.slice(0, 300),
         vendor: cost.vendor.trim() || null,
         amount: Math.round(amount * 100) / 100,
         incurred_on: on,
@@ -569,9 +571,9 @@ export function PaperDialog({ equipment, paper, taken, onClose }: { equipment: P
   const permanent = canBePermanent && f.permanent;
 
   const save = useMutation({
-    meta: { inline: true, success: paper ? "Saved" : "Added" },
+    meta: { inline: true, success: paper ? t("Saved") : t("Added") },
     mutationFn: async () => {
-      if (!permanent && !f.expires_on) throw new Error("Enter the date it's good through.");
+      if (!permanent && !f.expires_on) throw new Error(t("Enter the date it's good through."));
       const row = { kind: f.kind, name: f.kind === "other" ? f.name.trim() : null, expires_on: permanent ? null : f.expires_on, notes: f.notes.trim() || null };
       if (paper) unwrap(await supabase().from("equipment_documents").update(row).eq("id", paper.id));
       else unwrap(await supabase().from("equipment_documents").insert({ ...row, company_id: session.company.id, equipment_id: equipment.id }));
@@ -583,35 +585,35 @@ export function PaperDialog({ equipment, paper, taken, onClose }: { equipment: P
   });
 
   return (
-    <Dialog open onClose={onClose} title={paper ? documentLabel(paper.kind, paper.name) : "Add tags or inspection"} description={equipment.name}>
+    <Dialog open onClose={onClose} title={paper ? documentLabel(paper.kind, paper.name) : t("Add tags or inspection")} description={equipment.name}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {!paper && (
-          <Field label="What it is">
+          <Field label={t("What it is")}>
             <Select className="select" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} autoFocus>
-              {kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+              {kinds.map((k) => <option key={k.key} value={k.key}>{t(k.label)}</option>)}
             </Select>
           </Field>
         )}
         {f.kind === "other" && (
-          <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={80} placeholder="Fire extinguisher tag, IFTA decal" /></Field>
+          <Field label={t("Name")}><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={80} placeholder={t("Fire extinguisher tag, IFTA decal")} /></Field>
         )}
         {!permanent && (
-          <Field label="Good through" hint={MONTH_DATED.includes(f.kind) ? "The month on the decal or sticker runs through its last day." : undefined}>
+          <Field label={t("Good through")} hint={MONTH_DATED.includes(f.kind) ? t("The month on the decal or sticker runs through its last day.") : undefined}>
             <input className="input" type="date" value={f.expires_on} onChange={(e) => setF({ ...f, expires_on: e.target.value })} required />
           </Field>
         )}
         {canBePermanent && (
           <label className="checkbox">
             <input type="checkbox" checked={f.permanent} onChange={(e) => setF({ ...f, permanent: e.target.checked })} />
-            {f.kind === "registration" ? "Permanent plate (doesn't expire)" : "Doesn't expire"}
+            {f.kind === "registration" ? t("Permanent plate (doesn't expire)") : t("Doesn't expire")}
           </label>
         )}
-        <Field label="Notes" optional><textarea className="textarea" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={2000} placeholder="Plate state, policy number, where it's kept" /></Field>
+        <Field label={t("Notes")} optional><textarea className="textarea" rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} maxLength={2000} placeholder={t("Plate state, policy number, where it's kept")} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{paper ? "Save" : "Add"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{paper ? t("Save") : t("Add")}</Button>
         </div>
       </form>
     </Dialog>
@@ -631,11 +633,11 @@ export function RenewDialog({ equipment, paper, onClose }: { equipment: Pick<Equ
   const what = documentLabel(paper.kind, paper.name);
 
   const save = useMutation({
-    meta: { inline: true, success: "Renewed" },
+    meta: { inline: true, success: t("Renewed") },
     mutationFn: async () => {
-      if (!date) throw new Error("Enter the date it's good through now.");
-      if (amount != null && !(amount > 0)) throw new Error("Enter a cost above zero, or leave it empty.");
-      const expense = await saveCost(session.company.id, equipment, cost, `${what} renewed`, today);
+      if (!date) throw new Error(t("Enter the date it's good through now."));
+      if (amount != null && !(amount > 0)) throw new Error(t("Enter a cost above zero, or leave it empty."));
+      const expense = await saveCost(session.company.id, equipment, cost, t("{what} renewed", { what }), today);
       unwrap(await supabase().rpc("renew_equipment_document", { p_document: paper.id, p_expires_on: date, p_notes: notes.trim() || undefined, p_expense: expense ?? undefined }));
     },
     onSuccess: () => {
@@ -645,24 +647,24 @@ export function RenewDialog({ equipment, paper, onClose }: { equipment: Pick<Equ
   });
 
   return (
-    <Dialog open onClose={onClose} title={`Renew: ${what}`} description={equipment.name}>
+    <Dialog open onClose={onClose} title={t("Renew: {what}", { what })} description={equipment.name}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        {paper.expires_on && <div className="muted small">{paper.days_left != null && paper.days_left < 0 ? "Was good through" : "Good through"} {formatDate(paper.expires_on)}.</div>}
+        {paper.expires_on && <div className="muted small">{paper.days_left != null && paper.days_left < 0 ? t("Was good through") : t("Good through")} {formatDate(paper.expires_on)}.</div>}
         {choices.length > 1 && (
-          <div className="segmented" role="group" aria-label="Renewed for" style={{ justifySelf: "start" }}>
+          <div className="segmented" role="group" aria-label={t("Renewed for")} style={{ justifySelf: "start" }}>
             {choices.map((c) => <button key={c.label} type="button" aria-pressed={date === c.date} onClick={() => setDate(c.date)}>{c.label}</button>)}
           </div>
         )}
-        <Field label="Now good through" hint={MONTH_DATED.includes(paper.kind) ? "Check it against the new decal or sticker." : undefined}>
+        <Field label={t("Now good through")} hint={MONTH_DATED.includes(paper.kind) ? t("Check it against the new decal or sticker.") : undefined}>
           <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </Field>
-        <Field label="Notes" optional><textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} placeholder={paper.kind === "inspection" ? "Where it was inspected, sticker number" : undefined} /></Field>
+        <Field label={t("Notes")} optional><textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} placeholder={paper.kind === "inspection" ? t("Where it was inspected, sticker number") : undefined} /></Field>
         <CostFields cost={cost} onChange={setCost} />
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending} slowHint={cost.receipt ? false : undefined}>Renew</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending} slowHint={cost.receipt ? false : undefined}>{t("Renew")}</Button>
         </div>
       </form>
     </Dialog>

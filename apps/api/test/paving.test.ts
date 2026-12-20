@@ -1,4 +1,4 @@
-import { getPreset, LAWN_ADD_ONS } from "@crewtavo/core";
+import { getPreset, LAWN_ADD_ON_KEYS } from "@crewtavo/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { checkFalKey, DETECT_TARGETS, detect, falProblem, SAM3_MAX_MASKS, type DetectTarget } from "../src/integrations/fal";
@@ -78,7 +78,7 @@ async function paver({ falKey }: { falKey?: string } = {}) {
     memberships: [{ company_id: PAVER, user_id: "viewer", active: true, role: "owner", role_id: null, company: { id: PAVER, name: "Uniform Paving", slug: "uniform", trade_preset: "paving", timezone: "America/New_York", currency: "USD", settings: {} } }],
     integrations: falKey ? [{ company_id: PAVER, provider: "fal", status: "connected" }] : [],
     integration_secrets: falKey ? [{ company_id: PAVER, provider: "fal", ciphertext: await encryptJson(env, { api_key: falKey }) }] : [],
-    services: [{ company_id: PAVER, name: "Sealcoat", sort: 0 }],
+    services: [{ company_id: PAVER, name: "Sealcoat", preset_key: "sealcoat", sort: 0 }],
   };
 }
 
@@ -224,17 +224,23 @@ describe("lawn add-ons", () => {
   it("adds only the lawn add-ons a price list doesn't have, priced from the lawn's items and slope", async () => {
     await paver();
     // One from before mulch priced from beds, and one someone gave a formula of their own.
-    state.tables.services.push({ id: "mulch", company_id: PAVER, name: "Mulch install", sort: 1 }, { id: "edging", company_id: PAVER, name: "Bed edging", sort: 2, formula: "length_ft" });
+    state.tables.services.push(
+      { id: "mulch", company_id: PAVER, name: "Mulch install", preset_key: "mulch-install", sort: 1 },
+      { id: "edging", company_id: PAVER, name: "Bed edging", preset_key: "bed-edging", sort: 2, formula: "length_ft" },
+      // Renamed after the starter list went in: its preset key still says what it is.
+      { id: "slope", company_id: PAVER, name: "Corte en pendiente pronunciada", preset_key: "steep-slope-mowing", sort: 3 },
+    );
     const res = await send("/lawn/services", {});
     expect(res.status).toBe(200);
     const { added, filled } = (await res.json()) as { added: string[]; filled: string[] };
-    expect(added).toEqual(["Steep slope mowing", "Trim around trees", "Trim around obstacles"]);
-    expect(filled).toEqual(["Mulch install"]);
+    expect(added).toEqual(["Trim around trees", "Trim around obstacles"]);
+    expect(filled).toEqual(["Mulch install", "Corte en pendiente pronunciada"]);
     expect(state.tables.services.find((s) => s.id === "mulch")).toMatchObject({ formula: "ceil(bed_sqft * depth_in / 12 / 27)", default_depth_in: 3 });
+    expect(state.tables.services.find((s) => s.id === "slope")).toMatchObject({ formula: "area_sqft / 1000 * 4.5 * steep_pct / 100", formula_target: "unit_price" });
     expect(state.tables.services.find((s) => s.id === "edging")).toMatchObject({ formula: "length_ft" });
-    expect(LAWN_ADD_ONS).toEqual(expect.arrayContaining([...added, ...filled, "Bed edging"]));
+    for (const key of LAWN_ADD_ON_KEYS) expect(state.tables.services.some((s) => s.preset_key === key), key).toBe(true);
     expect(state.tables.services.find((s) => s.name === "Trim around trees")).toMatchObject({ formula: "trees", unit: "tree" });
-    expect(state.tables.services.find((s) => s.name === "Steep slope mowing")).toMatchObject({ formula_target: "unit_price" });
+    expect(state.tables.services.some((s) => s.name === "Steep slope mowing")).toBe(false);
     // Not the rest of the lawn starter list.
     expect(state.tables.services.some((s) => s.name === "Weekly mow")).toBe(false);
   });

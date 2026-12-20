@@ -11,6 +11,7 @@
  * on every estimate and every invoice; contracts.ts puts them together with a package's and a
  * quote's own.
  */
+import { msg } from "./i18n";
 
 export type HeaderStyle = "classic" | "centered" | "banner";
 export type Lettering = "modern" | "classic";
@@ -115,6 +116,66 @@ export const TRADE_TERMS: Record<string, string> = {
 /** The starter terms for a trade; DEFAULT_TERMS when the trade isn't known (or isn't given). */
 export const defaultTerms = (trade?: string | null) => (trade && TRADE_TERMS[trade]) || DEFAULT_TERMS;
 
+/**
+ * The starter terms in Spanish (usted, as a client reads them), line for line the same as the
+ * English ones. Only ever printed in place of terms that are exactly a starter: words the business
+ * typed or changed are its own and never translated. Kept here, beside the English, so the two
+ * can't drift apart without it being seen.
+ *
+ * TODO before Spanish is turned on: have a native Spanish speaker read these (and the legal tone of
+ * "anticipo", "garantía" and "mano de obra") the way a client would.
+ */
+export const DEFAULT_TERMS_ES =
+  "Pago: un anticipo para apartar su lugar en la agenda, y el resto cuando termine el trabajo.\n" +
+  "Cambios: cualquier cosa que no esté en esta lista es extra, y solo con su aprobación.\n" +
+  "Garantía: respaldamos nuestra mano de obra, además de la garantía del fabricante en los materiales.";
+
+const GENERAL_TERMS_ES =
+  "Pago: se paga cuando termine el trabajo, a menos que hayamos acordado otra cosa.\n" +
+  "Cambios: cualquier cosa que no esté en esta lista es extra, y solo con su aprobación.\n" +
+  "Garantía: respaldamos nuestra mano de obra.";
+
+/** The Spanish of each trade's starter terms, in the same shape as TRADE_TERMS. */
+export const TRADE_TERMS_ES: Record<string, string> = {
+  lawn_exterior:
+    "Pago: se paga después de cada visita o se cobra a su tarjeta registrada si tiene pago automático.\n" +
+    "Visitas que no se hacen: si no podemos hacer una visita, se lo avisaremos y no se le cobrará.\n" +
+    "Nuestro trabajo: si algo no está bien, díganos dentro de dos días y volveremos o le reembolsaremos la visita.",
+  general: GENERAL_TERMS_ES,
+  paving: DEFAULT_TERMS_ES,
+  roofing_exteriors: DEFAULT_TERMS_ES,
+  landscaping: DEFAULT_TERMS_ES,
+  plumbing: GENERAL_TERMS_ES,
+  hvac: GENERAL_TERMS_ES,
+  electrical: GENERAL_TERMS_ES,
+  handyman: GENERAL_TERMS_ES,
+  cleaning:
+    "Pago: se paga después de cada limpieza o se cobra a su tarjeta registrada si tiene pago automático.\n" +
+    "Para saltarse una limpieza: avísenos con al menos un día de anticipación.\n" +
+    "Nuestro trabajo: si nos faltó algo, díganos dentro de un día y volveremos a hacerlo.",
+  pool_service:
+    "Pago: su plan se factura cada mes o se cobra a su tarjeta registrada si tiene pago automático.\n" +
+    "Reparaciones y partes: cualquier cosa fuera de su plan es extra y solo con su aprobación.\n" +
+    "Nuestro trabajo: si algo no está bien, díganos y volveremos.",
+  pest_control:
+    "Pago: se paga después de cada tratamiento o se cobra a su tarjeta registrada si tiene pago automático.\n" +
+    "Cambios: cualquier cosa fuera de su plan es extra y solo con su aprobación.\n" +
+    "Seguridad: le diremos qué aplicamos y cuándo es seguro volver a entrar.",
+};
+
+/**
+ * The Spanish starter terms matching these, when they are exactly one of the English starters
+ * (unchanged, fill-ins or not: the starters have none). Compared trimmed, as the documents print
+ * them. Null for the business's own words, which print as typed whatever the document's language.
+ */
+export function spanishStarterTerms(terms: string): string | null {
+  const own = terms.trim();
+  for (const trade of Object.keys(TRADE_TERMS)) {
+    if (own === TRADE_TERMS[trade]) return TRADE_TERMS_ES[trade] ?? DEFAULT_TERMS_ES;
+  }
+  return null;
+}
+
 export const DEFAULT_TEMPLATE: TemplateSettings = {
   letterhead: "built_in",
   letterhead_header: null,
@@ -140,19 +201,19 @@ export const DEFAULT_TEMPLATE: TemplateSettings = {
 };
 
 export const HEADER_STYLES: Array<{ id: HeaderStyle; label: string }> = [
-  { id: "classic", label: "Classic" },
-  { id: "centered", label: "Centered" },
-  { id: "banner", label: "Banner" },
+  { id: "classic", label: msg("Classic") },
+  { id: "centered", label: msg("Centered") },
+  { id: "banner", label: msg("Banner") },
 ];
 
 /** The colors offered on the template, besides the business's own. */
 export const TEMPLATE_COLORS: Array<{ name: string; hex: string }> = [
-  { name: "Navy", hex: "#1f4e79" },
-  { name: "Forest", hex: "#2f6b3a" },
-  { name: "Brick", hex: "#a33a2b" },
-  { name: "Copper", hex: "#9a5418" },
-  { name: "Teal", hex: "#1d6b66" },
-  { name: "Charcoal", hex: "#2b2f33" },
+  { name: msg("Navy"), hex: "#1f4e79" },
+  { name: msg("Forest"), hex: "#2f6b3a" },
+  { name: msg("Brick"), hex: "#a33a2b" },
+  { name: msg("Copper"), hex: "#9a5418" },
+  { name: msg("Teal"), hex: "#1d6b66" },
+  { name: msg("Charcoal"), hex: "#2b2f33" },
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;

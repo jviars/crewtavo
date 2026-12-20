@@ -18,14 +18,16 @@ import { FilterTabs, SearchField, Toolbar } from "@/components/ui/Toolbar";
 import { api, searchTerm, supabase, unwrap } from "@/lib/api";
 import { BULK_CHUNK, inChunks, reportBulk, type BulkResult } from "@/lib/bulk";
 import { downloadCsv, toCsv } from "@/lib/csv";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, inMyLanguage } from "@/lib/errors";
 import { addDaysIso, dateLocale, formatMoney, timeAgo, todayIn } from "@/lib/format";
 import { useStatusCounts } from "@/lib/listing";
 import { everyRow, firstRows } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { ClientPicker, type PickedClient } from "../clients/ClientForm";
 import { ChargeCardsDialog, InvoiceNudges, InvoiceSummary, RemindAllButton } from "./InvoiceTools";
+import { invoiceKindText } from "./kind";
 import styles from "./invoices.module.css";
+import { t, T } from "@/lib/i18n";
 
 // Each filter is named for its status ("open" is everything still owed, under the sent status's name).
 const FILTERS = [
@@ -39,7 +41,6 @@ const FILTERS = [
 type FilterKey = (typeof FILTERS)[number]["key"];
 /** The filters whose counts are worth a look: what's owed and what's waiting to go out. Settled ones are history. */
 const COUNTED: readonly FilterKey[] = ["open", "overdue", "draft"];
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** Sent and still owed: what a payment reminder is for (services/sales.ts remindInvoices). */
 const OWED = ["sent", "partially_paid", "overdue"];
 const DAY = 86_400_000;
@@ -58,17 +59,17 @@ export async function remindInChunks(
   stillOwed: (ids: string[]) => Promise<string[]>,
 ): Promise<BulkResult> {
   const due = rows.filter((i) => OWED.includes(i.status) && Number(i.balance_due) > 0);
-  const result: BulkResult = { done: [], failed: rows.filter((i) => !due.includes(i)).map((i) => ({ id: i.id, reason: i.status === "draft" ? "Not sent yet" : "Nothing owed on it" })) };
+  const result: BulkResult = { done: [], failed: rows.filter((i) => !due.includes(i)).map((i) => ({ id: i.id, reason: i.status === "draft" ? t("Not sent yet") : t("Nothing owed on it") })) };
   for (let k = 0; k < due.length; k += BULK_CHUNK) {
     const chunk = due.slice(k, k + BULK_CHUNK);
     try {
       const r = await post(chunk.map((i) => i.id));
       const refused = new Map(r.skipped.map((x) => [x.number, x.reason]));
-      result.failed.push(...chunk.filter((i) => refused.has(i.number)).map((i) => ({ id: i.id, reason: refused.get(i.number)! })));
+      result.failed.push(...chunk.filter((i) => refused.has(i.number)).map((i) => ({ id: i.id, reason: inMyLanguage(refused.get(i.number)!) })));
       let rest = chunk.filter((i) => !refused.has(i.number));
       if (rest.length > r.sent) {
         const owed = new Set(await stillOwed(rest.map((i) => i.id)));
-        result.failed.push(...rest.filter((i) => !owed.has(i.id)).map((i) => ({ id: i.id, reason: "Nothing owed on it any more" })));
+        result.failed.push(...rest.filter((i) => !owed.has(i.id)).map((i) => ({ id: i.id, reason: t("Nothing owed on it any more") })));
         rest = rest.filter((i) => owed.has(i.id));
       }
       result.done.push(...rest.map((i) => i.id));
@@ -146,9 +147,9 @@ export function daysLate(i: Pick<ListedInvoice, "status" | "due_on" | "balance_d
 
 /** "9 days late", "2 weeks late", "3 months late": how long a list row's wait has been, short. */
 export function lateWords(days: number): string {
-  if (days < 14) return plural(days, "day") + " late";
-  if (days < 60) return `${Math.floor(days / 7)} weeks late`;
-  return `${Math.floor(days / 30)} months late`;
+  if (days < 14) return t.plural(days, { one: "{count} day late", other: "{count} days late" });
+  if (days < 60) return t.plural(Math.floor(days / 7), { one: "{count} week late", other: "{count} weeks late" });
+  return t.plural(Math.floor(days / 30), { one: "{count} month late", other: "{count} months late" });
 }
 
 /** "Nov 12", with the year when it isn't this one. */
@@ -156,7 +157,6 @@ const shortDate = (iso: string, today: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(dateLocale(), iso.slice(0, 4) === today.slice(0, 4) ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 
 /** The words a kind other than a plain invoice gets beside its number. */
-const KIND_TAGS: Record<string, string> = { deposit: "Deposit", progress: "Progress", retainage: "Retainage", visits: "Visits" };
 
 type Group<T> = { key: string; label: string; tone?: GroupTone; icon?: IconName; rows: T[] };
 
@@ -172,8 +172,8 @@ export function groupInvoices<T extends ListedInvoice>(rows: readonly T[], filte
     filter === "open" || filter === "overdue"
       ? [{ key: "late", label: statusText("invoice", "overdue"), tone: "danger", icon: "clock" }, { key: "owed", label: statusText("invoice", "sent") }]
       : filter === "draft"
-        ? [{ key: "ready", label: "Ready to send", tone: "good", icon: "send" }, { key: "empty", label: "No line items yet" }]
-        : [{ key: "this", label: "This month" }, { key: "last", label: "Last month" }, { key: "earlier", label: "Earlier" }];
+        ? [{ key: "ready", label: t("Ready to send"), tone: "good", icon: "send" }, { key: "empty", label: t("No line items yet") }]
+        : [{ key: "this", label: t("This month") }, { key: "last", label: t("Last month") }, { key: "earlier", label: t("Earlier") }];
   const groups = new Map(order.map((g) => [g.key, { ...g, rows: [] as T[] }]));
   for (const r of rows) {
     const key =
@@ -189,7 +189,7 @@ export function groupInvoices<T extends ListedInvoice>(rows: readonly T[], filte
 
 export function InvoicesPage() {
   const session = useSession();
-  return hasRole(session, "admin", "office") && can(session, "invoices") ? <InvoicesPageScreen /> : <NoAccess title="Invoices" />;
+  return hasRole(session, "admin", "office") && can(session, "invoices") ? <InvoicesPageScreen /> : <NoAccess title={t("Invoices")} />;
 }
 
 function InvoicesPageScreen() {
@@ -235,7 +235,7 @@ function InvoicesPageScreen() {
   });
   // The spreadsheet has every invoice in the tab, read again from the first to the last.
   const exportCsv = useMutation({
-    meta: { success: (n: number) => `Exported ${plural(n, "invoice")}` },
+    meta: { success: (n: number) => t.plural(n, { one: "Exported {count} invoice", other: "Exported {count} invoices" }) },
     mutationFn: async () => {
       const all = await everyInvoice(showing);
       downloadCsv(
@@ -243,8 +243,8 @@ function InvoicesPageScreen() {
         toCsv(
           all.map((i) => ({ ...i, client: i.client?.display_name ?? "" })),
           [
-            { key: "number", label: "Invoice" }, { key: "client", label: "Client" }, { key: "subject", label: "Subject" }, { key: "status", label: "Status" },
-            { key: "issued_on", label: "Issued" }, { key: "due_on", label: "Due" }, { key: "total", label: "Total" }, { key: "balance_due", label: "Balance due" },
+            { key: "number", label: t("Invoice") }, { key: "client", label: t("Client") }, { key: "subject", label: t("Subject") }, { key: "status", label: t("Status") },
+            { key: "issued_on", label: t("Issued") }, { key: "due_on", label: t("Due") }, { key: "total", label: t("Total") }, { key: "balance_due", label: t("Balance due") },
           ],
         ),
       );
@@ -253,9 +253,35 @@ function InvoicesPageScreen() {
   });
 
   const selection = useSelection(selectable ? rows.map((i) => i.id) : [], `${filter}|${term}`);
-  const words = (verb: string, one = "invoice") => {
+  const words = (kind: "reminders sent" | "marked as sent") => {
     const numbers = new Map(rows.map((i) => [i.id, i.number]));
-    return { verb, one, many: `${one}s`, name: (id: string) => `#${numbers.get(id) ?? "?"}` };
+    const name = (id: string) => `#${numbers.get(id) ?? "?"}`;
+    if (kind === "reminders sent") {
+      return {
+        verb: "sent",
+        one: "reminder",
+        many: "reminders",
+        name,
+        sentences: {
+          done: (count: number) => t.plural(count, { one: "{count} reminder sent", other: "{count} reminders sent" }),
+          notDone: (count: number) => t.plural(count, { one: "{count} reminder not sent", other: "{count} reminders not sent" }),
+          someDone: (done: number, failed: number) => t.plural(done, { one: "{count} reminder sent, {failed} not", other: "{count} reminders sent, {failed} not" }, { failed }),
+          ofNotDone: (failed: number, total: number) => t.plural(total, { one: "{failed} of {count} reminder not sent", other: "{failed} of {count} reminders not sent" }, { failed }),
+        },
+      };
+    }
+    return {
+      verb: "marked as sent",
+      one: "invoice",
+      many: "invoices",
+      name,
+      sentences: {
+        done: (count: number) => t.plural(count, { one: "{count} invoice marked as sent", other: "{count} invoices marked as sent" }),
+        notDone: (count: number) => t.plural(count, { one: "{count} invoice not marked as sent", other: "{count} invoices not marked as sent" }),
+        someDone: (done: number, failed: number) => t.plural(done, { one: "{count} invoice marked as sent, {failed} not", other: "{count} invoices marked as sent, {failed} not" }, { failed }),
+        ofNotDone: (failed: number, total: number) => t.plural(total, { one: "{failed} of {count} invoice not marked as sent", other: "{failed} of {count} invoices not marked as sent" }, { failed }),
+      },
+    };
   };
   const remind = useMutation({
     mutationFn: (picked: Remindable[]) =>
@@ -265,7 +291,7 @@ function InvoicesPageScreen() {
         async (ids) => unwrap(await supabase().from("invoices").select("id").in("id", ids).in("status", OWED).gt("balance_due", 0)).map((i) => i.id),
       ),
     onSuccess: (result) => {
-      reportBulk(result, words("sent", "reminder"), { tone: "invoice" });
+      reportBulk(result, words("reminders sent"), { tone: "invoice" });
       selection.clear();
     },
   });
@@ -277,7 +303,7 @@ function InvoicesPageScreen() {
         const found = unwrap(await supabase().from("invoices").select("id, invoice_line_items!inner(id)").in("id", ids.slice(k, k + BULK_CHUNK)).limit(1, { referencedTable: "invoice_line_items" }));
         for (const i of found) lined.add(i.id);
       }
-      const empty: BulkResult = { done: [], failed: ids.filter((id) => !lined.has(id)).map((id) => ({ id, reason: "No line items yet" })) };
+      const empty: BulkResult = { done: [], failed: ids.filter((id) => !lined.has(id)).map((id) => ({ id, reason: t("No line items yet") })) };
       const sent = await inChunks(
         ids.filter((id) => lined.has(id)),
         async (chunk) => unwrap(await supabase().from("invoices").update({ status: "sent" }).in("id", chunk).eq("status", "draft").select("id")).map((i) => i.id),
@@ -296,24 +322,24 @@ function InvoicesPageScreen() {
   // Of every invoice in the tab: added up here once they're all loaded, else as read apart (nothing until that's in).
   const figures = partial ? sums.data : { billed: rows.reduce((s, i) => s + Number(i.total), 0), owed: rows.reduce((s, i) => s + Number(i.balance_due), 0) };
   // What the foot's right side adds up: what's owed, or written off. Drafts, paid and void ones owe nothing yet or any more.
-  const owedWord = filter === "open" || filter === "overdue" ? "owed" : filter === "written_off" ? "written off" : null;
+  const owedWord = filter === "open" || filter === "overdue" ? "owed" : filter === "written_off" ? "written_off" : null;
 
   return (
     <>
       <PageHeader
-        title="Invoices"
+        title={t("Invoices")}
         actions={
           <>
             <Menu
-              title="Invoices"
+              title={t("Invoices")}
               items={[
-                { label: "Charge cards", icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards },
+                { label: t("Charge cards"), icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards },
                 { separator: true, hidden: !chargesCards },
-                { label: "Stripe deposits", icon: "bank", onSelect: () => navigate("/payouts") },
-                { label: exportCsv.isPending ? "Exporting…" : "Download as spreadsheet", icon: "download", onSelect: () => exportCsv.mutate(), disabled: !rows.length || exportCsv.isPending },
+                { label: t("Stripe deposits"), icon: "bank", onSelect: () => navigate("/payouts") },
+                { label: exportCsv.isPending ? t("Exporting…") : t("Download as spreadsheet"), icon: "download", onSelect: () => exportCsv.mutate(), disabled: !rows.length || exportCsv.isPending },
               ]}
             />
-            <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>New invoice</Button>
+            <Button variant="primary" icon="plus" onClick={() => setParams({ new: "1" }, { replace: true })}>{t("New invoice")}</Button>
           </>
         }
       />
@@ -322,34 +348,34 @@ function InvoicesPageScreen() {
       <Toolbar
         filters={
           <FilterTabs
-            label="Filter invoices"
+            label={t("Filter invoices")}
             value={filter}
             onChange={setFilter}
-            options={FILTERS.map((f) => ({ value: f.key, label: f.label, count: COUNTED.includes(f.key) ? counts.data?.[f.key] : undefined, countTone: f.key === "overdue" ? "danger" : undefined }))}
+            options={FILTERS.map((f) => ({ value: f.key, label: t(f.label), count: COUNTED.includes(f.key) ? counts.data?.[f.key] : undefined, countTone: f.key === "overdue" ? "danger" : undefined }))}
           />
         }
-        search={<SearchField value={search} onChange={setSearch} placeholder="Search client, subject or #" label="Search invoices" />}
+        search={<SearchField value={search} onChange={setSearch} placeholder={t("Search client, subject or #")} label={t("Search invoices")} />}
       />
       {invoices.error && !invoices.data ? (
         <ErrorState error={invoices.error} onRetry={() => invoices.refetch()} />
       ) : rows.length === 0 ? (
         term ? (
-          <EmptyState icon="search" title="No invoices match" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+          <EmptyState icon="search" title={t("No invoices match")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
         ) : (
-          <EmptyState icon="invoice" title={filter === "open" ? "Nothing awaiting payment" : filter === "overdue" ? "Nothing past due" : "Nothing here"} action={filter === "open" && <Link className="btn" to="/jobs">Find jobs to invoice</Link>}>
+          <EmptyState icon="invoice" title={filter === "open" ? t("Nothing awaiting payment") : filter === "overdue" ? t("Nothing past due") : t("Nothing here")} action={filter === "open" && <Link className="btn" to="/jobs">{t("Find jobs to invoice")}</Link>}>
             {filter === "open"
-              ? "Invoice finished jobs from the job page, or create a standalone invoice."
+              ? t("Invoice finished jobs from the job page, or create a standalone invoice.")
               : filter === "overdue"
-                ? "Every sent invoice is within its terms."
+                ? t("Every sent invoice is within its terms.")
                 : filter === "written_off"
-                  ? "When a client is never going to pay, open the invoice and choose Write off from its menu."
-                  : "No invoices have this status."}
+                  ? t("When a client is never going to pay, open the invoice and choose Write off from its menu.")
+                  : t("No invoices have this status.")}
           </EmptyState>
         )
       ) : (
         <>
           {selectable && (
-            <SelectionBar selection={selection} noun="invoices" always>
+            <SelectionBar selection={selection} noun={t("invoices", { context: "list" })} always>
               {filter === "draft" ? (
                 <Button
                   size="sm"
@@ -357,10 +383,10 @@ function InvoicesPageScreen() {
                   loading={markSent.isPending}
                   onClick={async () => {
                     const ids = selection.ids;
-                    if (await confirm({ title: `Mark ${plural(ids.length, "draft")} as sent?`, body: "They count as sent and owed. Nothing is emailed to the clients.", confirmLabel: "Mark as sent" })) markSent.mutate(ids);
+                    if (await confirm({ title: t.plural(ids.length, { one: "Mark {count} draft as sent?", other: "Mark {count} drafts as sent?" }), body: t("They count as sent and owed. Nothing is emailed to the clients."), confirmLabel: t("Mark as sent") })) markSent.mutate(ids);
                   }}
                 >
-                  Mark as sent
+                  {t("Mark as sent")}
                 </Button>
               ) : (
                 <Button
@@ -372,24 +398,24 @@ function InvoicesPageScreen() {
                     const n = picked.filter((i) => Number(i.balance_due) > 0).length;
                     // None owed: nothing is sent, and the toast says why.
                     if (!n) return remind.mutate(picked);
-                    if (await confirm({ title: `Email ${plural(n, "payment reminder")}?`, body: "Each client gets a friendly note with a link to view and pay.", confirmLabel: "Send reminders" })) remind.mutate(picked);
+                    if (await confirm({ title: t.plural(n, { one: "Email {count} payment reminder?", other: "Email {count} payment reminders?" }), body: t("Each client gets a friendly note with a link to view and pay."), confirmLabel: t("Send reminders") })) remind.mutate(picked);
                   }}
                 >
-                  Send reminders
+                  {t("Send reminders")}
                 </Button>
               )}
             </SelectionBar>
           )}
           <InboxList
-            label="Invoices"
+            label={t("Invoices")}
             className="il-plain"
             stale={invoices.isPlaceholderData}
             foot={
               <ListFoot
-                end={figures && owedWord ? <><b>{formatMoney(figures.owed)}</b> {owedWord}</> : undefined}
+                end={figures && owedWord ? <T text={owedWord === "owed" ? "<b>{amount}</b> owed" : "<b>{amount}</b> written off"} b={(s) => <b>{s}</b>} amount={formatMoney(figures.owed)} /> : undefined}
                 more={partial ? { onClick: () => setLimit((l) => l + PAGE), loading: invoices.isFetching } : undefined}
               >
-                {partial ? `Showing ${rows.length} of ${total}` : plural(rows.length, "invoice")}{figures ? ` · ${formatMoney(figures.billed)} ${filter === "draft" ? "not sent yet" : filter === "void" ? "voided" : "billed"}` : ""}
+                {[partial ? t("Showing {shown} of {total}", { shown: rows.length, total }) : t.plural(rows.length, { one: "{count} invoice", other: "{count} invoices" }), figures && (filter === "draft" ? t("{amount} not sent yet", { amount: formatMoney(figures.billed) }) : filter === "void" ? t("{amount} voided", { amount: formatMoney(figures.billed) }) : t("{amount} billed", { amount: formatMoney(figures.billed) }))].filter(Boolean).join(" · ")}
               </ListFoot>
             }
           >
@@ -412,36 +438,36 @@ function InvoicesPageScreen() {
                     <InboxRow
                       key={i.id}
                       to={`/invoices/${i.id}`}
-                      title={i.client?.display_name ?? `Invoice #${i.number}`}
+                      title={i.client?.display_name ?? t("Invoice #{number}", { number: i.number })}
                       number={i.number}
-                      badge={KIND_TAGS[i.kind] ? <span className={`tag ${styles.kind}`}>{KIND_TAGS[i.kind]}</span> : undefined}
+                      badge={invoiceKindText(i.kind) ? <span className={`tag ${styles.kind}`}>{invoiceKindText(i.kind)}</span> : undefined}
                       subject={i.subject}
                       meta={
                         owed
                           ? [
                               late > 0 ? (
-                                <span className={styles.late}><Icon name="clock" size={13} /><span>{i.due_on && <span className="hide-mobile">Due {shortDate(i.due_on, today)} · </span>}{lateWords(late)}</span></span>
+                                <span className={styles.late}><Icon name="clock" size={13} /><span>{i.due_on && <span className="hide-mobile">{t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) })} · </span>}{lateWords(late)}</span></span>
                               ) : (
-                                <span><Icon name="clock" size={13} />{i.due_on ? `Due ${shortDate(i.due_on, today)}` : "Due on receipt"}</span>
+                                <span><Icon name="clock" size={13} />{i.due_on ? t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) }) : t("Due on receipt")}</span>
                               ),
                               i.status === "partially_paid" && <EntityStatus kind="invoice" status={i.status} />,
                               // When the client last opened it in the Client Hub (hub_opens).
-                              i.opened && `Opened ${timeAgo(i.opened.last_at)}`,
+                              i.opened && t("Opened {when}", { when: timeAgo(i.opened.last_at) }),
                             ]
                           : [
-                              `Issued ${shortDate(i.issued_on, today)}`,
-                              i.status === "draft" && (i.due_on ? `Due ${shortDate(i.due_on, today)}` : "Due on receipt"),
+                              t("Issued {date}", { date: shortDate(i.issued_on, today) }),
+                              i.status === "draft" && (i.due_on ? t("Due {date}", { context: "invoice", date: shortDate(i.due_on, today) }) : t("Due on receipt")),
                             ]
                       }
                       aside={
                         <>
                           <span className={i.status === "void" ? `il-money ${styles.voided}` : "il-money"}>{formatMoney(shown)}</span>
-                          {(owed || i.status === "written_off") && Math.abs(shown - Number(i.total)) >= 0.005 && <span className="il-sub">of {formatMoney(i.total)}</span>}
+                          {(owed || i.status === "written_off") && Math.abs(shown - Number(i.total)) >= 0.005 && <span className="il-sub">{t("of {amount}", { amount: formatMoney(i.total) })}</span>}
                         </>
                       }
                       selection={selectable ? selection : undefined}
                       id={i.id}
-                      selectLabel={`Select invoice #${i.number}`}
+                      selectLabel={t("Select invoice #{number}", { number: i.number })}
                     />
                   );
                 })}
@@ -466,7 +492,7 @@ function NewInvoiceDialog({ open, onClose, onCreated }: { open: boolean; onClose
   // Said under the client picker once Create is pressed without one.
   const [noClient, setNoClient] = useState(false);
   const create = useMutation({
-    meta: { inline: true, success: "Draft invoice created", tone: "invoice" },
+    meta: { inline: true, success: t("Draft invoice created"), tone: "invoice" },
     mutationFn: async () => {
       const today = todayIn(company.timezone);
       return unwrap(
@@ -493,7 +519,7 @@ function NewInvoiceDialog({ open, onClose, onCreated }: { open: boolean; onClose
     <Dialog
       open={open}
       onClose={onClose}
-      title="New invoice"
+      title={t("New invoice")}
       onExited={() => {
         setClient(null);
         setSubject("");
@@ -502,13 +528,13 @@ function NewInvoiceDialog({ open, onClose, onCreated }: { open: boolean; onClose
       }}
     >
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (client) create.mutate(); else setNoClient(true); }}>
-        <Field label="Client" error={noClient && !client ? "Choose who this invoice is for." : null}><ClientPicker value={client} onChange={setClient} /></Field>
-        <Field label="Subject" optional><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} placeholder="Salt delivery, March services…" /></Field>
+        <Field label={t("Client")} error={noClient && !client ? t("Choose who this invoice is for.") : null}><ClientPicker value={client} onChange={setClient} /></Field>
+        <Field label={t("Subject")} optional><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} placeholder={t("Salt delivery, March services…")} /></Field>
         <FormError error={create.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={create.isPending}>Create invoice</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={create.isPending}>{t("Create invoice")}</Button>
         </div>
       </form>
     </Dialog>

@@ -6,6 +6,7 @@
  * way (private.name_key and private.review_match, supabase/migrations/20261031000300_google_reviews.sql).
  */
 import { localDate } from "./time";
+import { msg, t, type Translate } from "./i18n";
 
 // ---------------------------------------------------------------------------------------------
 // Stars
@@ -21,7 +22,7 @@ export function starRating(value: unknown): Stars | null {
 }
 
 /** "4 out of 5 stars", for screen readers and the review list. */
-export const starsLabel = (n: number) => `${n} out of 5 stars`;
+export const starsLabel = (n: number, tr: Translate = t) => tr("{n} out of 5 stars", { n });
 
 /** 1 and 2 stars: these come first in the office's email, and only these go by email. */
 export const isLowRating = (rating: number | null | undefined) => rating != null && rating <= 2;
@@ -92,7 +93,7 @@ export function nameMatch(reviewer: { name: string | null | undefined; anonymous
 /** A review is matched with a client asked for one in this many days before it. */
 export const REVIEW_MATCH_DAYS = 180;
 /** Why a matched client's reminders stopped (review_requests.reminder_note). */
-export const REVIEW_STOP_NOTE = "Left a Google review";
+export const REVIEW_STOP_NOTE = msg("Left a Google review");
 
 /** A client whose name fits a review: how, whether they were asked within REVIEW_MATCH_DAYS, and whether another review already has them. */
 export interface MatchCandidate {
@@ -145,9 +146,7 @@ export interface NoticeReview {
 export const reviewerName = (review: { reviewer_name: string | null; reviewer_anonymous: boolean }) =>
   review.reviewer_anonymous || !review.reviewer_name?.trim() ? null : review.reviewer_name.trim();
 
-const reviewerWords = (review: NoticeReview) => reviewerName(review) ?? "Someone";
-const starWords = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
-
+const reviewerWords = (review: NoticeReview) => reviewerName(review) ?? t("Someone");
 /**
  * The office's notification for a review, as claim_review_notices writes it: "Ana S. left a 2-star
  * review", or for one changed down to 1 or 2 stars, "Ana S. changed their review to 1 star". Low
@@ -156,10 +155,12 @@ const starWords = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
 export function reviewNotice(review: NoticeReview, lowered = false): { kind: "review" | "review_low"; title: string; body: string | null } {
   const who = reviewerWords(review);
   const title = lowered && review.rating
-    ? `${who} changed their review to ${starWords(review.rating)}`
-    : review.rating ? `${who} left a ${review.rating}-star review` : `${who} left a review`;
+    ? t.plural(review.rating, { one: "{who} changed their review to {count} star", other: "{who} changed their review to {count} stars" }, { who, count: review.rating })
+    : review.rating
+      ? t.plural(review.rating, { one: "{who} left a {count}-star review", other: "{who} left a {count}-star review" }, { who, count: review.rating })
+      : t("{who} left a review", { who });
   const text = review.comment?.replace(/\s+/g, " ").trim() ?? "";
-  const body = text ? (text.length > 200 ? `${text.slice(0, 199).trimEnd()}…` : text) : review.rating ? "No comment, just stars." : null;
+  const body = text ? (text.length > 200 ? `${text.slice(0, 199).trimEnd()}…` : text) : review.rating ? t("No comment, just stars.") : null;
   return { kind: isLowRating(review.rating) ? "review_low" : "review", title, body };
 }
 
@@ -188,7 +189,7 @@ export interface TrendMonth {
 }
 
 /** The 12 months up to and including this one in the company's time zone, each filled in. */
-export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone: string): TrendMonth[] {
+export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone: string, localeTag = "en-US"): TrendMonth[] {
   const [year, month] = localDate(now, timeZone).split("-").map(Number) as [number, number];
   const byMonth = new Map(months.map((m) => [m.month, m]));
   const out: TrendMonth[] = [];
@@ -199,8 +200,8 @@ export function reviewTrend(months: readonly ReviewMonth[], now: Date, timeZone:
     const rated = Number(row?.rated ?? 0);
     out.push({
       month: key,
-      label: date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }),
-      title: date.toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }),
+      label: date.toLocaleDateString(localeTag, { month: "short", timeZone: "UTC" }),
+      title: date.toLocaleDateString(localeTag, { month: "long", year: "numeric", timeZone: "UTC" }),
       count: Number(row?.count ?? 0),
       average: rated ? Math.round((Number(row!.rating_sum) / rated) * 10) / 10 : null,
     });
@@ -236,10 +237,10 @@ export const REPLY_MAX = 4096;
 
 /** Where whoever owns the Google Cloud project asks Google for access to the Business Profile APIs. */
 export const GOOGLE_ACCESS_FORM = "https://developers.google.com/my-business/content/prereqs";
-export const APPROVAL_MESSAGE = "Google hasn't approved this server's access to reviews yet.";
-export const OWN_APP_APPROVAL_MESSAGE = "Google hasn't approved your Google app's access to reviews yet.";
-export const NOT_ENABLED_MESSAGE = "The Business Profile APIs aren't turned on in this server's Google Cloud project yet.";
-export const SIGNIN_MESSAGE = "Google sign-in expired. Reconnect Google Business Profile in Apps.";
+export const APPROVAL_MESSAGE = msg("Google hasn't approved this server's access to reviews yet.");
+export const OWN_APP_APPROVAL_MESSAGE = msg("Google hasn't approved your Google app's access to reviews yet.");
+export const NOT_ENABLED_MESSAGE = msg("The Business Profile APIs aren't turned on in this server's Google Cloud project yet.");
+export const SIGNIN_MESSAGE = msg("Google sign-in expired. Reconnect Google Business Profile in Apps.");
 
 /**
  * What's in the way of bringing reviews in (review_syncs.problem): Google hasn't approved access, its
@@ -251,10 +252,10 @@ export type LocationProblem = "unverified" | "suspended" | "no_access" | "gone";
 
 /** The words for a location problem, as the app page and the Reviews tab say it. */
 export const LOCATION_PROBLEMS: Record<LocationProblem, string> = {
-  unverified: "Google says this location isn't verified yet. Verify it in Google Business Profile, then Check again.",
-  suspended: "Google has suspended this location, so its reviews can't be brought in. Google Business Profile says what to do.",
-  no_access: "The Google account you signed in with can't manage this location anymore. Reconnect with an owner or manager of the profile, or pick another location.",
-  gone: "This location isn't in the Google account anymore. Pick it again, or another one.",
+  unverified: msg("Google says this location isn't verified yet. Verify it in Google Business Profile, then Check again."),
+  suspended: msg("Google has suspended this location, so its reviews can't be brought in. Google Business Profile says what to do."),
+  no_access: msg("The Google account you signed in with can't manage this location anymore. Reconnect with an owner or manager of the profile, or pick another location."),
+  gone: msg("This location isn't in the Google account anymore. Pick it again, or another one."),
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -310,7 +311,7 @@ export interface QuoteReview {
 }
 
 /** The reviewer as Google names them, unchanged; "A Google user" for an anonymous one, or when Google gave no name. */
-export const reviewerDisplayName = (review: { reviewer_name: string | null; reviewer_anonymous: boolean }): string => reviewerName(review) ?? "A Google user";
+export const reviewerDisplayName = (review: { reviewer_name: string | null; reviewer_anonymous: boolean }): string => reviewerName(review) ?? t("A Google user");
 
 /**
  * A review's words where there's room for `max` characters: all of them when they fit, else the

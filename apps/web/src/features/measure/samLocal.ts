@@ -13,6 +13,7 @@
  * first time (pinned to one revision) and stay in the browser's cache after that.
  */
 import type { InferenceSession, Tensor } from "onnxruntime-web";
+import { t } from "@/lib/i18n";
 
 const MODEL = "https://huggingface.co/onnx-community/sam2.1-hiera-tiny-ONNX/resolve/814a066640debee5a91e70aa401fb8e17e030503/onnx";
 /** Each is a graph (.onnx) with its weights beside it (.onnx_data). */
@@ -44,7 +45,7 @@ async function modelBytes(url: string, progress: Progress, done: { loaded: numbe
   const cache = typeof caches === "undefined" ? null : await caches.open(CACHE).catch(() => null);
   const cached = await cache?.match(url);
   const res = cached ?? (await fetch(url));
-  if (!res.ok) throw new Error("Couldn't download the paving model. Check the internet connection and try again.");
+  if (!res.ok) throw new Error(t("Couldn't download the paving model. Check the internet connection and try again."));
   const size = Number(res.headers.get("content-length")) || 0;
   done.total += size;
   const reader = res.clone().body?.getReader();
@@ -148,7 +149,7 @@ export async function embed(sam: Sam, picture: HTMLCanvasElement): Promise<Embed
   const square = document.createElement("canvas");
   square.width = square.height = SAM_SIZE;
   const ctx = square.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("This browser can't read the map picture.");
+  if (!ctx) throw new Error(t("This browser can't read the map picture."));
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(picture, 0, 0, SAM_SIZE, SAM_SIZE);
   const input = new sam.ort.Tensor("float32", pixelValues(ctx.getImageData(0, 0, SAM_SIZE, SAM_SIZE).data), [1, 3, SAM_SIZE, SAM_SIZE]);

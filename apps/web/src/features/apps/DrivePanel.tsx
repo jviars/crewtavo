@@ -9,6 +9,7 @@ import { Fact, Facts, RelatedList, RelatedRow, Section } from "@/components/ui/S
 import { companyLine, fullness, managesStorage, personalLine, shareOf, STORAGE_SETTINGS, useStorageOverview } from "@/features/settings/storage";
 import { useSession } from "@/lib/session";
 import { kit } from "./PanelKit";
+import { T, t } from "@/lib/i18n";
 
 const GOOGLE_IMPORT_DOCS = "https://crewtavo.com/docs/connections/drive/#import-from-google-drive";
 
@@ -20,31 +21,33 @@ export function DrivePanel() {
   const storage = useStorageOverview();
   const managesLimit = managesStorage(session);
   return (
-    <Section className={kit.panel} id="app-setup" title="Drive is on">
+    <Section className={kit.panel} id="app-setup" title={t("Drive is on")}>
       <p className={kit.text}>
-        Owners, admins, office staff and estimators have <strong>Drive</strong> in the menu, with your company folders and every file on your clients' properties,
-        requests, quotes and jobs. Files deleted in Crewtavo, from plans to visit photos and receipts, stay in the <strong>Trash</strong> for 30 days.
+        <T
+          text="Owners, admins, office staff and estimators have <strong>Drive</strong> in the menu, with your company folders and every file on your clients' properties, requests, quotes and jobs. Files deleted in Crewtavo, from plans to visit photos and receipts, stay in the <strong>Trash</strong> for 30 days."
+          strong={(s) => <strong>{s}</strong>}
+        />
       </p>
       {storage.data && (
         <Facts>
-          <Fact label="Storage"><StorageUsed o={storage.data} /></Fact>
+          <Fact label={t("Storage")}><StorageUsed o={storage.data} /></Fact>
         </Facts>
       )}
-      <RelatedList label="Drive">
-        <RelatedRow to="/drive/trash" lead={<span className="rel-icon"><Icon name="trash" size={15} /></span>} title="Trash" />
-        {managesLimit && <RelatedRow to={STORAGE_SETTINGS} lead={<span className="rel-icon"><Icon name="gauge" size={15} /></span>} title="Storage limit" />}
-        {hosting && <RelatedRow to="/settings?tab=hosting" lead={<span className="rel-icon"><Icon name="hardDrive" size={15} /></span>} title="Where files are stored" />}
+      <RelatedList label={t("Drive")}>
+        <RelatedRow to="/drive/trash" lead={<span className="rel-icon"><Icon name="trash" size={15} /></span>} title={t("Trash")} />
+        {managesLimit && <RelatedRow to={STORAGE_SETTINGS} lead={<span className="rel-icon"><Icon name="gauge" size={15} /></span>} title={t("Storage limit")} />}
+        {hosting && <RelatedRow to="/settings?tab=hosting" lead={<span className="rel-icon"><Icon name="hardDrive" size={15} /></span>} title={t("Where files are stored")} />}
       </RelatedList>
       <div className={google ? "callout callout-good" : "callout callout-info"}>
         <Icon name={google ? "check" : "cloud"} size={16} />
         <div className="grow">
-          <div>{google ? "Importing from Google Drive is ready" : "Importing from Google Drive isn't set up yet"}</div>
+          <div>{google ? t("Importing from Google Drive is ready") : t("Importing from Google Drive isn't set up yet")}</div>
           {google ? (
-            "In Drive, Import from Google Drive lets each person pick files from their own Google Drive. Crewtavo copies them in and keeps nothing of their Google account."
+            t("In Drive, Import from Google Drive lets each person pick files from their own Google Drive. Crewtavo copies them in and keeps nothing of their Google account.")
           ) : (
             <>
-              Whoever runs this Crewtavo adds a Google sign-in and a browser key to it, once.{" "}
-              <a href={GOOGLE_IMPORT_DOCS} target="_blank" rel="noreferrer">How to set it up <Icon name="external" size={12} /></a>
+              {t("Whoever runs this Crewtavo adds a Google sign-in and a browser key to it, once.")}{" "}
+              <a href={GOOGLE_IMPORT_DOCS} target="_blank" rel="noreferrer">{t("How to set it up")} <Icon name="external" size={12} /></a>
             </>
           )}
         </div>
@@ -60,9 +63,9 @@ function StorageUsed({ o }: { o: NonNullable<ReturnType<typeof useStorageOvervie
   const mine = personalLine(o.me);
   return (
     <div className="app-meter">
-      <span>{level === "full" ? `Full: ${companyLine(o)}` : companyLine(o)}</span>
+      <span>{level === "full" ? t("Full: {line}", { line: companyLine(o) }) : companyLine(o)}</span>
       {share !== null && (
-        <div className="progress" role="img" aria-label={`${Math.floor(share * 100)}% of the storage limit used`}>
+        <div className="progress" role="img" aria-label={t("{percent}% of the storage limit used", { percent: Math.floor(share * 100) })}>
           <span style={{ width: `${Math.min(100, share * 100)}%`, background: level === "ok" ? undefined : level === "warning" ? "var(--warning)" : "var(--danger)" }} />
         </div>
       )}

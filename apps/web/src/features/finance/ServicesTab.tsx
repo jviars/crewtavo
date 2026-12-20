@@ -13,13 +13,15 @@ import { formatMoney, formatMoneyCompact, formatNumber } from "@/lib/format";
 import { everyRow } from "@/lib/paging";
 import { can, hasRole, useSession } from "@/lib/session";
 import { previousRange, serviceFigures } from "@crewtavo/core/reports";
+import { andList } from "@crewtavo/core/andList";
 import { InfoTip } from "./Charts";
 import { beforeWords, monthSpan } from "./figures";
 import { useGoals } from "./goals";
 import { byJobs, jobRates } from "./jobCosts";
 import { CellBar, Delta, FigureTable, MarginBar, Part, partStyles as p, Scatter, SideFigure, Spark, type Dot, type FigureColumn } from "./parts";
 import { bucketize, bucketsFor, type Range } from "./range";
-import { pct, plural, sum, TabBody } from "./shared";
+import { itemCount, invoiceCount, pct, serviceCount, sum, TabBody } from "./shared";
+import { t } from "@/lib/i18n";
 
 const SERVICE_LINES = "service_id, name, quantity, unit_price, invoice:invoices!inner(id, job_id, kind, status, issued_on, discount_amount, credit_amount)";
 type Figures = ReturnType<typeof serviceFigures>;
@@ -71,7 +73,7 @@ export function ServicesTab({ range }: { range: Range }) {
   const goals = useGoals();
   const target = goals.data?.margin || null;
   const editsPrices = hasRole(session, "admin", "office", "estimator") && can(session, "settings");
-  const these = range.days === 1 ? "this day" : `these ${formatNumber(range.days)} days`;
+  const these = range.days === 1 ? t("this day") : t.plural(range.days, { one: "these {count} day", other: "these {count} days" }, { count: formatNumber(range.days) });
   return (
     <TabBody query={query}>
       {(d) => {
@@ -94,11 +96,12 @@ export function ServicesTab({ range }: { range: Range }) {
         const said = topRevenue
           ? costs && keeps
             ? keeps === topRevenue
-              ? ` ${topRevenue.name} brought in the most and kept the most of each dollar.`
-              : ` ${topRevenue.name} brought in the most and ${keeps.name} kept the most of each dollar.`
-            : ` ${topRevenue.name} brought in the most.`
+              ? t("{service} brought in the most and kept the most of each dollar.", { service: topRevenue.name })
+              : t("{top} brought in the most and {keeps} kept the most of each dollar.", { top: topRevenue.name, keeps: keeps.name })
+            : t("{service} brought in the most.", { service: topRevenue.name })
           : "";
-        const words = d.lines.length ? `${plural(d.lines.length, "item")} on ${plural(d.invoices, "invoice")}.${said}` : `Nothing was invoiced for services in ${these}.`;
+        const itemsOnInvoices = t("{items} on {invoices}.", { items: itemCount(d.lines.length), invoices: invoiceCount(d.invoices) });
+        const words = d.lines.length ? (said ? t("{items} {said}", { items: itemsOnInvoices, said }) : itemsOnInvoices) : t("Nothing was invoiced for services in {range}.", { range: these });
         // The biggest services with costs on record; one with none would sit at 100% and say nothing.
         const plotted = [...costed].sort((a, b) => b.revenue - a.revenue).slice(0, DOTS);
         const dots: Dot[] = plotted.map((s) => ({ key: key(s), name: s.name, x: s.revenue, y: s.margin_percent!, color: colorOf(s) }));
@@ -108,70 +111,71 @@ export function ServicesTab({ range }: { range: Range }) {
           const named = offChart.filter((s) => s.service_id);
           const other = offChart.some((s) => !s.service_id);
           if (!offChart.length) return null;
-          if (named.length === 1 && other) return `${named[0]!.name} and other lines are in the table`;
-          if (!named.length) return "Lines not from the price list are in the table";
-          if (named.length <= 2 && !other) return `${named.map((s) => s.name).join(" and ")} ${named.length === 1 ? "is" : "are"} in the table`;
-          return `${plural(offChart.length, "more line", "more lines")} are in the table`;
+          if (named.length === 1 && other) return t("{name} and other lines are in the table", { name: named[0]!.name });
+          if (!named.length) return t("Lines not from the price list are in the table");
+          if (named.length === 1 && !other) return t("{name} is in the table", { name: named[0]!.name });
+          if (named.length === 2 && !other) return t("{names} are in the table", { names: andList(named.map((s) => s.name), t) });
+          return t.plural(offChart.length, { one: "{count} more line is in the table", other: "{count} more lines are in the table" }, { count: formatNumber(offChart.length) });
         })();
         const top = Math.max(0, ...d.services.map((s) => s.revenue));
         const cost = sum(d.services, (s) => s.cost ?? 0);
         const columns: FigureColumn<ServiceRow>[] = [
           {
-            key: "name", label: "Service", value: (r) => r.name,
-            render: (r) => <span className={p.nm}><b>{r.name}</b><span>{r.service_id ? r.category ?? "No category" : "Lines not from the price list"}</span></span>,
+            key: "name", label: t("Service"), value: (r) => r.name,
+            render: (r) => <span className={p.nm}><b>{r.service_id ? r.name : t("Other")}</b><span>{r.service_id ? r.category ?? t("No category") : t("Lines not from the price list")}</span></span>,
           },
-          { key: "count", label: "Billed", num: true, value: (r) => r.count, style: { width: 64 } },
-          { key: "revenue", label: "Revenue", num: true, value: (r) => r.revenue, render: (r) => <CellBar value={r.revenue} max={top} color={colorOf(r)}>{formatMoney(r.revenue)}</CellBar>, total: formatMoney(d.revenue) },
-          { key: "weeks", label: "By week", head: monthSpan(range.from, range.to), picture: true, value: () => null, render: (r) => <Spark values={weeks.get(key(r)) ?? []} color={colorOf(r)} label={`${r.name}, ${buckets.length > 31 ? "by month" : range.days <= 31 ? "by day" : "by week"}`} />, style: { width: 136 } },
+          { key: "count", label: t("Billed"), num: true, value: (r) => r.count, style: { width: 64 } },
+          { key: "revenue", label: t("Revenue"), num: true, value: (r) => r.revenue, render: (r) => <CellBar value={r.revenue} max={top} color={colorOf(r)}>{formatMoney(r.revenue)}</CellBar>, total: formatMoney(d.revenue) },
+          { key: "weeks", label: t("By week"), head: monthSpan(range.from, range.to), picture: true, value: () => null, render: (r) => <Spark values={weeks.get(key(r)) ?? []} color={colorOf(r)} label={`${r.name}, ${buckets.length > 31 ? t("by month") : range.days <= 31 ? t("by day") : t("by week")}`} />, style: { width: 136 } },
         ];
         if (costs)
           columns.push(
-            { key: "cost", label: "Costs", num: true, value: (r) => r.cost, render: (r) => formatMoney(r.cost ?? 0), total: formatMoney(cost) },
-            { key: "profit", label: "Profit", num: true, value: (r) => r.profit, render: (r) => <span className={(r.profit ?? 0) < 0 ? p.loss : undefined}>{formatMoney(r.profit ?? 0)}</span>, total: formatMoney(profit) },
-            { key: "margin", label: "Margin", num: true, value: (r) => (r.margin_percent === null ? null : Math.round(r.margin_percent)), render: (r) => <MarginBar margin={r.margin_percent} target={target} scale={100} />, total: d.revenue ? pct(profit, d.revenue) : "", style: { width: 190 } },
+            { key: "cost", label: t("Costs"), num: true, value: (r) => r.cost, render: (r) => formatMoney(r.cost ?? 0), total: formatMoney(cost) },
+            { key: "profit", label: t("Profit"), num: true, value: (r) => r.profit, render: (r) => <span className={(r.profit ?? 0) < 0 ? p.loss : undefined}>{formatMoney(r.profit ?? 0)}</span>, total: formatMoney(profit) },
+            { key: "margin", label: t("Margin"), num: true, value: (r) => (r.margin_percent === null ? null : Math.round(r.margin_percent)), render: (r) => <MarginBar margin={r.margin_percent} target={target} scale={100} />, total: d.revenue ? pct(profit, d.revenue) : "", style: { width: 190 } },
           );
         return (
           <div className={p.fx}>
             <div className={p.lead}>
-              <section className={p.leadMain} aria-label="Service revenue">
+              <section className={p.leadMain} aria-label={t("Service revenue")}>
                 <div className={p.leadTop}>
-                  <p className={p.cap}>Invoiced for services in {these}, paid or not</p>
+                  <p className={p.cap}>{t("Invoiced for services in {range}, paid or not", { range: these })}</p>
                   <div className={p.hero}>
                     <span className={p.heroValue}>{formatMoney(d.revenue)}</span>
-                    {before.data !== undefined && <Delta now={d.revenue} before={before.data} words={`on ${beforeWords(range.days)}`} />}
+                    {before.data !== undefined && <Delta now={d.revenue} before={before.data} period={beforeWords(range.days)} />}
                   </div>
                   <p className={p.words}>{words}</p>
                 </div>
                 {costs && dots.length > 0 && (
-                  <Part title="What each service brings in and keeps" note="revenue across, margin up">
-                    <Scatter dots={dots} target={target} format={formatMoneyCompact} label={`Services by revenue and margin: ${dots.map((x) => `${x.name} ${formatMoney(x.x)} at ${Math.round(x.y)}%`).join("; ")}`} />
+                  <Part title={t("What each service brings in and keeps")} note={t("revenue across, margin up")}>
+                    <Scatter dots={dots} target={target} format={formatMoneyCompact} label={t("Services by revenue and margin: {dots}", { dots: dots.map((x) => `${x.name} ${formatMoney(x.x)} at ${Math.round(x.y)}%`).join("; ") })} />
                     <div className={p.legend}>
-                      {legend.map((c) => <span key={c || "none"}><i data-dot="" style={{ background: PALETTE[order.indexOf(c)] ?? "var(--border-strong)" }} />{c || "No category"}</span>)}
+                      {legend.map((c) => <span key={c || "none"}><i data-dot="" style={{ background: PALETTE[order.indexOf(c)] ?? "var(--border-strong)" }} />{c || t("No category")}</span>)}
                       {offWords && <span>{offWords}</span>}
                     </div>
                   </Part>
                 )}
               </section>
-              <aside className={p.side} aria-label="The services">
-                {costs && <SideFigure label="Service profit" value={formatMoney(profit)} tone={profit < 0 ? "danger" : undefined} note={d.revenue ? `${pct(profit, d.revenue)} margin` : undefined} />}
-                <SideFigure label="Items billed" value={formatNumber(d.lines.length)} note={`${plural(listed.length, "service")} on the price list`} />
-                {costs && most && <SideFigure label="Most profit" value={formatMoney(most.profit ?? 0)} note={most.name} />}
+              <aside className={p.side} aria-label={t("The services")}>
+                {costs && <SideFigure label={t("Service profit")} value={formatMoney(profit)} tone={profit < 0 ? "danger" : undefined} note={d.revenue ? t("{percent} margin", { percent: pct(profit, d.revenue) }) : undefined} />}
+                <SideFigure label={t("Items billed")} value={formatNumber(d.lines.length)} note={t("{services} on the price list", { services: serviceCount(listed.length) })} />
+                {costs && most && <SideFigure label={t("Most profit")} value={formatMoney(most.profit ?? 0)} note={most.name} />}
                 {costs && thinnest && (
                   <SideFigure
-                    label="Thinnest margin"
+                    label={t("Thinnest margin")}
                     value={`${formatNumber(Math.round(thinnest.margin_percent!))}%`}
                     tone={thinnest.margin_percent! < 0 || (target !== null && thinnest.margin_percent! < target) ? "danger" : undefined}
-                    note={<>{thinnest.name}{editsPrices && <> · <Link className={p.link} to={`/settings?tab=prices&q=${encodeURIComponent(thinnest.name)}`}>Edit price</Link></>}</>}
+                    note={<>{thinnest.name}{editsPrices && <> · <Link className={p.link} to={`/settings?tab=prices&q=${encodeURIComponent(thinnest.name)}`}>{t("Edit price")}</Link></>}</>}
                   />
                 )}
-                {!costs && topRevenue && <SideFigure label="Brought in the most" value={formatMoney(topRevenue.revenue)} note={topRevenue.name} />}
+                {!costs && topRevenue && <SideFigure label={t("Brought in the most")} value={formatMoney(topRevenue.revenue)} note={topRevenue.name} />}
               </aside>
             </div>
 
             <Part
-              title={<>{costs ? "Revenue and profit by service" : "Revenue by service"} <InfoTip text="Invoices issued in this period, paid or not (not drafts or voided ones), before tax and after discounts and credits. Deposits and progress billing count when the final invoice lists the work. Lines not from the price list are Other." /></>}
+              title={<>{costs ? t("Revenue and profit by service") : t("Revenue by service")} <InfoTip text={t("Invoices issued in this period, paid or not (not drafts or voided ones), before tax and after discounts and credits. Deposits and progress billing count when the final invoice lists the work. Lines not from the price list are Other.")} /></>}
               count={d.services.length || undefined}
-              note={costs ? "costs: each item's price list cost, plus its share of the job's labor and expenses" : `from invoices issued in ${these}`}
+              note={costs ? t("costs: each item's price list cost, plus its share of the job's labor and expenses") : t("from invoices issued in {range}", { range: these })}
             >
               <FigureTable
                 rows={d.services}
@@ -180,10 +184,10 @@ export function ServicesTab({ range }: { range: Range }) {
                 filename={`services-${range.from}-to-${range.to}`}
                 initialSort={{ key: "revenue", desc: true }}
                 limit={12}
-                empty={`No invoices issued in ${these}`}
-                totals={plural(d.lines.length, "item")}
-                foot="Most revenue first"
-                label={costs ? "Revenue and profit by service" : "Revenue by service"}
+                empty={t("No invoices issued in {range}", { range: these })}
+                totals={itemCount(d.lines.length)}
+                foot={t("Most revenue first")}
+                label={costs ? t("Revenue and profit by service") : t("Revenue by service")}
               />
             </Part>
           </div>

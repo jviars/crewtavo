@@ -60,9 +60,9 @@ begin
   end if;
 
   insert into public.quote_line_items (company_id, quote_id, option_id, service_id, name, description, quantity, unit, unit_price, list_price,
-                                       unit_cost, taxable, optional, selected, option_group, formula, formula_target, sort, materials, material_cost)
+                                       unit_cost, taxable, optional, selected, option_group, formula, formula_target, sort, materials, material_cost, kind)
   select l.company_id, v_new, (v_map ->> l.option_id::text)::uuid, l.service_id, l.name, l.description, l.quantity, l.unit, l.unit_price, l.list_price,
-         l.unit_cost, l.taxable, l.optional, not l.optional, l.option_group, l.formula, l.formula_target, l.sort, l.materials, l.material_cost
+         l.unit_cost, l.taxable, l.optional, not l.optional, l.option_group, l.formula, l.formula_target, l.sort, l.materials, l.material_cost, l.kind
     from public.quote_line_items l where l.quote_id = p_quote
    order by l.sort;
   return v_new;

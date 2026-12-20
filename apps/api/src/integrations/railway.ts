@@ -9,6 +9,7 @@
  * The project, environment and service come from the variables Railway sets on every deployment
  * (RAILWAY_PROJECT_ID, RAILWAY_ENVIRONMENT_ID, RAILWAY_SERVICE_ID).
  */
+import { msg } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { toBase64Url } from "../lib/crypto";
 import type { WantedRecord } from "../lib/dns";
@@ -143,7 +144,7 @@ export const exchangeCode = (client: RailwayClient, code: string, verifier: stri
 
 /** A fresh access token. Railway rotates refresh tokens: keep the one that comes back. */
 export async function refreshAccess(client: RailwayClient, access: RailwayAccess): Promise<RailwayAccess> {
-  if (!access.refresh_token) throw new RailwayError("Crewtavo's Railway sign-in ran out. Log in with Railway again.");
+  if (!access.refresh_token) throw new RailwayError(msg("Crewtavo's Railway sign-in ran out. Log in with Railway again."));
   const next = await tokenRequest(client, { grant_type: "refresh_token", refresh_token: access.refresh_token });
   return { ...next, refresh_token: next.refresh_token ?? access.refresh_token };
 }

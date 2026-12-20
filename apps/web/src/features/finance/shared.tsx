@@ -17,6 +17,7 @@ import { useSession } from "@/lib/session";
 import styles from "./Finance.module.css";
 import { beforeWords } from "./figures";
 import { calendarWords, PRESETS, resolveRange, shortDate, stepRange, type PresetKey, type Range } from "./range";
+import { getLocale, msg, t } from "@/lib/i18n";
 
 export interface TeamMember { user_id: string; labor_rate: number | null; active: boolean; profile: { full_name: string; color: string | null } | null; sub?: { id: string; name: string } }
 export { memberName } from "../subs/memberName";
@@ -26,8 +27,31 @@ export { timeRates, type Rates } from "./jobCosts";
 /** A share in whole percent; nothing (an empty cell, not "—") when there's nothing to divide by. */
 export const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)}%` : "");
 export const hrs = (n: number) => (n > 0 && n < 1 ? `${Math.max(1, Math.round(n * 60))} min` : `${formatNumber(n, n < 10 && n % 1 ? 1 : 0)} h`);
+/** Hours written out in a sentence; English keeps the exact long form the reports have always used ("1 hours"). */
+export const longHours = (n: number) => {
+  if (n > 0 && n < 1) return hrs(n);
+  const count = formatNumber(n, n < 10 && n % 1 ? 1 : 0);
+  return t.locale === "en" ? `${count} hours` : t.plural(n, { one: "{count} hour", other: "{count} hours" }, { count });
+};
 export const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((s, r) => s + (f(r) || 0), 0);
 export const plural = (n: number, one: string, many = `${one}s`) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+
+/** Counted nouns as the reports use them, grouped in the reader's language ("1,234 jobs"). */
+const counted = (n: number) => ({ count: formatNumber(n) });
+export const dayCount = (n: number) => t.plural(n, { one: "{count} day", other: "{count} days" }, counted(n));
+export const invoiceCount = (n: number) => t.plural(n, { one: "{count} invoice", other: "{count} invoices" }, counted(n));
+export const openInvoiceCount = (n: number) => t.plural(n, { one: "{count} open invoice", other: "{count} open invoices" }, counted(n));
+export const paymentCount = (n: number) => t.plural(n, { one: "{count} payment", other: "{count} payments" }, counted(n));
+export const refundCount = (n: number) => t.plural(n, { one: "{count} refund", other: "{count} refunds" }, counted(n));
+export const clientCount = (n: number) => t.plural(n, { one: "{count} client", other: "{count} clients" }, counted(n));
+export const jobCount = (n: number) => t.plural(n, { one: "{count} job", other: "{count} jobs" }, counted(n));
+export const itemCount = (n: number) => t.plural(n, { one: "{count} item", other: "{count} items" }, counted(n));
+export const serviceCount = (n: number) => t.plural(n, { one: "{count} service", other: "{count} services" }, counted(n));
+export const visitCount = (n: number) => t.plural(n, { one: "{count} visit", other: "{count} visits" }, counted(n));
+export const quoteCount = (n: number) => t.plural(n, { one: "{count} quote", other: "{count} quotes" }, counted(n));
+export const requestCount = (n: number) => t.plural(n, { one: "{count} request", other: "{count} requests" }, counted(n));
+export const personCount = (n: number) => t.plural(n, { one: "{count} person", other: "{count} people" }, counted(n));
+export const timedArrivalCount = (n: number) => t.plural(n, { one: "{count} timed arrival", other: "{count} timed arrivals" }, counted(n));
 
 export function useTeam() {
   const session = useSession();
@@ -42,7 +66,7 @@ export function useRangeParams() {
   const tz = session.company.timezone;
   const today = todayIn(tz);
   const presetKey = (PRESETS.find((p) => p.key === params.get("range"))?.key ?? "month") as PresetKey;
-  const range = resolveRange(presetKey, today, tz, { from: params.get("from"), to: params.get("to") }, companyCountry());
+  const range = resolveRange(presetKey, today, tz, { from: params.get("from"), to: params.get("to") }, companyCountry(), getLocale());
   const update = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) v === null ? next.delete(k) : next.set(k, v);
@@ -55,9 +79,23 @@ export type RangeParams = ReturnType<typeof useRangeParams>;
 /** Carries the date range to another page's address: "range=month", or a custom range's dates. */
 export const rangeQuery = (range: Range) => (range.key === "custom" ? `range=custom&from=${range.from}&to=${range.to}` : `range=${range.key}`);
 
+/** The preset names, kept here rather than in core's REPORT_PRESETS: assistants read those in English. */
+export const PRESET_WORDS: Record<PresetKey, string> = {
+  month: msg("This month"),
+  last_month: msg("Last month"),
+  "30d": msg("Last 30 days"),
+  "90d": msg("Last 90 days"),
+  quarter: msg("This quarter"),
+  last_quarter: msg("Last quarter"),
+  year: msg("This year"),
+  last_year: msg("Last year"),
+  custom: msg("Custom"),
+};
+export const presetWords = (key: PresetKey) => t(PRESET_WORDS[key]);
+
 /** The button's words: the preset ("This month"), a whole month, quarter or year ("October 2026"), or "Custom range". */
 const rangeButtonWords = (range: Pick<Range, "key" | "from" | "to">) =>
-  range.key === "custom" ? (calendarWords(range.from, range.to, companyCountry()) ?? "Custom range") : (PRESETS.find((p) => p.key === range.key)?.label ?? range.key);
+  range.key === "custom" ? (calendarWords(range.from, range.to, companyCountry(), getLocale()) ?? t("Custom range")) : presetWords(range.key);
 
 /**
  * A custom range's two date boxes: for dates of the person's own, or once they pick Custom range. A
@@ -70,8 +108,8 @@ const showDates = ({ presetKey, range, params }: RangeParams) => presetKey === "
 function StepRange({ state, by }: { state: RangeParams; by: -1 | 1 }) {
   const { range, today, update } = state;
   const next = stepRange(range, by, today);
-  const words = next && rangeButtonWords(resolveRange(next.key, today, "UTC", next));
-  const name = by < 0 ? `Earlier: ${words}` : next ? `Later: ${words}` : "Later: this range already reaches today";
+  const words = next && rangeButtonWords(resolveRange(next.key, today, "UTC", next, undefined, getLocale()));
+  const name = by < 0 ? t("Earlier: {range}", { range: words }) : next ? t("Later: {range}", { range: words }) : t("Later: this range already reaches today");
   return (
     <Button
       variant="ghost"
@@ -90,10 +128,10 @@ function StepRange({ state, by }: { state: RangeParams; by: -1 | 1 }) {
 export function CustomRange({ state }: { state: RangeParams }) {
   const { range, update } = state;
   return (
-    <div className={styles.custom} role="group" aria-label="Custom range">
-      <input className="input" type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && update({ from: e.target.value })} aria-label="From" />
-      <span>to</span>
-      <input className="input" type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && update({ to: e.target.value })} aria-label="To" />
+    <div className={styles.custom} role="group" aria-label={t("Custom range")}>
+      <input className="input" type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && update({ from: e.target.value })} aria-label={t("From")} />
+      <span>{t("to", { context: "date range" })}</span>
+      <input className="input" type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && update({ to: e.target.value })} aria-label={t("To")} />
     </div>
   );
 }
@@ -106,35 +144,36 @@ export function CustomRange({ state }: { state: RangeParams }) {
 export function RangePicker({ state, dates = true }: { state: RangeParams; dates?: boolean }) {
   const { presetKey, range, update } = state;
   const items: MenuEntry[] = [
-    ...PRESETS.filter((p) => p.key !== "custom").map((p) => ({ label: p.label, checked: presetKey === p.key, onSelect: () => update({ range: p.key, from: null, to: null, dates: null }) })),
+    ...PRESETS.filter((p) => p.key !== "custom").map((p) => ({ label: presetWords(p.key), checked: presetKey === p.key, onSelect: () => update({ range: p.key, from: null, to: null, dates: null }) })),
     { separator: true },
-    { label: "Custom range", checked: presetKey === "custom", onSelect: () => update({ range: "custom", from: range.from, to: range.to, dates: "edit" }) },
+    { label: t("Custom range"), checked: presetKey === "custom", onSelect: () => update({ range: "custom", from: range.from, to: range.to, dates: "edit" }) },
   ];
   const menu = (
     <Menu
       items={items}
-      label={`Date range: ${rangeButtonWords(range)}`}
-      title="Date range"
+      label={t("Date range: {range}", { range: rangeButtonWords(range) })}
+      title={t("Date range")}
       align="end"
       triggerClassName={cx("btn btn-sm", styles.rangeBtn)}
       trigger={<>{rangeButtonWords(range)}<Icon name="chevronDown" size={14} /></>}
     />
   );
   // One hairline group, ‹ the range ⌄ › (Finance and Metrics boards' .rng), on a phone as on a computer.
-  const stepped = <div className={styles.rng} role="group" aria-label="Date range"><StepRange state={state} by={-1} />{menu}<StepRange state={state} by={1} /></div>;
+  const stepped = <div className={styles.rng} role="group" aria-label={t("Date range")}><StepRange state={state} by={-1} />{menu}<StepRange state={state} by={1} /></div>;
   if (!dates || !showDates(state)) return stepped;
   return <div className={styles.picker}><CustomRange state={state} />{stepped}</div>;
 }
 
 /** Two dates in words: "Oct 1 – Oct 20", with the year when it isn't this one ("Jan 2 – Dec 31, 2024"). */
 export function datesWords(from: string, to: string, today: string): string {
-  const year = to.slice(0, 4) !== today.slice(0, 4) || from.slice(0, 4) !== today.slice(0, 4) ? `, ${to.slice(0, 4)}` : "";
-  return `${shortDate(from)}${from !== to ? ` – ${shortDate(to)}` : ""}${year}`;
+  const year = to.slice(0, 4) !== today.slice(0, 4) || from.slice(0, 4) !== today.slice(0, 4) ? to.slice(0, 4) : null;
+  if (from === to) return year ? t("{date}, {year}", { date: shortDate(from), year }) : shortDate(from);
+  return year ? t("{from} – {to}, {year}", { from: shortDate(from), to: shortDate(to), year }) : t("{from} – {to}", { from: shortDate(from), to: shortDate(to) });
 }
 
 /** The range in words: "Oct 1 – Oct 20 · 20 days", with the year when it isn't this one. */
 export function rangeWords(range: Range, today: string): string {
-  return `${datesWords(range.from, range.to, today)} · ${plural(range.days, "day")}`;
+  return t("{dates} · {days}", { dates: datesWords(range.from, range.to, today), days: dayCount(range.days) });
 }
 
 /** Ids that tie a section's tab to its panel. */
@@ -160,13 +199,13 @@ export function RangeHeader<K extends string>({ title, state, tabs, tab, extra, 
   };
   return (
     <>
-      <PageHeader title={title} lede={undated ?? `${rangeWords(range, today)}${compared ? `, compared with ${beforeWords(range.days)}` : ""}`} actions={undated === undefined && <>{extra}<RangePicker state={state} dates={false} /></>}>
+      <PageHeader title={title} lede={undated ?? (compared ? t("{range}, compared with {before}", { range: rangeWords(range, today), before: beforeWords(range.days) }) : rangeWords(range, today))} actions={undated === undefined && <>{extra}<RangePicker state={state} dates={false} /></>}>
         {undated === undefined && showDates(state) && <CustomRange state={state} />}
       </PageHeader>
       <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label={title} onKeyDown={keys}>
-        {tabs.map((t) => (
-          <button key={t.key} id={tabId(t.key)} type="button" role="tab" aria-selected={tab === t.key} aria-controls={PANEL_ID} tabIndex={tab === t.key ? 0 : -1} onClick={() => open(t.key)}>
-            {t.label}
+        {tabs.map((one) => (
+          <button key={one.key} id={tabId(one.key)} type="button" role="tab" aria-selected={tab === one.key} aria-controls={PANEL_ID} tabIndex={tab === one.key ? 0 : -1} onClick={() => open(one.key)}>
+            {t(one.label)}
           </button>
         ))}
       </div>
@@ -200,7 +239,7 @@ export function TabBody<T>({ query, skeleton, children }: { query: Loaded<T>; sk
   if (query.error && !query.data) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data)
     return (
-      <Loading label="Loading figures" className={styles.body}>
+      <Loading label={t("Loading figures")} className={styles.body}>
         {skeleton ?? (
           <>
             <StatsSkeleton count={4} />

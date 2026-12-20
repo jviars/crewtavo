@@ -5,15 +5,17 @@
  * another so fast taps land in order, on the option being looked at), and the team's notes and
  * photos on the quote.
  */
+import { TRASH_DAYS } from "@crewtavo/core/drive";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import type { SnapshotLine } from "@crewtavo/core/estimates";
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, supabase, unwrap } from "@/lib/api";
 import { signedUrls, storedType, uploadFile } from "@/lib/files";
+import { getLocale, t } from "@/lib/i18n";
 import { photoPaths, shownPath } from "@/lib/photoMarkup";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { IN_TRASH } from "../../drive/trash";
 import { undoable } from "@/lib/undo";
 import { TAKEOFF_FIELDS, type TakeoffRow } from "../../paving/data";
 import { sortOptions } from "../../quotes/options";
@@ -35,6 +37,7 @@ import {
   removedLine,
   threadItems,
   withLines,
+  withPresetKeys,
   withSavedLine,
   type RemovedLine,
   type Step,
@@ -88,18 +91,21 @@ function readLine(l: EstimateLine): EstimateLine {
 
 /** The quote with its lines in order, and the roof's newest measurement. */
 export function useEstimateQuote(quoteId: string | null | undefined) {
+  const { company } = useSession();
   return useQuery({
     queryKey: ["estimate", quoteId],
     enabled: Boolean(quoteId),
     queryFn: async (): Promise<EstimateData> => {
       const db = supabase();
-      const [quote, takeoff] = await Promise.all([
+      const [quote, takeoff, services] = await Promise.all([
         db.from("quotes").select(ESTIMATE_QUOTE_FIELDS).eq("id", quoteId!).maybeSingle(),
         db.from("measurements").select(TAKEOFF_FIELDS).eq("quote_id", quoteId!).order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+        db.from("services").select("id, preset_key").eq("company_id", company.id),
       ]);
       const q = unwrap(quote) as unknown as EstimateQuote | null;
-      if (!q) throw new ApiError("That estimate wasn't found. It may have been deleted.", 404, "PGRST116");
-      const lines = (q.lines ?? []).map(readLine).sort((a, b) => a.sort - b.sort);
+      if (!q) throw new ApiError(t("That estimate wasn't found. It may have been deleted."), 404, "PGRST116");
+      const keyRows = unwrap(services) as Array<{ id: string; preset_key: string | null }>;
+      const lines = withPresetKeys((q.lines ?? []).map(readLine), keyRows).sort((a, b) => a.sort - b.sort);
       return {
         quote: {
           ...q,
@@ -113,7 +119,7 @@ export function useEstimateQuote(quoteId: string | null | undefined) {
           total: Number(q.total),
           range_low: amount(q.range_low),
           range_high: amount(q.range_high),
-          range_lines: Array.isArray(q.range_lines) ? q.range_lines : null,
+          range_lines: Array.isArray(q.range_lines) ? withPresetKeys(q.range_lines, keyRows) : null,
           lines,
         },
         takeoff: (unwrap(takeoff) ?? null) as TakeoffRow | null,
@@ -192,7 +198,7 @@ type Edit =
   | { op: "line"; lineId: string; patch: LinePatch; was: EstimateLine }
   | { op: "delete"; lineId: string; was: EstimateLine }
   | { op: "layers"; lineId: string; formula: string; name: string; was: EstimateLine }
-  | { op: "insert"; row: NewLine; serviceId: string | null; putBack?: RemovedLine; pendingId: string | null; followMarkup?: number };
+  | { op: "insert"; row: NewLine; serviceId: string | null; putBack?: RemovedLine; pendingId: string | null; followMarkup?: number; presetKey?: string | null };
 
 /** What apply-measurement says about a line it measured. */
 interface MeasuredLine {
@@ -237,9 +243,11 @@ const NO_SERVICES: ReadonlySet<string> = new Set();
  * A line to show while it's being saved. On an option that isn't the one shown it's unselected, as
  * the database keeps it, so the quote's total doesn't count it.
  */
-const pendingLine = (id: string, row: NewLine, shownOptionId: string | null): EstimateLine => ({
+const pendingLine = (id: string, row: NewLine, shownOptionId: string | null, presetKey?: string | null): EstimateLine => ({
   id,
+  ...(presetKey ? { preset_key: presetKey } : {}),
   option_id: row.option_id,
+  kind: null,
   service_id: row.service_id,
   name: row.name,
   description: row.description,
@@ -311,7 +319,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
   };
   // Only the line that changed: the others keep quantities set by hand in the office.
   const measure = async (lineId: string) => {
-    if (!measurementId) throw new ApiError("Measure the roof first. This line is worked out from it.", 409);
+    if (!measurementId) throw new ApiError(t("Measure the roof first. This line is worked out from it."), 409);
     const result = await api.post<{ lines: MeasuredLine[] }>(`/quotes/${quoteId}/apply-measurement`, { measurement_id: measurementId, line_ids: [lineId] });
     return result.lines.find((l) => l.id === lineId) ?? null;
   };
@@ -337,7 +345,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
         unwrap(await db.from("quote_line_items").update({ formula: e.formula, name: e.name }).eq("id", e.lineId));
         try {
           const measured = await measure(e.lineId);
-          if (!measured || measured.error) throw new ApiError(measured?.error ?? "Couldn't work the tear-off out from the roof. Try again.", 409);
+          if (!measured || measured.error) throw new ApiError(measured?.error ?? t("Couldn't work the tear-off out from the roof. Try again."), 409);
         } catch (error) {
           // Not measured: its name and formula go back too, so it never says two layers and charges one.
           await db.from("quote_line_items").update({ formula: e.was.formula, name: e.was.name }).eq("id", e.lineId);
@@ -370,7 +378,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
       if (e.op === "insert" && saved) {
         // On screen as saved, with its amount from the roof, before its button turns back on: the
         // estimate may not load again until later edits have saved.
-        show((lines) => withSavedLine(lines, measuredInto(pendingLine(saved.id, { ...e.row, unit_price: saved.unit_price }, quote.option_id), saved.measured), e.pendingId));
+        show((lines) => withSavedLine(lines, measuredInto(pendingLine(saved.id, { ...e.row, unit_price: saved.unit_price }, quote.option_id, e.presetKey), saved.measured), e.pendingId));
         if (!e.putBack || added.includes(e.putBack.id)) setAdded((a) => [...a, saved.id]);
       } else if (e.op === "quantity" || e.op === "layers" || e.op === "line") {
         setChanged((c) => (c.includes(e.lineId) ? c : [...c, e.lineId]));
@@ -433,7 +441,7 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     const now = lineNow(line.id) ?? line;
     if (!now.formula || isPendingLine(now)) return;
     if (layers < 1) return remove(now);
-    if (!measurementId) return void toast.error("Measure the roof first. The tear-off is worked out from it.");
+    if (!measurementId) return void toast.error(t("Measure the roof first. The tear-off is worked out from it."));
     const n = Math.min(layers, MAX_LAYERS);
     const was = layersOf(now.formula);
     if (n === was) return;
@@ -455,9 +463,9 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     if (existing && isPendingLine(existing)) return;
     if (existing) {
       if (lineKind(existing) === "count") return setQuantity(existing, round3(Number(existing.quantity) + (quantity && quantity > 0 ? quantity : 1)));
-      return void toast.info(`${service.name} is already on the estimate.`);
+      return void toast.info(t("{name} is already on the estimate.", { name: service.name }));
     }
-    if (service.formula && !measurementId) return void toast.error(`Measure the roof first. ${service.name} is worked out from it.`);
+    if (service.formula && !measurementId) return void toast.error(t("Measure the roof first. {name} is worked out from it.", { name: service.name }));
     if (service.formula && measuring.current.has(service.id)) return;
     const byPrice = service.formula_target === "unit_price";
     const row: NewLine = {
@@ -482,15 +490,15 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     // A count shows at once; a measured line once the roof has measured it.
     const pendingId = service.formula ? null : `pending:${service.id}`;
     if (pendingId) {
-      show((lines) => [...lines, pendingLine(pendingId, row, quote.option_id)]);
+      show((lines) => [...lines, pendingLine(pendingId, row, quote.option_id, service.preset_key)]);
       setAdded((a) => [...a, pendingId]);
     } else {
       measuring.current.add(service.id);
     }
-    run({ op: "insert", row, serviceId: service.id, pendingId, followMarkup: followMarkup !== null && !byPrice ? followMarkup : undefined });
+    run({ op: "insert", row, serviceId: service.id, pendingId, followMarkup: followMarkup !== null && !byPrice ? followMarkup : undefined, presetKey: service.preset_key });
   };
 
-  const putBack = (snapshot: SnapshotLine) => {
+  const putBack = (snapshot: SnapshotLine & { preset_key?: string | null }) => {
     const id = `pending:${snapshot.id}`;
     if (linesNow().some((l) => l.id === id)) return;
     const taken = removed.find((r) => r.id === snapshot.id);
@@ -515,8 +523,8 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
     };
     // It's back on screen at once, as it was.
     setRemoved((r) => r.filter((x) => x.id !== snapshot.id));
-    show((lines) => [...lines, pendingLine(id, row, quote.option_id)].sort((a, b) => a.sort - b.sort));
-    run({ op: "insert", serviceId: null, putBack: back, row, pendingId: id });
+    show((lines) => [...lines, pendingLine(id, row, quote.option_id, snapshot.preset_key)].sort((a, b) => a.sort - b.sort));
+    run({ op: "insert", serviceId: null, putBack: back, row, pendingId: id, presetKey: snapshot.preset_key });
   };
 
   return {
@@ -544,6 +552,8 @@ export function useEstimateEditor({ quote, measurementId, optionId = null, own =
 // ---------------------------------------------------------------------------------------------
 // Notes and photos
 // ---------------------------------------------------------------------------------------------
+
+export const uploadReasonText = (error: Error) => translateError(getLocale(), error.message);
 
 export interface NoteAuthor {
   user_id: string;
@@ -614,7 +624,7 @@ export function useQuoteNotes(quoteId: string | null | undefined) {
         file_name: f.file_name, caption: f.caption, created_at: f.created_at, author_id: f.created_by,
       }));
       const authors: Record<string, NoteAuthor> = {};
-      for (const p of people) authors[p.user_id] = { user_id: p.user_id, name: p.full_name?.trim() || "Someone on your team", color: p.color ?? null, photo: p.avatar_url ?? null };
+      for (const p of people) authors[p.user_id] = { user_id: p.user_id, name: p.full_name?.trim() || t("Someone on your team"), color: p.color ?? null, photo: p.avatar_url ?? null };
       return { clientId: unwrap(quote)?.client_id ?? null, notes, photos, authors, thread: threadItems(notes, photos) };
     },
   });
@@ -663,7 +673,7 @@ export function useNoteActions(quoteId: string) {
           if (error) throw new Error(error.message);
           saved++;
         } catch (error) {
-          toast.error(`${file.name || "That photo"} didn't upload. ${(error as Error).message}`);
+          toast.error(t("{name} didn't upload. {reason}", { name: file.name || t("That photo"), reason: uploadReasonText(error as Error) }));
         } finally {
           setUploading((n) => Math.max(0, n - 1));
           void refresh();
@@ -671,7 +681,7 @@ export function useNoteActions(quoteId: string) {
       }
       return saved;
     },
-    onSuccess: (saved) => saved && toast.success(saved === 1 ? "Photo added" : `${saved} photos added`),
+    onSuccess: (saved) => saved && toast.success(t.plural(saved, { one: "Photo added", other: "{count} photos added" }, { count: saved })),
   });
   // undoable says when these fail, and puts the note or photo back.
   const removeNote = useMutation({
@@ -684,7 +694,7 @@ export function useNoteActions(quoteId: string) {
     meta: { inline: true },
     mutationFn: async (photo: Pick<QuotePhoto, "id" | "path">) => {
       const gone = unwrap(await supabase().from("attachments").delete().eq("id", photo.id).select("id"));
-      if (!gone.length) throw new Error("You can only remove photos you took. Ask the office to remove this one.");
+      if (!gone.length) throw new Error(t("You can only remove photos you took. Ask the office to remove this one."));
     },
     onSettled: refresh,
   });
@@ -693,7 +703,7 @@ export function useNoteActions(quoteId: string) {
   const change = (fn: (data: QuoteNotes) => QuoteNotes) => queryClient.setQueryData<QuoteNotes>(key, (data) => (data ? fn(data) : data));
   const deleteNote = (note: QuoteNote) =>
     undoable({
-      title: "Note deleted",
+      title: t("Note deleted"),
       tone: "quote",
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });
@@ -704,8 +714,8 @@ export function useNoteActions(quoteId: string) {
     });
   const deletePhoto = (photo: QuotePhoto) =>
     undoable({
-      title: "Photo removed",
-      description: IN_TRASH,
+      title: t("Photo removed"),
+      description: t("It's in the Trash for {days} days.", { days: TRASH_DAYS }),
       tone: "quote",
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key });

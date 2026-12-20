@@ -1,12 +1,14 @@
 import { createHmac } from "node:crypto";
-import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, TERMS_VERSION } from "@crewtavo/core";
+import { CURRENCIES, getPreset, greetingName, LEVEL_PERMISSIONS, memberPermissions, presetServiceKey, TERMS_VERSION } from "@crewtavo/core";
+import { forClients, setLanguageChoice, translator } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { decryptJson, encryptJson, hmacSha256Hex, signToken, verifyToken } from "../src/lib/crypto";
 import { z } from "zod";
 import { isEmail, renderEmail } from "../src/lib/email";
-import { friendlyIssue } from "../src/lib/http";
+import { friendlyIssue, isClientPath } from "../src/lib/http";
 import { cronMatches } from "../src/lib/cron";
 import { setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
@@ -131,6 +133,80 @@ describe("routes", () => {
     expect(body.termsVersion).toBe(TERMS_VERSION);
   });
 
+  it("answers validation and sign-in errors in the request's language while people may choose one", async () => {
+    setLanguageChoice(true);
+    try {
+      const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+      const badForm = await request("/api/public/forms/acme/quote", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "Ada", email: "nope", address: { line1: "12 Oak St" } }),
+      });
+      expect(badForm.status).toBe(400);
+      expect(await badForm.json()).toEqual({ error: "El correo electrónico no es válido." });
+
+      const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
+      expect(signedOut.status).toBe(401);
+      expect(await signedOut.json()).toEqual({ error: "Inicia sesión para continuar." });
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("answers a client's request with usted, and the team's with tú, where the lines differ", async () => {
+    setLanguageChoice(true);
+    try {
+      const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+      // The Client Hub's and the booking form's shared "Try again" line has a client's own wording.
+      const notJson = await request("/api/public/forms/acme/quote", { method: "POST", headers, body: "not json" });
+      expect(notJson.status).toBe(400);
+      expect(await notJson.json()).toEqual({ error: "Algo salió mal. Intente de nuevo." });
+      // A field a client's form sends has a Spanish name.
+      const shortPhone = await request("/api/public/forms/acme/quote", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ name: "Ada", phone: "1", address: { line1: "12 Oak St" } }),
+      });
+      expect(await shortPhone.json()).toEqual({ error: "El texto de “teléfono” es demasiado corto." });
+      // A shared guide's page asks a stranger for a code, and answers with usted.
+      const noEmail = await request(`/api/public/guides/${"a".repeat(32)}/code`, { method: "POST", headers, body: JSON.stringify({ email: "nope" }) });
+      expect(noEmail.status).toBe(400);
+      expect(await noEmail.json()).toEqual({ error: "Escriba su correo electrónico, como nombre@ejemplo.com." });
+      // A team member's page for stopping a saved report is not a client's: tú, as the rest of the app.
+      expect(isClientPath("/api/public/report-stop/abc")).toBe(false);
+      expect(isClientPath("/api/hub/abc/tip")).toBe(true);
+      expect(isClientPath("/api/schedule")).toBe(false);
+      // Messages with a number or name in them are read by their shape.
+      expect(translateError("es", "A guide can be shared with up to 50 people, and this one has 48, so 2 more can be added. To reach more, let anyone with the link open it.")).toContain("hasta 50 personas");
+      expect(translateError("es", "ada@ isn't an email address.")).toBe("ada@ no es un correo electrónico.");
+      expect(translateError("es", "2 of these photos aren't marked OK to share, so the client may not have agreed to their photos being shown. Publish again and say so to show them.")).toMatch(/^2 de estas fotos/);
+      expect(translateError("es", "This visit can't be changed online now. Call us at 555-0100.", true)).toBe("Esta visita ya no se puede cambiar en línea. Llámenos al 555-0100.");
+      // The same line off the client routes is the team's.
+      expect(translateError("es", "You don't have permission to do that.")).toBe("No tienes permiso para hacer eso.");
+      expect(translateError("es", "You don't have permission to do that.", true)).toBe("No tiene permiso para hacer eso.");
+      expect(forClients(translator("es"))("Something went wrong on our end. Try again in a moment.")).toBe("Algo salió mal de nuestro lado. Intente de nuevo en un momento.");
+      // A line with no client version, and any line in English, stay as they are.
+      expect(forClients(translator("es"))("Not found")).toBe("No se encontró");
+      expect(forClients(translator("en"))("Something went wrong. Try again.")).toBe("Something went wrong. Try again.");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("answers in English to the same header while people may not choose a language", async () => {
+    const headers = { "Content-Type": "application/json", "X-Crewtavo-Locale": "es" };
+    const badForm = await request("/api/public/forms/acme/quote", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "Ada", email: "nope", address: { line1: "12 Oak St" } }),
+    });
+    expect(badForm.status).toBe(400);
+    expect(await badForm.json()).toEqual({ error: "Enter a valid email address." });
+    const signedOut = await request("/api/website-forms/enabled", { method: "POST", headers, body: "{}" });
+    expect(signedOut.status).toBe(401);
+    expect(await signedOut.json()).toEqual({ error: "Sign in to continue." });
+  });
+
   it("gives the web app Google Drive's file picker only when it's set up", async () => {
     expect((await (await request("/api/config")).json()).googlePicker).toBeNull();
     const google: Env = { ...env, GOOGLE_CLIENT_ID: "123456789012-abc123.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "google-secret-value", GOOGLE_PICKER_API_KEY: "picker-browser-key" };
@@ -188,7 +264,7 @@ describe("routes", () => {
 
   it("runs autopay every 5 minutes, with the outbox that sends its receipts", () => {
     expect(TASKS).toContain("autopay");
-    expect(CRON_TASKS["*/5 * * * *"]).toEqual(["outbox", "reviews", "autopay", "installments"]);
+    expect(CRON_TASKS["*/5 * * * *"]).toEqual(["outbox", "reviews", "autopay", "installments", "meetings"]);
   });
 
   it("rejects expired client links", async () => {
@@ -229,6 +305,35 @@ describe("setting up a business", () => {
     const { rpcs, res } = create("America/Chicago");
     expect((await res).status).toBe(201);
     expect(rpcs.map((r) => r.name)).not.toContain("merge_company_settings");
+  });
+
+  it("keeps the language asked on setup as the owner's and the one the clients' side starts in", async () => {
+    const profiles: unknown[] = [];
+    const rpcs: Array<{ name: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/auth/v1/user") return Response.json({ id: "user-1", aud: "authenticated", role: "authenticated" });
+      if (url.pathname.startsWith("/rest/v1/rpc/")) rpcs.push({ name: url.pathname.slice("/rest/v1/rpc/".length), body: JSON.parse(String(init?.body)) });
+      if (url.pathname === "/rest/v1/profiles" && init?.method === "PATCH") profiles.push({ query: url.search, body: JSON.parse(String(init.body)) });
+      return Response.json(url.pathname === "/rest/v1/rpc/create_company" ? "company-1" : []);
+    });
+    const make = (extra: Record<string, unknown>) =>
+      request("/api/companies", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Acme Lawn", timezone: "America/Chicago", terms_version: TERMS_VERSION, ...extra }) });
+    expect((await make({ usage_reports: true, locale: "es" })).status).toBe(201);
+    // One write of the setup's answers, and the owner's own language on their profile.
+    expect(rpcs.filter((r) => r.name === "merge_company_settings")).toEqual([
+      { name: "merge_company_settings", body: { p_company: "company-1", p_settings: { usage_reports: { enabled: true, asked: true }, locale: "es" } } },
+    ]);
+    expect(profiles).toEqual([{ query: "?user_id=eq.user-1", body: { locale: "es" } }]);
+    // A page that doesn't ask (language choice off) sends none: neither is set.
+    rpcs.length = 0;
+    profiles.length = 0;
+    expect((await make({})).status).toBe(201);
+    expect(rpcs.map((r) => r.name)).not.toContain("merge_company_settings");
+    expect(profiles).toEqual([]);
+    // Only a language the app has.
+    const bad = await make({ locale: "fr" });
+    expect(bad.status).toBe(400);
   });
 
   it("takes a time zone name", async () => {
@@ -370,6 +475,8 @@ describe("setting up a business", () => {
     expect(links).toContainEqual({ company_id: "company-1", template_id: "checklist_templates:Snow and salt route stop", service_id: "services:Snow plowing" });
     expect(links).toContainEqual({ company_id: "company-1", template_id: "checklist_templates:Weekly mow standard", service_id: "services:Weekly mow" });
     expect(links).toHaveLength(getPreset("lawn_exterior").checklists.reduce((n, cl) => n + (cl.services?.length ?? 0), 0));
+    const preset = getPreset("lawn_exterior");
+    expect((sent.services ?? []).map((r: { name: string; preset_key?: string }) => [r.name, r.preset_key])).toEqual(preset.services.map((s) => [s.name, presetServiceKey(s)]));
     // The weather rules name their items by the ids they're made with, so renaming one keeps its rule.
     const made = new Map((sent.services ?? []).map((r: { id: string; name: string }) => [r.name, r.id]));
     const rules = sent.companies?.[0]?.settings.weather_rules as Array<{ applies_to?: string; service_id?: string }>;
@@ -690,6 +797,30 @@ describe("email rendering", () => {
     expect(text).toContain("1 Main St, Radford, VA");
   });
 
+  it("writes the email's own frame in the recipient's language, and stays English until they may choose one", () => {
+    const parts = {
+      companyName: "Acme Lawn",
+      text: "See it here:\n\nhttps://ops.example.com/hub/abc",
+      unsubscribeUrl: "https://ops.example.com/u/unsub",
+      locale: "es" as const,
+    };
+    const hidden = renderEmail(parts);
+    expect(hidden.html).toContain('<html lang="en-US">');
+    expect(hidden.html).toContain(">View online</a>");
+    expect(hidden.text).toContain("Unsubscribe: https://ops.example.com/u/unsub");
+
+    setLanguageChoice(true);
+    try {
+      const spanish = renderEmail(parts);
+      expect(spanish.html).toContain('<html lang="es-US">');
+      expect(spanish.html).toContain(">Ver en línea</a>");
+      expect(spanish.html).toContain(">Cancelar la suscripción</a>");
+      expect(spanish.text).toContain("Cancelar la suscripción: https://ops.example.com/u/unsub");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
   it("sends a campaign's links through tracked ones, showing each as written, and never tracks unsubscribing", () => {
     const tracked = (url: string) => `https://ops.example.com/api/public/c/tok/${url.includes("review") ? 1 : 0}`;
     const { html, text } = renderEmail({
@@ -846,6 +977,23 @@ describe("validation messages", () => {
     expect(issue(z.object({ secret: z.string().min(8, "That looks too short. Copy the whole thing.") }), { secret: "abc" })).toBe("That looks too short. Copy the whole thing.");
     expect(issue(z.object({ config_id: z.string().regex(/^\d+$/) }), { config_id: "abc" })).toBe("Configuration ID doesn't look right.");
     expect(issue(z.object({ due_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use YYYY-MM-DD") }), { due_on: "soon" })).toBe("Due date doesn't look right.");
+  });
+
+  it("speaks the request's language while people may choose one, with the fields it knows translated", () => {
+    setLanguageChoice(true);
+    try {
+      const es = translator("es");
+      expect(friendlyIssue(z.object({ client_id: z.string() }).safeParse({}).error!.issues[0]!, es)).toBe("Falta el campo “cliente”.");
+      expect(friendlyIssue(z.object({ body: z.string().min(1) }).safeParse({ body: "" }).error!.issues[0]!, es)).toBe("Falta el campo “mensaje”.");
+      expect(friendlyIssue(z.object({ email: z.email() }).safeParse({ email: "nope" }).error!.issues[0]!, es)).toBe("El correo electrónico no es válido.");
+      expect(friendlyIssue(z.object({ amount: z.number().min(1) }).safeParse({ amount: 0 }).error!.issues[0]!, es)).toBe("El valor de “monto” es demasiado bajo.");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("stays in English while people may not choose a language, even for a translator asked for Spanish", () => {
+    expect(friendlyIssue(z.object({ client_id: z.string() }).safeParse({}).error!.issues[0]!, translator("es"))).toBe("Client is required.");
   });
 });
 

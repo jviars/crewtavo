@@ -26,6 +26,7 @@ import {
   AddressError, analyticsSettings, checkWebsite, PAGE_VIEWS_PER_ADDRESS, PAGE_VIEWS_PER_SERVER, snippet, trackerScript, underLimit, websiteAddress, websiteOf,
   type WebsiteCheck,
 } from "../services/analytics";
+import { msg } from "@crewtavo/core/i18n";
 
 /** The script and page views, at the top of the address (server.ts sends /v.js and /v here). */
 export const pageViews = new Hono<AppEnv>();
@@ -130,7 +131,7 @@ analytics.post("/analytics/check", requireUser, requireCompany(ADMINS, "apps"), 
   const body = await readJson(c, z.object({ site: z.string().trim().min(3, "Type your website's address, like greenlawn.com.").max(500).optional() }));
   const company = must(await adminClient(c.env).from("companies").select("website, settings").eq("id", c.var.companyId).maybeSingle());
   const address = body.site ?? websiteOf(company);
-  if (!address) throw new HttpError(400, "Type your website's address, like greenlawn.com.");
+  if (!address) throw new HttpError(400, msg("Type your website's address, like greenlawn.com."));
   let site: string;
   try {
     site = websiteAddress(address).href;

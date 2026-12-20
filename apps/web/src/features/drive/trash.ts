@@ -14,11 +14,14 @@ import { TRASH_DAYS } from "@crewtavo/core/drive";
 import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { toast } from "@/lib/toast";
+import { msg, t } from "@/lib/i18n";
 
 export type TrashKind = "file" | "version" | "folder" | "other";
 
 /** What a toast says after something goes to the Trash. */
-export const IN_TRASH = `It's in the Trash for ${TRASH_DAYS} days.`;
+export const IN_TRASH = msg("It's in the Trash for {days} days.");
+/** IN_TRASH with the days in it. */
+export const inTrashWords = () => t(IN_TRASH, { days: TRASH_DAYS });
 /** Where the Trash is (it opens even with Drive not installed). */
 export const TRASH_PATH = "/drive/trash";
 
@@ -49,7 +52,7 @@ export interface Restored {
 }
 
 /** A file that can't go back and isn't copied: whoever may see it downloads it from the Trash. */
-const DOWNLOAD_INSTEAD = "This file can't go back where it was, because that was deleted. Download it from the Trash instead.";
+const DOWNLOAD_INSTEAD = msg("This file can't go back where it was, because that was deleted. Download it from the Trash instead.");
 
 /**
  * Puts something back from the Trash. A file from elsewhere whose record is gone (a photo whose
@@ -72,7 +75,7 @@ export async function restoreTrash(kind: TrashKind, id: string, { copy = true }:
 export async function restoreStored(companyId: string, path: string): Promise<Restored> {
   const items = unwrap(await supabase().rpc("drive_trash", { p_company: companyId })) as unknown as Array<{ kind: string; id: string; path: string | null }>;
   const item = items.find((i) => i.kind === "other" && i.path === path);
-  if (!item) throw new Error("It's not in the Trash any more.");
+  if (!item) throw new Error(t("It's not in the Trash any more."));
   // One that can't go back is refused in the database's words (download it from the Trash instead).
   return restoreTrash("other", item.id);
 }
@@ -116,7 +119,7 @@ export async function deleteForever(items: TrashRef[]): Promise<DeletedForever> 
  */
 export async function emptyTrash(companyId: string, upTo: string): Promise<DeletedForever> {
   const cutoff = new Date(upTo).getTime();
-  if (Number.isNaN(cutoff)) throw new Error("Couldn't tell what's in the Trash. Refresh the page and try again.");
+  if (Number.isNaN(cutoff)) throw new Error(t("Couldn't tell what's in the Trash. Refresh the page and try again."));
   const tried = new Set<string>();
   const done: DeletedForever = { count: 0, removed: 0 };
   try {
@@ -148,28 +151,31 @@ export async function emptyTrash(companyId: string, upTo: string): Promise<Delet
  * (put back by someone, or deleted by the nightly purge or another owner).
  */
 export function deletedForeverToast(r: DeletedForever): { kind: "success" | "info" | "error"; title: string; description?: string } {
-  const items = (n: number) => (n === 1 ? "One item" : `${n} items`);
+  const items = (n: number) => t.plural(n, { one: "One item", other: "{count} items" }, { count: n });
   if (r.error) {
     return {
       kind: "error",
-      title: r.removed ? `${items(r.removed)} deleted forever, then it stopped` : "Couldn't empty the Trash",
-      description: `${errorMessage(r.error)} What's left is still in the Trash.`,
+      title: r.removed ? t("{items} deleted forever, then it stopped", { items: items(r.removed) }) : t("Couldn't empty the Trash"),
+      description: `${errorMessage(r.error)} ${t("What's left is still in the Trash.")}`,
     };
   }
-  if (r.count === 0) return { kind: "info", title: "Nothing to delete", description: "Everything had already left the Trash: put back by someone, or deleted." };
-  if (r.removed >= r.count) return { kind: "success", title: r.count === 1 ? "Deleted forever" : `${r.count} items deleted forever` };
+  if (r.count === 0) return { kind: "info", title: t("Nothing to delete"), description: t("Everything had already left the Trash: put back by someone, or deleted.") };
+  if (r.removed >= r.count) return { kind: "success", title: r.count === 1 ? t("Deleted forever") : t("{count} items deleted forever", { count: r.count }) };
   const gone = r.count - r.removed;
-  if (r.count === 1) return { kind: "info", title: "It wasn't in the Trash any more", description: "Someone put it back, or it was already deleted." };
+  if (r.count === 1) return { kind: "info", title: t("It wasn't in the Trash any more"), description: t("Someone put it back, or it was already deleted.") };
   return {
     kind: "info",
-    title: r.removed ? `${r.removed} of ${r.count} items deleted forever` : "Nothing was deleted",
-    description: `${gone === 1 ? "One was" : `${gone} were`} no longer in the Trash: someone put ${gone === 1 ? "it" : "them"} back, or ${gone === 1 ? "it was" : "they were"} already deleted.`,
+    title: r.removed ? t("{removed} of {count} items deleted forever", { removed: r.removed, count: r.count }) : t("Nothing was deleted"),
+    description:
+      gone === 1
+        ? t("One was no longer in the Trash: someone put it back, or it was already deleted.")
+        : t("{count} were no longer in the Trash: someone put them back, or they were already deleted.", { count: gone }),
   };
 }
 
 /** The toast after something went to the Trash, with Undo to put it straight back. */
 export function undoToast(message: string, kind: TrashKind, id: string, onDone?: () => void) {
-  toast.success(message, { description: IN_TRASH, action: { label: "Undo", onClick: () => void undo(() => restoreTrash(kind, id), onDone) } });
+  toast.success(message, { description: inTrashWords(), action: { label: t("Undo"), onClick: () => void undo(() => restoreTrash(kind, id), onDone) } });
 }
 
 /**
@@ -177,16 +183,16 @@ export function undoToast(message: string, kind: TrashKind, id: string, onDone?:
  * paperwork, an applicant's file), with Undo to put both back.
  */
 export function storedUndoToast(message: string, companyId: string, path: string, onDone?: () => void) {
-  toast.success(message, { description: IN_TRASH, action: { label: "Undo", onClick: () => void undo(() => restoreStored(companyId, path), onDone) } });
+  toast.success(message, { description: inTrashWords(), action: { label: t("Undo"), onClick: () => void undo(() => restoreStored(companyId, path), onDone) } });
 }
 
 async function undo(restore: () => Promise<Restored>, onDone?: () => void) {
   try {
     const { result } = await restore();
     // Only if where it was went in the moments since (Undo is straight after): Drive shows Company files.
-    toast.success("Restored", result === "copied" ? { description: "Where it was is gone, so it's in Company files, under Restored files." } : undefined);
+    toast.success(t("Restored"), result === "copied" ? { description: t("Where it was is gone, so it's in Company files, under Restored files.") } : undefined);
   } catch (error) {
-    toast.error("Couldn't put it back", { description: errorMessage(error) });
+    toast.error(t("Couldn't put it back"), { description: errorMessage(error) });
   } finally {
     onDone?.();
   }

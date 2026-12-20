@@ -13,9 +13,11 @@ import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import styles from "./dispatch.module.css";
+import { t } from "@/lib/i18n";
 
 const STREETS = "https://tiles.openfreemap.org/styles/liberty";
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
+const MAP_FONT = "Noto Sans Regular"; // i18n-ignore
 
 /** The shapes drawn, as one Polygon or a MultiPolygon; null when there are none. */
 function areaOf(features: GeoJSONStoreFeatures[]): ZoneArea | null {
@@ -70,7 +72,7 @@ export default function ZoneMap({ area, color, others, center, onChange }: {
       });
       map.addLayer({ id: "other-zones-fill", type: "fill", source: "other-zones", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
       map.addLayer({ id: "other-zones-line", type: "line", source: "other-zones", paint: { "line-color": ["get", "color"], "line-width": 1.5, "line-dasharray": [2, 2] } });
-      map.addLayer({ id: "other-zones-name", type: "symbol", source: "other-zones", layout: { "text-field": ["get", "name"], "text-size": 12, "text-font": ["Noto Sans Regular"] }, paint: { "text-color": "#3f3f46", "text-halo-color": "#ffffff", "text-halo-width": 1.5 } });
+      map.addLayer({ id: "other-zones-name", type: "symbol", source: "other-zones", layout: { "text-field": ["get", "name"], "text-size": 12, "text-font": [MAP_FONT] }, paint: { "text-color": "#3f3f46", "text-halo-color": "#ffffff", "text-halo-width": 1.5 } });
       const editable = { feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } } };
       const draw = new TerraDraw({
         adapter: new TerraDrawMapLibreGLAdapter({ map, coordinatePrecision: 9 }),
@@ -119,18 +121,18 @@ export default function ZoneMap({ area, color, others, center, onChange }: {
     live.current(null);
   };
 
-  if (failed) return <p className="muted">This browser can't show the map (WebGL is turned off or not supported). List the zone's zip codes instead.</p>;
+  if (failed) return <p className="muted">{t("This browser can't show the map (WebGL is turned off or not supported). List the zone's zip codes instead.")}</p>;
   return (
     <div className={styles.mapWrap}>
       <div className={styles.mapTools}>
-        <div className="segmented" role="group" aria-label="Map tool">
-          <button type="button" aria-pressed={mode === "polygon"} onClick={() => pick("polygon")}>Draw</button>
-          <button type="button" aria-pressed={mode === "select"} onClick={() => pick("select")} disabled={!count}>Move or reshape</button>
+        <div className="segmented" role="group" aria-label={t("Map tool")}>
+          <button type="button" aria-pressed={mode === "polygon"} onClick={() => pick("polygon")}>{t("Draw")}</button>
+          <button type="button" aria-pressed={mode === "select"} onClick={() => pick("select")} disabled={!count}>{t("Move or reshape")}</button>
         </div>
-        <span className="muted small">{mode === "polygon" ? "Click around the area, and click the first point again to close it." : "Drag a shape or its corners."}</span>
-        {count > 0 && <Button size="sm" variant="ghost" icon="trash" onClick={clear}>Clear</Button>}
+        <span className="muted small">{mode === "polygon" ? t("Click around the area, and click the first point again to close it.") : t("Drag a shape or its corners.")}</span>
+        {count > 0 && <Button size="sm" variant="ghost" icon="trash" onClick={clear}>{t("Clear")}</Button>}
       </div>
-      <div ref={el} className={styles.map} role="region" aria-label="Map to draw the zone on" />
+      <div ref={el} className={styles.map} role="region" aria-label={t("Map to draw the zone on")} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import type { ChatChange } from "@crewtavo/core/assistantChat";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTavoSettings } from "@/features/assistant/data";
+import { changeWords, detailName, detailValue, stepWords, summaryWords } from "@/features/assistant/changeWords";
 import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { getLocale, t } from "@/lib/i18n";
@@ -65,7 +66,8 @@ export function TavoStatus({ message, tavo, asker, said }: { message: ChatMessag
 
   if (stale) return <p className={s.tavoNote}>{t("Tavo stopped before it finished.")}</p>;
   if (tavo.state === "working") {
-    const step = tavo.steps.at(-1)?.label;
+    const last = tavo.steps.at(-1);
+    const step = last ? stepWords(last) : undefined;
     return (
       <div className={s.tavoWorking}>
         <p className={a.working} role="status">
@@ -100,7 +102,7 @@ function Waiting({ tavo, asker }: { tavo: ChatTavo; asker: string }) {
         {waiting.map((c, i) => (
           <li key={i}>
             <Icon name="alertCircle" size={14} />
-            {c.label}
+            {changeWords(c)}
           </li>
         ))}
       </ul>
@@ -116,7 +118,7 @@ function Ended({ tavo }: { tavo: ChatTavo }) {
       {tavo.changes.map((c, i) => (
         <li key={i} data-state={c.state}>
           <Icon name={c.state === "done" ? "check" : c.state === "skipped" ? "x" : "alertCircle"} size={14} />
-          {c.state === "skipped" ? t("Skipped: {change}", { change: c.label }) : c.state === "failed" ? t("Didn't work: {change}", { change: c.label }) : c.label}
+          {c.state === "skipped" ? t("Skipped: {change}", { change: changeWords(c) }) : c.state === "failed" ? t("Didn't work: {change}", { change: changeWords(c) }) : changeWords(c)}
         </li>
       ))}
     </ul>
@@ -158,20 +160,20 @@ function TavoApproval({ message, tavo }: { message: ChatMessage; tavo: ChatTavo 
       {changes.map((change) => (
         <div key={change.id} className={a.change}>
           {several ? (
-            <input type="checkbox" className={a.changeCheck} checked={chosen.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {change}", { change: change.label })} />
+            <input type="checkbox" className={a.changeCheck} checked={chosen.has(change.id)} onChange={() => flip(change.id)} aria-label={t("Make this change: {change}", { change: changeWords(change) })} />
           ) : (
             <span className={a.changeIcon}><Icon name={changeIcon(change.tool)} size={16} /></span>
           )}
           <div className={a.changeBody}>
-            <div className={a.changeTitle}>{change.label}</div>
+            <div className={a.changeTitle}>{changeWords(change)}</div>
             {/* Its own words for the change; what will happen is the title and the lines under it, which Crewtavo wrote. */}
-            {change.summary && <div className={a.changeSummary}>“{change.summary}”</div>}
+            {change.summary && <div className={a.changeSummary}>“{summaryWords(change)}”</div>}
             {change.details.length > 0 && (
               <dl className={a.lines}>
                 {change.details.map(([key, value]) => (
                   <div key={key} className={a.line} data-long={value.length > 80 || undefined}>
-                    <dt>{key}</dt>
-                    <dd>{value}</dd>
+                    <dt>{detailName(key)}</dt>
+                    <dd>{detailValue(key, value)}</dd>
                   </div>
                 ))}
               </dl>

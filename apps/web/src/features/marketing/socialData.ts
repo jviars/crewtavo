@@ -11,6 +11,8 @@ import { signedUrls } from "@/lib/files";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { dateLocale } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 
 export type Source = "photos" | "review" | "text";
 
@@ -100,8 +102,8 @@ const PICKED_WORDS: Record<PickedProblem, string> = {
 export function pickedNote(problems: readonly PickedProblem[]): string | null {
   if (!problems.length) return null;
   const kinds = [...new Set(problems)];
-  const why = kinds.length === 1 ? PICKED_WORDS[kinds[0]!] : "they can't be posted anymore";
-  return `${problems.length === 1 ? "1 photo was" : `${problems.length} photos were`} taken out: ${why}.`;
+  const why = kinds.length === 1 ? t(PICKED_WORDS[kinds[0]!]) : t("they can't be posted anymore");
+  return t.plural(problems.length, { one: "{count} photo was taken out: {why}.", other: "{count} photos were taken out: {why}." }, { count: problems.length, why });
 }
 
 /** "Oct 30": the day of a photo's visit as written (a date, never moved by a time zone), or the day it was added in the company's time zone. */
@@ -210,18 +212,18 @@ export interface Choice {
 /** Each network a post can choose, and why one can't be. Instagram needs a picture. */
 export function networkChoices(state: SocialState, source: Source): Choice[] {
   const { facebook, instagram, google } = state.networks;
-  const metaReason = facebook.problem === "signin" ? "Reconnect Facebook & Instagram in Apps." : facebook.problem === "pick" ? "Pick your Page in Apps." : "Facebook & Instagram isn't connected.";
+  const metaReason = facebook.problem === "signin" ? t("Reconnect Facebook & Instagram in Apps.") : facebook.problem === "pick" ? t("Pick your Page in Apps.") : t("Facebook & Instagram isn't connected.");
   const facebookReason = !facebook.connected ? metaReason : facebook.missing.length ? missingPermissionWords("facebook", facebook.missing) : null;
   const instagramReason = source === "text"
-    ? "Instagram needs a photo."
+    ? t("Instagram needs a photo.")
     : instagram.connected ? (instagram.missing.length ? missingPermissionWords("instagram", instagram.missing) : null)
-    : instagram.problem === "not_linked" ? "Your Instagram account isn't linked to your Page."
-    : instagram.problem === "off" ? "Instagram is off for your Page in Apps."
+    : instagram.problem === "not_linked" ? t("Your Instagram account isn't linked to your Page.")
+    : instagram.problem === "off" ? t("Instagram is off for your Page in Apps.")
     : metaReason;
   return [
     { network: "facebook", label: NETWORK_NAMES.facebook, enabled: !facebookReason, reason: facebookReason },
     { network: "instagram", label: NETWORK_NAMES.instagram, enabled: !instagramReason, reason: instagramReason },
-    { network: "google", label: NETWORK_NAMES.google, enabled: google.ready, reason: google.ready ? null : (google.message ?? "Google Business Profile isn't connected.") },
+    { network: "google", label: NETWORK_NAMES.google, enabled: google.ready, reason: google.ready ? null : (google.message ? translateError(t.locale, google.message) : t("Google Business Profile isn't connected.")) },
   ];
 }
 
@@ -229,21 +231,21 @@ const dateWords = (at: Date, timeZone: string) => at.toLocaleDateString(dateLoca
 
 /** "Posts Nov 2 at 10 AM", "Posted Nov 1", "Not scheduled": in the company's time zone, as an automatic post's notification says it. */
 export function whenWords(post: Pick<SocialPost, "status" | "scheduled_for" | "finished_at" | "cancelled_at" | "created_at">, timeZone: string, now = new Date()): string {
-  if (post.status === "draft") return "Not scheduled";
-  if (post.status === "posting") return "Posting now";
-  if (post.status === "scheduled" && post.scheduled_for) return `Posts ${autoPostWhen(new Date(post.scheduled_for), timeZone, now, companyCountry())}`;
+  if (post.status === "draft") return t("Not scheduled");
+  if (post.status === "posting") return t("Posting now");
+  if (post.status === "scheduled" && post.scheduled_for) return t("Posts {when}", { when: autoPostWhen(new Date(post.scheduled_for), timeZone, now, companyCountry()) });
   const at = new Date(post.cancelled_at ?? post.finished_at ?? post.scheduled_for ?? post.created_at);
-  if (post.status === "cancelled") return `Cancelled ${dateWords(at, timeZone)}`;
-  if (post.status === "posted" || post.status === "partly_posted") return `Posted ${dateWords(at, timeZone)}`;
-  return `Tried ${dateWords(at, timeZone)}`;
+  if (post.status === "cancelled") return t("Cancelled {when}", { when: dateWords(at, timeZone) });
+  if (post.status === "posted" || post.status === "partly_posted") return t("Posted {when}", { when: dateWords(at, timeZone) });
+  return t("Tried {when}", { when: dateWords(at, timeZone) });
 }
 
 /** What a post is, in a few words: a review's by who wrote it, so automatic posts with the same caption are told apart. */
 export function sourceWords(post: Pick<SocialPost, "source" | "attachment_ids"> & { review?: SocialPost["review"] }): string {
-  if (post.source === "review") return post.review ? `Review from ${post.review.name ?? "a Google user"}` : "A Google review";
-  if (post.source === "text") return "Words alone";
+  if (post.source === "review") return post.review ? t("Review from {name}", { name: post.review.name ?? t("a Google user") }) : t("A Google review");
+  if (post.source === "text") return t("Words alone");
   const n = post.attachment_ids.length;
-  return n === 1 ? "1 photo" : `${n} photos`;
+  return t.plural(n, { one: "{count} photo", other: "{count} photos" });
 }
 
 /** A post's status and where it goes, in the glossary's words. */
@@ -253,17 +255,17 @@ export function postSummary(post: Pick<SocialPost, "status" | "networks">): { la
 
 /** Where to look for a post that may have gone, and the button that says it's there. */
 export const CHECK_WORDS: Record<Network, { look: string; there: string }> = {
-  facebook: { look: "May have posted. Check your Page.", there: "It's on the Page" },
-  instagram: { look: "May have posted. Check your Instagram account.", there: "It's on Instagram" },
-  google: { look: "May have posted. Check your Business Profile.", there: "It's on the profile" },
+  facebook: { look: msg("May have posted. Check your Page."), there: msg("It's on the Page") },
+  instagram: { look: msg("May have posted. Check your Instagram account."), there: msg("It's on Instagram") },
+  google: { look: msg("May have posted. Check your Business Profile."), there: msg("It's on the profile") },
 };
 
 /** One network's line on a post: its pill and what to say. */
 export function networkLine(n: Pick<NetworkResult, "network" | "status" | "error" | "permalink">): { label: string; text: string | null } {
   const label = statusText("network", n.status);
   const name = NETWORK_NAMES[n.network];
-  if (n.status === "posted") return { label, text: n.permalink ? `View on ${name}` : `On ${name}` };
-  if (n.status === "unknown") return { label, text: CHECK_WORDS[n.network].look };
+  if (n.status === "posted") return { label, text: n.permalink ? t("View on {name}", { name }) : t("On {name}", { name }) };
+  if (n.status === "unknown") return { label, text: t(CHECK_WORDS[n.network].look) };
   if (n.status === "failed" || n.status === "skipped" || n.status === "retry") return { label, text: n.error };
   return { label, text: null };
 }
@@ -312,9 +314,11 @@ export function effectiveNetworks(wanted: readonly Network[], choices: readonly 
  * see it (not "only you": office staff posting aren't usually on it).
  */
 export function postNowWords(networks: readonly Network[], notLive: boolean): string {
-  if (!notLive) return `This posts publicly on ${networkWords(networks)}.`;
+  if (!notLive) return t("This posts publicly on {networks}.", { networks: networkWords(networks) });
   const meta = networks.filter((n) => n !== "google");
-  const hidden = "it stays hidden from the public until your Meta app is Live: only people with a role on your Meta app can see it.";
-  if (!networks.includes("google")) return `This posts to ${networkWords(meta)}, where ${hidden}`;
-  return meta.length ? `This posts publicly on ${networkWords(["google"])}. On ${networkWords(meta)} ${hidden}` : `This posts publicly on ${networkWords(["google"])}.`;
+  if (!networks.includes("google")) {
+    return t("This posts to {networks}, where it stays hidden from the public until your Meta app is Live: only people with a role on your Meta app can see it.", { networks: networkWords(meta) });
+  }
+  if (!meta.length) return t("This posts publicly on {networks}.", { networks: networkWords(["google"]) });
+  return t("This posts publicly on {google}. On {networks} it stays hidden from the public until your Meta app is Live: only people with a role on your Meta app can see it.", { google: networkWords(["google"]), networks: networkWords(meta) });
 }

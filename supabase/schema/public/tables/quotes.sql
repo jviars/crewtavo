@@ -88,7 +88,7 @@ COMMENT ON COLUMN public.quotes.range_low IS 'The low end of the price range the
 
 COMMENT ON COLUMN public.quotes.range_accepted_at IS 'When the client said yes to the range and asked for a visit.';
 
-COMMENT ON COLUMN public.quotes.range_lines IS 'The lines the range was made from: [{id, service_id, name, quantity, unit, unit_price, unit_cost, taxable, formula, total}].';
+COMMENT ON COLUMN public.quotes.range_lines IS 'The lines the range was made from: [{id, service_id, kind, name, quantity, unit, unit_price, unit_cost, taxable, formula, total}].';
 
 COMMENT ON COLUMN public.quotes.priced_on_site_at IS 'When the salesperson set the exact price on site.';
 

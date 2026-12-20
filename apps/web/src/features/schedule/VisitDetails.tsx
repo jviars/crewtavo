@@ -20,9 +20,11 @@ import { supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addressLine, dateLocale, formatTime } from "@/lib/format";
 import { visitPlace } from "@/lib/maps";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitNotesText, visitTitleText } from "@/lib/visitText";
 import { useVisitExtraScope } from "../field/FieldExtras";
 import { usePendingChanges } from "./changeRequests";
 import { lengthLabel } from "./VisitDialog";
+import { weatherRisksText } from "../paving/weatherText";
 import { msg, t } from "@/lib/i18n";
 
 const day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
@@ -86,7 +88,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
   const names = (people.data ?? []).map((p) => p.full_name).filter(Boolean);
 
   return (
-    <Dialog open onClose={onClose} title={v?.title ?? t("Visit")} description={v?.job ? <>{t("Job #{number}", { number: v.job.number })}{client ? ` · ${client.display_name}` : ""}</> : client?.display_name} className="visit-sheet">
+    <Dialog open onClose={onClose} title={v?.title ? visitTitleText(v.title) : t("Visit")} description={v?.job ? <>{t("Job #{number}", { number: v.job.number })}{client ? ` · ${client.display_name}` : ""}</> : client?.display_name} className="visit-sheet">
       <div className="dialog-body">
         {visit.error && <ErrorState error={visit.error} onRetry={() => visit.refetch()} />}
         {visit.isPending && (
@@ -171,7 +173,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
               {v.hold_reason && (
                 <>
                   <Icon name="cloud" size={16} />
-                  <div className="visit-warn">{t("Weather: {reason}", { reason: v.hold_reason })}</div>
+                  <div className="visit-warn">{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>
                 </>
               )}
 
@@ -179,7 +181,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
                 <>
                   <Icon name="note" size={16} />
                   <div className="stack-sm">
-                    {v.notes && <span className="pre-wrap">{v.notes}</span>}
+                    {v.notes && <span className="pre-wrap">{visitNotesText(v.notes)}</span>}
                     {v.job?.instructions && <Note className="muted" text={v.job.instructions} />}
                     {!v.job && v.request?.details && <span className="pre-wrap muted">{v.request.details}</span>}
                   </div>
@@ -210,7 +212,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
               {showcases && v.job && v.status === "completed" && (
                 <Menu
                   label={t("More actions")}
-                  title={v.title}
+                  title={visitTitleText(v.title)}
                   triggerClassName="btn btn-icon visit-more"
                   // A tile with its word on a phone, like the ways to reach it beside it; just the dots on a computer.
                   trigger={<><Icon name="more" size={18} /><span className="visit-more-text" aria-hidden="true">{t("More")}</span></>}

@@ -28,13 +28,14 @@ import { PaymentsTab } from "./PaymentsTab";
 import { ProfitTab } from "./ProfitTab";
 import { bucketize, bucketizeShifted, bucketsFor, shortDate, type Range } from "./range";
 import { ServicesTab } from "./ServicesTab";
-import { both, datesWords, plural, RangeHeader, rangeQuery, sum, TabBody, TabPanel, useRangeParams } from "./shared";
+import { both, clientCount, datesWords, invoiceCount, openInvoiceCount, paymentCount, dayCount, RangeHeader, rangeQuery, sum, TabBody, TabPanel, useRangeParams } from "./shared";
+import { msg, t } from "@/lib/i18n";
 
 const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "payments", label: "Payments" },
-  { key: "profit", label: "Profit" },
-  { key: "services", label: "Services" },
+  { key: "overview", label: msg("Overview") },
+  { key: "payments", label: msg("Payments") },
+  { key: "profit", label: msg("Profit") },
+  { key: "services", label: msg("Services") },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 type OpenTab = (tab: TabKey) => void;
@@ -43,9 +44,9 @@ const METRICS_TABS = ["sales", "work", "team", "clients"];
 
 /** When a deposit lands or landed, mid-sentence: "today", "tomorrow", "yesterday", or "Mon, Nov 24" (with the year from another one). */
 const bankDay = (day: string, today: string) => {
-  if (day === today) return "today";
-  if (day === addDays(today, 1)) return "tomorrow";
-  if (day === addDays(today, -1)) return "yesterday";
+  if (day === today) return t("today");
+  if (day === addDays(today, 1)) return t("tomorrow");
+  if (day === addDays(today, -1)) return t("yesterday");
   return new Date(`${day}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric", year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
 };
 const monthName = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", timeZone: "UTC" });
@@ -57,7 +58,7 @@ export function FinancePage() {
   // Payments was called Money; old links still open it.
   const asked = params.get("tab") === "money" ? "payments" : params.get("tab");
   if (asked && METRICS_TABS.includes(asked)) return <Navigate to={`/metrics?${params}`} replace />;
-  if (!hasRole(session, "admin", "office") || !can(session, "reports") || !can(session, "invoices")) return <NoAccess title="Finance" />;
+  if (!hasRole(session, "admin", "office") || !can(session, "reports") || !can(session, "invoices")) return <NoAccess title={t("Finance")} />;
   const tab = (TABS.find((t) => t.key === asked)?.key ?? "overview") as TabKey;
   const openTab: OpenTab = (t) => {
     update({ tab: t === "overview" ? null : t });
@@ -65,7 +66,7 @@ export function FinancePage() {
   };
   return (
     <>
-      <RangeHeader title="Finance" state={state} tabs={TABS} tab={tab} compared />
+      <RangeHeader title={t("Finance")} state={state} tabs={TABS} tab={tab} compared />
       <TabPanel tab={tab}>
         {tab === "overview" && <Overview range={range} openTab={openTab} />}
         {tab === "payments" && <PaymentsTab range={range} />}
@@ -79,19 +80,19 @@ export function FinancePage() {
 /* ------------------------------------------------------------------ Overview */
 
 const FIGURES = {
-  collected: { label: "Collected", chart: "Collected so far", info: "Payments received, less refunds. Tips aren't included." },
-  net: { label: "Net after fees", chart: "Net after fees so far", info: "Collected, less card and bank processing fees: roughly what reaches your bank." },
-  invoiced: { label: "Invoiced", chart: "Invoiced so far", info: "Invoices issued, not counting drafts or voided invoices." },
+  collected: { label: msg("Collected"), chart: msg("Collected so far"), info: msg("Payments received, less refunds. Tips aren't included.") },
+  net: { label: msg("Net after fees"), chart: msg("Net after fees so far"), info: msg("Collected, less card and bank processing fees: roughly what reaches your bank.") },
+  invoiced: { label: msg("Invoiced"), chart: msg("Invoiced so far"), info: msg("Invoices issued, not counting drafts or voided invoices.") },
 } as const;
 type Figure = keyof typeof FIGURES;
 
 /** Unpaid invoices by how late: grey not yet due, then amber, orange, dark red and red. */
 const AGING: Record<string, { label?: string; color: string; tone?: Share["tone"] }> = {
-  current: { label: "Not due yet", color: "var(--border-strong)" },
-  "30": { color: "var(--late1)", tone: "late1" },
-  "60": { color: "var(--late2)", tone: "late2" },
-  "90": { color: "var(--late4)", tone: "late4" },
-  "90+": { color: "var(--late3)", tone: "late3" },
+  current: { label: msg("Not due yet"), color: "var(--border-strong)" },
+  "30": { label: msg("1–30 days late"), color: "var(--late1)", tone: "late1" },
+  "60": { label: msg("31–60 days late"), color: "var(--late2)", tone: "late2" },
+  "90": { label: msg("61–90 days late"), color: "var(--late4)", tone: "late4" },
+  "90+": { label: msg("Over 90 days late"), color: "var(--late3)", tone: "late3" },
 };
 
 function Overview({ range, openTab }: { range: Range; openTab: OpenTab }) {
@@ -161,14 +162,14 @@ function Overview({ range, openTab }: { range: Range; openTab: OpenTab }) {
           payers.set(x.client.id, row);
         }
         const top = [...payers.values()].filter((c) => c.paid > 0).sort((a, b) => b.paid - a.paid).slice(0, 5);
-        const aging: Share[] = agingBuckets(d.open, today).map((b) => ({ key: b.key, label: AGING[b.key]?.label ?? b.label, count: b.count, value: b.amount, color: AGING[b.key]?.color ?? "var(--border-strong)", tone: AGING[b.key]?.tone }));
+        const aging: Share[] = agingBuckets(d.open, today).map((b) => ({ key: b.key, label: t(AGING[b.key]?.label ?? b.label), count: b.count, value: b.amount, color: AGING[b.key]?.color ?? "var(--border-strong)", tone: AGING[b.key]?.tone }));
         const now = totals[figure].now;
         const words =
           figure === "collected"
             ? collectedWords({ payments: received.length, refunds: refunds.length, top: methods[0] && !methods[0].aside && paidIn ? { method: methods[0].key, share: methods[0].value / paidIn } : null, wait: avgWait })
             : figure === "net"
-              ? `after ${formatMoneyCents(fees)} in card and bank fees, from ${formatMoney(totals.collected.now)} collected.`
-              : `on ${plural(invoicedNow.length, "invoice")}, paid or not.`;
+              ? t("after {fees} in card and bank fees, from {collected} collected.", { fees: formatMoneyCents(fees), collected: formatMoney(totals.collected.now) })
+              : t("on {invoices}, paid or not.", { invoices: invoiceCount(invoicedNow.length) });
         // The running totals, a point at the end of each bucket; this period's stop at today.
         let a = 0;
         let b = 0;
@@ -182,79 +183,79 @@ function Overview({ range, openTab }: { range: Range; openTab: OpenTab }) {
         return (
           <div className={p.fx}>
             <div className={p.lead}>
-              <section className={p.leadMain} aria-label={FIGURES[figure].label}>
+              <section className={p.leadMain} aria-label={t(FIGURES[figure].label)}>
                 <div className={p.leadTop}>
-                  <div className="segmented" role="group" aria-label="Figure to show">
+                  <div className="segmented" role="group" aria-label={t("Figure to show")}>
                     {(Object.keys(FIGURES) as Figure[]).map((k) => (
-                      <button key={k} type="button" aria-pressed={figure === k} title={FIGURES[k].info} onClick={() => setFigure(k)}>{FIGURES[k].label}</button>
+                      <button key={k} type="button" aria-pressed={figure === k} title={t(FIGURES[k].info)} onClick={() => setFigure(k)}>{t(FIGURES[k].label)}</button>
                     ))}
                   </div>
                   <div className={p.hero}>
                     <span className={p.heroValue}>{formatMoney(now)}</span>
-                    <Delta now={now} before={totals[figure].before} words={`on ${before}`} />
+                    <Delta now={now} before={totals[figure].before} period={before} />
                   </div>
                   <p className={p.words}>{words}</p>
                 </div>
-                <Part title={FIGURES[figure].chart} note={`a running total, against ${before}`}>
+                <Part title={t(FIGURES[figure].chart)} note={t("a running total, against {before}", { before })}>
                   <RunningChart
                     key={figure}
                     points={points}
                     dates={ticks}
-                    label={`${FIGURES[figure].chart}: ${formatMoney(now)} in ${datesWords(range.from, range.to, today)}, against ${formatMoney(totals[figure].before)} in ${before}, ${datesWords(prev.from, prev.to, today)}`}
-                    nowWord={range.days === 1 ? "This day" : `These ${formatNumber(range.days)} days`}
+                    label={t("{chart}: {nowAmount} in {currentDates}, against {beforeAmount} in {before}, {beforeDates}", { chart: t(FIGURES[figure].chart), nowAmount: formatMoney(now), currentDates: datesWords(range.from, range.to, today), beforeAmount: formatMoney(totals[figure].before), before, beforeDates: datesWords(prev.from, prev.to, today) })}
+                    nowWord={range.days === 1 ? t("This day") : t.plural(range.days, { one: "These {count} days", other: "These {count} days" }, { count: formatNumber(range.days) })}
                     beforeWord={before.charAt(0).toUpperCase() + before.slice(1)}
                     tick={formatMoneyCompact}
                   />
                 </Part>
               </section>
-              <aside className={p.side} aria-label="What you're owed">
-                <SideFigure label="Owed to you" value={formatMoney(owed)} note={<>{plural(d.open.length, "open invoice")} · <Link className={p.link} to="/invoices">View</Link></>} />
+              <aside className={p.side} aria-label={t("What you're owed")}>
+                <SideFigure label={t("Owed to you")} value={formatMoney(owed)} note={<>{openInvoiceCount(d.open.length)} · <Link className={p.link} to="/invoices">{t("View")}</Link></>} />
                 <SideFigure
-                  label="Past due"
+                  label={t("Past due")}
                   value={formatMoney(sum(late, (i) => Number(i.balance_due)))}
                   tone={late.length ? "danger" : undefined}
-                  note={late.length ? <>{plural(late.length, "invoice")}, the oldest {plural(oldest, "day")} late · <Link className={p.link} to="/invoices?status=overdue">View</Link></> : "Nothing late"}
+                  note={late.length ? <>{t("{invoices}, the oldest {days} late", { invoices: invoiceCount(late.length), days: dayCount(oldest) })} · <Link className={p.link} to="/invoices?status=overdue">{t("View")}</Link></> : t("Nothing late")}
                 />
                 {coming.length > 0 ? (
-                  <SideFigure label="On the way to your bank" value={formatMoney(sum(coming, (x) => Number(x.amount)))} note={<>Arrives {bankDay(coming.map((x) => x.arrival_on).sort()[0]!, today)} · <Link className={p.link} to="/payouts">Deposits</Link></>} />
+                  <SideFigure label={t("On the way to your bank")} value={formatMoney(sum(coming, (x) => Number(x.amount)))} note={<>{t("Arrives {day}", { day: bankDay(coming.map((x) => x.arrival_on).sort()[0]!, today) })} · <Link className={p.link} to="/payouts">{t("Deposits")}</Link></>} />
                 ) : deposited ? (
-                  <SideFigure label="Last deposit" value={formatMoney(Number(deposited.amount))} note={<>Deposited {bankDay(deposited.arrival_on, today)} · <Link className={p.link} to="/payouts">Deposits</Link></>} />
+                  <SideFigure label={t("Last deposit")} value={formatMoney(Number(deposited.amount))} note={<>{t("Deposited {day}", { day: bankDay(deposited.arrival_on, today) })} · <Link className={p.link} to="/payouts">{t("Deposits")}</Link></>} />
                 ) : null}
                 <RevenueGoal />
               </aside>
             </div>
 
             <div className={p.three}>
-              <Part title="How it was paid" count={received.length ? plural(received.length, "payment") : undefined}>
-                <SplitRows parts={methods} label="Payments by how they were paid" empty="No payments in this period" />
+              <Part title={t("How it was paid")} count={received.length ? paymentCount(received.length) : undefined}>
+                <SplitRows parts={methods} label={t("Payments by how they were paid")} empty={t("No payments in this period")} />
               </Part>
-              <Part title="Unpaid invoices" count={formatMoney(owed)}>
-                <SplitRows parts={aging} shares={false} label="Unpaid invoices by how late they are" />
+              <Part title={t("Unpaid invoices")} count={formatMoney(owed)}>
+                <SplitRows parts={aging} shares={false} label={t("Unpaid invoices by how late they are")} />
               </Part>
-              <Part title="Time to get paid" count={avgWait === null ? undefined : `${plural(Math.round(avgWait), "day")} on average`}>
-                {waits.length ? <ShareColumns groups={waitGroups(waits)} label="Invoice payments by how long they took" /> : <p className={p.empty}>No invoice payments in this period</p>}
+              <Part title={t("Time to get paid")} count={avgWait === null ? undefined : t("{days} on average", { days: dayCount(Math.round(avgWait)) })}>
+                {waits.length ? <ShareColumns groups={waitGroups(waits)} label={t("Invoice payments by how long they took")} /> : <p className={p.empty}>{t("No invoice payments in this period")}</p>}
                 <div className={p.also}>
-                  <Link to={`/metrics?tab=sales&${rangeQuery(range)}`}>Quotes won</Link>
-                  <span>{quotesNow.length ? <><b>{formatNumber(wonNow.length)} of {formatNumber(quotesNow.length)}</b> · {Math.round((wonNow.length / quotesNow.length) * 100)}%</> : "None sent"}</span>
+                  <Link to={`/metrics?tab=sales&${rangeQuery(range)}`}>{t("Quotes won")}</Link>
+                  <span>{quotesNow.length ? <><b>{t("{won} of {sent}", { won: formatNumber(wonNow.length), sent: formatNumber(quotesNow.length) })}</b> · {Math.round((wonNow.length / quotesNow.length) * 100)}%</> : t("None sent")}</span>
                 </div>
               </Part>
             </div>
 
             <div className={p.pair}>
-              <Part title="Past due" count={late.length || undefined} action={late.length > 0 && <span className={p.remind}><RemindAllButton ids={late.map((i) => i.id)} /></span>}>
+              <Part title={t("Past due")} count={late.length || undefined} action={late.length > 0 && <span className={p.remind}><RemindAllButton ids={late.map((i) => i.id)} /></span>}>
                 {late.length ? (
                   <>
-                    <ul className={cx("rel", p.list)} aria-label="Past due invoices, oldest first">
+                    <ul className={cx("rel", p.list)} aria-label={t("Past due invoices, oldest first")}>
                       {late.slice(0, 7).map((i) => {
                         const n = daysBetween(i.due_on!, today);
                         return (
                           <li key={i.id} className={p.item}>
                             <span className={p.num}>#{i.number}</span>
                             <span className={p.who}>
-                              <b><Link className={p.cover} to={`/invoices/${i.id}`}>{i.client?.display_name ?? `Invoice #${i.number}`}</Link></b>
-                              <span>{[i.subject?.trim(), `due ${datesWords(i.due_on!, i.due_on!, today)}`].filter(Boolean).join(" · ")}</span>
+                              <b><Link className={p.cover} to={`/invoices/${i.id}`}>{i.client?.display_name ?? t("Invoice #{number}", { number: i.number })}</Link></b>
+                              <span>{[i.subject?.trim(), t("due {date}", { date: datesWords(i.due_on!, i.due_on!, today) })].filter(Boolean).join(" · ")}</span>
                             </span>
-                            <span className={p.tag} data-tone={lateTone(n)}>{plural(n, "day")} late</span>
+                            <span className={p.tag} data-tone={lateTone(n)}>{t("{days} late", { days: dayCount(n) })}</span>
                             <span className={p.amt}>{formatMoneyCents(i.balance_due)}</span>
                           </li>
                         );
@@ -262,25 +263,25 @@ function Overview({ range, openTab }: { range: Range; openTab: OpenTab }) {
                     </ul>
                     {late.length > 7 && (
                       <div className={p.foot}>
-                        <span>{plural(late.length - 7, "more invoice")}, {formatMoney(sum(late.slice(7), (i) => Number(i.balance_due)))}</span>
+                        <span>{t("{invoices}, {amount}", { invoices: t.plural(late.length - 7, { one: "{count} more invoice", other: "{count} more invoices" }, { count: formatNumber(late.length - 7) }), amount: formatMoney(sum(late.slice(7), (i) => Number(i.balance_due))) })}</span>
                         <span className={p.gap} />
-                        <Link className={p.footBtn} to="/invoices?status=overdue">View all {formatNumber(late.length)}</Link>
+                        <Link className={p.footBtn} to="/invoices?status=overdue">{t("View all {count}", { count: formatNumber(late.length) })}</Link>
                       </div>
                     )}
                   </>
                 ) : (
-                  <p className={p.empty}>Every invoice is within its terms.</p>
+                  <p className={p.empty}>{t("Every invoice is within its terms.")}</p>
                 )}
               </Part>
-              <Part title="Top clients by spend" count={payers.size ? `${plural(payers.size, "client")} paid` : undefined}>
+              <Part title={t("Top clients by spend")} count={payers.size ? t("{clients} paid", { clients: clientCount(payers.size) }) : undefined}>
                 {top.length ? (
-                  <ul className={cx("rel", p.list)} aria-label="Who paid you the most in this period">
+                  <ul className={cx("rel", p.list)} aria-label={t("Who paid you the most in this period")}>
                     {top.map((c) => (
                       <li key={c.id} className={p.item} data-kind="people">
                         <ClientMark id={c.id} name={c.name} />
                         <span className={p.who}>
                           <b><Link className={p.cover} to={`/clients/${c.id}`}>{c.name}</Link></b>
-                          <span>{plural(c.count, "payment")}</span>
+                          <span>{paymentCount(c.count)}</span>
                         </span>
                         <span className={p.meter} aria-hidden="true"><i style={{ width: `${(c.paid / top[0]!.paid) * 100}%` }} /></span>
                         <span className={p.amt}>{formatMoney(c.paid)}</span>
@@ -288,13 +289,13 @@ function Overview({ range, openTab }: { range: Range; openTab: OpenTab }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className={p.empty}>No payments in this period.</p>
+                  <p className={p.empty}>{t("No payments in this period.")}</p>
                 )}
               </Part>
             </div>
 
-            <Part title="Recent payments" action={pay.length > 0 && <button type="button" onClick={() => openTab("payments")}>View all</button>}>
-              {pay.length ? <ul className={cx("rel", p.pays)} aria-label="Recent payments">{pay.slice(0, 6).map((x) => <PaymentRow key={x.id} p={x} />)}</ul> : <p className={p.empty}>No payments in this period.</p>}
+            <Part title={t("Recent payments")} action={pay.length > 0 && <button type="button" onClick={() => openTab("payments")}>{t("View all")}</button>}>
+              {pay.length ? <ul className={cx("rel", p.pays)} aria-label={t("Recent payments")}>{pay.slice(0, 6).map((x) => <PaymentRow key={x.id} p={x} />)}</ul> : <p className={p.empty}>{t("No payments in this period.")}</p>}
             </Part>
           </div>
         );

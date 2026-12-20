@@ -10,10 +10,11 @@ import { drawingPitchFactor, edgeLengths, type Section } from "@crewtavo/core/ge
 import { lawnQuantities } from "@crewtavo/core/lawn";
 import { countsOn, lineTotal, optionTotals, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { isPavingTakeoff, pavingQuantities } from "@crewtavo/core/paving";
-import { getPreset } from "@crewtavo/core/presets";
+import { getPreset, presetServiceKey } from "@crewtavo/core/presets";
 import { ROOFING_VARIABLE_NAMES, savedRoofingQuantities } from "@crewtavo/core/roofing";
 import type { IconName } from "@/components/ui/Icon";
 import { statusText } from "@/components/ui/StatusPill";
+import { msg, t } from "@/lib/i18n";
 
 /** One step of a trade's project, as its progress pills and the trade's list page show it. */
 export interface FlowStep<Id extends string = string> {
@@ -24,11 +25,11 @@ export interface FlowStep<Id extends string = string> {
 }
 
 export const STEPS: Array<FlowStep<StepId>> = [
-  { id: "takeoff", label: "Takeoff", icon: "area", text: "Measure the lot on the aerial" },
-  { id: "estimate", label: "Estimate", icon: "dollar", text: "Price it from your price book" },
-  { id: "proposal", label: "Proposal", icon: "send", text: "Send it to sign online" },
-  { id: "schedule", label: "Schedule", icon: "calendar", text: "Turn it into a job for a crew" },
-  { id: "invoice", label: "Invoice", icon: "invoice", text: "Bill the deposit and the rest" },
+  { id: "takeoff", label: msg("Takeoff", "paving"), icon: "area", text: msg("Measure the lot on the aerial") },
+  { id: "estimate", label: msg("Estimate"), icon: "dollar", text: msg("Price it from your price book") },
+  { id: "proposal", label: msg("Proposal"), icon: "send", text: msg("Send it to sign online") },
+  { id: "schedule", label: msg("Schedule"), icon: "calendar", text: msg("Turn it into a job for a crew") },
+  { id: "invoice", label: msg("Invoice"), icon: "invoice", text: msg("Bill the deposit and the rest") },
 ];
 export type StepId = "takeoff" | "estimate" | "proposal" | "schedule" | "invoice";
 
@@ -95,19 +96,29 @@ export function formulaValue(formula: string, vars: Record<string, number | null
   }
 }
 
-/**
 /** Where Roofing's standard setup files its measured services: Roof, Tear-off, Gutters and the rest. */
 const ROOFING_CATEGORIES = new Set(getPreset("roofing_exteriors").services.filter((s) => s.formula_name).map((s) => s.category));
 
+/** The standard services' stable keys, so a row created in Spanish or renamed still classifies as the same work. */
+const ROOFING_PRESET_KEYS = new Set(getPreset("roofing_exteriors").services.map((s) => presetServiceKey(s)));
+const PAVING_ASPHALT_PRESET_KEYS = new Set([
+  "mill-and-overlay-2-inch",
+  "remove-and-haul-existing-asphalt",
+  "grade-and-compact-stone-base",
+  "hot-mix-asphalt-surface",
+  "gravel-surface",
+  "tar-and-chip-surface",
+]);
+const SEALCOAT_PRESET_KEY = "sealcoat";
+
 /**
- * What a service prices, by the values its formula reads (or, for a price list from before paving
- * items, its name): the asphalt itself, sealing it, a roof, or the rest. A roof's service belongs to
- * another trade on the same price list, and a lot's estimate never offers it: a takeoff's area would
- * price shingles as if the lot were a roof, and its lines would price gutters by the foot. It's told
- * by a roof value in its formula, or by sitting in one of Roofing's own categories (gutters and
- * siding read plain lengths and areas, which say nothing about the trade).
+ * What a service prices, by the values its formula reads, its stable preset key, or (for a price
+ * list from before preset keys) its name or category: the asphalt itself, sealing it, a roof, or
+ * the rest. A roof's service belongs to another trade on the same price list, and a lot's estimate
+ * never offers it: a takeoff's area would price shingles as if the lot were a roof, and its lines
+ * would price gutters by the foot.
  */
-export function serviceKind(formula: string | null, name = "", category: string | null = null): "pave" | "seal" | "roof" | "other" {
+export function serviceKind(formula: string | null, name = "", category: string | null = null, presetKey: string | null = null): "pave" | "seal" | "roof" | "other" {
   if (!formula) return "other";
   let names: Set<string>;
   try {
@@ -115,7 +126,11 @@ export function serviceKind(formula: string | null, name = "", category: string 
   } catch {
     return "other";
   }
-  if (ROOFING_VARIABLE_NAMES.some((roof) => names.has(roof)) || (category && ROOFING_CATEGORIES.has(category))) return "roof";
+  if (ROOFING_VARIABLE_NAMES.some((roof) => names.has(roof)) || (presetKey && ROOFING_PRESET_KEYS.has(presetKey))) return "roof";
+  if (presetKey === SEALCOAT_PRESET_KEY) return "seal";
+  if (presetKey && PAVING_ASPHALT_PRESET_KEYS.has(presetKey)) return "pave";
+  // Rows from before preset keys have only the category their preset filed them under.
+  if (category && ROOFING_CATEGORIES.has(category)) return "roof";
   if (names.has("sealcoat_sqft") || (/seal ?coat/i.test(name) && (names.has("area_sqft") || names.has("asphalt_sqft")))) return "seal";
   if (names.has("asphalt_sqft") || names.has("asphalt_sqyd") || names.has("area_sqyd") || names.has("area_sqft")) return "pave";
   return "other";
@@ -126,8 +141,8 @@ export function serviceKind(formula: string | null, name = "", category: string 
  * the same asphalt is never priced in two places; the rest of the price list (sealcoat, striping,
  * crack seal, patching, concrete) are the extras.
  */
-export function pavesAsphalt(formula: string | null, name = ""): boolean {
-  if (serviceKind(formula, name) === "pave") return true;
+export function pavesAsphalt(formula: string | null, name = "", category: string | null = null, presetKey: string | null = null): boolean {
+  if (serviceKind(formula, name, category, presetKey) === "pave") return true;
   try {
     return Boolean(formula && formulaVariables(formula).has("overlay_sqft"));
   } catch {
@@ -153,12 +168,14 @@ export function stallPricing(formula: string | null): "foot" | "stall" | null {
 
 /** Where Paving's standard setup files its services: Paving, Striping and the rest. */
 const PAVING_CATEGORIES = new Set(getPreset("paving").services.map((s) => s.category));
+/** The standard services' stable keys, standing in for their English categories on a row created in Spanish or renamed. */
+const PAVING_PRESET_KEYS = new Set(getPreset("paving").services.map((s) => presetServiceKey(s)));
 /**
  * Whether a service with no formula goes on a lot's estimate once, as it is: mobilization, a permit.
  * One priced by the foot or the ton needs an amount nobody measured, so that's added on the quote.
  */
-export const pricedOnce = (s: { formula: string | null; unit: string; category: string | null }) =>
-  !s.formula && (s.unit === "ea" || s.unit === "job") && Boolean(s.category && PAVING_CATEGORIES.has(s.category));
+export const pricedOnce = (s: { formula: string | null; unit: string; category: string | null; preset_key?: string | null }) =>
+  !s.formula && (s.unit === "ea" || s.unit === "job") && ((s.preset_key ? PAVING_PRESET_KEYS.has(s.preset_key) : false) || Boolean(s.category && PAVING_CATEGORIES.has(s.category)));
 
 export interface QuoteForFlow {
   status: string;
@@ -182,18 +199,18 @@ export function currentStep(q: QuoteForFlow | null, takeoff: TakeoffRow | null, 
 export function stageLabel(q: StageQuote, hasTakeoff: boolean): { label: string; tone: "muted" | "info" | "warning" | "good" | "danger" } {
   if (q.status === "lost") return { label: statusText("quote", q.status), tone: "muted" };
   if (q.status === "archived") return { label: statusText("quote", q.status), tone: "muted" };
-  if (!q.lines?.length) return { label: hasTakeoff ? "Estimate" : "Takeoff", tone: "muted" };
-  if (q.status === "draft") return { label: "Ready to send", tone: "info" };
-  if (q.status === "sent") return { label: "Proposal sent", tone: "info" };
+  if (!q.lines?.length) return { label: hasTakeoff ? t("Estimate") : t("Takeoff", { context: "paving" }), tone: "muted" };
+  if (q.status === "draft") return { label: t("Ready to send", { context: "project" }), tone: "info" };
+  if (q.status === "sent") return { label: t("Proposal sent", { context: "project" }), tone: "info" };
   if (q.status === "changes_requested") return { label: statusText("quote", q.status), tone: "warning" };
-  if (q.status === "approved") return { label: "Won", tone: "good" };
+  if (q.status === "approved") return { label: t("Won", { context: "project" }), tone: "good" };
   const job = q.jobs?.[0];
   const due = owed(job);
-  if (due === "invoice") return { label: "To invoice", tone: "good" };
-  if (due === "unsent") return { label: "Invoice not sent", tone: "good" };
-  if (due === "unpaid") return { label: "Awaiting payment", tone: "info" };
-  if (jobClosed(job)) return { label: "Done", tone: "good" };
-  return { label: "Job", tone: "good" };
+  if (due === "invoice") return { label: t("To invoice"), tone: "good" };
+  if (due === "unsent") return { label: t("Invoice not sent"), tone: "good" };
+  if (due === "unpaid") return { label: t("Awaiting payment"), tone: "info" };
+  if (jobClosed(job)) return { label: t("Done", { context: "project" }), tone: "good" };
+  return { label: t("Job"), tone: "good" };
 }
 
 /** A project's job, with its invoices where the list or the page loaded them. */
@@ -218,16 +235,16 @@ export function owed(job: StageJob | null | undefined): "invoice" | "unsent" | "
 
 /** The project list's groups, in the order they're shown: what someone must act on first. */
 export const PROJECT_GROUPS = [
-  { key: "changes", label: "Changes requested", tone: "warning", icon: "alert" },
-  { key: "won", label: "Signed: ready to schedule", tone: "good", icon: "check" },
-  { key: "invoice", label: "To invoice", tone: "good", icon: "invoice" },
-  { key: "ready", label: "Ready to send" },
-  { key: "sent", label: "Proposal sent" },
-  { key: "unpaid", label: "Awaiting payment" },
-  { key: "working", label: "Takeoff and estimate" },
-  { key: "job", label: "In progress" },
-  { key: "done", label: "Done" },
-  { key: "closed", label: "Lost or archived" },
+  { key: "changes", label: msg("Changes requested"), tone: "warning", icon: "alert" },
+  { key: "won", label: msg("Signed: ready to schedule", "projects"), tone: "good", icon: "check" },
+  { key: "invoice", label: msg("To invoice"), tone: "good", icon: "invoice" },
+  { key: "ready", label: msg("Ready to send", "projects") },
+  { key: "sent", label: msg("Proposal sent", "projects") },
+  { key: "unpaid", label: msg("Awaiting payment") },
+  { key: "working", label: msg("Takeoff and estimate") },
+  { key: "job", label: msg("In progress") },
+  { key: "done", label: msg("Done", "projects") },
+  { key: "closed", label: msg("Lost or archived", "projects") },
 ] as const satisfies ReadonlyArray<{ key: string; label: string; tone?: "warning" | "danger" | "good"; icon?: IconName }>;
 export type ProjectGroupKey = (typeof PROJECT_GROUPS)[number]["key"];
 

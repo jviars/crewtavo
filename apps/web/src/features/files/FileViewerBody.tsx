@@ -25,6 +25,7 @@ import { downloadLink, editKind, fetchBytes, previewKind, TEXT_MAX_BYTES, type F
 import ImageView from "./ImageView";
 import { StageError, StageLoading, StageMessage, ViewerBoundary } from "./ViewerParts";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 const PdfView = lazy(() => import("./PdfView"));
 const DocxView = lazy(() => import("./DocxView"));
@@ -77,7 +78,7 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
 
   const requestClose = async () => {
     if (savingRef.current) return;
-    if (dirty && !(await confirm({ title: "Close without saving?", body: `The changes you made to ${current.title} aren't saved yet. They'll be lost.`, confirmLabel: "Close without saving", cancelLabel: "Keep editing", danger: true }))) return;
+    if (dirty && !(await confirm({ title: t("Close without saving?"), body: t("The changes you made to {title} aren't saved yet. They'll be lost.", { title: current.title }), confirmLabel: t("Close without saving"), cancelLabel: t("Keep editing"), danger: true }))) return;
     unsaved.current = false;
     onClose();
   };
@@ -90,7 +91,7 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
 
   const stopEditing = async () => {
     if (savingRef.current) return;
-    if (dirty && !(await confirm({ title: "Discard your changes?", body: `The changes you made to ${current.title} aren't saved.`, confirmLabel: "Discard changes", danger: true }))) return;
+    if (dirty && !(await confirm({ title: t("Discard your changes?"), body: t("The changes you made to {title} aren't saved.", { title: current.title }), confirmLabel: t("Discard changes"), danger: true }))) return;
     setDirty(false);
     setEditing(false);
   };
@@ -123,11 +124,11 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
       setDirty(false);
       setEditing(false);
       setCurrent({ ...next, company_id: next.company_id ?? current.company_id });
-      toast.success(number ? `Saved as version ${number}` : "Saved as a new version", { description: "The version you opened is kept in the file's history." });
+      toast.success(number ? t("Saved as version {number}", { number }) : t("Saved as a new version"), { description: t("The version you opened is kept in the file's history.") });
       onSaved?.(next);
     } catch (error) {
       const kept = copy;
-      toast.error(errorMessage(error), kept ? { description: "Your changes are still here. You can also download a copy of them.", action: { label: "Download a copy", onClick: () => downloadBlob(current.file_name, kept) }, duration: 15000 } : undefined);
+      toast.error(errorMessage(error), kept ? { description: t("Your changes are still here. You can also download a copy of them."), action: { label: t("Download a copy"), onClick: () => downloadBlob(current.file_name, kept) }, duration: 15000 } : undefined);
     } finally {
       savingRef.current = false;
       setSaving(null);
@@ -164,8 +165,8 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
   ].filter(Boolean).join(" · ");
 
   const downloadButton = (variant: "secondary" | "primary" = "secondary") => (
-    <Button variant={variant} icon="download" onClick={() => void download()} aria-label="Download" title="Download">
-      <span className={styles.wide}>Download</span>
+    <Button variant={variant} icon="download" onClick={() => void download()} aria-label={t("Download")} title={t("Download")}>
+      <span className={styles.wide}>{t("Download")}</span>
     </Button>
   );
 
@@ -186,8 +187,8 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
     if (bytes.error) content = <StageError error={bytes.error} onRetry={bytes.retry} />;
     else if (kind === "text" && ((current.size_bytes ?? 0) > TEXT_MAX_BYTES || (bytes.data?.byteLength ?? 0) > TEXT_MAX_BYTES)) {
       content = (
-        <StageMessage icon="file" title="This file is too big to show here" action={downloadButton("primary")}>
-          Download it to open it on your device.
+        <StageMessage icon="file" title={t("This file is too big to show here")} action={downloadButton("primary")}>
+          {t("Download it to open it on your device.")}
         </StageMessage>
       );
     } else if (!bytes.data) content = <StageLoading progress={bytes.progress} />;
@@ -198,8 +199,8 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
     content = <ImageView key={current.id} file={current} download={downloadButton("primary")} />;
   } else {
     content = (
-      <StageMessage icon="file" title="This kind of file can't be shown here" action={downloadButton("primary")}>
-        Download it to open it with an app on your device.
+      <StageMessage icon="file" title={t("This kind of file can't be shown here")} action={downloadButton("primary")}>
+        {t("Download it to open it with an app on your device.")}
       </StageMessage>
     );
   }
@@ -211,10 +212,10 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
           <h2 id={titleId} className={styles.title} title={current.title}>{current.title}</h2>
           <p className={styles.meta}>
             {editing ? (
-              <span>Editing. Saving adds a new version; the one you opened stays in the file's history.</span>
+              <span>{t("Editing. Saving adds a new version; the one you opened stays in the file's history.")}</span>
             ) : (
               <>
-                {current.superseded_at && <StatusPill label="Older version" />}
+                {current.superseded_at && <StatusPill label={t("Older version")} />}
                 <span>{meta}</span>
               </>
             )}
@@ -223,18 +224,18 @@ export default function FileViewerBody({ file, canEdit, startEditing = false, on
         <div className={styles.headActions}>
           {editing ? (
             <>
-              <Button onClick={() => void stopEditing()} disabled={saving !== null}>Cancel</Button>
+              <Button onClick={() => void stopEditing()} disabled={saving !== null}>{t("Cancel")}</Button>
               <Button variant="primary" icon="check" loading={saving !== null} disabled={!dirty} onClick={() => void save()}>
-                {saving !== null && saving > 0 && saving < 1 ? `Saving ${Math.round(saving * 100)}%` : <span>Save<span className={styles.wide}> as new version</span></span>}
+                {saving !== null && saving > 0 && saving < 1 ? t("Saving {percent}%", { percent: Math.round(saving * 100) }) : <><span className={styles.wide}>{t("Save as new version")}</span><span className={styles.narrow}>{t("Save")}</span></>}
               </Button>
             </>
           ) : (
             <>
-              {editable && <Button icon="edit" onClick={startEdit}>Edit</Button>}
+              {editable && <Button icon="edit" onClick={startEdit}>{t("Edit")}</Button>}
               {downloadButton()}
             </>
           )}
-          <button type="button" className={`icon-btn ${styles.close}`} aria-label="Close" title="Close" onClick={() => void requestClose()} disabled={saving !== null}>
+          <button type="button" className={`icon-btn ${styles.close}`} aria-label={t("Close")} title={t("Close")} onClick={() => void requestClose()} disabled={saving !== null}>
             <Icon name="x" size={20} />
           </button>
         </div>
@@ -257,7 +258,7 @@ function LeaveGuard({ title, unsaved }: { title: string; unsaved: MutableRefObje
   const blocker = useBlocker(({ currentLocation, nextLocation }) => unsaved.current && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    void confirm({ title: "Leave without saving?", body: `Your changes to ${title} will be lost.`, confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void confirm({ title: t("Leave without saving?"), body: t("Your changes to {title} will be lost.", { title }), confirmLabel: t("Leave"), danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }, [blocker, title]);
   return null;
 }
@@ -275,8 +276,8 @@ async function latestVersion(id: string): Promise<PlanFile> {
   const { data, error } = await supabase().from("plan_files").select(PLAN_FIELDS).eq("id", id).maybeSingle();
   if (error) throw friendlyDbError(error);
   const row = data as unknown as PlanFile | null;
-  if (!row) throw new Error("This file isn't here anymore. Someone may have moved it to the Trash.");
-  if (row.superseded_at) throw new Error("Someone added a newer version of this file while you were editing it.");
+  if (!row) throw new Error(t("This file isn't here anymore. Someone may have moved it to the Trash."));
+  if (row.superseded_at) throw new Error(t("Someone added a newer version of this file while you were editing it."));
   return row;
 }
 
@@ -304,7 +305,7 @@ function useVersions(file: ViewerFile): { label: string | null; number: number |
   const number = total - at;
   // One version showing but it replaced another: its history is hidden from this person.
   if (total === 1) return { label: null, number: file.replaces_id ? null : 1 };
-  return { label: number === total ? `Version ${number}` : `Version ${number} of ${total}`, number };
+  return { label: number === total ? t("Version {number}", { number }) : t("Version {number} of {total}", { number, total }), number };
 }
 
 /**

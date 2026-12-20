@@ -39,6 +39,7 @@ import { RailwayMark } from "./RailwayMark";
 import { SetupDone } from "./SetupDone";
 import { SETUP_HELP, SetupFrame, SetupTitle } from "./SetupFrame";
 import { useRailwayHanded } from "./SetupProgress";
+import { T, t } from "@/lib/i18n";
 
 /** What Railway charges, in Crewtavo's guide. */
 const COSTS_HELP = "https://crewtavo.com/docs/hosting/railway-costs/";
@@ -53,23 +54,28 @@ const host = (url: string | null | undefined) => (url ?? "").replace(/^https?:\/
 function RailwayStage({ projectName }: { projectName: string | null }) {
   return (
     <div className={o.stack} style={{ gap: 12 }}>
-      <span className={o.lbl}><Icon name="external" size={12} />On Railway's screen</span>
-      <div className={o.mock}>
+      <span className={o.lbl}><Icon name="external" size={12} />{t("On Railway's screen")}</span>
+      {/* Railway's own screen is in English, so its drawing is too; what to press is said in the person's language. */}
+      <div className={o.mock} lang="en">
         <header><RailwayMark className={o.rw} />Railway<span>railway.com</span></header>
+        {/* i18n-ignore: Railway's words */}
         <h4>Authorize Crewtavo</h4>
+        {/* i18n-ignore */}
         <p>Choose what Crewtavo can use, then authorize it.</p>
+        {/* i18n-ignore */}
         <label>Projects</label>
-        <div className={o.mSel}>{projectName ?? "Your Crewtavo project"}<Icon name="chevronDown" size={14} /><span className={o.call}><i>1</i>Only this project</span></div>
-        <div className={o.mBtn}>Authorize<span className={o.call}><i>2</i>Press Authorize</span></div>
+        <div className={o.mSel}>{projectName ?? t("Your Crewtavo project")}<Icon name="chevronDown" size={14} /><span className={o.call} lang={t.locale}><i>1</i>{t("Only this project")}</span></div>
+        {/* i18n-ignore: Railway's button */}
+        <div className={o.mBtn}>Authorize<span className={o.call} lang={t.locale}><i>2</i>{t("Press Authorize")}</span></div>
         <svg className={o.ptr} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8-6.5 1.5L10 19z" fill="#fff" stroke="#13111c" strokeWidth="1.5" strokeLinejoin="round" /></svg>
       </div>
-      <span className={o.lbl} style={{ marginTop: 18 }}><Icon name="home" size={12} />Then, in Settings → Hosting<span className={o.tag} style={{ marginLeft: "auto" }}>Example</span></span>
+      <span className={o.lbl} style={{ marginTop: 18 }}><Icon name="home" size={12} />{t("Then, in Settings → Hosting")}<span className={o.tag} style={{ marginLeft: "auto" }}>{t("Example")}</span></span>
       <div className={o.host}>
-        <header><span><RailwayMark className={o.rw} /></span>Hosting<small>Railway, connected</small></header>
-        <div className={o.hrow}><span>This month so far</span><b>$1.08</b></div>
-        <div className={o.hrow}><span>About, by the month's end</span><b>$3.90</b></div>
+        <header><span><RailwayMark className={o.rw} /></span>{t("Hosting")}<small>{t("Railway, connected")}</small></header>
+        <div className={o.hrow}><span>{t("This month so far")}</span><b>$1.08</b></div>
+        <div className={o.hrow}><span>{t("About, by the month's end")}</span><b>$3.90</b></div>
         <div className={o.hbar}><i /></div>
-        <p><Icon name="bell" size={12} />$3.92 of the $5 trial credit left. Crewtavo warns you before it runs out.</p>
+        <p><Icon name="bell" size={12} />{t("$3.92 of the $5 trial credit left. Crewtavo warns you before it runs out.")}</p>
       </div>
     </div>
   );
@@ -83,7 +89,7 @@ function ConnectPanel({ railway }: { railway: Railway }) {
         <div className={`callout callout-danger ${o.problem}`} role="alert">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>Railway isn't connected</div>
+            <div>{t("Railway isn't connected")}</div>
             <div>{railway.error}</div>
           </div>
         </div>
@@ -104,21 +110,21 @@ function AddressStage({ business, trade, current, next }: { business: string; tr
             <span className={o.tile}>{initials(business)}</span>
             <div style={{ minWidth: 0 }}>
               <div className={o.qn}>{business}</div>
-              <div className={o.qs}>{trade ?? "Client page"}</div>
+              <div className={o.qs}>{trade ?? t("Client page")}</div>
             </div>
           </div>
-          <h5>Hi Jordan, what can we do for you?</h5>
+          <h5>{t("Hi Jordan, what can we do for you?")}</h5>
           <div className={o.hubActs}>
-            <span><Icon name="fileText" size={18} />Review a quote</span>
-            <span><Icon name="card" size={18} />Pay a balance</span>
-            <span><Icon name="calendar" size={18} />Your next visit</span>
+            <span><Icon name="fileText" size={18} />{t("Review a quote")}</span>
+            <span><Icon name="card" size={18} />{t("Pay a balance")}</span>
+            <span><Icon name="calendar" size={18} />{t("Your next visit")}</span>
           </div>
         </div>
       </BrowserWindow>
       <div className={o.mail} key={shown}>
-        <header><Icon name="mail" size={13} />To Jordan Lee <span className={o.tag}>Sample</span></header>
-        <b>Your quote from {business}</b>
-        <p>Hi Jordan, here's your quote. Review it and approve it online.</p>
+        <header><Icon name="mail" size={13} />{t("To Jordan Lee")} <span className={o.tag}>{t("Sample")}</span></header>
+        <b>{t("Your quote from {business}", { business })}</b>
+        <p>{t("Hi Jordan, here's your quote. Review it and approve it online.")}</p>
         <span><span>{shown}/hub/…</span><Icon name="external" size={12} /></span>
       </div>
     </div>
@@ -146,30 +152,30 @@ function SaveLink({ url, email, business }: { url: string; email: string | null;
             void navigator.clipboard?.writeText(url).then(() => setCopied(true), () => undefined);
           }}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? t("Copied") : t("Copy")}
         </Button>
       </div>
       <ul className={o.saves}>
         <li>
           <span className={o.getIc}><Icon name="mail" size={16} /></span>
-          <span><b>Email it to yourself</b><small>Opens your email with the link in it, ready to send.</small></span>
-          <a className="btn btn-sm" href={mail}>Email it</a>
+          <span><b>{t("Email it to yourself")}</b><small>{t("Opens your email with the link in it, ready to send.")}</small></span>
+          <a className="btn btn-sm" href={mail}>{t("Email it")}</a>
         </li>
         {hint === "prompt" ? (
           <li>
             <span className={o.getIc}><Icon name="smartphone" size={16} /></span>
-            <span><b>Install Crewtavo</b><small>It opens like an app, from your home screen or dock.</small></span>
+            <span><b>{t("Install Crewtavo")}</b><small>{t("It opens like an app, from your home screen or dock.")}</small></span>
             <InstallAppButton size="sm" variant="secondary" />
           </li>
         ) : hint === "ios" ? (
           <li>
             <span className={o.getIc}><Icon name="smartphone" size={16} /></span>
-            <span><b>Add it to your home screen</b><small>Tap <Icon name="share" size={12} /> Share, then Add to Home Screen.</small></span>
+            <span><b>{t("Add it to your home screen")}</b><small><T text="Tap {icon} Share, then Add to Home Screen." icon={<Icon name="share" size={12} />} /></small></span>
           </li>
         ) : (
           <li>
             <span className={o.getIc}><Icon name="bookmark" size={16} /></span>
-            <span><b>Bookmark it</b><small>{touch ? "From your browser's menu, or add it to your home screen." : <>Press <kbd>{mac ? "⌘" : "Ctrl"}</kbd> <kbd>D</kbd> in this browser.</>}</small></span>
+            <span><b>{t("Bookmark it")}</b><small>{touch ? t("From your browser's menu, or add it to your home screen.") : <T text="Press {keys} in this browser." keys={<><kbd>{mac ? "⌘" : t("Ctrl")}</kbd> <kbd>D</kbd></>} />}</small></span>
           </li>
         )}
       </ul>
@@ -228,41 +234,41 @@ export function RailwaySetupPage({ companyName, tradePreset, currency = "USD", o
     return (
       <SetupFrame at="railway" alone={!inSetup} onSignOut={onSignOut} stage={<RailwayStage projectName={railway?.projectName ?? null} />}>
         <span className={o.rwTile}><RailwayMark className={o.rw} label="Railway" /></span>
-        <SetupTitle>{railway?.error ? "Connect Railway again" : "Connect Railway"}</SetupTitle>
-        <p className={o.lead}>Railway is the company that runs {companyName}'s Crewtavo. Log in to it once, and Crewtavo can:</p>
+        <SetupTitle>{railway?.error ? t("Connect Railway again") : t("Connect Railway")}</SetupTitle>
+        <p className={o.lead}>{t("Railway is the company that runs {company}'s Crewtavo. Log in to it once, and Crewtavo can:", { company: companyName })}</p>
         <ul className={o.gets}>
-          <li className={o.get}><span className={o.getIc}><Icon name="metrics" size={16} /></span><span>Show what hosting costs<small>Each month, in Settings → Hosting</small></span></li>
-          <li className={o.get}><span className={o.getIc}><Icon name="bell" size={16} /></span><span>Warn you before Railway stops it<small>When the trial runs out or the bill goes over your plan</small></span></li>
-          <li className={o.get}><span className={o.getIc}><Icon name="globe" size={16} /></span><span>Set up your own web address<small>{inSetup ? "Now or later, from Home" : "In Settings → Web address, when you'd like one"}</small></span></li>
+          <li className={o.get}><span className={o.getIc}><Icon name="metrics" size={16} /></span><span>{t("Show what hosting costs")}<small>{t("Each month, in Settings → Hosting")}</small></span></li>
+          <li className={o.get}><span className={o.getIc}><Icon name="bell" size={16} /></span><span>{t("Warn you before Railway stops it")}<small>{t("When the trial runs out or the bill goes over your plan")}</small></span></li>
+          <li className={o.get}><span className={o.getIc}><Icon name="globe" size={16} /></span><span>{t("Set up your own web address")}<small>{inSetup ? t("Now or later, from Home") : t("In Settings → Web address, when you'd like one")}</small></span></li>
         </ul>
         {overview.isPending ? <SectionSkeleton /> : railway ? <ConnectPanel railway={railway} /> : <ErrorState error={overview.error} onRetry={() => overview.refetch()} />}
         <p className={o.cost}>
           <Icon name="card" size={15} />
           <span>
-            Crewtavo is free. Railway's {trial.days}-day trial comes with ${trial.credit} of credit; after that its Hobby plan is ${hobby.price} a month, which covers what a Crewtavo uses.{" "}
-            <a href={COSTS_HELP} target="_blank" rel="noopener noreferrer">What Railway costs<Icon name="external" size={11} /></a>
+            {t("Crewtavo is free. Railway's {days}-day trial comes with {credit} of credit; after that its Hobby plan is {price} a month, which covers what a Crewtavo uses.", { days: trial.days, credit: `$${trial.credit}`, price: `$${hobby.price}` })}{" "}
+            <a href={COSTS_HELP} target="_blank" rel="noopener noreferrer">{t("What Railway costs")}<Icon name="external" size={11} /></a>
           </span>
         </p>
         <p className={o.help}>
           <Icon name="lock" size={15} />
-          <span>Crewtavo only uses {railway?.projectName ? <strong>{railway.projectName}</strong> : "its own project"} and never sees your card or billing. You can take the access back in Settings → Hosting any time.</span>
+          <span><T text="Crewtavo only uses {project} and never sees your card or billing. You can take the access back in Settings → Hosting any time." project={railway?.projectName ? <strong>{railway.projectName}</strong> : t("its own project")} /></span>
         </p>
         {railway?.oauth && (
           <details className={o.byToken}>
-            <summary>Can't log in with Railway?</summary>
+            <summary>{t("Can't log in with Railway?")}</summary>
             <div>
               <RailwayTokenForm tokensUrl={railway.tokensUrl} intro={TOKEN_INTRO} setup />
-              <a className={o.linkOut} href={CONNECT_HELP} target="_blank" rel="noopener noreferrer">Get help connecting Railway<Icon name="external" size={11} /></a>
+              <a className={o.linkOut} href={CONNECT_HELP} target="_blank" rel="noopener noreferrer">{t("Get help connecting Railway")}<Icon name="external" size={11} /></a>
             </div>
           </details>
         )}
         {/* Always there, and kept small: connecting is what to do, but nobody gets stuck here. */}
         <div className={o.skip}>
           <p>
-            Can't connect Railway?{" "}
-            <button type="button" className={o.linkish} disabled={later.isPending} onClick={() => later.mutate()}>Skip for now</button>
+            {t("Can't connect Railway?")}{" "}
+            <button type="button" className={o.linkish} disabled={later.isPending} onClick={() => later.mutate()}>{t("Skip for now")}</button>
           </p>
-          <small>Crewtavo asks again tomorrow. Until you connect, it can't warn you before Railway stops it.</small>
+          <small>{t("Crewtavo asks again tomorrow. Until you connect, it can't warn you before Railway stops it.")}</small>
           <FormError error={later.error} />
         </div>
       </SetupFrame>
@@ -300,14 +306,14 @@ export function RailwaySetupPage({ companyName, tradePreset, currency = "USD", o
 
   if (phase === "link") {
     return (
-      <SetupFrame at="address" step="link" back={() => setPhase("pick")} onSignOut={onSignOut} live=" · your client page" stage={stage} caption="The same address your clients' links use.">
-        <SetupTitle>Save your link</SetupTitle>
-        <p className={o.lead}>It's where you and your team sign in to {companyName}'s Crewtavo. Save it now, so it's easy to find tomorrow.</p>
+      <SetupFrame at="address" step="link" back={() => setPhase("pick")} onSignOut={onSignOut} live={t("your client page")} stage={stage} caption={t("The same address your clients' links use.")}>
+        <SetupTitle>{t("Save your link")}</SetupTitle>
+        <p className={o.lead}>{t("It's where you and your team sign in to {company}'s Crewtavo. Save it now, so it's easy to find tomorrow.", { company: companyName })}</p>
         <SaveLink url={url} email={ownerEmail} business={companyName} />
         <div className={o.acts}>
-          <Button variant="primary" onClick={() => setPhase("done")}>Continue<Icon name="arrowRight" size={18} /></Button>
+          <Button variant="primary" onClick={() => setPhase("done")}>{t("Continue")}<Icon name="arrowRight" size={18} /></Button>
         </div>
-        <p className={o.help}><Icon name="info" size={15} />Lost it later? It's in your Railway project, on the crewtavo service.</p>
+        <p className={o.help}><Icon name="info" size={15} />{t("Lost it later? It's in your Railway project, on the crewtavo service.")}</p>
       </SetupFrame>
     );
   }
@@ -321,38 +327,38 @@ export function RailwaySetupPage({ companyName, tradePreset, currency = "USD", o
   }
 
   return (
-    <SetupFrame at="address" onSignOut={onSignOut} live=" · your client page" stage={stage}>
-      <SetupTitle>Your web address</SetupTitle>
-      <p className={o.lead}>Every link you send uses it: quotes, invoices and your client page.</p>
+    <SetupFrame at="address" onSignOut={onSignOut} live={t("your client page")} stage={stage}>
+      <SetupTitle>{t("Your web address")}</SetupTitle>
+      <p className={o.lead}>{t("Every link you send uses it: quotes, invoices and your client page.")}</p>
       {!started && (
         <fieldset className={o.opts}>
-          <legend className="sr-only">Web address</legend>
+          <legend className="sr-only">{t("Web address")}</legend>
           <label className={o.opt} data-on={!ownDomain || undefined}>
             <input type="radio" name="address" checked={!ownDomain} onChange={() => setOwn(false)} />
-            <b>Keep this address for now</b>
+            <b>{t("Keep this address for now")}</b>
             <span className={o.addrText}>{current}</span>
-            <span>Works now. Nothing to set up.</span>
+            <span>{t("Works now. Nothing to set up.")}</span>
           </label>
           <label className={o.opt} data-on={ownDomain || undefined}>
             <input type="radio" name="address" checked={ownDomain} onChange={() => setOwn(true)} />
-            <b>Use your own domain</b>
-            <span>Like yourbusiness.com. Home lists it, and it takes about 10 minutes whenever you're ready.</span>
+            <b>{t("Use your own domain")}</b>
+            <span>{t("Like yourbusiness.com. Home lists it, and it takes about 10 minutes whenever you're ready.")}</span>
           </label>
         </fieldset>
       )}
       {body}
       <div style={{ marginTop: 12 }}><FormError error={finish.error} /></div>
       <div className={o.acts}>
-        <Button variant="primary" onClick={() => setPhase("link")}>Continue<Icon name="arrowRight" size={18} /></Button>
+        <Button variant="primary" onClick={() => setPhase("link")}>{t("Continue")}<Icon name="arrowRight" size={18} /></Button>
       </div>
       <p className={o.help}>
         <Icon name="info" size={15} />
-        {connected && started && change?.status !== "done" ? "Crewtavo finishes setting up the address by itself and lets you know when it's done." : "Change it any time in Settings → Web address."}
+        {connected && started && change?.status !== "done" ? t("Crewtavo finishes setting up the address by itself and lets you know when it's done.") : t("Change it any time in Settings → Web address.")}
       </p>
       {handed && connected && (
         <p className={`${o.help} ${o.linked}`}>
           <RailwayMark className={o.rw} />
-          <span><strong>Railway is connected.</strong> That was set up while Crewtavo deployed, so it can warn you before Railway stops it. It only reaches its own project, and you can take the access back in Settings → Hosting.</span>
+          <span><strong>{t("Railway is connected.")}</strong> {t("That was set up while Crewtavo deployed, so it can warn you before Railway stops it. It only reaches its own project, and you can take the access back in Settings → Hosting.")}</span>
         </p>
       )}
     </SetupFrame>

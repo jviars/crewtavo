@@ -1,5 +1,6 @@
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { pavingWorkOn } from "@crewtavo/core/paving";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   applyJob,
   calculate,
@@ -15,6 +16,7 @@ import {
   pricesDiffer,
   quoteLine,
   scopeText,
+  setupFrom,
   withPrices,
   type CalcInput,
   type CalcSetup,
@@ -36,6 +38,8 @@ const SHEET_2_SETUP: CalcSetup = {
 };
 const SIDES = [{ length: 240, width: 24 }, { length: 12, width: 26 }, { length: 36, width: 12 }, { length: 441, width: 12 }];
 const SHEET_2 = at(SHEET_2_SETUP, { liquid: 0.4, stone21a: 8, stone68: 35, top: 2, fullCrew: 4 }, { sqft: 11_796, sides: SIDES, profit: { by: "none", amount: 0 } });
+
+afterEach(() => setLanguageChoice(false));
 
 describe("Paving calculator", () => {
   it("works out amounts the way the sheet does, bought whole", () => {
@@ -212,4 +216,38 @@ describe("Paving calculator", () => {
     const subbed: CalcSetup = { ...DEFAULT_SETUP, items: DEFAULT_SETUP.items.filter((i) => !i.crew), profit: { by: "percent", amount: 20 } };
     expect(said(at(subbed, { top: 2 }, { sqft: 9000, profit: subbed.profit }), subbed)).toBeNull();
   });
+  it("starts a Spanish business with a Spanish setup, and writes its scope in Spanish", () => {
+    // Hidden like the rest of language choice: the same company gets the English starter while the choice is off.
+    expect(setupFrom({ locale: "es" })).toEqual(DEFAULT_SETUP);
+    setLanguageChoice(true);
+    const setup = setupFrom({ locale: "es" });
+    expect(setup.locale).toBe("es");
+    expect(setup.items.find((i) => i.id === "top")).toMatchObject({ name: "Asfalto de capa de rodadura", section: "Asfalto", price: 100 });
+    expect(setup.items.find((i) => i.id === "liquid")!.choices![0]).toMatchObject({ label: "Capa de adherencia", value: 0.1 });
+    expect(setup.jobs.find((j) => j.id === "chip")).toMatchObject({ name: "Riego asfáltico con grava", values: { liquid: 0.4, stone8: 35 } });
+
+    const input = at(setup, { mill: 2, top: 2, stone21a: 8, liquid: 0.1, sawCut: 120 }, { sqft: 12_000 });
+    const calc = calculate(setup, input, { stone21a: 13 });
+    expect(calc.total).toBe(calculate(DEFAULT_SETUP, at(DEFAULT_SETUP, { mill: 2, top: 2, stone21a: 8, liquid: 0.1, sawCut: 120 }, { sqft: 12_000 }), { stone21a: 13 }).total);
+    const line = quoteLine(setup, input, calc);
+    expect(line.name).toBe("Pavimentación");
+    expect(line.description).toBe('12,000 pies² (1,333 yardas²). Asfalto de capa de rodadura, 2 pulg de espesor: 147 toneladas. Base de piedra triturada (21A): 13 toneladas. Emulsión asfáltica líquida (CRS-2): 134 galones. Fresado (2"). Corte con sierra: 120 pies.');
+    expect(line.parts?.find((part) => part.id === "top")).toMatchObject({ name: "Asfalto de capa de rodadura", work: "asphalt" });
+
+    const priced = withPrices(setup, { ...DEFAULT_SETUP, items: DEFAULT_SETUP.items.map((item) => (item.id === "top" ? { ...item, price: 120 } : item)) });
+    expect(priced.locale).toBe("es");
+    expect(priced.items.find((i) => i.id === "top")).toMatchObject({ name: "Asfalto de capa de rodadura", section: "Asfalto", price: 120 });
+
+    const roundTrip = parseWorksheet(JSON.parse(JSON.stringify({ v: 1, setup, input, overrides: {} })));
+    expect(roundTrip?.setup).toEqual(setup);
+  });
+
+  it("keeps an already-saved English setup in English in a Spanish business", () => {
+    setLanguageChoice(true);
+    const saved = parseSetup({ items: [{ id: "item-1", name: "", section: "", basis: "depth", price: 10 }] }, "es");
+    expect(saved.locale).toBeUndefined();
+    expect(saved.items[0]).toMatchObject({ name: "Item", section: "Other" });
+    expect(parseSetup(undefined, "es").locale).toBe("es");
+  });
+
 });

@@ -26,19 +26,20 @@ describe("AI answers and drafts say they're AI's, and to check them", () => {
     expect(draftedWords({ by: "price_list", request_number: 12 }, [])[0]).toBe("Drafted from request #12 and your price list. Look it over before you send it.");
     // And on the request it was drafted for.
     const request = source("requests/RequestPage.tsx");
-    expect(request).toContain('drafted.by === "claude" ? "by AI" : "from your price list"');
-    expect(request).toContain('drafted.by === "claude" ? " It can be wrong: check it before you send it." : ""');
+    expect(request).toContain('drafted.by === "claude"');
+    expect(request).toContain("was drafted by AI when this request came in. It can be wrong: check it before you send it.");
+    expect(request).toContain("was drafted from your price list when this request came in.");
   });
 
   it("under a showcase write-up, once AI wrote it", () => {
     const dialog = source("marketing/ShowcaseDialog.tsx");
     expect(dialog).toContain("setAiWrote(true);");
-    expect(dialog).toContain(`{aiWrote && <span className="muted small" role="status">Written by AI from the job's services. It can be wrong: check it says what you did before you publish.</span>}`);
+    expect(dialog).toContain(`{aiWrote && <span className="muted small" role="status">{t("Written by AI from the job's services. It can be wrong: check it says what you did before you publish.")}</span>}`);
   });
 
   it("under a review reply, once AI suggested it", () => {
     const reviews = source("marketing/GoogleReviews.tsx");
     expect(reviews).toContain("setSuggested(true);");
-    expect(reviews).toContain(`{suggested && <span className="muted small" role="status">Written by AI from their review. It can be wrong: read it and make it yours before you post it.</span>}`);
+    expect(reviews).toContain(`{suggested && <span className="muted small" role="status">{t("Written by AI from their review. It can be wrong: read it and make it yours before you post it.")}</span>}`);
   });
 });

@@ -13,8 +13,9 @@ import { Icon } from "@/components/ui/Icon";
 import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { supabase, unwrap } from "@/lib/api";
 import { formatMoney, formatNumber } from "@/lib/format";
-import { calculate, parseWorksheet } from "./calculator";
+import { calculate, calcText, parseWorksheet } from "./calculator";
 import styles from "./paving.module.css";
+import { t } from "@/lib/i18n";
 
 export const worksheetsKey = (quoteId: string) => ["paving-worksheets", quoteId];
 
@@ -33,6 +34,12 @@ export function useWorksheets(quoteId: string) {
   });
 }
 
+/** The worksheet's area, cost and profit in one compact line, with the percent when there is one. */
+function worksheetMoneyLine(sqft: number, cost: number, profit: number, total: number): string {
+  const line = t("{area} sq ft · cost {cost} · profit {profit}", { area: formatNumber(sqft), cost: formatMoney(cost), profit: formatMoney(profit) });
+  return total > 0 ? t("{line} ({percent}%)", { line, percent: Math.round((profit / total) * 100) }) : line;
+}
+
 /**
  * `level` 3 and `flush` when it sits inside another section (a paving project's estimate step), so it
  * reads as part of it and a phone's grouped page doesn't put a card inside a card.
@@ -43,7 +50,7 @@ export function WorksheetsCard({ quoteId, editable, level = 2, flush }: { quoteI
   const { rows, options } = worksheets.data;
   const optionOf = (id: string | null | undefined) => {
     const i = options.findIndex((o) => o.id === id);
-    return i < 0 ? null : `Option ${i + 1}`;
+    return i < 0 ? null : t("Option {number}", { number: i + 1 });
   };
   return (
     <Section
@@ -51,13 +58,13 @@ export function WorksheetsCard({ quoteId, editable, level = 2, flush }: { quoteI
       flush={flush}
       title={
         <span className={styles.worksheetsTitle}>
-          {rows.length === 1 ? "Worksheet" : "Worksheets"}
-          <span className={styles.office}><Icon name="lock" size={12} />Office only</span>
+          {rows.length === 1 ? t("Worksheet") : t("Worksheets")}
+          <span className={styles.office}><Icon name="lock" size={12} />{t("Office only")}</span>
         </span>
       }
-      action={editable && options.length < 3 && <Link to={`/paving/calculator?quote=${quoteId}&as=option`} title="Price another way to do it, and the client picks one."><Icon name="plus" size={14} />Add an option</Link>}
+      action={editable && options.length < 3 && <Link to={`/paving/calculator?quote=${quoteId}&as=option`} title={t("Price another way to do it, and the client picks one.")}><Icon name="plus" size={14} />{t("Add an option")}</Link>}
     >
-      <RelatedList label={rows.length === 1 ? "Worksheet" : "Worksheets"}>
+      <RelatedList label={rows.length === 1 ? t("Worksheet", { context: "short" }) : t("Worksheets", { context: "short" })}>
         {rows.map((w) => {
           const saved = parseWorksheet(w.data);
           const calc = saved ? calculate(saved.setup, saved.input, saved.overrides) : null;
@@ -67,25 +74,24 @@ export function WorksheetsCard({ quoteId, editable, level = 2, flush }: { quoteI
             <RelatedRow
               key={w.id}
               lead={option ?? undefined}
-              title={w.name}
+              title={calcText(w.name)}
               sub={
                 <span className={styles.worksheetSub}>
                   {calc && (
                     <span>
-                      {formatNumber(calc.sqft)} sq ft · cost {formatMoney(calc.cost)} · profit {formatMoney(kept)}
-                      {calc.total > 0 ? ` (${Math.round((kept / calc.total) * 100)}%)` : ""}
+                      {worksheetMoneyLine(calc.sqft, calc.cost, kept, calc.total)}
                     </span>
                   )}
                   {/* Profit inside the prices reads as no margin everywhere else in Crewtavo. */}
-                  {saved?.input.profit.by === "none" && <span>Profit is in the prices on this one, where Crewtavo can't see it, so its margin shows as 0% (or just what the minimum charge adds).</span>}
+                  {saved?.input.profit.by === "none" && <span>{t("Profit is in the prices on this one, where Crewtavo can't see it, so its margin shows as 0% (or just what the minimum charge adds).")}</span>}
                   {w.notes && <span className={styles.worksheetNotes}>{w.notes}</span>}
                 </span>
               }
               end={calc && <b>{formatMoney(calc.total)}</b>}
               actions={
                 <>
-                  <Link className="btn btn-icon btn-sm" to={`/paving/worksheets/${w.id}`} aria-label={`Print ${w.name}`} title="Print"><Icon name="printer" size={15} /></Link>
-                  {editable && <Link className="btn btn-icon btn-sm" to={`/paving/calculator?worksheet=${w.id}`} aria-label={`Open ${w.name} in the calculator`} title="Open in calculator"><Icon name="calculator" size={15} /></Link>}
+                  <Link className="btn btn-icon btn-sm" to={`/paving/worksheets/${w.id}`} aria-label={t("Print {name}", { name: calcText(w.name) })} title={t("Print")}><Icon name="printer" size={15} /></Link>
+                  {editable && <Link className="btn btn-icon btn-sm" to={`/paving/calculator?worksheet=${w.id}`} aria-label={t("Open {name} in the calculator", { name: calcText(w.name) })} title={t("Open in calculator")}><Icon name="calculator" size={15} /></Link>}
                 </>
               }
             />

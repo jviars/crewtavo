@@ -265,6 +265,8 @@
   :global(.m-grouped) .panel.panel:not(:global(.sec-flush)) > :global(.sec-body) > .rows:last-child > :last-child, :global(.m-grouped) .panel.panel:not(:global(.sec-flush)) > :global(.sec-body) > :is(.switchLine, .codeRow):last-child { border-bottom: 0; }
   /* A long name wraps on a phone rather than losing its end. */
   .rowTitle > span:first-child { white-space: normal; overflow-wrap: break-word; }
+  /* A status pill beside a long name drops under it rather than squeezing the name to nothing. */
+  .rowTitle { flex-wrap: wrap; }
   /*
    * Two worded buttons (Access and Disconnect, Change Page and Check again) don't fit beside the name:
    * they go on their own line under the words, starting where the words start, not pushed to the edge.

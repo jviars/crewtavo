@@ -23,6 +23,7 @@
  */
 import { PLACE_ID } from "@crewtavo/core/reviewCompare";
 import { mapKeys } from "@/features/measure/imagery";
+import { msg, t } from "@/lib/i18n";
 
 const PLACES = "https://places.googleapis.com/v1";
 const TIMEOUT_MS = 10_000;
@@ -50,9 +51,9 @@ export class PlacesProblem extends Error {
   }
 }
 
-export const NOT_REACHED = "Couldn't reach Google. Check your internet connection and try again.";
-export const NOT_ANSWERING = "Google Places isn't answering right now. Try again later.";
-export const PLACE_GONE = "Google no longer lists this place.";
+export const NOT_REACHED = msg("Couldn't reach Google. Check your internet connection and try again.");
+export const NOT_ANSWERING = msg("Google Places isn't answering right now. Try again later.");
+export const PLACE_GONE = msg("Google no longer lists this place.");
 
 type GoogleError = { error?: { message?: string; status?: string; details?: Array<{ reason?: string }> } };
 
@@ -60,14 +61,14 @@ type GoogleError = { error?: { message?: string; status?: string; details?: Arra
 export function placesProblem(status: number, error?: GoogleError["error"]): string | null {
   const text = `${error?.status ?? ""} ${error?.message ?? ""} ${(error?.details ?? []).map((d) => d.reason ?? "").join(" ")}`;
   const here = typeof location === "undefined" ? "this Crewtavo's address" : location.origin;
-  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(text)) return "Google didn't accept the key. Check the Google key in Settings → Maps.";
-  if (/REFERRER_BLOCKED|referer|referrer/i.test(text)) return `The Google key is limited to other websites. In Google Cloud, add ${here} to the key's website restrictions.`;
-  if (/IP_ADDRESS_BLOCKED|IP address|ANDROID_APP_BLOCKED|IOS_APP_BLOCKED/i.test(text)) return "The Google key is limited to a server or a phone app, so a web page can't use it. In Google Cloud, limit it to websites instead, or use a key that is.";
-  if (/SERVICE_DISABLED|has not been used|is disabled/i.test(text)) return "The Google key's project doesn't have Places API (New) turned on. In Google Cloud, enable Places API (New) for it.";
-  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(text)) return "The Google key isn't allowed to use Places API (New). In Google Cloud, add Places API (New) to the key's API restrictions.";
-  if (/billing/i.test(text)) return "Google needs a billing account on the key's project before it answers Places requests.";
-  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(text)) return "The Google key has used up its Places quota for now. Try again later.";
-  if (status === 401 || status === 403) return "Google refused the key for Places. Check that Places API (New) is allowed for it.";
+  if (/API_KEY_INVALID|API key not valid|API key expired/i.test(text)) return t("Google didn't accept the key. Check the Google key in Settings → Maps.");
+  if (/REFERRER_BLOCKED|referer|referrer/i.test(text)) return t("The Google key is limited to other websites. In Google Cloud, add {address} to the key's website restrictions.", { address: here });
+  if (/IP_ADDRESS_BLOCKED|IP address|ANDROID_APP_BLOCKED|IOS_APP_BLOCKED/i.test(text)) return t("The Google key is limited to a server or a phone app, so a web page can't use it. In Google Cloud, limit it to websites instead, or use a key that is.");
+  if (/SERVICE_DISABLED|has not been used|is disabled/i.test(text)) return t("The Google key's project doesn't have Places API (New) turned on. In Google Cloud, enable Places API (New) for it.");
+  if (/API_KEY_SERVICE_BLOCKED|are blocked/i.test(text)) return t("The Google key isn't allowed to use Places API (New). In Google Cloud, add Places API (New) to the key's API restrictions.");
+  if (/billing/i.test(text)) return t("Google needs a billing account on the key's project before it answers Places requests.");
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(text)) return t("The Google key has used up its Places quota for now. Try again later.");
+  if (status === 401 || status === 403) return t("Google refused the key for Places. Check that Places API (New) is allowed for it.");
   return null;
 }
 

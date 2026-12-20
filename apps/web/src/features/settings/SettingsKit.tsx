@@ -15,6 +15,7 @@ import { createContext, useContext, useId, useSyncExternalStore, type ReactNode 
 import { createPortal } from "react-dom";
 import { cx } from "@/components/ui/Button";
 import { SHEET_QUERY } from "@/components/ui/menuModel";
+import { t } from "@/lib/i18n";
 
 /** Where a section's main action goes: the header's actions, once SettingsPage has drawn them. */
 export const SettingsActionsSlot = createContext<{ el: HTMLElement | null } | null>(null);
@@ -76,6 +77,9 @@ export function SaveBar({ children, note }: { children: ReactNode; note?: ReactN
     </div>
   );
 }
+
+/** What's waiting to be saved, in a quiet word beside the save button: "1 unsaved change", "2 unsaved changes"; nothing for none. */
+export const unsavedNote = (count: number) => (count ? t.plural(count, { one: "{count} unsaved change", other: "{count} unsaved changes" }) : null);
 
 /** A field's unit inside it, on the right: <Suffix unit="days"><input …/></Suffix>. */
 export function Suffix({ unit, children }: { unit: string; children: ReactNode }) {

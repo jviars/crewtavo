@@ -50,6 +50,7 @@ import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import type { ToolContext } from "../assistant-tools/tool";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { loadPlan, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
 import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
@@ -58,6 +59,8 @@ import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer
 import { CATALOG, type AppId } from "../integrations/registry";
 import { loadSecret } from "../integrations/tokens";
 import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
+import { msg } from "@crewtavo/core/i18n";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
@@ -157,7 +160,7 @@ export const ollamaChatModel = (server: Pick<OllamaServer, "url">, m: OllamaMode
   id: OLLAMA_MODEL + m.name,
   service: "ollama",
   name: m.name,
-  about: [m.size, isOllamaCloud(server) || m.remote ? "On Ollama's cloud" : "On your own server"].filter(Boolean).join(" · "),
+  about: [m.size, isOllamaCloud(server) || m.remote ? msg("On Ollama's cloud") : msg("On your own server")].filter(Boolean).join(" · "),
   ...(m.context ? { context: m.context } : {}),
   cant: m.vision ? ["pdfs"] : ["photos", "pdfs"],
 });
@@ -230,7 +233,7 @@ function realModels(env: Env, services: ChatServices): { models: ChatModel[]; mo
     claudeDefault = DEFAULT_CLAUDE_CHAT_MODEL;
     // A server set to a model of its own (AI_MODEL) offers it too, and starts with it.
     if (env.AI_MODEL) {
-      if (!models.some((m) => m.id === env.AI_MODEL)) models.push({ id: env.AI_MODEL, service: "claude", name: env.AI_MODEL, about: "The model this server is set to" });
+      if (!models.some((m) => m.id === env.AI_MODEL)) models.push({ id: env.AI_MODEL, service: "claude", name: env.AI_MODEL, about: msg("The model this server is set to") });
       claudeDefault = env.AI_MODEL;
     }
   }
@@ -584,8 +587,8 @@ function areasWords(permissions: readonly Permission[]): string {
 }
 
 /** The note told with each question: when, who, what they have open, and what it may change. */
-export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; permissions?: readonly Permission[]; company: string; business?: BusinessFacts; access: ChatAccess; context: ChatContext | null; already?: string[] }): string {
-  const when = new Intl.DateTimeFormat("en-US", { timeZone: input.timezone, weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(input.now);
+export function questionNote(input: { now: Date; timezone: string; name: string | null; role: Role; permissions?: readonly Permission[]; company: string; business?: BusinessFacts; access: ChatAccess; context: ChatContext | null; already?: string[]; locale?: string }): string {
+  const when = formatter("en").dateTime(input.now, input.timezone, { weekday: "long", month: "long", year: "numeric", hour: "numeric" });
   const level =
     input.access.level === "areas"
       ? `${LEVEL_NOTE.areas} The areas: ${input.access.areas.map(assistantAreaLabel).join(", ") || "none"}.`
@@ -593,6 +596,8 @@ export function questionNote(input: { now: Date; timezone: string; name: string 
   return [
     `It's ${when} (${input.timezone}).`,
     `You're talking with ${input.name || "someone on the team"}, ${ROLE_LABELS[input.role] ?? input.role} at ${input.company}.`,
+    // Only while they use Crewtavo in Spanish (the request's gated language): English notes stay as they were.
+    input.locale === "es" ? "They use Crewtavo in Spanish: answer in Spanish, with tú, unless they write to you in another language. Keep names, numbers and anything someone typed exactly as written, and keep link paths as they are." : null,
     // Their role's name alone says little of a role the business made: what it reaches, and which of its areas it gives them.
     input.permissions ? `Their role reaches: ${LEVEL_SUMMARY[input.role] ?? "their own work"}. Its areas they have: ${areasWords(input.permissions)}.` : null,
     ...(input.business ? businessLines(input.company, input.business) : []),
@@ -657,6 +662,8 @@ export interface Turn {
   admin: Db;
   ctx: ToolContext;
   access: ChatAccess;
+  /** The language of the person asking: what an answer says when it fails is written for them. */
+  locale?: string;
   /** The company keeps assistants to looking (Settings → AI assistants). */
   readOnly: boolean;
   model: ChatModel;
@@ -822,7 +829,7 @@ export async function campaignWords(db: Db, companyId: string, id: string): Prom
  */
 export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = true): Promise<void> {
   const pending = turn.answer.pending;
-  if (!pending) throw new HttpError(409, "Nothing here is waiting for your OK.");
+  if (!pending) throw new HttpError(409, msg("Nothing here is waiting for your OK."));
   const service = provider(turn);
   const results = { ...pending.results };
   const changes = turn.answer.changes.map((c) => ({ ...c }));
@@ -861,7 +868,7 @@ async function finish(turn: Turn, state: "done") {
 async function fail(turn: Turn, message: string) {
   turn.answer.text = turn.answer.text.trim();
   await save(turn, { state: "failed", pending: null }).catch((error) => reportError(error, { feature: "assistant_chat" }));
-  turn.emit({ type: "error", message });
+  turn.emit({ type: "error", message: translateError(turn.locale, message) });
   turn.emit({ type: "done", answer: messageView(turn.answer) });
 }
 
@@ -874,21 +881,20 @@ function problemWords(error: unknown, turn: Turn): string {
   if (error instanceof Anthropic.RateLimitError) return BUSY;
   if (error instanceof Anthropic.APIError) return HAD_A_PROBLEM;
   if (model.service === "plan") {
-    const OTHER = "or pick another model";
-    if (error instanceof PlanTrouble) return error.kind === "sign_in" ? `Your ChatGPT sign-in has ended. Sign in again under Apps → ChatGPT, ${OTHER}.` : `Your ChatGPT plan couldn't be reached just now. Try again in a moment, ${OTHER}.`;
+    if (error instanceof PlanTrouble) return error.kind === "sign_in" ? msg("Your ChatGPT sign-in has ended. Sign in again under Apps → ChatGPT, or pick another model.") : msg("Your ChatGPT plan couldn't be reached just now. Try again in a moment, or pick another model.");
     if (error instanceof OpenAiProblem) {
-      if (error.kind === "key") return `ChatGPT didn't accept your sign-in. Sign in again under Apps → ChatGPT, ${OTHER}.`;
-      if (error.kind === "usage_limit") return `You've reached your ChatGPT plan's usage limit for now (see ${USAGE_URL}). Try again later, ${OTHER}.`;
-      if (error.kind === "not_eligible" || error.kind === "not_allowed") return `ChatGPT says your plan can't be used here. ChatGPT Plus and Pro plans can. Pick another model.`;
-      if (error.kind === "unavailable") return `ChatGPT isn't answering on your plan right now. Try again in a moment, ${OTHER}.`;
-      if (error.kind === "unsupported") return `Your ChatGPT plan can't take part of this ask, such as a photo or PDF with it. Ask without it, ${OTHER}.`;
+      if (error.kind === "key") return msg("ChatGPT didn't accept your sign-in. Sign in again under Apps → ChatGPT, or pick another model.");
+      if (error.kind === "usage_limit") return `You've reached your ChatGPT plan's usage limit for now (see ${USAGE_URL}). Try again later, or pick another model.`;
+      if (error.kind === "not_eligible" || error.kind === "not_allowed") return msg("ChatGPT says your plan can't be used here. ChatGPT Plus and Pro plans can. Pick another model.");
+      if (error.kind === "unavailable") return msg("ChatGPT isn't answering on your plan right now. Try again in a moment, or pick another model.");
+      if (error.kind === "unsupported") return msg("Your ChatGPT plan can't take part of this ask, such as a photo or PDF with it. Ask without it, or pick another model.");
       if (error.kind === "model") return `Your ChatGPT plan can't use ${model.name} anymore. Pick another model.`;
     }
   }
   if (error instanceof OpenAiProblem) {
     if (error.kind === "key") return "The OpenAI key on the Apps page didn't work. Check that it was copied correctly.";
     if (error.kind === "model") return `The OpenAI key can't use ${model.name}. Pick another model.`;
-    if (error.kind === "usage_limit") return "The OpenAI key is out of credit or over its spending limit.";
+    if (error.kind === "usage_limit") return msg("The OpenAI key is out of credit or over its spending limit.");
     if (error.kind === "busy") return BUSY;
     if (error.kind === "declined") return DECLINED;
     if (error.kind === "cut_off") return CUT_OFF;
@@ -896,8 +902,8 @@ function problemWords(error: unknown, turn: Turn): string {
     return HAD_A_PROBLEM;
   }
   if (error instanceof OpenRouterProblem) {
-    if (error.kind === "key") return "The OpenRouter key on the Apps page didn't work. Check that it was copied correctly.";
-    if (error.kind === "credit") return "The OpenRouter account is out of credit, or the key is over its limit. Add credit at openrouter.ai, or pick a free model.";
+    if (error.kind === "key") return msg("The OpenRouter key on the Apps page didn't work. Check that it was copied correctly.");
+    if (error.kind === "credit") return msg("The OpenRouter account is out of credit, or the key is over its limit. Add credit at openrouter.ai, or pick a free model.");
     if (error.kind === "blocked") return `OpenRouter turned this ask down for ${model.name}. Pick another model.`;
     if (error.kind === "model") return `${model.name} couldn't take this ask through OpenRouter. Pick another model.`;
     if (error.kind === "busy") return BUSY;

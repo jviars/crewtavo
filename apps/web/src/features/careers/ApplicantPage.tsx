@@ -32,20 +32,21 @@ import { WebVisitFacts } from "../marketing/WebVisitRows";
 import { APPLICANT_FIELDS, APPLICANT_TONES, deleteApplicant, fileLinks, filesJson, isWaiting, otherApplications, refreshApplicants, seesApplicants, uploadApplicantFile, type Applicant } from "./applicants";
 import styles from "./Applicants.module.css";
 import { Select } from "@/components/ui/Select";
+import { msg, t } from "@/lib/i18n";
 
 /** The next step from each status, as the page's main button. */
 const NEXT: Partial<Record<ApplicantStatus, { label: string; icon: IconName; to: ApplicantStatus }>> = {
-  new: { label: "Start reviewing", icon: "eye", to: "reviewing" },
-  reviewing: { label: "Set up an interview", icon: "calendar", to: "interview" },
-  interview: { label: "Make an offer", icon: "send", to: "offer" },
-  offer: { label: "Mark as hired", icon: "check", to: "hired" },
+  new: { label: msg("Start reviewing"), icon: "eye", to: "reviewing" },
+  reviewing: { label: msg("Set up an interview"), icon: "calendar", to: "interview" },
+  interview: { label: msg("Make an offer"), icon: "send", to: "offer" },
+  offer: { label: msg("Mark as hired"), icon: "check", to: "hired" },
 };
 
 type Patch = Partial<Pick<Applicant, "status" | "rating" | "interview_at" | "notes" | "name" | "email" | "phone" | "position" | "location" | "start_date" | "availability" | "desired_pay" | "experience" | "drivers_license" | "heard_from" | "message">> & { files?: ApplicantFile[] };
 
 export function ApplicantPage() {
   const session = useSession();
-  if (!seesApplicants(session)) return <NoAccess title="Applicants" />;
+  if (!seesApplicants(session)) return <NoAccess title={t("Applicants")} />;
   return <ApplicantDetail />;
 }
 
@@ -65,7 +66,7 @@ function ApplicantDetail() {
     refetchInterval: 45 * 60_000,
     queryFn: async () => {
       // The form's name only shows for people who see forms (owners and admins who connect apps).
-      const row = unwrapOne(await supabase().from("job_applicants").select(`${APPLICANT_FIELDS}, form:website_forms(name)`).eq("company_id", companyId).eq("id", id).maybeSingle(), "This applicant") as unknown as Applicant & { form: { name: string } | null };
+      const row = unwrapOne(await supabase().from("job_applicants").select(`${APPLICANT_FIELDS}, form:website_forms(name)`).eq("company_id", companyId).eq("id", id).maybeSingle(), t("This applicant")) as unknown as Applicant & { form: { name: string } | null };
       const links = await fileLinks(row.files).catch(() => ({}) as Awaited<ReturnType<typeof fileLinks>>);
       return { ...row, links };
     },
@@ -82,7 +83,7 @@ function ApplicantDetail() {
     meta: {
       success: (_: unknown, p: Patch) =>
         // Notes and the rating save where they're changed, and say so there.
-        p.status ? `Moved to ${applicantStatusLabel(p.status)}` : "notes" in p || "rating" in p ? null : "interview_at" in p ? (p.interview_at ? "Interview set" : "Interview cleared") : "Details saved",
+        p.status ? t("Moved to {status}", { status: t(applicantStatusLabel(p.status)) }) : "notes" in p || "rating" in p ? null : "interview_at" in p ? (p.interview_at ? t("Interview set") : t("Interview cleared")) : t("Details saved"),
     },
     mutationFn: async (patch: Patch) => unwrap(await supabase().from("job_applicants").update({ ...patch, files: patch.files && filesJson(patch.files) }).eq("id", id)),
     onSuccess: () => refreshApplicants(queryClient),
@@ -93,7 +94,7 @@ function ApplicantDetail() {
       const added = await uploadApplicantFile(companyId, id, file, a!.files.some((f) => isResume(f, a!.files)) ? "attachment" : "resume");
       const { error } = await supabase().from("job_applicants").update({ files: filesJson([...a!.files, added]) }).eq("id", id);
       // The stored file has no row then, and the server tidies it away after a day.
-      if (error) throw new Error(/check constraint/i.test(error.message) ? "An applicant can have up to 5 files. Remove one first." : error.message);
+      if (error) throw new Error(/check constraint/i.test(error.message) ? t("An applicant can have up to 5 files. Remove one first.") : error.message);
     },
     onSuccess: () => refreshApplicants(queryClient),
   });
@@ -104,14 +105,14 @@ function ApplicantDetail() {
     },
     onSuccess: (_, file) => {
       refreshApplicants(queryClient);
-      storedUndoToast("File removed", companyId, file.path, () => refreshApplicants(queryClient));
+      storedUndoToast(t("File removed"), companyId, file.path, () => refreshApplicants(queryClient));
     },
   });
   const remove = useMutation({
     mutationFn: () => deleteApplicant(a!),
     onSuccess: () => {
       const files = a!.files.length;
-      toast.success("Applicant deleted", files ? { description: `Their ${files === 1 ? "file is" : "files are"} in the Trash for ${TRASH_DAYS} days.`, action: { label: "Open the Trash", onClick: () => navigate(TRASH_PATH) } } : undefined);
+      toast.success(t("Applicant deleted"), files ? { description: files === 1 ? t("Their file is in the Trash for {count} days.", { count: TRASH_DAYS }) : t("Their files are in the Trash for {count} days.", { count: TRASH_DAYS }), action: { label: t("Open the Trash"), onClick: () => navigate(TRASH_PATH) } } : undefined);
       refreshApplicants(queryClient);
       navigate("/applicants", { replace: true });
     },
@@ -119,7 +120,7 @@ function ApplicantDetail() {
 
   const notesSaved = useJustDone(save) && Boolean(save.variables && "notes" in save.variables);
   if (item.isPending) return <DetailSkeleton />;
-  if (item.error || !a) return <PageError error={item.error} onRetry={() => item.refetch()} back={<BackLink to="/applicants">Applicants</BackLink>} />;
+  if (item.error || !a) return <PageError error={item.error} onRetry={() => item.refetch()} back={<BackLink to="/applicants">{t("Applicants")}</BackLink>} />;
 
   const first = a.name.split(/\s+/)[0] || a.name;
   const next = NEXT[a.status];
@@ -129,37 +130,37 @@ function ApplicantDetail() {
   const step = () => (next?.to === "interview" ? setDialog("interview") : next && save.mutate({ status: next.to }));
   const askDelete = async () => {
     const ok = await confirm({
-      title: `Delete ${a.name}'s application?`,
-      body: a.files.length ? `This can't be undone. Their résumé and other files go to the Trash for ${TRASH_DAYS} days.` : "This can't be undone.",
-      confirmLabel: "Delete",
+      title: t("Delete {name}'s application?", { name: a.name }),
+      body: a.files.length ? t("This can't be undone. Their résumé and other files go to the Trash for {count} days.", { count: TRASH_DAYS }) : t("This can't be undone."),
+      confirmLabel: t("Delete"),
       danger: true,
     });
     if (ok) remove.mutate();
   };
 
   const more: MenuEntry[] = [
-    { label: "Edit details", icon: "edit", kbd: "E", onSelect: () => setDialog("edit") },
-    { label: a.files.length ? "Add a file" : "Add their résumé", icon: "upload", hidden: a.files.length >= 5, onSelect: () => fileInput.current?.click() },
-    { label: a.interview_at ? "Change the interview" : "Set an interview time", icon: "calendar", kbd: "I", onSelect: () => setDialog("interview") },
+    { label: t("Edit details"), icon: "edit", kbd: "E", onSelect: () => setDialog("edit") },
+    { label: a.files.length ? t("Add a file") : t("Add their résumé"), icon: "upload", hidden: a.files.length >= 5, onSelect: () => fileInput.current?.click() },
+    { label: a.interview_at ? t("Change the interview") : t("Set an interview time"), icon: "calendar", kbd: "I", onSelect: () => setDialog("interview") },
     {
-      label: "Move to",
+      label: t("Move to"),
       icon: "arrowRight",
-      end: applicantStatusLabel(a.status),
-      items: APPLICANT_STATUSES.map((s) => ({ label: s.label, checked: a.status === s.key, onSelect: () => a.status !== s.key && save.mutate({ status: s.key }) })),
+      end: t(applicantStatusLabel(a.status)),
+      items: APPLICANT_STATUSES.map((s) => ({ label: t(s.label), checked: a.status === s.key, onSelect: () => a.status !== s.key && save.mutate({ status: s.key }) })),
     },
     { separator: true },
-    { label: "Delete applicant", icon: "trash", danger: true, onSelect: askDelete },
+    { label: t("Delete applicant"), icon: "trash", danger: true, onSelect: askDelete },
   ];
   const visit = a.web_visit;
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/applicants", label: "Applicants" }}
+        crumb={{ to: "/applicants", label: t("Applicants") }}
         title={a.name}
-        status={<StatusPill label={applicantStatusLabel(a.status)} tone={APPLICANT_TONES[a.status]} />}
-        meta={[a.position && <span key="pos" className="tag">{a.position}</span>, <span key="at" title={formatDateTime(a.created_at, tz)}>Applied {timeAgo(a.created_at)}</span>]}
-        actions={next && <Button variant="primary" icon={next.icon} loading={save.isPending && save.variables?.status === next.to} onClick={step}>{next.label}</Button>}
+        status={<StatusPill label={t(applicantStatusLabel(a.status))} tone={APPLICANT_TONES[a.status]} />}
+        meta={[a.position && <span key="pos" className="tag">{a.position}</span>, <span key="at" title={formatDateTime(a.created_at, tz)}>{t("Applied {when}", { when: timeAgo(a.created_at) })}</span>]}
+        actions={next && <Button variant="primary" icon={next.icon} loading={save.isPending && save.variables?.status === next.to} onClick={step}>{t(next.label)}</Button>}
         more={more}
       />
       <input
@@ -175,18 +176,18 @@ function ApplicantDetail() {
       />
 
       {isWaiting(a) && (
-        <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">{first} applied {timeAgo(a.created_at)} and hasn't heard back yet.</div></div>
+        <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">{t("{name} applied {when} and hasn't heard back yet.", { name: first, when: timeAgo(a.created_at) })}</div></div>
       )}
       {a.status === "interview" && a.interview_at && (
-        <div className="callout callout-info"><Icon name="calendar" size={16} /><div className="grow">Interview {formatDateTime(a.interview_at, tz)}.</div></div>
+        <div className="callout callout-info"><Icon name="calendar" size={16} /><div className="grow">{t("Interview {when}.", { when: formatDateTime(a.interview_at, tz) })}</div></div>
       )}
       {a.status === "hired" && (
         <div className="callout callout-good" role="status">
           <Icon name="check" size={16} />
           <div className="grow">
-            {managesTeam ? `Hired. Invite ${first} to your team so they can sign in and see their visits.` : `Hired. An admin can invite ${first} to your team in Settings → People.`}
+            {managesTeam ? t("Hired. Invite {name} to your team so they can sign in and see their visits.", { name: first }) : t("Hired. An admin can invite {name} to your team in Settings → People.", { name: first })}
           </div>
-          {managesTeam && <Button size="sm" icon="users" onClick={() => navigate("/settings?tab=team", { state: { invite: { name: a.name, email: a.email ?? "" } } })}>Invite to your team</Button>}
+          {managesTeam && <Button size="sm" icon="users" onClick={() => navigate("/settings?tab=team", { state: { invite: { name: a.name, email: a.email ?? "" } } })}>{t("Invite to your team")}</Button>}
         </div>
       )}
 
@@ -194,48 +195,48 @@ function ApplicantDetail() {
         grouped
         side={
           <>
-            <Section title="Contact">
+            <Section title={t("Contact")}>
               {a.email || a.phone ? (
                 <Facts>
-                  <Fact label="Email">{a.email && <a href={`mailto:${a.email}`}>{a.email}</a>}</Fact>
-                  <Fact label="Phone">{a.phone && <><a href={`tel:${a.phone}`}>{a.phone}</a><span className={styles.dot}> · </span><a href={`sms:${a.phone}`}>Text them</a></>}</Fact>
+                  <Fact label={t("Email")}>{a.email && <a href={`mailto:${a.email}`}>{a.email}</a>}</Fact>
+                  <Fact label={t("Phone")}>{a.phone && <><a href={`tel:${a.phone}`}>{a.phone}</a><span className={styles.dot}> · </span><a href={`sms:${a.phone}`}>{t("Text them")}</a></>}</Fact>
                 </Facts>
               ) : (
-                <EmptyState inline title="No email or phone" />
+                <EmptyState inline title={t("No email or phone")} />
               )}
             </Section>
 
-            <Section title="Where it stands">
+            <Section title={t("Where it stands")}>
               <Facts>
-                <Fact label="Status">
-                  <Select className={`select ${styles.status}`} value={a.status} onChange={(e) => save.mutate({ status: e.target.value as ApplicantStatus })} aria-label="Status">
-                    {APPLICANT_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                <Fact label={t("Status")}>
+                  <Select className={`select ${styles.status}`} value={a.status} onChange={(e) => save.mutate({ status: e.target.value as ApplicantStatus })} aria-label={t("Status")}>
+                    {APPLICANT_STATUSES.map((s) => <option key={s.key} value={s.key}>{t(s.label)}</option>)}
                   </Select>
                 </Fact>
-                <Fact label="Since"><span title={formatDate(a.status_changed_at)}>{formatDate(a.status_changed_at)} ({timeAgo(a.status_changed_at)})</span></Fact>
-                <Fact label="Your rating"><Stars value={a.rating} onChange={(rating) => save.mutate({ rating })} /></Fact>
-                <Fact label="Interview">
+                <Fact label={t("Since")}><span title={formatDate(a.status_changed_at)}>{formatDate(a.status_changed_at)} ({timeAgo(a.status_changed_at)})</span></Fact>
+                <Fact label={t("Your rating")}><Stars value={a.rating} onChange={(rating) => save.mutate({ rating })} /></Fact>
+                <Fact label={t("Interview")}>
                   <span className={styles.interviewFact}>
-                    <span>{a.interview_at ? formatDateTime(a.interview_at, tz) : "Not set"}</span>
-                    <button type="button" className="link-btn" onClick={() => setDialog("interview")}>{a.interview_at ? "Change" : "Set a time"}</button>
+                    <span>{a.interview_at ? formatDateTime(a.interview_at, tz) : t("Not set")}</span>
+                    <button type="button" className="link-btn" onClick={() => setDialog("interview")}>{a.interview_at ? t("Change") : t("Set a time")}</button>
                   </span>
                 </Fact>
               </Facts>
             </Section>
 
-            <Section title="Application">
+            <Section title={t("Application")}>
               <Facts>
-                <Fact label="Applied">{formatDateTime(a.created_at, tz)}</Fact>
-                <Fact label="Through">{a.website_form_id ? (a.form ? `Your website's ${a.form.name}` : "Your website") : "Added by the office"}</Fact>
+                <Fact label={t("Applied")}>{formatDateTime(a.created_at, tz)}</Fact>
+                <Fact label={t("Through")}>{a.website_form_id ? (a.form ? t("Your website's {form}", { form: a.form.name }) : t("Your website")) : t("Added by the office")}</Fact>
                 {visit && <WebVisitFacts visit={visit} did="applied" />}
               </Facts>
             </Section>
 
             {(others.data?.length ?? 0) > 0 && (
-              <Section title="Applied before" count={others.data!.length}>
+              <Section title={t("Applied before")} count={others.data!.length}>
                 <RelatedList>
                   {others.data!.map((o) => (
-                    <RelatedRow key={o.id} to={`/applicants/${o.id}`} title={o.position ?? "An application"} sub={formatDate(o.created_at)} end={<StatusPill label={applicantStatusLabel(o.status)} tone={APPLICANT_TONES[o.status as ApplicantStatus] ?? "muted"} />} />
+                    <RelatedRow key={o.id} to={`/applicants/${o.id}`} title={o.position ?? t("An application")} sub={formatDate(o.created_at)} end={<StatusPill label={t(applicantStatusLabel(o.status))} tone={APPLICANT_TONES[o.status as ApplicantStatus] ?? "muted"} />} />
                   ))}
                 </RelatedList>
               </Section>
@@ -243,11 +244,11 @@ function ApplicantDetail() {
           </>
         }
       >
-        <Section title={`About ${first}`}>
+        <Section title={t("About {name}", { name: first })}>
           {details.length || answers.length ? (
             <Facts>
               {details.map((k) => (
-                <Fact key={k} label={DETAIL_LABELS[k]} wide={(a[k]?.length ?? 0) > 60}><span className="pre-wrap">{a[k]}</span></Fact>
+                <Fact key={k} label={t(DETAIL_LABELS[k])} wide={(a[k]?.length ?? 0) > 60}><span className="pre-wrap">{a[k]}</span></Fact>
               ))}
               {answers.map(([key, value]) => {
                 const text = Array.isArray(value) ? value.join(", ") : String(value);
@@ -256,23 +257,23 @@ function ApplicantDetail() {
               })}
             </Facts>
           ) : (
-            <EmptyState inline title="Nothing else was sent with the application." />
+            <EmptyState inline title={t("Nothing else was sent with the application.")} />
           )}
         </Section>
 
         {a.message && (
-          <Section title={`In ${first === a.name ? "their" : `${first}'s`} words`}>
+          <Section title={first === a.name ? t("In their words") : t("In {name}'s words", { name: first })}>
             <p className={styles.words}>{a.message}</p>
           </Section>
         )}
 
         <Section
-          title="Résumé and files"
+          title={t("Résumé and files")}
           count={a.files.length || undefined}
-          action={a.files.length > 0 && a.files.length < 5 && <Button icon="upload" loading={addFile.isPending} slowHint={false} onClick={() => fileInput.current?.click()}>Add a file</Button>}
+          action={a.files.length > 0 && a.files.length < 5 && <Button icon="upload" loading={addFile.isPending} slowHint={false} onClick={() => fileInput.current?.click()}>{t("Add a file")}</Button>}
         >
           {a.files.length === 0 ? (
-            <EmptyState inline title="No résumé yet" action={<Button size="sm" icon="upload" loading={addFile.isPending} slowHint={false} onClick={() => fileInput.current?.click()}>Add their résumé</Button>} />
+            <EmptyState inline title={t("No résumé yet")} action={<Button size="sm" icon="upload" loading={addFile.isPending} slowHint={false} onClick={() => fileInput.current?.click()}>{t("Add their résumé")}</Button>} />
           ) : (
             <RelatedList>
               {a.files.map((f) => {
@@ -281,20 +282,20 @@ function ApplicantDetail() {
                   <RelatedRow
                     key={f.path}
                     lead={<span className="rel-icon"><Icon name="file" size={15} /></span>}
-                    title={isResume(f, a.files) ? "Résumé" : fileLabel(f.field)}
+                    title={isResume(f, a.files) ? t("Résumé") : fileLabel(f.field)}
                     // On a phone, beside three buttons, the size goes under the name rather than after a dangling dot.
                     sub={[f.name, <span key="size" className="meta-break">{fileSize(f.size)}</span>]}
                     actions={
                       <>
-                        {link && <a className="btn btn-sm" href={link.open} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open</a>}
-                        {link && <a className="btn btn-sm btn-icon" href={link.save} aria-label={`Download ${f.name}`} title="Download"><Icon name="download" size={14} /></a>}
+                        {link && <a className="btn btn-sm" href={link.open} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Open")}</a>}
+                        {link && <a className="btn btn-sm btn-icon" href={link.save} aria-label={t("Download {name}", { name: f.name })} title={t("Download")}><Icon name="download" size={14} /></a>}
                         <Button
                           size="sm"
                           variant="ghost"
                           icon="trash"
-                          aria-label={`Remove ${f.name}`}
-                          title="Remove"
-                          onClick={async () => (await confirm({ title: `Remove ${f.name}?`, body: `It goes to the Trash for ${TRASH_DAYS} days.`, confirmLabel: "Remove", danger: true })) && removeFile.mutate(f)}
+                          aria-label={t("Remove {name}", { name: f.name, context: "file" })}
+                          title={t("Remove")}
+                          onClick={async () => (await confirm({ title: t("Remove {name}?", { name: f.name }), body: t("It goes to the Trash for {count} days.", { count: TRASH_DAYS }), confirmLabel: t("Remove"), danger: true })) && removeFile.mutate(f)}
                         />
                       </>
                     }
@@ -324,9 +325,9 @@ function ApplicantDetail() {
 /** One to five stars; the star that's set clears it. */
 function Stars({ value, onChange }: { value: number | null; onChange: (value: number | null) => void }) {
   return (
-    <div className={styles.stars} role="group" aria-label="Rating">
+    <div className={styles.stars} role="group" aria-label={t("Rating")}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <button key={n} type="button" className={value !== null && n <= value ? styles.on : undefined} aria-pressed={value === n} aria-label={`${n} ${n === 1 ? "star" : "stars"}`} onClick={() => onChange(value === n ? null : n)}>
+        <button key={n} type="button" className={value !== null && n <= value ? styles.on : undefined} aria-pressed={value === n} aria-label={t.plural(n, { one: "{count} star", other: "{count} stars" }, { count: n })} onClick={() => onChange(value === n ? null : n)}>
           <Icon name="star" size={20} filled={value !== null && n <= value} />
         </button>
       ))}
@@ -338,11 +339,11 @@ function NotesCard({ notes, saving, saved, onSave }: { notes: string | null; sav
   const [text, setText] = useState(notes ?? "");
   const dirty = text.trim() !== (notes ?? "");
   return (
-    <Section title="Notes" flush>
+    <Section title={t("Notes")} flush>
       <div className={styles.notes}>
-        <span className={styles.hint}>For the office: how the call went, references, what to ask in the interview. The applicant never sees them.</span>
-        <textarea className="textarea" rows={5} maxLength={10000} value={text} onChange={(e) => setText(e.target.value)} aria-label="Notes" />
-        <Button style={{ justifySelf: "start" }} loading={saving} done={saved} disabled={!dirty && !saved} onClick={() => onSave(text.trim() || null)}>Save notes</Button>
+        <span className={styles.hint}>{t("For the office: how the call went, references, what to ask in the interview. The applicant never sees them.")}</span>
+        <textarea className="textarea" rows={5} maxLength={10000} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("Notes")} />
+        <Button style={{ justifySelf: "start" }} loading={saving} done={saved} disabled={!dirty && !saved} onClick={() => onSave(text.trim() || null)}>{t("Save notes")}</Button>
       </div>
     </Section>
   );
@@ -363,14 +364,14 @@ function InterviewDialog({ name, value, onClose, onSave }: { name: string; value
     if (at) onSave(new Date(at).toISOString()).catch(setError);
   };
   return (
-    <Dialog open onClose={onClose} title={value ? "Change the interview" : `Interview ${name}`} description="When you're meeting. It shows on their application and in the list.">
+    <Dialog open onClose={onClose} title={value ? t("Change the interview") : t("Interview {name}", { name })} description={t("When you're meeting. It shows on their application and in the list.")}>
       <form onSubmit={submit}>
-        <Field label="Date and time"><input className="input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required autoFocus /></Field>
+        <Field label={t("Date and time")}><input className="input" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required autoFocus /></Field>
         <FormError error={error} />
         <div className="form-actions">
-          {value && <Button variant="ghost" onClick={() => onSave(null).catch(setError)}>Clear it</Button>}
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary">Save</Button>
+          {value && <Button variant="ghost" onClick={() => onSave(null).catch(setError)}>{t("Clear it")}</Button>}
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary">{t("Save")}</Button>
         </div>
       </form>
     </Dialog>
@@ -397,27 +398,27 @@ function EditApplicantDialog({ applicant: a, onClose, onSave }: { applicant: App
     }).catch(setError).finally(() => setSaving(false));
   };
   return (
-    <Dialog open onClose={onClose} title="Edit details" size="lg">
+    <Dialog open onClose={onClose} title={t("Edit details")} size="lg">
       <form onSubmit={submit}>
-        <Field label="Name"><input className="input" value={form.name} onChange={set("name")} required maxLength={200} /></Field>
+        <Field label={t("Name")}><input className="input" value={form.name} onChange={set("name")} required maxLength={200} /></Field>
         <div className="form-grid">
-          <Field label="Email" optional><input className="input" type="email" value={form.email} onChange={set("email")} maxLength={254} /></Field>
-          <Field label="Phone" optional><input className="input" type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneTyping(e.target.value) }))} maxLength={30} /></Field>
-          <Field label={DETAIL_LABELS.position} optional><input className="input" value={form.position} onChange={set("position")} maxLength={200} /></Field>
-          <Field label={DETAIL_LABELS.location} optional><input className="input" value={form.location} onChange={set("location")} maxLength={300} /></Field>
-          <Field label={DETAIL_LABELS.start_date} optional><input className="input" value={form.start_date} onChange={set("start_date")} maxLength={100} /></Field>
-          <Field label={DETAIL_LABELS.availability} optional><input className="input" value={form.availability} onChange={set("availability")} maxLength={300} /></Field>
-          <Field label={DETAIL_LABELS.desired_pay} optional><input className="input" value={form.desired_pay} onChange={set("desired_pay")} maxLength={100} /></Field>
-          <Field label={DETAIL_LABELS.drivers_license} optional><input className="input" value={form.drivers_license} onChange={set("drivers_license")} maxLength={100} /></Field>
+          <Field label={t("Email")} optional><input className="input" type="email" value={form.email} onChange={set("email")} maxLength={254} /></Field>
+          <Field label={t("Phone")} optional><input className="input" type="tel" value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: formatPhoneTyping(e.target.value) }))} maxLength={30} /></Field>
+          <Field label={t(DETAIL_LABELS.position)} optional><input className="input" value={form.position} onChange={set("position")} maxLength={200} /></Field>
+          <Field label={t(DETAIL_LABELS.location)} optional><input className="input" value={form.location} onChange={set("location")} maxLength={300} /></Field>
+          <Field label={t(DETAIL_LABELS.start_date)} optional><input className="input" value={form.start_date} onChange={set("start_date")} maxLength={100} /></Field>
+          <Field label={t(DETAIL_LABELS.availability)} optional><input className="input" value={form.availability} onChange={set("availability")} maxLength={300} /></Field>
+          <Field label={t(DETAIL_LABELS.desired_pay)} optional><input className="input" value={form.desired_pay} onChange={set("desired_pay")} maxLength={100} /></Field>
+          <Field label={t(DETAIL_LABELS.drivers_license)} optional><input className="input" value={form.drivers_license} onChange={set("drivers_license")} maxLength={100} /></Field>
         </div>
-        <Field label={DETAIL_LABELS.experience} optional><textarea className="textarea" rows={2} value={form.experience} onChange={set("experience")} maxLength={5000} /></Field>
-        <Field label={DETAIL_LABELS.heard_from} optional><input className="input" value={form.heard_from} onChange={set("heard_from")} maxLength={200} /></Field>
-        <Field label="In their words" optional><textarea className="textarea" rows={4} value={form.message} onChange={set("message")} maxLength={5000} /></Field>
+        <Field label={t(DETAIL_LABELS.experience)} optional><textarea className="textarea" rows={2} value={form.experience} onChange={set("experience")} maxLength={5000} /></Field>
+        <Field label={t(DETAIL_LABELS.heard_from)} optional><input className="input" value={form.heard_from} onChange={set("heard_from")} maxLength={200} /></Field>
+        <Field label={t("In their words")} optional><textarea className="textarea" rows={4} value={form.message} onChange={set("message")} maxLength={5000} /></Field>
         <FormError error={error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={saving}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={saving}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

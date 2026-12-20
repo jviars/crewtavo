@@ -19,6 +19,8 @@ import { isPavingWork, pavingWorkLabel, type PavingWork } from "./paving";
 import type { WeatherRule } from "./weather";
 
 export interface PresetService {
+  /** Stable across translations and renames (services.preset_key); derived from the English name when not written. */
+  key?: string;
   name: string;
   unit: string;
   unit_price: number;
@@ -28,6 +30,26 @@ export interface PresetService {
   formula_name?: string;
   /** The depth, in inches, its formula starts with when a measurement fills a quote (services.default_depth_in). */
   default_depth_in?: number;
+}
+
+/** A preset service's stable key: the one written on it, else its English name as lowercase words joined by hyphens. */
+export function presetServiceKey(service: string | Pick<PresetService, "name" | "key">): string {
+  const written = typeof service === "string" ? undefined : service.key;
+  const name = typeof service === "string" ? service : service.name;
+  const key = (written ?? name)
+    .trim()
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!key) throw new RangeError("A preset service needs a name or key with a letter or number");
+  return key;
+}
+
+export function missingPresetServices<T extends string | Pick<PresetService, "name" | "key">>(rows: readonly { preset_key?: string | null }[], services: readonly T[]): T[] {
+  const have = new Set(rows.map((row) => row.preset_key).filter((key): key is string => Boolean(key)));
+  return services.filter((service) => !have.has(presetServiceKey(service)));
 }
 
 export interface PresetFormula {
@@ -207,12 +229,24 @@ export function presetWeatherRules(preset: TradePreset, idOf: (service: string |
   });
 }
 
-const EXAMPLE_WARRANTIES = new Set(
-  Object.values(PRESETS)
+/**
+ * The example warranties as a Spanish business is given them (presetsEs.ts), kept here so that
+ * isExampleWarranty still flags them until the business writes its own. Three sentences, so the
+ * web app carries them without the rest of the Spanish.
+ */
+export const SPANISH_WARRANTIES: Record<string, string> = {
+  "30-year manufacturer warranty on the shingles, 10 years on our workmanship.": "Garantía del fabricante de 30 años en las tejas y de 10 años en nuestra mano de obra.",
+  "50-year manufacturer warranty on the shingles, 15 years on our workmanship.": "Garantía del fabricante de 50 años en las tejas y de 15 años en nuestra mano de obra.",
+  "40-year manufacturer warranty on the panel finish, 20 years on our workmanship.": "Garantía del fabricante de 40 años en el acabado de los paneles y de 20 años en nuestra mano de obra.",
+};
+
+const EXAMPLE_WARRANTIES = new Set([
+  ...Object.values(PRESETS)
     .flatMap((p) => p.packages ?? [])
     .map((p) => p.warranty?.trim())
     .filter(Boolean),
-);
+  ...Object.values(SPANISH_WARRANTIES),
+]);
 
 /**
  * Whether a package's warranty is still a preset's example wording, which promises years of

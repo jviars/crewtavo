@@ -176,7 +176,7 @@ describe("the Autopay tag on a field visit", () => {
   it("is a yes or no from visit_autopay, kept on the phone with the visit, and not for subs", () => {
     expect(field).toContain('queryKey: ["field-visit", id, "autopay"]');
     expect(field).toContain('supabase().rpc("visit_autopay", { p_visit: id })');
-    expect(field).toMatch(/\{!sub && autopay\.data && <span className="chip"[^>]*><Icon name="card" size=\{12\} \/>Autopay<\/span>\}/);
+    expect(field).toMatch(/\{!sub && autopay\.data && <span className="chip"[^>]*><Icon name="card" size=\{12\} \/>\{t\("Autopay"\)\}<\/span>\}/);
   });
 
   it("never reads a charge, a card or an amount", () => {
@@ -636,7 +636,7 @@ describe("referral credits on an invoice", () => {
     const tab = readFileSync(fileURLToPath(new URL("../src/features/marketing/Referrals.tsx", import.meta.url)), "utf8");
     expect(tab).toContain("takesCredit(i) && creditRoom(i) > 0");
     expect(tab).toContain("subtotal, discount_amount, credit_amount");
-    expect(tab).toContain('r?.auto_apply ? "It goes on their next one."');
+    expect(tab).toContain('r?.auto_apply ? t("It goes on their next one.")');
   });
 
   it("show on the invoice page after the discount, with the client's credits to apply", () => {
@@ -655,7 +655,7 @@ describe("referral credits on an invoice", () => {
 
   it("say how much of the credit each invoice takes in the apply dialog", () => {
     const tab = readFileSync(fileURLToPath(new URL("../src/features/marketing/Referrals.tsx", import.meta.url)), "utf8");
-    expect(tab).toContain("creditRoom(i) >= left ? `Takes all ${formatMoneyCents(left)}` : `Takes ${formatMoneyCents(creditRoom(i))} of ${formatMoneyCents(left)}`");
+    expect(tab).toContain('creditRoom(i) >= left ? t("Takes all {amount}", { amount: formatMoneyCents(left) }) : t("Takes {took} of {amount}", { took: formatMoneyCents(creditRoom(i)), amount: formatMoneyCents(left) })');
   });
 });
 
@@ -694,8 +694,8 @@ describe("Charge card on an invoice", () => {
     const page = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoicePage.tsx", import.meta.url)), "utf8");
     // The server's GET /api/invoices/:id/charge says whether there's a card to press it for.
     expect(page).toContain("`/invoices/${id}/charge`");
-    expect(page).toContain("title: `Charge ${amount} to ${card}?`");
-    expect(page).toContain("confirmLabel: `Charge ${amount}`");
+    expect(page).toContain('title: t("Charge {amount} to {card}?", { amount, card }),');
+    expect(page).toContain('confirmLabel: t("Charge {amount}", { amount }),');
     // With the balance the confirm showed, so a line changed meanwhile can't raise it unasked.
     expect(page).toContain('api.post<{ results: ChargeResult[] }>("/invoices/charge", { invoices: [{ id, amount }] })');
     expect(page).toContain("if (ok) chargeCard.mutate(balance);");
@@ -809,7 +809,7 @@ describe("Charge cards on the Invoices page", () => {
   it("is in the Invoices menu only while charging saved cards is on, and sends 50 at a time", () => {
     const page = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoicesPage.tsx", import.meta.url)), "utf8");
     expect(page).toContain("const chargesCards = seesMoney && autopaySettings(company.settings, company.trade_preset).enabled;");
-    expect(page).toContain('{ label: "Charge cards", icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards }');
+    expect(page).toContain('{ label: t("Charge cards"), icon: "card", onSelect: () => setCharging(true), hidden: !chargesCards }');
     const tools = readFileSync(fileURLToPath(new URL("../src/features/invoices/InvoiceTools.tsx", import.meta.url)), "utf8");
     expect(tools).toContain('chargeInChunks(batch, (body) => api.post<{ results: ChargeResult[] }>("/invoices/charge", body))');
     // Looked at again however it ends: a chunk that failed may have queued some.

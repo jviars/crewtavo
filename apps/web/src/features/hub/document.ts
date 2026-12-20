@@ -7,30 +7,48 @@
  * page shows. No React here, so it's tested on its own.
  */
 import { AUTOPAY_YOURS_TO_PAY } from "@crewtavo/core/autopay";
-import { lateFeeNotice, type LateFee } from "@crewtavo/core/billing";
+import type { Locale } from "@crewtavo/core/i18n";
+import { translateError, translateLine } from "@crewtavo/core/i18n/patterns";
+import type { LateFee } from "@crewtavo/core/billing";
 import { depositFor, type ContractInput, type LibrarySection } from "@crewtavo/core/contracts";
 import { businessCountry } from "@crewtavo/core/countries";
 import { documentColor, paperSize, templateSettings, type TemplateSettings } from "@crewtavo/core/documents";
 import type { ClientChecklist } from "@crewtavo/core/forms";
-import { SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { normalizePitch, pitchFactor } from "@crewtavo/core/geo";
-import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount } from "@crewtavo/core/money";
-import { dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
+import { chosenTotals, lineTotal, optionLabels, taxName, taxNumber, toCents, type Amount, type ScheduleRow } from "@crewtavo/core/money";
+import { companyCountry, dateIn, dateLocale, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { linkToken } from "@/lib/linkToken";
 import {
+  checklistAnswerText,
+  creditNoteLabel,
+  documentScheduleDueText,
   hasContract,
   inkOn,
-  invoiceDocument as buildInvoiceDocument,
   keptContract,
   licenseLine,
   liveContract,
+  notIncludedLine,
   quoteDate,
+  quoteSchedule,
+  taxLine,
   quoteDocument as buildQuoteDocument,
   type ApprovalContract,
   type ApprovalOption,
   type QuoteContract,
 } from "../documents/build";
+import { clientInvoiceDocument } from "../documents/invoice";
 import type { DocumentCompany, DocumentData } from "../documents/types";
+import { localizedMeasuredLabel } from "../measure/generatedLabels";
+import { localizedMeasurementTitle } from "../measure/measurementTitle";
+import { pavingQuoteTitleText } from "../paving/quoteTitle";
+import { roofingQuoteTitleText } from "../roofing/quoteTitle";
+import { languageChoice, msg, t } from "@/lib/i18n";
+
+/**
+ * A quote title the client reads. It is business data and stays as typed; only the titles the
+ * trade flow generated itself are app wording, so their fixed English shape is translated here.
+ */
+export const clientProjectTitle = (title: string) => pavingQuoteTitleText(roofingQuoteTitleText(title));
 
 /** A Client Hub link's token as the server made it (lib/linkToken.ts). */
 export const hubToken = linkToken;
@@ -66,6 +84,8 @@ export interface HubLine {
   id?: string;
   /** The option it's on; null for a line on every option (and on a quote without options). */
   option_id?: string | null;
+  /** System lines only (site_adjustment). */
+  kind?: string | null;
   name: string;
   description: string | null;
   quantity: number;
@@ -150,6 +170,8 @@ export interface HubRange {
   accepted_at: string | null;
   included: string[];
   maybe: Array<{ name: string; price: number; per: string | null }>;
+  /** How many layers of old roof the server found structurally; older servers leave it out. */
+  tear_off_layers?: number | null;
 }
 /**
  * One of the options a quote offers, as the homeowner sees its card: a copy of the package it came
@@ -189,6 +211,8 @@ export type HubContract =
   | { kind: "signed"; terms: string; sections: ApprovalContract["sections"]; initials: { image: string; signed_at: string | null } | null };
 export interface QuoteView {
   kind: "quote";
+  /** The language the page resolved for this client. Left out by older servers, and while nobody may choose one. */
+  locale?: Locale | null;
   drawings?: HubDrawing[];
   preview?: boolean;
   home: string | null;
@@ -319,6 +343,8 @@ export interface HubInvoiceAutopay {
 }
 export interface InvoiceView {
   kind: "invoice";
+  /** The language the page resolved for this client. Left out by older servers, and while nobody may choose one. */
+  locale?: Locale | null;
   drawings?: HubDrawing[];
   preview?: boolean;
   home: string | null;
@@ -400,6 +426,29 @@ export function hubLetterhead(company: HubCompany): DocumentCompany {
   };
 }
 
+/** The license line on a client page, with only its fixed word translated; a license typed with its own word stays as typed. */
+export function clientLicenseLine(license: string): string {
+  return licenseLine(license, t);
+}
+
+/** The tax's line in a client page's totals. Only the generic name translates; a tax the business or its country names stays as named. */
+export function clientTaxLine(company: { taxName?: string }, data: { taxRate?: number | null }): string {
+  return taxLine(company, data, t);
+}
+
+/** When one payment in a schedule is due, as a client reads it. */
+export function clientScheduleDueText(row: Pick<ScheduleRow, "due" | "on" | "after">): string {
+  return documentScheduleDueText(row, t);
+}
+
+/**
+ * A quote's payment schedule as the client reads it: the document's own (build.ts quoteSchedule),
+ * in the page's language.
+ */
+export function hubPaymentSchedule(quote: Pick<QuoteView["quote"], "payment_schedule" | "approval"> & { total: Amount }, signed: boolean): Array<{ name: string; due: string; amount: number }> | null {
+  return quoteSchedule(quote, signed, t) ?? null;
+}
+
 // ---------------------------------------------------------------------------------------------
 // An open quote: choose an option, review the agreement, sign
 // ---------------------------------------------------------------------------------------------
@@ -443,8 +492,8 @@ export interface SignedFor {
  */
 export function reviewChange(reviewed: SignedFor | null, now: SignedFor): string | null {
   if (!reviewed) return null;
-  if (reviewed.hash !== now.hash) return "The terms changed. Please look them over again.";
-  if (reviewed.total !== now.total) return "The price changed. Please look it over again.";
+  if (reviewed.hash !== now.hash) return t("The terms changed. Please look them over again.");
+  if (reviewed.total !== now.total) return t("The price changed. Please look it over again.");
   return null;
 }
 
@@ -469,7 +518,7 @@ export function unpickedGroup(lines: readonly HubLine[], picked: readonly string
  * price adjustment it is, as the paper prints it (documents/build.ts documentLines).
  */
 export function listedLines(lines: readonly HubLine[]): HubLine[] {
-  const site = (l: HubLine | undefined) => Boolean(l) && l!.name === SITE_ADJUSTMENT_NAME && !l!.optional && Number(l!.quantity) === 1;
+  const site = (l: HubLine | undefined) => l?.kind === "site_adjustment";
   const out: HubLine[] = [];
   lines.forEach((l, i) => {
     const last = out.at(-1);
@@ -523,15 +572,93 @@ export const depositToBook = (deposit: Amount | null | undefined, total: Amount,
 export function signedThanks(data: Pick<QuoteView, "deposit" | "deposit_due"> & { company: { name: string }; quote: { deposit_amount: Amount | null } }): string {
   const business = data.company.name;
   if (data.deposit_due && data.deposit_due.balance_due > 0) {
-    return `Thank you. Your ${formatMoneyCents(data.deposit_due.balance_due)} deposit is due, and ${business} will be in touch about paying it and scheduling the work.`;
+    return t("Thank you. Your {amount} deposit is due, and {business} will be in touch about paying it and scheduling the work.", { amount: formatMoneyCents(data.deposit_due.balance_due), business });
   }
-  const thanks = `Thank you. ${business} will be in touch to schedule the work.`;
-  if (data.deposit) return `${thanks} ${data.deposit.balance_due > 0 ? "Your deposit is still due: pay it to hold your place on the schedule." : "Your deposit is paid."}`;
-  return Number(data.quote.deposit_amount) > 0 ? `${thanks} You'll receive an invoice for the deposit.` : thanks;
+  const thanks = t("Thank you. {business} will be in touch to schedule the work.", { business });
+  if (data.deposit) return `${thanks} ${data.deposit.balance_due > 0 ? t("Your deposit is still due: pay it to hold your place on the schedule.") : t("Your deposit is paid.")}`;
+  return Number(data.quote.deposit_amount) > 0 ? `${thanks} ${t("You'll receive an invoice for the deposit.")}` : thanks;
+}
+
+/** The tier word the add-on groups make, as the client reads it. */
+export const clientTierWord = (word: string) => (word === "Good" ? t("Good", { context: "tier" }) : word === "Better" ? t("Better", { context: "tier" }) : word === "Best" ? t("Best", { context: "tier" }) : word);
+
+/** A package's tier and name on the page: the standard tier word and a generated name translate; a typed name stays as typed. */
+export const clientChoiceLabel = (choice: { name: string; tier?: string | null }) => `${choice.tier?.trim() ? `${clientTierWord(choice.tier.trim())} · ` : ""}${translateLine(t.locale, choice.name.trim())}`;
+
+/**
+ * The small line over a quote's page: its number, who it's for, and how long it's good, as one
+ * whole line in the page's language. `client` and `validUntil` are already as the page shows them.
+ */
+export function quoteKickText({ number, client, validUntil }: { number: number; client?: string | null; validUntil?: string | null }): string {
+  if (client && validUntil) return t("Quote #{number} for {client} · valid until {date}", { number, client, date: validUntil });
+  if (client) return t("Quote #{number} for {client}", { number, client });
+  if (validUntil) return t("Quote #{number} · valid until {date}", { number, date: validUntil });
+  return t("Quote #{number}", { number, context: "client" });
+}
+
+/** The small line over an invoice's page: its subject first when it has one, then its number and client. */
+export function invoiceKickText({ number, subject: written, client }: { number: number; subject?: string | null; client?: string | null }): string {
+  const subject = translateLine(t.locale, written);
+  if (subject && client) return t("{subject} · Invoice #{number} for {client}", { subject, number, client });
+  if (subject) return t("{subject} · Invoice #{number}", { subject, number });
+  if (client) return t("Invoice #{number} for {client}", { number, client });
+  return t("Invoice #{number}", { number, context: "client" });
+}
+
+/** The state line over a quote on the client's home: changes asked for first, else how long it's good. */
+export function quoteCardKickText({ number, status, validUntil }: { number: number; status: string; validUntil?: string | null }): string {
+  if (status === "changes_requested") return t("Quote #{number} · you asked for changes", { number });
+  if (validUntil) return t("Quote #{number} · valid until {date}", { number, date: validUntil });
+  return t("Quote #{number}", { number, context: "client" });
+}
+
+/** The state line over an invoice on the client's home: when it was or is due, as one whole line. */
+export function invoiceCardKickText({ number, status, dueOn }: { number: number; status: string; dueOn?: string | null }): string {
+  if (!dueOn) return t("Invoice #{number}", { number, context: "client" });
+  return status === "overdue" ? t("Invoice #{number} · was due {date}", { number, date: dueOn }) : t("Invoice #{number} · due {date}", { number, date: dueOn });
+}
+
+/** The choice and total on the small strip while a quote is signed: per visit only for recurring work. */
+export function choiceTotalText(choice: string, total: string, perVisit: boolean): string {
+  return perVisit ? t("{choice} · {total} per visit", { choice, total }) : t("{choice} · {total}", { choice, total });
+}
+
+/** What an applied promo code is, with whether it comes off every visit as part of the same whole line. */
+export function promoWhatText(promo: NonNullable<HubPromoInfo>, showRule: boolean): string {
+  const every = showRule && promo.every_visit != null ? Boolean(promo.every_visit) : null;
+  if (promo.description) {
+    if (every === true) return t("{description} · off every visit", { description: promo.description });
+    if (every === false) return t("{description} · one-time discount", { description: promo.description });
+    return promo.description;
+  }
+  if (promo.kind === "percent") {
+    const percent = formatNumber(Number(promo.value), 2, 0);
+    if (every === true) return t("{percent}% off · off every visit", { percent });
+    if (every === false) return t("{percent}% off · one-time discount", { percent });
+    return t("{percent}% off", { percent });
+  }
+  if (every === true) return t("Discount · off every visit");
+  if (every === false) return t("Discount · one-time discount");
+  return t("Discount");
+}
+
+/**
+ * The first words of "Ask to change" for a visit, as the client reads them. While language choice
+ * is off the draft is exactly as it always was, lowercase title and all; once a language can be
+ * chosen the title stays as the business typed it, so Spanish can quote it rather than mutate it.
+ * A generated snow title is rendered in the client's language here: this draft is their message,
+ * never the visit's saved canonical text.
+ */
+export function moveVisitDraft(title: string, date: string): string {
+  const shown = languageChoice() ? translateLine(t.locale, title) : title.toLowerCase();
+  return `${t("Could we move the {title} visit on {date}?", { title: shown, date })} `;
 }
 
 /** The "Good", "Better" and "Best" chips on the add-on groups, but not when the quote offers options (their tiers are the options'). */
-export const groupTiers = (view: QuoteView) => ((view.quote.options?.length ?? 0) > 0 ? new Map<string, string>() : optionLabels(view.quote.lines));
+export const groupTiers = (view: QuoteView) => {
+  if ((view.quote.options?.length ?? 0) > 0) return new Map<string, string>();
+  return new Map([...optionLabels(view.quote.lines)].map(([id, word]) => [id, clientTierWord(word)]));
+};
 
 /**
  * The contract for the option picked, filled in: open, from the library's words with the facts the
@@ -594,6 +721,8 @@ export function quoteDocument(view: QuoteView, paper: HubPaper = {}): DocumentDa
     : { subtotal: q.subtotal ?? 0, discount_amount: q.discount_amount ?? 0, tax_amount: q.tax_amount ?? 0, total: q.total ?? 0 };
   const signed = q.status === "approved" || q.status === "converted";
   return buildQuoteDocument({ ...q, ...amounts, approval: signed ? q.approval : null }, lines, {
+    // In the page's own language: the client reads their copy in the same words as everything around it.
+    locale: t.locale,
     // Dated the day it was sent where the business is, else the day it was made, as its {Date} says (an
     // open quote's facts say it when the server doesn't send the day it was made).
     date: quoteDate({ sent_at: q.sent_at, created_at: q.created_at ?? (view.contract?.kind === "live" ? view.contract.facts.date : null) }, tz),
@@ -619,8 +748,8 @@ export function hubInvoiceContract(view: InvoiceView): QuoteContract | null {
  */
 export function invoiceDocument(view: InvoiceView): DocumentData {
   const tz = view.company.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const invoice = view.invoice.status === "written_off" ? { ...view.invoice, balance_due: 0 } : view.invoice;
-  return buildInvoiceDocument(invoice, { timeZone: tz, contract: hubInvoiceContract(view), lateFeeNote: view.late_fee ? lateFeeNotice(view.late_fee, formatMoneyCents) : null });
+  // The same client's copy the server attaches to the invoice's email (documents/invoice.ts).
+  return clientInvoiceDocument(view.invoice, { timeZone: tz, country: companyCountry(), locale: t.locale, contract: hubInvoiceContract(view), lateFee: view.late_fee, money: formatMoneyCents });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -647,6 +776,102 @@ export function hubTip({ tips, base, choice, custom }: { tips: boolean; base: nu
 /** "Oct 27": a day where the business is. */
 const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone });
 
+/** A saved card or bank account as the client reads it ("Visa ending 4242"), with only its fixed words translated. */
+export function clientMethodText(label: string): string {
+  const ending = /^(.*?)(?: ending ([0-9]{4}))$/.exec(label);
+  const base = ending?.[1] ?? label;
+  const named =
+    base === "Card" ? t("Card")
+      : base === "Bank account" ? t("Bank account")
+        : base === "Link" ? t("Link", { context: "payment" })
+          : base === "Your card" ? t("Your card")
+            : base === "Your bank account" ? t("Your bank account")
+              : base;
+  return ending ? t("{method} ending {last4}", { method: named, last4: ending[2]! }) : named;
+}
+
+/**
+ * Why saving a card or bank account was refused, as the client reads it. Stripe's own answers arrive
+ * written in English; the shapes it and the server use are translated, and an answer Spanish doesn't
+ * know becomes the safe whole sentence rather than staying English in the middle of the page.
+ */
+export function clientAutopayRefusal(reason: string): string {
+  const translated = translateError(t.locale, reason, true);
+  if (t.locale !== "es" || translated !== reason) return translated;
+  return t("We couldn't save that card or bank account. Try again or use another one.");
+}
+
+/** The small line under a saved payment method: when it started and when it expires, as one whole line. */
+export function methodSinceText({ since, exp }: { since?: string | null; exp?: string | null }): string {
+  if (since && exp) return t("Since {date} · Expires {exp}", { date: since, exp });
+  if (since) return t("Since {date}", { date: since });
+  if (exp) return t("Expires {exp}", { exp });
+  return "";
+}
+
+/** What someone who shares their referral link gets, as the client reads it. Unknown older text stays as it came. */
+export function clientReferrerLine(text: string): string {
+  const percent = /^You'll get ([0-9]+(?:\.[0-9]+)?)% of their first job back as a credit on your next invoice\.$/.exec(text);
+  if (percent) return t("You'll get {percent}% of their first job back as a credit on your next invoice.", { percent: percent[1]! });
+  const amount = /^You'll get a (.+?) credit on your next invoice once they pay their first one\.$/.exec(text);
+  if (amount) return t("You'll get a {amount} credit on your next invoice once they pay their first one.", { amount: amount[1]! });
+  return text;
+}
+
+/** A referral credit on an invoice, translating only the fixed words around the friend's name. */
+export function clientCreditLabel(label: string): string {
+  return creditNoteLabel(label, t);
+}
+
+/** A checklist answer shown to the client, translating fixed yes/no and signature words while typed answers stay as typed. */
+export function clientChecklistAnswerText(answer: { text: string; type?: string }): string {
+  return checklistAnswerText(answer, t);
+}
+
+/** When a charge goes ("right after each visit"), as the client reads it. Unknown older text stays as it came. */
+export function clientAutopayTiming(text: string): string {
+  if (text === "right after each visit") return t("right after each visit");
+  if (text === "at the end of the day of each visit") return t("at the end of the day of each visit");
+  const days = /^([0-9]+) days? after each visit$/.exec(text);
+  if (days) return t.plural(Number(days[1]), { one: "{count} day after each visit", other: "{count} days after each visit" });
+  return text;
+}
+
+/** What a bank account's terms say about its charge limit, as the client reads it. */
+export function clientAutopayBankTerms(text: string): string {
+  if (text === "If you pay from a bank account: each charge is for the invoice it pays, and is taken automatically whatever its amount.") {
+    return t("If you pay from a bank account: each charge is for the invoice it pays, and is taken automatically whatever its amount.");
+  }
+  const match = /^If you pay from a bank account: charges of (.+?) or less are taken automatically\. An invoice for more than (.+?) is not taken from your bank account: we send it to you to pay\.$/.exec(text);
+  if (match && match[1] === match[2]) {
+    return t("If you pay from a bank account: charges of {cap} or less are taken automatically. An invoice for more than {cap} is not taken from your bank account: we send it to you to pay.", { cap: match[1]! });
+  }
+  return text;
+}
+
+/** When a waiting automatic charge goes: "right away", "tonight", "tomorrow night", "on Nov 3". */
+export function clientAutopayDueText(dueAt: string, timeZone: string, now: Date = new Date()): string {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return t("right away");
+  const today = dateIn(now, timeZone);
+  const day = dateIn(due, timeZone);
+  const time = due.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
+  const plus = (date: string, days: number) => {
+    const d = new Date(`${date}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  if (time === "00:00") {
+    const night = plus(day, -1);
+    if (night === today) return t("tonight");
+    if (night === plus(today, 1)) return t("tomorrow night");
+  } else {
+    if (day === today) return t("today");
+    if (day === plus(today, 1)) return t("tomorrow");
+  }
+  return t("on {date}", { date: shortDay(dueAt, timeZone) });
+}
+
 /**
  * The line under an invoice's heading about its automatic charge: paid ("Paid automatically with
  * Visa ending 4242 on Oct 27"), being charged, or a bank payment on its way. Null otherwise (a
@@ -655,16 +880,22 @@ const shortDay = (at: string, timeZone: string) => new Date(at).toLocaleDateStri
  */
 export function invoiceAutopayLine(autopay: HubInvoiceAutopay | null | undefined, timeZone: string, balanceDue: number): string | null {
   if (!autopay) return null;
-  if (autopay.status === "paid") return Number(balanceDue) > 0 ? null : `Paid automatically${autopay.method ? ` with ${autopay.method}` : ""}${autopay.charged_at ? ` on ${shortDay(autopay.charged_at, timeZone)}` : ""}`;
-  if (autopay.status === "charging") return `Charging your ${autopay.method ?? "saved card"} now`;
-  if (autopay.status === "processing") return "Your bank payment is on its way. It usually takes a few business days to clear, and this page updates when it does.";
+  if (autopay.status === "paid") {
+    if (Number(balanceDue) > 0) return null;
+    if (autopay.method && autopay.charged_at) return t("Paid automatically with {method} on {date}", { method: clientMethodText(autopay.method), date: shortDay(autopay.charged_at, timeZone) });
+    if (autopay.method) return t("Paid automatically with {method}", { method: clientMethodText(autopay.method) });
+    if (autopay.charged_at) return t("Paid automatically on {date}", { date: shortDay(autopay.charged_at, timeZone) });
+    return t("Paid automatically");
+  }
+  if (autopay.status === "charging") return t("Charging your {method} now", { method: autopay.method ? clientMethodText(autopay.method) : t("saved card") });
+  if (autopay.status === "processing") return t("Your bank payment is on its way. It usually takes a few business days to clear, and this page updates when it does.");
   return null;
 }
 
 /** Beside Pay when the automatic charge didn't go through: why Pay is there. Null otherwise. */
 export function autopayPayNote(autopay: HubInvoiceAutopay | null | undefined): string | null {
-  if (autopay?.status === "failed") return `We couldn't charge your ${autopay.method ?? "saved card"}. We'll try again in a few days, or you can pay now.`;
-  if (autopay?.status === "needs_client") return `We couldn't charge your ${autopay.method ?? "saved card"} automatically. Pay below, or update your card.`;
+  if (autopay?.status === "failed") return t("We couldn't charge your {method}. We'll try again in a few days, or you can pay now.", { method: autopay.method ? clientMethodText(autopay.method) : t("saved card") });
+  if (autopay?.status === "needs_client") return t("We couldn't charge your {method} automatically. Pay below, or update your card.", { method: autopay.method ? clientMethodText(autopay.method) : t("saved card") });
   return null;
 }
 
@@ -673,7 +904,7 @@ export function autopayPayNote(autopay: HubInvoiceAutopay | null | undefined): s
  * have taken from their bank account (the server's `yours_to_pay`), in the words its email used.
  * Null otherwise, and once nothing is owed.
  */
-export const yoursToPayNote = (yours: boolean | null | undefined, balanceDue: number): string | null => (yours && Number(balanceDue) > 0 ? AUTOPAY_YOURS_TO_PAY : null);
+export const yoursToPayNote = (yours: boolean | null | undefined, balanceDue: number): string | null => (yours && Number(balanceDue) > 0 ? t(AUTOPAY_YOURS_TO_PAY) : null);
 
 /** An invoice on the client's home: what's owed, and what autopay is doing on it. Servers before autopay send no `autopay`. */
 export interface OwedInvoice {
@@ -702,19 +933,77 @@ export const needsNewCard = (invoice: Pick<OwedInvoice, "autopay">) => invoice.a
 /** Whole dollars when the amount is whole ("$650"), else with cents ("$3.50"). */
 export const priceText = (amount: number) => (Number.isInteger(Number(amount)) ? formatMoney(amount) : formatMoneyCents(amount));
 
-const UNIT_WORDS: Record<string, string> = { ft: "foot", lf: "foot", "sq ft": "square foot", sqft: "square foot", sq: "square", yd: "yard", "sq yd": "square yard", hr: "hour", ea: "", each: "" };
+const UNIT_WORDS: Record<string, string> = { ft: msg("foot"), foot: msg("foot"), lf: msg("foot"), "sq ft": msg("square foot"), sqft: msg("square foot"), sq: msg("square"), square: msg("square"), yd: msg("yard"), yard: msg("yard"), "sq yd": msg("square yard"), hr: msg("hour"), hour: msg("hour"), ea: "", each: "" };
+
+/** A "could change the price" item's name: the server's own fixed line translates, while the business's service names stay as typed. */
+export function clientMaybeName(name: string): string {
+  return name === "Another layer of old shingles" ? t("Another layer of old shingles") : name;
+}
 
 /** What a "could change the price" item costs: "$95 a sheet", "$85 a square", "$650". */
 export function maybePrice(item: { price: number; per: string | null }): string {
-  const unit = (item.per ?? "").trim().toLowerCase();
-  const word = unit in UNIT_WORDS ? UNIT_WORDS[unit]! : unit;
-  return word ? `${priceText(item.price)} ${/^([aeiou]|hour)/.test(word) ? "an" : "a"} ${word}` : priceText(item.price);
+  const typed = (item.per ?? "").trim();
+  const unit = typed.toLowerCase();
+  const known = unit in UNIT_WORDS ? UNIT_WORDS[unit]! : null;
+  const word = known ?? unit;
+  if (!word) return priceText(item.price);
+  // A unit nobody knows is the business's own text. While language choice is off it keeps the old
+  // lowercase output exactly; with it on, the unit stays as typed so Spanish doesn't mutate it either.
+  const shown = known ? t(known) : languageChoice() ? typed : word;
+  return /^([aeiou]|hour)/.test(word) ? t("{price} an {unit}", { price: priceText(item.price), unit: shown }) : t("{price} a {unit}", { price: priceText(item.price), unit: shown });
+}
+
+/** What the estimate says it leaves out, with only its fixed words translated and the business's item names as typed. */
+export function clientNotIncludedText(leftOut: unknown, shownOptionId: string | null, onIt: readonly string[]): string | null {
+  return notIncludedLine(leftOut, shownOptionId, onIt, t);
+}
+
+/** A measurement's own title ("Measurement") in the client's language; one somebody named stays as typed. */
+export function clientMeasuredTitle(title: string): string {
+  return localizedMeasurementTitle(title);
+}
+
+/** A measurement's made-up label ("Eave 1") in the client's language; one somebody renamed stays as typed. */
+export function clientMeasuredLabel(label: string): string {
+  return localizedMeasuredLabel(label);
+}
+
+const HUB_ELEVATION_CREDIT = msg("Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)");
+const HUB_OSM_CREDIT = msg("Building outlines © OpenStreetMap contributors");
+const FIXED_IMAGERY_CREDITS = new Set([
+  HUB_ELEVATION_CREDIT,
+  msg("Imagery courtesy of the Commonwealth of Virginia (VGIN)"),
+  msg("Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community"),
+  msg("Imagery ©Google"),
+  msg("Map data © OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap"),
+  msg("Imagery: USDA NAIP (public domain), courtesy of the U.S. Geological Survey"),
+  msg("Imagery courtesy of the U.S. Geological Survey (The National Map)"),
+  msg("Imagery: USDA NAIP (public domain), via Microsoft Planetary Computer"),
+]);
+
+function localizedImageryBase(credit: string): string {
+  if (FIXED_IMAGERY_CREDITS.has(credit)) return t(credit);
+  const state = /^Imagery: (.+)$/.exec(credit);
+  return state ? t("Imagery: {attribution}", { attribution: state[1]! }) : credit;
+}
+
+export function clientImageryCredit(attribution: string): string {
+  let base = attribution;
+  const strip = (credit: string) => {
+    const ending = ` · ${credit}`;
+    if (!base.endsWith(ending)) return false;
+    base = base.slice(0, -ending.length);
+    return true;
+  };
+  const osm = strip(HUB_OSM_CREDIT);
+  const elevation = strip(HUB_ELEVATION_CREDIT);
+  return [localizedImageryBase(base), elevation ? t(HUB_ELEVATION_CREDIT) : null, osm ? t(HUB_OSM_CREDIT) : null].filter(Boolean).join(" · ");
 }
 
 /** The package as the homeowner reads it: "Architectural shingle" -> "Architectural shingle roof". */
 export function packageLabel(name: string | null | undefined): string {
   const clean = (name ?? "").trim();
-  return !clean || /\broof/i.test(clean) ? clean : `${clean} roof`;
+  return !clean || /\broof/i.test(clean) ? clean : t("{name} roof", { name: clean });
 }
 
 /**
@@ -728,16 +1017,27 @@ export function isRoofJob(view: Pick<QuoteView, "drawings" | "quote">): boolean 
 /** The words on the price range page, about a roof or about any job, and about one estimate or its options. */
 export function rangeWords({ roof, options, first }: { roof: boolean; options: number; first: string | null }) {
   const choosing = options >= 2;
-  const visit = roof ? "look at your roof" : "come out";
   return {
     /** Before the estimate's number at the top, and in the browser tab. */
-    kind: roof ? "Roof estimate" : "Estimate",
-    heading: roof ? (first ? `Your new roof, ${first}` : "Your new roof") : first ? `Your estimate, ${first}` : "Your estimate",
+    kind: roof ? t("Roof estimate") : t("Estimate"),
+    heading: roof ? (first ? t("Your new roof, {first}", { first }) : t("Your new roof")) : first ? t("Your estimate, {first}", { first }) : t("Your estimate"),
     /** Under the range: why it's a range. */
-    why: `${choosing ? "The exact price of the option you pick" : "The exact price"} is set when we ${roof ? "look at your roof in person" : "see the job in person"}. It only moves toward the top if we find something hidden, like ${roof ? "soft wood under the shingles" : "damage we couldn't see from here"}.`,
-    next: `Say yes and we'll call to set up a time to ${visit}.${choosing ? " You can tell us which option you're leaning toward, or decide when we're there." : ""} You'll see the exact price and sign only if you're happy with it.`,
-    thanks: `We'll set up a time to ${visit}, usually within one business day.`,
-    maybe: roof ? "If we find something on the roof" : "If we find something we couldn't see",
+    why: choosing
+      ? roof
+        ? t("The exact price of the option you pick is set when we look at your roof in person. It only moves toward the top if we find something hidden, like soft wood under the shingles.")
+        : t("The exact price of the option you pick is set when we see the job in person. It only moves toward the top if we find something hidden, like damage we couldn't see from here.")
+      : roof
+        ? t("The exact price is set when we look at your roof in person. It only moves toward the top if we find something hidden, like soft wood under the shingles.")
+        : t("The exact price is set when we see the job in person. It only moves toward the top if we find something hidden, like damage we couldn't see from here."),
+    next: choosing
+      ? roof
+        ? t("Say yes and we'll call to set up a time to look at your roof. You can tell us which option you're leaning toward, or decide when we're there. You'll see the exact price and sign only if you're happy with it.")
+        : t("Say yes and we'll call to set up a time to come out. You can tell us which option you're leaning toward, or decide when we're there. You'll see the exact price and sign only if you're happy with it.")
+      : roof
+        ? t("Say yes and we'll call to set up a time to look at your roof. You'll see the exact price and sign only if you're happy with it.")
+        : t("Say yes and we'll call to set up a time to come out. You'll see the exact price and sign only if you're happy with it."),
+    thanks: roof ? t("We'll set up a time to look at your roof, usually within one business day.") : t("We'll set up a time to come out, usually within one business day."),
+    maybe: roof ? t("If we find something on the roof") : t("If we find something we couldn't see"),
   };
 }
 
@@ -826,7 +1126,7 @@ const slopeFactor = (pitch: string | null | undefined) => {
 const pitchName = (pitch: string | null | undefined) => {
   try {
     const rise = normalizePitch(pitch);
-    return rise === "0/12" ? "Flat" : rise || null;
+    return rise === "0/12" ? t("Flat") : rise || null;
   } catch {
     return null;
   }
@@ -869,16 +1169,16 @@ export function tearOffLayers(included: readonly string[]): number | null {
 }
 
 /** The facts beside the roof's picture: its size in squares, its area, its pitch and the layers coming off. */
-export function roofTiles(roof: MeasuredRoof, included: readonly string[] = []): Array<{ label: string; value: string }> {
+export function roofTiles(roof: MeasuredRoof, included: readonly string[] = [], knownLayers?: number | null): Array<{ label: string; value: string }> {
   // Small roofs keep a decimal; an aerial measurement isn't closer than 10 sq ft on a whole house.
   const squares = roof.squares < 10 ? formatNumber(roof.squares, 1) : formatNumber(Math.round(roof.squares));
   const area = roof.areaSqft >= 1000 ? Math.round(roof.areaSqft / 10) * 10 : Math.round(roof.areaSqft);
-  const layers = tearOffLayers(included);
+  const layers = knownLayers ?? tearOffLayers(included);
   return [
-    { label: "Roof size", value: `${squares} squares` },
-    { label: "Roof area", value: `${formatNumber(area)} sq ft` },
-    ...(roof.pitch ? [{ label: roof.mixed ? "Main pitch" : "Pitch", value: roof.pitch }] : []),
-    ...(layers ? [{ label: "Tear-off", value: `${layers} ${layers === 1 ? "layer" : "layers"}` }] : []),
+    { label: t("Roof size"), value: t.plural(roof.squares, { one: "{count} square", other: "{count} squares" }, { count: squares }) },
+    { label: t("Roof area"), value: t("{count} sq ft", { count: formatNumber(area) }) },
+    ...(roof.pitch ? [{ label: roof.mixed ? t("Main pitch") : t("Pitch"), value: roof.pitch }] : []),
+    ...(layers ? [{ label: t("Tear-off"), value: t.plural(layers, { one: "{count} layer", other: "{count} layers" }) }] : []),
   ];
 }
 
@@ -887,8 +1187,10 @@ export function measuredLine(roof: MeasuredRoof, timeZone: string, today: string
   const latest = roof.drawings.map((d) => d.measured_at).filter((at): at is string => Boolean(at)).sort().pop();
   const on = latest ? dateIn(latest, timeZone) : null;
   // Typed in from someone's report: nobody here measured it from photos, and the day saved isn't the report's.
-  if (roof.drawings.every((d) => d.from_report)) return "From a roof measurement report. We check every measurement on site.";
-  return `Measured from aerial photos${on ? ` on ${dayText(on, on.slice(0, 4) !== today.slice(0, 4))}` : ""}. We check every measurement on site.`;
+  if (roof.drawings.every((d) => d.from_report)) return t("From a roof measurement report. We check every measurement on site.");
+  return on
+    ? t("Measured from aerial photos on {date}. We check every measurement on site.", { date: dayText(on, on.slice(0, 4) !== today.slice(0, 4)) })
+    : t("Measured from aerial photos. We check every measurement on site.");
 }
 
 export interface TrustBadge {
@@ -902,17 +1204,17 @@ export function trustBadges(template: TemplateSettings): TrustBadge[] {
   const badges: TrustBadge[] = [];
   const license = template.license.trim();
   // "License #RC-104882" reads "Licensed · #RC-104882", not "Licensed · License #RC-104882".
-  if (template.show_license && license) badges.push({ kind: "license", title: "Licensed", detail: license.replace(/^lic(?:ense)?(?:\.|\b(?=[\s#:]))\s*(?:(?:no|number)\b\.?)?\s*:?\s*/i, "") || license });
+  if (template.show_license && license) badges.push({ kind: "license", title: t("Licensed"), detail: license.replace(/^lic(?:ense)?(?:\.|\b(?=[\s#:]))\s*(?:(?:no|number)\b\.?)?\s*:?\s*/i, "") || license });
   const insurer = template.insurer.trim();
-  if (template.show_insurer && insurer) badges.push({ kind: "insured", title: "Fully insured", detail: insurer });
+  if (template.show_insurer && insurer) badges.push({ kind: "insured", title: t("Fully insured"), detail: insurer });
   return badges;
 }
 
 /** The license and insurer for the foot of the page, worded as the document words them: "License #RC-104882 · Insured by Hartwell Mutual". */
 export function credentialLine(template: TemplateSettings): string {
   return [
-    template.show_license && template.license.trim() ? licenseLine(template.license) : null,
-    template.show_insurer && template.insurer.trim() ? `Insured by ${template.insurer.trim()}` : null,
+    template.show_license && template.license.trim() ? clientLicenseLine(template.license) : null,
+    template.show_insurer && template.insurer.trim() ? t("Insured by {insurer}", { insurer: template.insurer.trim() }) : null,
   ]
     .filter(Boolean)
     .join(" · ");

@@ -20,6 +20,7 @@ import { hasRole, useSession } from "@/lib/session";
 import styles from "./Parts.module.css";
 import { resolveRange } from "./range";
 import { sum } from "./shared";
+import { t, T } from "@/lib/i18n";
 
 /** The goals as saved, and what's been collected this year so far. */
 export function useGoals() {
@@ -53,7 +54,7 @@ export function RevenueGoal() {
   const isAdmin = hasRole(session, "admin");
   const head = (action?: ReactNode) => (
     <div className={styles.goalHead}>
-      <h2 className={styles.goalTitle} id="fin-goal">{year} revenue goal</h2>
+      <h2 className={styles.goalTitle} id="fin-goal">{t("{year} revenue goal", { year })}</h2>
       {action}
     </div>
   );
@@ -73,23 +74,23 @@ export function RevenueGoal() {
   const ahead = progress >= pace;
   return (
     <section className={styles.goal} aria-labelledby="fin-goal">
-      {head(isAdmin && goal > 0 && <button type="button" className={styles.link} onClick={() => setEditing(true)}>Edit goal</button>)}
+      {head(isAdmin && goal > 0 && <button type="button" className={styles.link} onClick={() => setEditing(true)}>{t("Edit goal")}</button>)}
       {goal > 0 ? (
         <>
-          <div className={styles.goalValue}>{formatMoney(ytd)} <small>of {formatMoney(goal)}</small></div>
-          <div className={styles.track} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(progress * 100))} aria-label="Progress to revenue goal">
+          <div className={styles.goalValue}><T text="{collected} <small>of {goal}</small>" collected={formatMoney(ytd)} goal={formatMoney(goal)} small={(part) => <small>{part}</small>} /></div>
+          <div className={styles.track} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(progress * 100))} aria-label={t("Progress to revenue goal")}>
             <span className={styles.trackFill} style={{ width: `${Math.min(100, progress * 100)}%` }} />
-            <span className={styles.trackPace} style={{ left: `${pace * 100}%` }} title="Where an even pace would be by today" />
+            <span className={styles.trackPace} style={{ left: `${pace * 100}%` }} title={t("Where an even pace would be by today")} />
           </div>
           <p className={styles.goalState} data-tone={ahead ? "good" : "warning"}>
-            {progress >= 1 ? "Goal reached" : ahead ? `Ahead of even pace by ${formatMoney(ytd - goal * pace)}` : `Behind even pace by ${formatMoney(goal * pace - ytd)}`}
+            {progress >= 1 ? t("Goal reached") : ahead ? t("Ahead of even pace by {amount}", { amount: formatMoney(ytd - goal * pace) }) : t("Behind even pace by {amount}", { amount: formatMoney(goal * pace - ytd) })}
           </p>
-          <p className={styles.goalNote}>{Math.round(progress * 100)}% there · on track for {formatMoney(projected)}</p>
+          <p className={styles.goalNote}>{t("{percent}% there · on track for {amount}", { percent: Math.round(progress * 100), amount: formatMoney(projected) })}</p>
         </>
       ) : (
         <p className={styles.goalNote}>
-          No goal set. {formatMoney(ytd)} collected so far this year.
-          {isAdmin && <> <button type="button" className={styles.link} onClick={() => setEditing(true)}>Set a revenue goal</button></>}
+          {t("No goal set. {amount} collected so far this year.", { amount: formatMoney(ytd) })}
+          {isAdmin && <> <button type="button" className={styles.link} onClick={() => setEditing(true)}>{t("Set a revenue goal")}</button></>}
         </p>
       )}
       {editing && <GoalDialog settings={query.data.settings} onClose={() => setEditing(false)} />}
@@ -104,12 +105,12 @@ export function GoalDialog({ settings, onClose }: { settings: Record<string, unk
   const [goal, setGoal] = useState(settings.revenue_goal ? String(settings.revenue_goal) : "");
   const [margin, setMargin] = useState(settings.margin_target ? String(settings.margin_target) : "");
   const save = useMutation({
-    meta: { inline: true, success: "Goals saved" },
+    meta: { inline: true, success: t("Goals saved") },
     mutationFn: async () => {
       const m = margin.trim() ? Number(margin) : null;
       const g = goal.trim() ? Number(decimalPoint(goal)) : null;
-      if (g !== null && !(g >= 0 && g < 1e10)) throw new Error(`Enter a revenue goal of ${currencySymbol()}0 or more.`);
-      if (m !== null && !(m >= 0 && m < 100)) throw new Error("Target margin must be between 0 and 99%.");
+      if (g !== null && !(g >= 0 && g < 1e10)) throw new Error(t("Enter a revenue goal of {currency}0 or more.", { currency: currencySymbol() }));
+      if (m !== null && !(m >= 0 && m < 100)) throw new Error(t("Target margin must be between 0 and 99%."));
       // Only these two, so a change made elsewhere meanwhile isn't overwritten.
       await mergeSettings(company.id, { revenue_goal: g || null, margin_target: m });
     },
@@ -119,16 +120,16 @@ export function GoalDialog({ settings, onClose }: { settings: Record<string, unk
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Goals" size="sm">
+    <Dialog open onClose={onClose} title={t("Goals")} size="sm">
       <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Yearly revenue goal" hint={`Collected from ${new Date("2026-01-01T12:00:00Z").toLocaleDateString(dateLocale(), { month: "long", day: "numeric", timeZone: "UTC" })}, against an even pace through the year.`}>
+        <Field label={t("Yearly revenue goal")} hint={t("Collected from {date}, against an even pace through the year.", { date: new Date("2026-01-01T12:00:00Z").toLocaleDateString(dateLocale(), { month: "long", day: "numeric", timeZone: "UTC" }) })}>
           <div className="input-group"><span className="addon">{currencySymbol()}</span><input className="input" inputMode="decimal" value={goal} onChange={(e) => setGoal(e.target.value.replace(/[^0-9.,]/g, ""))} placeholder="500,000" autoFocus /></div>
         </Field>
-        <Field label="Target job margin" optional hint="Jobs under it are counted on Profit.">
+        <Field label={t("Target job margin")} optional hint={t("Jobs under it are counted on Profit.")}>
           <div className="input-group"><DecimalInput className="input" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="30" style={{ paddingLeft: 12, paddingRight: 32 }} /><span className="addon addon-right">%</span></div>
         </Field>
         <FormError error={save.error} />
-        <div className="form-actions"><FormChecks /><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={save.isPending}>Save goals</Button></div>
+        <div className="form-actions"><FormChecks /><Button onClick={onClose}>{t("Cancel")}</Button><Button type="submit" variant="primary" loading={save.isPending}>{t("Save goals")}</Button></div>
       </form>
     </Dialog>
   );

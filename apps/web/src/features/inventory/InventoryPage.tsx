@@ -281,7 +281,7 @@ function SuppliersTab({ onOpen }: { onOpen: (supplier: Supplier | null) => void 
                         title={s.name}
                         items={[
                           { label: t("Edit"), icon: "edit", onSelect: () => onOpen(s) },
-                          { label: "Email", icon: "mail", hidden: !s.email, onSelect: () => window.open(`mailto:${s.email}`) },
+                          { label: t("Email"), icon: "mail", hidden: !s.email, onSelect: () => window.open(`mailto:${s.email}`) },
                           { label: t("Call"), icon: "phone", hidden: !s.phone, onSelect: () => window.open(`tel:${s.phone}`) },
                         ]}
                       />

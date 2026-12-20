@@ -35,6 +35,7 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { companyCountry, currencySymbol, dateIn, formatDate, formatMoneyCents, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { MarkPaidDialog, type ToPay } from "../subs/MarkPaidDialog";
 import { RatesCard } from "../subs/RatesCard";
 import {
@@ -102,6 +103,14 @@ import { RowsSkeleton } from "./JobMaterials";
 import styles from "./jobMoney.module.css";
 import { ChangePriceDialog, SendOfferDialog } from "./OfferDialogs";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
+
+/** A pay's status as a word inside a sentence ("agreed"), each its own line so Spanish can agree with "pago". */
+const PAY_STATUS_WORDS: Record<string, string> = {
+  draft: msg("draft", "pay status"), offered: msg("offered", "pay status"), accepted: msg("agreed", "pay status"), declined: msg("declined", "pay status"),
+  withdrawn: msg("withdrawn", "pay status"), expired: msg("expired", "pay status"), done: msg("work done", "pay status"), paid: msg("paid", "pay status"), cancelled: msg("cancelled", "pay status"),
+};
+const payStatusWord = (status: string) => (PAY_STATUS_WORDS[status] ? t(PAY_STATUS_WORDS[status]!) : payStatusLabel(status).toLowerCase());
 
 /** A visit as the job page has it. */
 export interface JobVisit { id: string; title: string; status: string; scheduled_on: string | null; completed_at: string | null; assignees: Array<{ user_id: string }> }
@@ -121,7 +130,7 @@ function usePayees(enabled: { subs: boolean; team: boolean }) {
   const team = useQuery({ queryKey: ["team", cid], enabled: enabled.team, queryFn: () => api.get<TeamMember[]>("/team") });
   const paperwork = useSubPaperwork(cid, undefined, enabled.subs);
   const nameOf = (p: PayeeRef & { sub?: { name: string } | null }) =>
-    p.subcontractor_id ? (p.sub?.name ?? subs.data?.find((s) => s.id === p.subcontractor_id)?.name ?? "Sub") : (team.data?.find((m) => m.user_id === p.user_id)?.profile?.full_name || (team.data ? "Former team member" : "Team member"));
+    p.subcontractor_id ? (p.sub?.name ?? subs.data?.find((s) => s.id === p.subcontractor_id)?.name ?? t("Sub")) : (team.data?.find((m) => m.user_id === p.user_id)?.profile?.full_name || (team.data ? t("Former team member") : t("Team member")));
   const statusesOf = (subId: string): PaperworkRow[] => inOrder((paperwork.data ?? []).filter((r) => r.subcontractor_id === subId));
   // Unknown (undefined) until the list is in; a sub who's been turned off has no paperwork status.
   const subActive = (subId: string) => subs.data?.find((s) => s.id === subId)?.active;
@@ -159,7 +168,7 @@ export function JobPayCard({ job, visits, lines = [], startAdding = false, onAdd
   const twice = overCounted(list, lines);
 
   return (
-    <Section className="rel-figures" title="Sub and crew pay" count={list.length || undefined} action={!job.archived && <Button size="sm" icon="plus" onClick={() => setAdding("any")}>Add pay</Button>}>
+    <Section className="rel-figures" title={t("Sub and crew pay")} count={list.length || undefined} action={!job.archived && <Button size="sm" icon="plus" onClick={() => setAdding("any")}>{t("Add pay")}</Button>}>
       <div className={styles.parts}>
         {twice.map((w) => (
           <div key={w} className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{w}</div></div>
@@ -169,13 +178,13 @@ export function JobPayCard({ job, visits, lines = [], startAdding = false, onAdd
         ) : pays.error ? (
           <ErrorState compact error={pays.error} onRetry={() => pays.refetch()} />
         ) : list.length === 0 ? (
-          <EmptyState inline title="No sub or crew pay yet" />
+          <EmptyState inline title={t("No sub or crew pay yet")} />
         ) : (
           <div>
             {shown.length === 0 ? (
-              <p className={styles.empty}>Nothing in play: it was all cancelled or turned down.</p>
+              <p className={styles.empty}>{t("Nothing in play: it was all cancelled or turned down.")}</p>
             ) : (
-              <ul className="rel" role="list" aria-label="Sub and crew pay" ref={listRef}>
+              <ul className="rel" role="list" aria-label={t("Sub and crew pay")} ref={listRef}>
                 {shown.map((p) => {
                   const chip = offerChip(p, payeeOf(p));
                   const name = payees.nameOf(p);
@@ -189,10 +198,10 @@ export function JobPayCard({ job, visits, lines = [], startAdding = false, onAdd
                       onClick={() => setOpen(p.id)}
                       lead={<RowPerson name={name} />}
                       title={name}
-                      detail={p.subcontractor_id ? "Sub" : "Team"}
+                      detail={p.subcontractor_id ? t("Sub") : t("Team")}
                       sub={[
                         <StatusPill key="s" label={chip.label} tone={chip.tone} />,
-                        warning && <span key="w" className={styles.warn} title={warning}><Icon name="alert" size={12} /> Paperwork</span>,
+                        warning && <span key="w" className={styles.warn} title={warning}><Icon name="alert" size={12} /> {t("Paperwork")}</span>,
                         line,
                       ]}
                       end={<b>{formatMoneyCents(p.status === "paid" ? p.paid_amount : p.total)}</b>}
@@ -205,10 +214,10 @@ export function JobPayCard({ job, visits, lines = [], startAdding = false, onAdd
               <div className={styles.total}>
                 {over.length > 0 ? (
                   <button type="button" className="link-btn" onClick={() => setShowOver(!showOver)}>
-                    {showOver ? "Hide what's over" : over.every((p) => p.status === "cancelled") ? `Show ${over.length} cancelled` : `Show ${over.length} more`}
+                    {showOver ? t("Hide what's over") : over.every((p) => p.status === "cancelled") ? t("Show {count} cancelled", { count: over.length }) : t("Show {count} more", { count: over.length })}
                   </button>
                 ) : <span />}
-                {agreed.length > 0 && <span>Agreed <b><AnimatedNumber value={total} format={MONEY_CENTS} /></b></span>}
+                {agreed.length > 0 && <span><T text="Agreed {amount}" amount={<b><AnimatedNumber value={total} format={MONEY_CENTS} /></b>} /></span>}
               </div>
             )}
           </div>
@@ -286,7 +295,7 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
   const signIns = kind === "sub" ? defaults.data?.sign_ins : null;
   const peopleSettings = hasRole(session, "admin") && can(session, "team");
   const start = useMutation({
-    meta: { inline: true, success: "Pay added as a draft" },
+    meta: { inline: true, success: t("Pay added as a draft") },
     mutationFn: () => startPay({ job_id: job.id, ...payee, visit_ids: covered }),
     // Opened once the job's pay has it, so the pay dialog has something to show.
     onSuccess: async (pay) => {
@@ -297,47 +306,47 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
   // Each sub with its paperwork, those in order first: it only warns, but it helps choose.
   const choices = kind === "sub"
     ? subChoices(payees.subs.data ?? [], payees.paperwork.data ? payees.statusesOf : null)
-    : (payees.team.data ?? []).filter((m) => m.active).map((m) => ({ id: m.user_id, name: m.profile?.full_name || "Invited user" })).sort((a, b) => a.name.localeCompare(b.name));
+    : (payees.team.data ?? []).filter((m) => m.active).map((m) => ({ id: m.user_id, name: m.profile?.full_name || t("Invited user") })).sort((a, b) => a.name.localeCompare(b.name));
   const loadingChoices = kind === "sub" ? payees.subs.isPending : payees.team.isPending;
   const warning = kind === "sub" && payeeId && payees.paperwork.data ? payPaperworkWarning(payees.statusesOf(payeeId), lastWorkDay(visits, chosen), todayIn(session.company.timezone)) : null;
   const shownVisits = visits.filter((v) => v.status !== "cancelled");
 
   return (
-    <Dialog open onClose={onClose} title={elsewhere ? "Offer someone else" : "Add pay"} size="lg" description={kind === "sub" ? "Filled in from their rates. You can change the lines before you send it or agree it." : "Filled in from their rates. You can change the lines before you agree it."}>
+    <Dialog open onClose={onClose} title={elsewhere ? t("Offer someone else") : t("Add pay")} size="lg" description={kind === "sub" ? t("Filled in from their rates. You can change the lines before you send it or agree it.") : t("Filled in from their rates. You can change the lines before you agree it.")}>
       <div className="dialog-body">
         {areas.subs && areas.team && (
-          <div className="segmented" role="group" aria-label="Who it's for" style={{ justifySelf: "start" }}>
-            <button type="button" aria-pressed={kind === "sub"} onClick={() => { setKind("sub"); setPayeeId(""); setCovered(startCovered); }}>A sub</button>
-            <button type="button" aria-pressed={kind === "team"} onClick={() => { setKind("team"); setPayeeId(""); setCovered(startCovered); }}>Someone on your team</button>
+          <div className="segmented" role="group" aria-label={t("Who it's for")} style={{ justifySelf: "start" }}>
+            <button type="button" aria-pressed={kind === "sub"} onClick={() => { setKind("sub"); setPayeeId(""); setCovered(startCovered); }}>{t("A sub")}</button>
+            <button type="button" aria-pressed={kind === "team"} onClick={() => { setKind("team"); setPayeeId(""); setCovered(startCovered); }}>{t("Someone on your team")}</button>
           </div>
         )}
         <Field
-          label={kind === "sub" ? "Sub" : "Team member"}
-          error={tried && !payeeId ? (kind === "sub" ? "Choose the sub it's for." : "Choose who it's for.") : null}
-          hint={kind === "sub" && elsewhere ? "Subs with their paperwork in order come first. It covers the same visits as the offer that ended." : undefined}
+          label={kind === "sub" ? t("Sub") : t("Team member")}
+          error={tried && !payeeId ? (kind === "sub" ? t("Choose the sub it's for.") : t("Choose who it's for.")) : null}
+          hint={kind === "sub" && elsewhere ? t("Subs with their paperwork in order come first. It covers the same visits as the offer that ended.") : undefined}
         >
           {loadingChoices ? <Skeleton height="var(--control)" radius={8} /> : (
             <Select className="select" value={payeeId} onChange={(e) => { setPayeeId(e.target.value); setCovered(startCovered); }}>
-              <option value="">{kind === "sub" ? "Choose a sub" : "Choose someone"}</option>
+              <option value="">{kind === "sub" ? t("Choose a sub") : t("Choose someone")}</option>
               {choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           )}
         </Field>
         {kind === "sub" && !loadingChoices && choices.length === 0 && (
-          <p className={styles.hint}>No subs yet. <Link to="/subs?new=1">Add one under Subcontractors</Link>.</p>
+          <p className={styles.hint}><T text="No subs yet. <link>Add one under Subcontractors</link>." link={(s) => <Link to="/subs?new=1">{s}</Link>} /></p>
         )}
         {existing ? (
           <div className="callout callout-info">
             <Icon name="info" size={16} />
-            <div className="grow">They already have pay on this job ({payStatusLabel(existing.status).toLowerCase()}, {formatMoneyCents(existing.total)}).</div>
-            <Button size="sm" onClick={() => onOpen(existing.id)}>Open it</Button>
+            <div className="grow">{t("They already have pay on this job ({status}, {amount}).", { status: payStatusWord(existing.status), amount: formatMoneyCents(existing.total) })}</div>
+            <Button size="sm" onClick={() => onOpen(existing.id)}>{t("Open it", { context: "pay" })}</Button>
           </div>
         ) : payeeId ? (
           <>
             {warning && (
               <div className="callout callout-warning">
                 <Icon name="alert" size={16} />
-                <div className="grow">{warning} <Link to={`/subs/${payeeId}`}>Their paperwork</Link></div>
+                <div className="grow">{warning} <Link to={`/subs/${payeeId}`}>{t("Their paperwork")}</Link></div>
               </div>
             )}
             <VisitPicker
@@ -349,8 +358,8 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
             />
             <div className={styles.group}>
               <div className={styles.label}>
-                <span>What their rates come to</span>
-                {kind === "sub" ? <Link to={`/subs/${payeeId}`}>Their rates</Link> : <button type="button" className="link-btn" onClick={() => setRates(true)}>Their rates</button>}
+                <span>{t("What their rates come to")}</span>
+                {kind === "sub" ? <Link to={`/subs/${payeeId}`}>{t("Their rates")}</Link> : <button type="button" className="link-btn" onClick={() => setRates(true)}>{t("Their rates")}</button>}
               </div>
               <div className={styles.lines}>
                 {suggestion.isPending ? (
@@ -359,9 +368,9 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
                   <ErrorState compact error={suggestion.error} onRetry={() => suggestion.refetch()} />
                 ) : !suggestion.data?.lines.length ? (
                   <p className={styles.empty}>
-                    No rates for them yet, so it starts with no lines: add them on the next step.{" "}
-                    {kind === "sub" ? <Link to={`/subs/${payeeId}`}>Set their rates</Link> : <button type="button" className="link-btn" onClick={() => setRates(true)}>Set their rates</button>}
-                    {kind === "team" && peopleSettings && <> (they're also under <Link to="/settings?tab=team">Settings → People</Link>)</>}
+                    {t("No rates for them yet, so it starts with no lines: add them on the next step.")}{" "}
+                    {kind === "sub" ? <Link to={`/subs/${payeeId}`}>{t("Set their rates")}</Link> : <button type="button" className="link-btn" onClick={() => setRates(true)}>{t("Set their rates")}</button>}
+                    {kind === "team" && peopleSettings && <>{" "}<T text="(they're also under <link>Settings → People</link>)" link={(s) => <Link to="/settings?tab=team">{s}</Link>} /></>}
                   </p>
                 ) : (
                   <>
@@ -375,7 +384,7 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
                         <span className={styles.amount}>{formatMoneyCents(l.amount)}</span>
                       </div>
                     ))}
-                    <div className={styles.total}><span>Total</span><b className={styles.grand}>{formatMoneyCents(suggestion.data.total)}</b></div>
+                    <div className={styles.total}><span>{t("Total")}</span><b className={styles.grand}>{formatMoneyCents(suggestion.data.total)}</b></div>
                   </>
                 )}
               </div>
@@ -384,9 +393,9 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
         ) : null}
         <FormError error={start.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           {/* Someone who already has pay here gets Open it in the box above instead. */}
-          <Button variant="primary" icon="plus" disabled={Boolean(existing)} loading={start.isPending} onClick={() => (payeeId ? start.mutate() : setTried(true))}>Add pay</Button>
+          <Button variant="primary" icon="plus" disabled={Boolean(existing)} loading={start.isPending} onClick={() => (payeeId ? start.mutate() : setTried(true))}>{t("Add pay")}</Button>
         </div>
       </div>
       {rates && kind === "team" && payeeId && <TeamRatesDialog userId={payeeId} name={payees.nameOf({ user_id: payeeId })} onClose={() => setRates(false)} />}
@@ -400,10 +409,10 @@ function AddPayDialog({ job, visits, pays, payees, areas, elsewhere, onClose, on
  */
 function TeamRatesDialog({ userId, name, onClose }: { userId: string; name: string; onClose: () => void }) {
   return (
-    <Dialog open onClose={onClose} title={`Piece rates for ${name}`} size="lg" description="Pay per square, per job or per day. Pay on a job is filled in from these, and goes into their pay period once the work is done.">
+    <Dialog open onClose={onClose} title={t("Piece rates for {name}", { name })} size="lg" description={t("Pay per square, per job or per day. Pay on a job is filled in from these, and goes into their pay period once the work is done.")}>
       <div className="dialog-body">
         <RatesCard payee={{ user_id: userId }} bare />
-        <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+        <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div>
       </div>
     </Dialog>
   );
@@ -412,18 +421,18 @@ function TeamRatesDialog({ userId, name, onClose }: { userId: string; name: stri
 function VisitPicker({ visits, covered, onToggle, disabled, hint }: { visits: readonly JobVisit[]; covered: readonly string[]; onToggle: (id: string, on: boolean) => void; disabled?: boolean; hint?: string }) {
   const count = visits.filter((v) => covered.includes(v.id)).length;
   return (
-    <div className={styles.group} role="group" aria-label="Visits it covers">
-      <div className={styles.label}><span>Visits it covers</span>{visits.length > 0 && <span className={styles.count}>{count} of {visits.length}</span>}</div>
+    <div className={styles.group} role="group" aria-label={t("Visits it covers")}>
+      <div className={styles.label}><span>{t("Visits it covers")}</span>{visits.length > 0 && <span className={styles.count}>{t("{count} of {total}", { count, total: visits.length })}</span>}</div>
       {visits.length === 0 ? (
-        <p className={styles.empty}>This job has no visits yet. Mark the work done yourself when it's finished.</p>
+        <p className={styles.empty}>{t("This job has no visits yet. Mark the work done yourself when it's finished.")}</p>
       ) : (
         <div className={styles.rows}>
           {visits.map((v) => (
             <label key={v.id} className={styles.check} aria-disabled={disabled || undefined}>
               <input type="checkbox" checked={covered.includes(v.id)} disabled={disabled} onChange={(e) => onToggle(v.id, e.target.checked)} />
               <span className={styles.what}>
-                <b>{v.title}</b>
-                <small>{v.scheduled_on ? formatDate(v.scheduled_on) : "Not scheduled"} · {statusText("visit", v.status)}</small>
+                <b>{visitTitleText(v.title)}</b>
+                <small>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {statusText("visit", v.status)}</small>
               </span>
             </label>
           ))}
@@ -485,7 +494,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
     onSuccess: refresh,
   });
   const removeLine = useMutation({
-    meta: { success: "Line removed" },
+    meta: { success: t("Line removed", { context: "pay" }) },
     mutationFn: async (id: string) => unwrap(await supabase().from("job_pay_lines").delete().eq("id", id)),
     onSuccess: refresh,
   });
@@ -505,7 +514,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
     meta: {
       inline: true,
       success: (_: unknown, a: OfferAction) =>
-        a === "accept" ? (change ? `New price agreed. ${name} has been told.` : agreedToast(who, name, signIns)) : a === "cancel" ? "Pay cancelled" : a === "unpaid" ? "Paid mark taken back" : a === "delete" ? "Pay deleted" : a === "withdraw" ? withdrawnToast(name) : "Saved",
+        a === "accept" ? (change ? t("New price agreed. {name} has been told.", { name }) : agreedToast(who, name, signIns)) : a === "cancel" ? t("Pay cancelled") : a === "unpaid" ? t("Paid mark taken back") : a === "delete" ? t("Pay deleted") : a === "withdraw" ? withdrawnToast(name) : t("Saved"),
     },
     mutationFn: async (a: OfferAction) => {
       if (a === "accept") return acceptPay(pay.id);
@@ -530,11 +539,11 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
     // Agreeing a new price for them sets it without their answer: asked first, and they're told.
     if (a === "accept" && change && !(await confirm(agreeChangeConfirm(pay, name)))) return;
     if (a === "cancel") {
-      const body = who === "sub" && ["accepted", "done"].includes(pay.status) ? `${name} comes off the visits it put them on that aren't done yet. It stays on the job as cancelled.` : "It stays on the job as cancelled.";
-      if (!(await confirm({ title: "Cancel this pay?", body, confirmLabel: "Cancel pay", cancelLabel: "Keep it", danger: true }))) return;
+      const body = who === "sub" && ["accepted", "done"].includes(pay.status) ? t("{name} comes off the visits it put them on that aren't done yet. It stays on the job as cancelled.", { name }) : t("It stays on the job as cancelled.");
+      if (!(await confirm({ title: t("Cancel this pay?"), body, confirmLabel: t("Cancel pay"), cancelLabel: t("Keep it"), danger: true }))) return;
     }
-    if (a === "delete" && !(await confirm({ title: "Delete this pay?", body: "This can't be undone.", confirmLabel: "Delete", danger: true }))) return;
-    if (a === "unpaid" && !(await confirm({ title: "Take back the paid mark?", body: "It goes back to owed. Nothing is paid or refunded.", confirmLabel: "Take it back" }))) return;
+    if (a === "delete" && !(await confirm({ title: t("Delete this pay?"), body: t("This can't be undone."), confirmLabel: t("Delete"), danger: true }))) return;
+    if (a === "unpaid" && !(await confirm({ title: t("Take back the paid mark?"), body: t("It goes back to owed. Nothing is paid or refunded."), confirmLabel: t("Take it back") }))) return;
     act.mutate(a);
   };
 
@@ -566,12 +575,12 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
   const hasMore = actions.some((a) => a === "cancel" || a === "delete" || a === "unpaid" || a === "withdraw");
 
   return (
-    <Dialog open onClose={onClose} title={name} size="lg" description={`Job #${job.number} · ${job.title}`}>
+    <Dialog open onClose={onClose} title={name} size="lg" description={t("Job #{number} · {title}", { number: job.number, title: job.title })}>
       <div className="dialog-body">
         <div className={styles.top}>
-          <MetaLine parts={[<StatusPill key="s" label={chip.label} tone={chip.tone} />, who === "sub" ? "Sub" : "Team", offerNote ?? payStatusLine(pay, tz, finishedOn(visits, covered, tz))]} />
+          <MetaLine parts={[<StatusPill key="s" label={chip.label} tone={chip.tone} />, who === "sub" ? t("Sub") : t("Team"), offerNote ?? payStatusLine(pay, tz, finishedOn(visits, covered, tz))]} />
           <SaveStatus status={save.status} />
-          {who === "sub" && pay.subcontractor_id && <Link to={`/subs/${pay.subcontractor_id}`}>Their page</Link>}
+          {who === "sub" && pay.subcontractor_id && <Link to={`/subs/${pay.subcontractor_id}`}>{t("Their page")}</Link>}
         </div>
         {warning && (
           <div className="callout callout-warning">
@@ -586,19 +595,19 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
           </div>
         )}
         {pay.status === "offered" && recorded.length > 0 && (
-          <p className={styles.hint}>Noted on the offer when it went out: {recorded.map((i) => insuranceWarningText(i, "office", companyCountry())).join(" ")}</p>
+          <p className={styles.hint}>{t("Noted on the offer when it went out: {notes}", { notes: recorded.map((i) => insuranceWarningText(i, "office", companyCountry())).join(" ") })}</p>
         )}
 
-        <div className={styles.group} role="group" aria-label="Lines">
+        <div className={styles.group} role="group" aria-label={t("Lines", { context: "pay" })}>
           <div className={styles.label}>
-            <span>Lines</span>
-            {who === "team" && editable && pay.user_id && <button type="button" className="link-btn" onClick={() => setDialog("rates")}>Their rates</button>}
+            <span>{t("Lines", { context: "pay" })}</span>
+            {who === "team" && editable && pay.user_id && <button type="button" className="link-btn" onClick={() => setDialog("rates")}>{t("Their rates")}</button>}
           </div>
           <div className={styles.lines}>
             {editable && pay.lines.length > 0 && (
-              <div className={styles.lineHead} aria-hidden="true"><span>Description</span><span className={styles.num}>Quantity</span><span className={styles.num}>Rate</span><span className={styles.num}>Amount</span><span /></div>
+              <div className={styles.lineHead} aria-hidden="true"><span>{t("Description")}</span><span className={styles.num}>{t("Quantity")}</span><span className={styles.num}>{t("Rate")}</span><span className={styles.num}>{t("Amount")}</span><span /></div>
             )}
-            {pay.lines.length === 0 && <p className={styles.empty}>No lines yet.{editable ? " Add what they're paid for." : ""}</p>}
+            {pay.lines.length === 0 && <p className={styles.empty}>{editable ? t("No lines yet. Add what they're paid for.") : t("No lines yet.")}</p>}
             {pay.lines.map((l) => (
               <LineRow
                 key={l.id}
@@ -617,12 +626,12 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
               />
             ))}
             <div className={styles.linesFoot}>
-              {editable && <Button size="sm" variant="ghost" icon="plus" loading={addLine.isPending} onClick={() => addLine.mutate()}>Add a line</Button>}
-              <div className={styles.total}><span>Total</span><b className={styles.grand}>{formatMoneyCents(total)}</b></div>
+              {editable && <Button size="sm" variant="ghost" icon="plus" loading={addLine.isPending} onClick={() => addLine.mutate()}>{t("Add a line")}</Button>}
+              <div className={styles.total}><span>{t("Total")}</span><b className={styles.grand}>{formatMoneyCents(total)}</b></div>
             </div>
           </div>
           {who === "sub" && pay.status === "accepted" && (signIns ?? 0) > 0 && pay.lines.length > 0 && (
-            <p className={styles.hint}>Changing these lines here counts as agreed with them, say on the phone. To ask them first, use Change price.</p>
+            <p className={styles.hint}>{t("Changing these lines here counts as agreed with them, say on the phone. To ask them first, use Change price.")}</p>
           )}
           <FormError error={updateLine.error ?? addLine.error ?? removeLine.error} />
         </div>
@@ -636,7 +645,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
         />
         <FormError error={toggleVisit.error} />
 
-        <Field label={who === "sub" ? "Notes for them" : "Notes"} optional hint={who === "sub" ? (waiting ? "They see these with the offer. Withdraw it to change them." : "They see these with the offer and their price.") : undefined}>
+        <Field label={who === "sub" ? t("Notes for them") : t("Notes")} optional hint={who === "sub" ? (waiting ? t("They see these with the offer. Withdraw it to change them.") : t("They see these with the offer and their price.")) : undefined}>
           <textarea
             className="textarea"
             rows={2}
@@ -655,22 +664,22 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
         </Field>
 
         {who === "sub" && pay.status === "draft" && signIns === 0 && (
-          <p className={styles.hint}>They don't sign in, so there's no offer to send them. Agree it with them on the phone and press Agree, or give them a sign-in on <Link to={`/subs/${pay.subcontractor_id}`}>their page</Link>.</p>
+          <p className={styles.hint}><T text="They don't sign in, so there's no offer to send them. Agree it with them on the phone and press Agree, or give them a sign-in on <link>their page</link>." link={(s) => <Link to={`/subs/${pay.subcontractor_id}`}>{s}</Link>} /></p>
         )}
         <FormError error={act.error ?? saveNotes.error} />
         <div className="form-actions">
           {hasMore && (
             <Menu
-              label="More for this pay"
+              label={t("More for this pay")}
               title={name}
               align="start"
               triggerClassName={cx("btn btn-icon", styles.footMore)}
               items={more}
             />
           )}
-          {act.isPending && ["cancel", "delete", "unpaid", "withdraw"].includes(act.variables ?? "") && <Spinner size={16} label="Working…" />}
+          {act.isPending && ["cancel", "delete", "unpaid", "withdraw"].includes(act.variables ?? "") && <Spinner size={16} label={t("Working…")} />}
           <span className="grow" />
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose}>{t("Close")}</Button>
           {secondary.map((a) => (
             <Button key={a} icon={a === "change" ? "edit" : "check"} loading={act.isPending && act.variables === a} disabled={a === "accept" && pay.lines.length === 0} onClick={() => run(a)}>{label(a)}</Button>
           ))}
@@ -692,7 +701,7 @@ function PayDialog({ pay, job, visits, payees, onClose, onOfferElsewhere }: {
         />
       )}
       {dialog === "change" && <ChangePriceDialog pay={pay} name={name} warning={insurance} onClose={() => setDialog(null)} />}
-      {dialog === "paid" && <MarkPaidDialog pays={[{ id: pay.id, total: pay.total, label: `${name}, job #${job.number}` } satisfies ToPay]} onClose={() => setDialog(null)} />}
+      {dialog === "paid" && <MarkPaidDialog pays={[{ id: pay.id, total: pay.total, label: t("{name}, job #{number}", { name, number: job.number }) } satisfies ToPay]} onClose={() => setDialog(null)} />}
     </Dialog>
   );
 }
@@ -709,12 +718,12 @@ function LineRow({ line, editable, draft, note, saving, onDraft, onSave, onUncha
   onUnchanged: () => void;
   onRemove: () => void;
 }) {
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; field: "description" | "quantity" | "rate" } | null>(null);
   const d = draft ?? draftOf(line);
   const commit = () => {
     if (!draft) return;
     const change = lineChange(line, draft);
-    setProblem(change.problem);
+    setProblem(change.problem === null ? null : { text: change.problem, field: change.field });
     if (change.patch && Object.keys(change.patch).length) onSave(change.patch);
     else if (change.patch) onUnchanged();
   };
@@ -735,20 +744,20 @@ function LineRow({ line, editable, draft, note, saving, onDraft, onSave, onUncha
     // On a phone the description has the line to itself, and the quantity, rate and amount share the next.
     <div className={styles.line} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && commit()}>
       <span className={styles.desc}>
-        <input className="input input-sm" value={d.description} maxLength={200} aria-label="Description" onChange={(e) => onDraft({ ...d, description: e.target.value })} onKeyDown={onKey} />
+        <input className="input input-sm" value={d.description} maxLength={200} aria-label={t("Description")} onChange={(e) => onDraft({ ...d, description: e.target.value })} onKeyDown={onKey} />
         {noteLine}
-        {problem && <span className="field-error" role="alert">{problem}</span>}
+        {problem && <span className="field-error" role="alert">{t(problem.text)}</span>}
       </span>
       <span className={styles.qty}>
-        <DecimalInput className="input input-sm tabular" inputMode="decimal" value={d.quantity} aria-label={`Quantity for ${line.description}`} aria-invalid={problem?.includes("quantity") || undefined} onChange={(e) => onDraft({ ...d, quantity: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
+        <DecimalInput className="input input-sm tabular" inputMode="decimal" value={d.quantity} aria-label={t("Quantity for {description}", { description: line.description })} aria-invalid={problem?.field === "quantity" || undefined} onChange={(e) => onDraft({ ...d, quantity: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
         <span>{quantityWords(Number(d.quantity) || 0, unit).replace(/^[\d.,]+ /, "")}</span>
       </span>
       <span className={cx("input-group", styles.rate)}>
         <span className="addon">{currencySymbol()}</span>
-        <DecimalInput className="input input-sm tabular" style={{ paddingLeft: 22 }} inputMode="decimal" value={d.rate} aria-label={`Rate for ${line.description}`} aria-invalid={problem?.includes("rate") || undefined} onChange={(e) => onDraft({ ...d, rate: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
+        <DecimalInput className="input input-sm tabular" style={{ paddingLeft: 22 }} inputMode="decimal" value={d.rate} aria-label={t("Rate for {description}", { description: line.description })} aria-invalid={problem?.field === "rate" || undefined} onChange={(e) => onDraft({ ...d, rate: e.target.value.replace(/[^0-9.]/g, "") })} onKeyDown={onKey} />
       </span>
       <span className={styles.amount}>{saving ? <Skeleton width={60} style={{ marginLeft: "auto" }} /> : amount === null ? null : formatMoneyCents(amount)}</span>
-      <Button className={styles.remove} size="sm" variant="ghost" icon="trash" aria-label={`Remove ${line.description}`} onClick={onRemove} />
+      <Button className={styles.remove} size="sm" variant="ghost" icon="trash" aria-label={t("Remove {description}", { description: line.description })} onClick={onRemove} />
     </div>
   );
 }
@@ -759,7 +768,7 @@ function DoneDialog({ pay, suggested, onClose, onSaved }: { pay: JobPay; suggest
   const today = todayIn(session.company.timezone);
   const [day, setDay] = useState(suggested > today ? today : suggested);
   const save = useMutation({
-    meta: { inline: true, success: "Work marked done" },
+    meta: { inline: true, success: t("Work marked done") },
     mutationFn: () => markPayDone(pay.id, day),
     onSuccess: () => {
       onSaved();
@@ -768,14 +777,14 @@ function DoneDialog({ pay, suggested, onClose, onSaved }: { pay: JobPay; suggest
   });
   const team = !pay.subcontractor_id;
   return (
-    <Dialog open onClose={onClose} title="Mark work done" size="sm" description={team ? "It goes into their pay period for that day." : "It's then owed, until you mark it paid."}>
+    <Dialog open onClose={onClose} title={t("Mark work done")} size="sm" description={team ? t("It goes into their pay period for that day.") : t("It's then owed, until you mark it paid.")}>
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Work finished on"><input className="input" type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} required /></Field>
+        <Field label={t("Work finished on")}><input className="input" type="date" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} required /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>Mark work done</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{t("Mark work done")}</Button>
         </div>
       </form>
     </Dialog>

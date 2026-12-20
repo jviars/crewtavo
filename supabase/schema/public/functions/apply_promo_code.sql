@@ -21,7 +21,7 @@ begin
     -- discount it set. A visit that kept the estimate's price set neither.
     if q.priced_on_site_at is not null and (
          exists (select 1 from public.quote_line_items l
-                  where l.quote_id = q.id and l.name = 'Price adjustment' and l.service_id is null and coalesce(l.formula, '') = ''
+                  where l.quote_id = q.id and l.kind = 'site_adjustment'
                     and (l.option_id is null or l.option_id = q.option_id) and (not l.optional or l.selected))
          or (q.option_id is null and q.promo_code_id is null and q.discount_amount > 0)) then
       raise exception 'A price was set on site for this estimate, so a promo code can''t go on it too. Set the price back to the estimate''s first.'

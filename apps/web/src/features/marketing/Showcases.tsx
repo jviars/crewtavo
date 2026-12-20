@@ -25,8 +25,9 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 import styles from "./Presence.module.css";
-import t from "./Tabs.module.css";
+import tabs from "./Tabs.module.css";
 import { ShowcaseDialog, showcaseLink, socialPostPath } from "./ShowcaseDialog";
 import { takenDownWords } from "./showcaseWords";
 import { useThumbs } from "./Thumbs";
@@ -90,9 +91,9 @@ export function Showcases() {
     void queryClient.invalidateQueries({ queryKey: ["showcases", session.company.id] });
     void queryClient.invalidateQueries({ queryKey: ["showcase-ready", session.company.id] });
   };
-  const unpublish = useMutation({ meta: { success: "Unpublished" }, mutationFn: (id: string) => api.post(`/showcases/${id}/unpublish`), onSuccess: refresh });
+  const unpublish = useMutation({ meta: { success: t("Unpublished") }, mutationFn: (id: string) => api.post(`/showcases/${id}/unpublish`), onSuccess: refresh });
   const remove = useMutation({
-    meta: { success: "Showcase deleted" },
+    meta: { success: t("Showcase deleted") },
     mutationFn: async (s: { id: string; status: string }) => {
       if (s.status === "published") await api.post(`/showcases/${s.id}/unpublish`);
       unwrap(await supabase().from("showcases").delete().eq("id", s.id));
@@ -114,7 +115,7 @@ export function Showcases() {
     const photos = sorted(s);
     const before = photos.find((p) => p.role === "before");
     const after = photos.find((p) => p.role === "after");
-    return before && after ? [{ ...before, label: "Before" }, { ...after, label: "After" }] : photos.slice(0, 2).map((p) => ({ ...p, label: p.role === "before" ? "Before" : p.role === "after" ? "After" : null }));
+    return before && after ? [{ ...before, label: t("Before", { context: "photo" }) }, { ...after, label: t("After", { context: "photo" }) }] : photos.slice(0, 2).map((p) => ({ ...p, label: p.role === "before" ? t("Before", { context: "photo" }) : p.role === "after" ? t("After", { context: "photo" }) : null }));
   };
   const thumbs = useThumbs([
     ...rows.flatMap((s) => pair(s).map((p, i) => ({ key: `${s.id}:${i}`, attachmentId: p.attachment_id, marked: p.use_marked }))),
@@ -129,48 +130,52 @@ export function Showcases() {
     const shown = pair(s);
     const view = () => setOpen({ jobId: s.job_id, showcaseId: s.id });
     return (
-      <article key={s.id} className={t.show}>
-        <button type="button" className={t.cover} aria-label={`${live ? "View" : "Edit"} ${s.title}`} onClick={view} />
-        <div className={t.pair} data-one={shown.length < 2 || undefined}>
+      <article key={s.id} className={tabs.show}>
+        <button type="button" className={tabs.cover} aria-label={`${live ? t("View") : t("Edit")} ${s.title}`} onClick={view} />
+        <div className={tabs.pair} data-one={shown.length < 2 || undefined}>
           {shown.length ? shown.map((p, i) => (
             <div key={p.attachment_id}>
               {thumbs[`${s.id}:${i}`] ? <img src={thumbs[`${s.id}:${i}`]} alt="" loading="lazy" /> : <Icon name="image" size={22} />}
-              {p.label && <span className={t.photoLabel} data-side={i ? "after" : "before"}>{p.label}</span>}
+              {p.label && <span className={tabs.photoLabel} data-side={i ? "after" : "before"}>{p.label}</span>}
             </div>
           )) : <div><Icon name="image" size={22} /></div>}
         </div>
-        <div className={t.row}>
-          <h3 className={cx(t.showTitle, t.grow)}>{s.title}</h3>
-          {down ? <StatusPill label="Taken down" tone="warning" /> : live ? <StatusPill label="Published" tone="good" /> : <StatusPill label={s.status === "unpublished" ? "Unpublished" : "Draft"} tone="muted" />}
+        <div className={tabs.row}>
+          <h3 className={cx(tabs.showTitle, tabs.grow)}>{s.title}</h3>
+          {down ? <StatusPill label={t("Taken down")} tone="warning" /> : live ? <StatusPill label={t("Published")} tone="good" /> : <StatusPill label={s.status === "unpublished" ? t("Unpublished") : t("Draft")} tone="muted" />}
         </div>
         {/* It came down by itself: why, in place of what it's about, as on the bell, so nobody wonders where the page went. */}
-        {down ? <p className={styles.downLine}>{down}</p> : (s.description.trim() || job?.title) && <p className={t.showWords}>{s.description.trim() || job?.title}</p>}
-        <div className={t.showFoot}>
-          <span className={t.grow}>
-            {job && <Link className={cx(styles.metaLink, t.above)} to={`/jobs/${s.job_id}`}>Job #{job.number}</Link>}
+        {down ? <p className={styles.downLine}>{down}</p> : (s.description.trim() || job?.title) && <p className={tabs.showWords}>{s.description.trim() || job?.title}</p>}
+        <div className={tabs.showFoot}>
+          <span className={tabs.grow}>
+            {job && <Link className={cx(styles.metaLink, tabs.above)} to={`/jobs/${s.job_id}`}>{t("Job #{number}", { number: job.number })}</Link>}
             {job && " · "}
-            {live && s.published_at ? `published ${formatDate(s.published_at)}` : `${photoIds.length} ${photoIds.length === 1 ? "photo" : "photos"}${live ? "" : " · only you can see it"}`}
+            {live && s.published_at
+              ? t("published {when}", { when: formatDate(s.published_at) })
+              : live
+                ? t.plural(photoIds.length, { one: "{count} photo", other: "{count} photos" })
+                : t("{photos} · only you can see it", { photos: t.plural(photoIds.length, { one: "{count} photo", other: "{count} photos" }) })}
           </span>
-          <span className={cx(t.row, t.above)} style={{ gap: 8 }}>
+          <span className={cx(tabs.row, tabs.above)} style={{ gap: 8 }}>
             {live ? (
               <>
-                <Button size="sm" icon="link" onClick={() => copyText(showcaseLink(s.token), "Link copied")}>Copy link</Button>
-                {photoIds.length > 0 && <Button size="sm" icon="share" onClick={() => navigate(socialPostPath(s, photoIds))}>Post it</Button>}
+                <Button size="sm" icon="link" onClick={() => copyText(showcaseLink(s.token), t("Link copied"))}>{t("Copy link")}</Button>
+                {photoIds.length > 0 && <Button size="sm" icon="share" onClick={() => navigate(socialPostPath(s, photoIds))}>{t("Post it")}</Button>}
               </>
             ) : (
               // Publishing checks its photos and asks about any not marked OK to share, so it happens in the dialog.
-              <Button size="sm" variant="primary" onClick={view}>{s.status === "unpublished" ? "Publish again" : "Publish"}</Button>
+              <Button size="sm" variant="primary" onClick={view}>{s.status === "unpublished" ? t("Publish again") : t("Publish")}</Button>
             )}
             <Menu
               triggerClassName="btn btn-sm btn-ghost btn-icon"
-              label={`Actions for ${s.title}`}
+              label={t("Actions for {title}", { title: s.title })}
               title={s.title}
               items={[
-                { label: live ? "View" : "Edit", icon: live ? "eye" : "edit", kbd: "E", onSelect: view },
-                { label: "Open page", icon: "external", hidden: !live, onSelect: () => window.open(showcaseLink(s.token), "_blank", "noopener") },
+                { label: live ? t("View") : t("Edit"), icon: live ? "eye" : "edit", kbd: "E", onSelect: view },
+                { label: t("Open page"), icon: "external", hidden: !live, onSelect: () => window.open(showcaseLink(s.token), "_blank", "noopener") },
                 { separator: true },
-                { label: "Unpublish", icon: "x", hidden: !live, onSelect: () => unpublish.mutate(s.id) },
-                { label: "Delete", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: "Delete this showcase?", body: live ? "Its link stops working. The job's photos aren't touched." : "The job's photos aren't touched.", confirmLabel: "Delete", danger: true })) && remove.mutate(s) },
+                { label: t("Unpublish"), icon: "x", hidden: !live, onSelect: () => unpublish.mutate(s.id) },
+                { label: t("Delete"), icon: "trash", danger: true, onSelect: async () => (await confirm({ title: t("Delete this showcase?"), body: live ? t("Its link stops working. The job's photos aren't touched.") : t("The job's photos aren't touched."), confirmLabel: t("Delete"), danger: true })) && remove.mutate(s) },
               ]}
             />
           </span>
@@ -180,35 +185,35 @@ export function Showcases() {
   };
 
   const suggestion = (j: (typeof suggestions)[number]) => (
-    <div key={j.id} className={t.ready}>
-      <button type="button" className={t.cover} aria-label={`Make a showcase of ${j.title}`} onClick={() => setOpen({ jobId: j.id })} />
-      <div className={t.readyPhoto}>{thumbs[j.id] ? <img src={thumbs[j.id]} alt="" loading="lazy" /> : <Icon name="image" size={20} />}</div>
+    <div key={j.id} className={tabs.ready}>
+      <button type="button" className={tabs.cover} aria-label={t("Make a showcase of {title}", { title: j.title })} onClick={() => setOpen({ jobId: j.id })} />
+      <div className={tabs.readyPhoto}>{thumbs[j.id] ? <img src={thumbs[j.id]} alt="" loading="lazy" /> : <Icon name="image" size={20} />}</div>
       <b>{j.title}</b>
-      <span>{[(j.client as { display_name: string } | null)?.display_name, j.number != null && `Job #${j.number}`, `${j.photos} ${j.photos === 1 ? "photo" : "photos"}`].filter(Boolean).join(" · ")}</span>
-      <Button size="sm" className={t.above} onClick={() => setOpen({ jobId: j.id })}>Make a showcase</Button>
+      <span>{[(j.client as { display_name: string } | null)?.display_name, j.number != null && t("Job #{number}", { number: j.number }), t.plural(j.photos, { one: "{count} photo", other: "{count} photos" })].filter(Boolean).join(" · ")}</span>
+      <Button size="sm" className={tabs.above} onClick={() => setOpen({ jobId: j.id })}>{t("Make a showcase")}</Button>
     </div>
   );
 
   return (
     <div className={cx("m-grouped", styles.tab)}>
       <DetailColumns>
-        <p className={t.lead}>
-          A finished job's before and after, with a few lines about the work, on a page you can share. Make one from a job below, a finished job's menu or a finished visit. Clients' names and addresses never show on it.
+        <p className={tabs.lead}>
+          {t("A finished job's before and after, with a few lines about the work, on a page you can share. Make one from a job below, a finished job's menu or a finished visit. Clients' names and addresses never show on it.")}
         </p>
         {list.isPending ? <SectionSkeleton rows={3} /> : list.error ? (
           <ErrorState error={list.error} onRetry={() => list.refetch()} />
         ) : !rows.length && !suggestions.length ? (
-          <EmptyState icon="image" title="No showcases yet" action={<Link className="btn" to="/jobs">Go to jobs</Link>}>Finished jobs with photos show up here, ready to make into one.</EmptyState>
+          <EmptyState icon="image" title={t("No showcases yet")} action={<Link className="btn" to="/jobs">{t("Go to jobs")}</Link>}>{t("Finished jobs with photos show up here, ready to make into one.")}</EmptyState>
         ) : (
           <>
-            {takenDown.length > 0 && <Section title="Taken down" count={takenDown.length}><div className={t.shows}>{takenDown.map(card)}</div></Section>}
-            {published.length + drafts.length > 0 && <Section title="Your showcases" count={published.length + drafts.length}><div className={t.shows}>{[...published, ...drafts].map(card)}</div></Section>}
+            {takenDown.length > 0 && <Section title={t("Taken down")} count={takenDown.length}><div className={tabs.shows}>{takenDown.map(card)}</div></Section>}
+            {published.length + drafts.length > 0 && <Section title={t("Your showcases")} count={published.length + drafts.length}><div className={tabs.shows}>{[...published, ...drafts].map(card)}</div></Section>}
             {suggestions.length > 0 && (
-              <Section title="Finished jobs with photos" count={suggestions.length}>
-                <div className={t.readies}>{suggestions.map(suggestion)}</div>
+              <Section title={t("Finished jobs with photos")} count={suggestions.length}>
+                <div className={tabs.readies}>{suggestions.map(suggestion)}</div>
               </Section>
             )}
-            <p className={t.note}>Posting one to Facebook or Instagram shares the photos as taken, without the lines drawn on them.</p>
+            <p className={tabs.note}>{t("Posting one to Facebook or Instagram shares the photos as taken, without the lines drawn on them.")}</p>
           </>
         )}
       </DetailColumns>

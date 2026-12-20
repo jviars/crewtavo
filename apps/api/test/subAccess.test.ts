@@ -10,6 +10,7 @@
  * route added later is covered without anyone remembering.
  */
 import { subLoginMark, TERMS_VERSION } from "@crewtavo/core";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -160,7 +161,10 @@ function serve(world: World) {
   const texts = () => calls.filter((c) => c.url.host === "api.twilio.com").map((c) => Object.fromEntries(new URLSearchParams(c.body as string)));
   return { calls, emails, texts };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setLanguageChoice(true);
+});
 
 const apex = () => ({ id: APEX, company_id: CO, name: "Apex Roofing LLC", contact_name: "Al Apex", phone: "+15405550101", email: "al@apex.test", active: true, can_contact_clients: false, uses_clock: false });
 /** Oscar Roofing: Opal in the office, Cy on the crew, and Apex Roofing, a sub, with no sign-in yet. */
@@ -264,7 +268,7 @@ const NOT_SIGNED_IN_ROUTES = [
   // estimates (letterheads, packages, price list items), each under a name never reused.
   "GET /api/public/paperwork/:token", "POST /api/public/paperwork/:token/uploads", "POST /api/public/paperwork/:token/files",
   "GET /api/hub/:token", "POST /api/hub/:token/approve", "POST /api/hub/:token/request-changes", "POST /api/hub/:token/accept-range", "POST /api/hub/:token/promo",
-  "DELETE /api/hub/:token/promo", "POST /api/hub/:token/pay", "POST /api/hub/:token/message", "GET /api/hub/:token/drawings/:file", "GET /api/hub/:token/photos/:file", "GET /api/hub/:token/visits/:file", "GET /api/hub/:token/visits/:id/faces/:file",
+  "DELETE /api/hub/:token/promo", "POST /api/hub/:token/pay", "POST /api/hub/:token/language", "POST /api/hub/:token/message", "GET /api/hub/:token/drawings/:file", "GET /api/hub/:token/photos/:file", "GET /api/hub/:token/visits/:file", "GET /api/hub/:token/visits/:id/faces/:file",
   "GET /api/hub/:token/visits/:id/slots", "POST /api/hub/:token/visits/:id/change",
   "POST /api/hub/:token/request", "POST /api/hub/:token/autopay/setup", "POST /api/hub/:token/autopay/finish", "POST /api/hub/:token/autopay/confirm",
   "POST /api/hub/:token/autopay/off", "POST /api/hub/:token/memberships/:id/cancel", "POST /api/hub/:token/tip", "POST /api/hub/:token/print-ticket", "POST /api/public/forms/:company/:form/promo", "GET /api/public/forms/:company/:form", "GET /api/public/forms/:company/:form/openings", "POST /api/public/forms/:company/:form",
@@ -274,7 +278,8 @@ const NOT_SIGNED_IN_ROUTES = [
   // A team member's link to stop a saved report's emails (routes/public.ts): signed for that report and person.
   "GET /api/public/report-stop/:token", "POST /api/public/report-stop/:token",
   // A campaign email's tracking image and tracked links (routes/public.ts): a random token each.
-  "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file",
+  "GET /api/public/o/:token", "GET /api/public/c/:token/:n", "GET /api/calendar/:file", "GET /api/shared-calendar/:file", "GET /api/public/calendar-invites/:code", "POST /api/public/calendar-invites/:code",
+  "GET /api/public/meet/:company/:link", "GET /api/public/meet/:company/:link/openings", "POST /api/public/meet/:company/:link", "GET /api/public/meetings/:code", "GET /api/public/meetings/:code/calendar", "POST /api/public/meetings/:code/cancel",
   // A campaign text's short link (routes/public.ts): 12 random letters and digits each.
   "GET /api/public/t/:token",
   // A social post's picture, fetched by Meta and Google (routes/public.ts): a random token each, for 7 days.
@@ -493,6 +498,17 @@ describe("the API, for a sub", () => {
     serve(own);
     const me = await (await app.request("/api/me", { headers: { Authorization: `Bearer ${tokenFor(AL)}` } }, env)).json();
     expect(me.memberships[0].subcontractor).toMatchObject({ own_sign_in: false, has_phone: false, has_email: false, phone_on_file: false });
+  });
+
+  it("chooses their own language in Settings → Profile, saved on their own profile with their own session", async () => {
+    const { calls } = serve(withAl());
+    const res = await as(AL, "/me", { method: "PATCH", body: { locale: "es" } });
+    expect(res.status).toBe(200);
+    const saved = calls.filter((c) => c.method === "PATCH" && c.path === "profiles");
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.body).toEqual({ locale: "es" });
+    expect(saved[0]!.admin).toBe(false);
+    expect(saved[0]!.url.searchParams.get("user_id")).toBe(`eq.${AL}`);
   });
 
   it("is told whether the web app's errors are reported now, so a page left open stops once an owner turns reports off", async () => {
@@ -1054,5 +1070,76 @@ describe("connecting an AI assistant", () => {
     passed.length = 0;
     expect((await guardConsent(env, consent(OFFICE, "approve"), "/auth/v1", send)).status).toBe(200);
     expect(passed).toEqual([JSON.stringify({ action: "approve" })]);
+  });
+});
+
+describe("a sub's sign-in link, in the sub's language", () => {
+  /** Al's sign-in, with the language on his profile (or none), and a business language when given. */
+  const alWith = (locale: string | null, business?: string): World => {
+    const w = withAl("2026-10-20T12:00:00Z");
+    w.tables.profiles!.find((p) => p.user_id === AL)!.locale = locale;
+    if (business) w.tables.companies![0]!.settings = { locale: business };
+    return w;
+  };
+  const send = (how: "text" | "email", locale?: string) =>
+    app.request(
+      `/api/subs/${APEX}/sign-in-link`,
+      { method: "POST", headers: { Authorization: `Bearer ${tokenFor(OFFICE)}`, "X-Company-Id": CO, "Content-Type": "application/json", ...(locale && { "x-crewtavo-locale": locale }) }, body: JSON.stringify({ send: how }) },
+      texting,
+    );
+
+  it("texts and emails it in Spanish to a sub who chose Spanish, whatever language the office reads", async () => {
+    const { texts, emails } = serve(alWith("es"));
+    expect((await send("text", "en")).status).toBe(200);
+    expect(texts()[0]!.Body).toBe("Oscar Roofing: aquí está tu enlace para iniciar sesión y ver tus trabajos con nosotros. Sirve una sola vez, dentro de un día: https://ops.example.com/?token_hash=tok-1&type=magiclink");
+    await send("email", "en");
+    expect(emails()[0]).toMatchObject({ subject: "Tu acceso a Oscar Roofing" });
+    expect(emails()[0].text).toMatch(/^Hola, Al:\n\nAquí está tu enlace para iniciar sesión en Oscar Roofing en Crewtavo/);
+    expect(emails()[0].html).toContain('lang="es-US"');
+  });
+
+  it("opens the office's own Messages with the Spanish text when Crewtavo can't text", async () => {
+    serve(alWith("es"));
+    const res = await app.request(`/api/subs/${APEX}/sign-in-link`, { method: "POST", headers: { Authorization: `Bearer ${tokenFor(OFFICE)}`, "X-Company-Id": CO, "Content-Type": "application/json" }, body: JSON.stringify({ send: "text" }) }, env);
+    expect(decodeURIComponent(((await res.json()) as { sms_link: string }).sms_link)).toContain("aquí está tu enlace para iniciar sesión");
+  });
+
+  it("falls back to the business's language, then English (as ever), and English while choosing is off", async () => {
+    const business = serve(alWith(null, "es"));
+    await send("email");
+    expect(business.emails()[0].subject).toBe("Tu acceso a Oscar Roofing");
+    const none = serve(alWith(null));
+    await send("email");
+    expect(none.emails()[0].subject).toBe("Your sign-in for Oscar Roofing");
+    // Their own English beats the business's Spanish.
+    const own = serve(alWith("en", "es"));
+    await send("email");
+    expect(own.emails()[0].subject).toBe("Your sign-in for Oscar Roofing");
+    setLanguageChoice(false);
+    const off = serve(alWith("es", "es"));
+    await send("email");
+    expect(off.emails()[0].subject).toBe("Your sign-in for Oscar Roofing");
+  });
+
+  it("answers the office in the office person's language, not the sub's", async () => {
+    const world = alWith("es");
+    world.tables.subcontractors![0]!.phone = null;
+    serve(world);
+    expect((await (await send("text", "en")).json()).reason).toBe("Add a phone number for this sub first, or copy the link.");
+    serve(world);
+    expect((await (await send("text", "es")).json()).reason).toBe("Agrega primero un número de teléfono para este subcontratista, o copia el enlace.");
+    // Someone with their own sign-in gets no link, and the office is told so in its own language.
+    const own = oscar();
+    own.accounts[AL] = { id: AL, email: "al@apex.test", last_sign_in_at: "2026-10-01T12:00:00Z" };
+    own.tables.memberships!.push({ company_id: OTHER_CO, user_id: AL, role: "owner", role_id: null, subcontractor_id: null, active: true });
+    serve(own);
+    expect((await (await send("text", "es")).json()).reason).toMatch(/^Ya tiene su propio acceso a Crewtavo/);
+  });
+
+  it("lets a signed-in sub save their language from Settings → Profile", async () => {
+    const world = withAl();
+    serve(world);
+    expect((await as(AL, "/me", { method: "PATCH", body: { locale: "es" } })).status).toBe(200);
+    expect(world.tables.profiles!.find((p) => p.user_id === AL)!.locale).toBe("es");
   });
 });

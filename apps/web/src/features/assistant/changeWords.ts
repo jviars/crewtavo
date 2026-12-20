@@ -1,0 +1,64 @@
+/**
+ * What Tavo's cards say about the changes it asks about or made, and the steps it took, in the
+ * person's language. The API writes them in English and a chat keeps them that way (a step's label
+ * from core's ASSISTANT_TOOL_LABELS, a change's from assistantChat's changeLabel, a card's lines from
+ * its changeDetails), so they are read here, as they are shown. English is left exactly as written.
+ * The AI's own words for a change (its summary) are already in the person's language, and what the
+ * person's business typed (a name, a note) is never touched.
+ */
+import { CHANGE_CARD_WORDS } from "@crewtavo/core/assistants";
+import type { ChatChange, ChatStep } from "@crewtavo/core/assistantChat";
+import { english } from "@crewtavo/core/i18n";
+import { t } from "@/lib/i18n";
+
+/** What it looked at or did ("Looked at a client"). */
+export const stepWords = (step: Pick<ChatStep, "label">): string => t(step.label);
+
+/** What kind of change it is, as something to do ("Schedule a visit"). */
+export const changeWords = (change: Pick<ChatChange, "label">): string => t(change.label);
+
+/** Its own words for the change; with none, the server wrote the change's name in their place, which reads in their language. */
+export const summaryWords = (change: Pick<ChatChange, "label" | "summary">): string => (change.summary === change.label ? changeWords(change) : change.summary);
+
+const word = (key: string) => t(key, { context: "tavo" });
+const NAMES = new Set(CHANGE_CARD_WORDS.map(english));
+const CAPTION = /^([A-Z][A-Za-z0-9 ]*?): ([\s\S]*)$/;
+/** Where one named part of a value ends and the next begins ("Name: Mow · Price: 40", "City: Springfield, Region: IL"), with the separator kept. */
+const PARTS = /( · |, )(?=[A-Z][A-Za-z0-9 ]*?: )/;
+
+/** The name of a line on a change's card ("Starts on"). */
+export const detailName = (key: string): string => (t.locale === "en" || !NAMES.has(key) ? key : word(key));
+
+function onePart(value: string): string {
+  if (value === "Yes" || value === "No" || value === "(none)") return word(value);
+  const missing = /^Not found \(id ending (.*)\)$/.exec(value);
+  if (missing) return t("Not found (id ending {end})", { end: missing[1]!, context: "tavo" });
+  const cut = /^([\s\S]*)… \(and (\d+) more characters\)$/.exec(value);
+  if (cut) return t("{shown}… (and {count} more characters)", { shown: cut[1]!, count: cut[2]!, context: "tavo" });
+  const more = /^and (\d+) more$/.exec(value);
+  if (more) return t("and {count} more", { count: more[1]!, context: "tavo" });
+  return value;
+}
+
+function oneLine(line: string): string {
+  const pieces = line.split(PARTS);
+  const parts = pieces.filter((_, i) => i % 2 === 0);
+  const named = parts.map((part) => CAPTION.exec(part));
+  // A line the card built from named parts: only when every part is named by a word the card uses, so a note somebody typed is left alone.
+  if (parts.length > 1 && named.every((m) => m && NAMES.has(m[1]!))) return pieces.map((piece, i) => (i % 2 ? piece : `${word(named[i / 2]![1]!)}: ${onePart(named[i / 2]![2]!)}`)).join("");
+  return onePart(line);
+}
+
+/** The value of a line on a change's card, in the person's language where Crewtavo wrote it: yes and no, a record not found, "and 3 more". */
+export function detailValue(key: string, value: string): string {
+  if (t.locale === "en") return value;
+  if (key === "Goes to") {
+    const clients = /^(\d+) clients?$/.exec(value);
+    if (clients) return t.plural(Number(clients[1]), { one: "{count} client", other: "{count} clients" });
+  }
+  if (key === "And") {
+    const fields = /^(\d+) more fields$/.exec(value);
+    if (fields) return t.plural(Number(fields[1]), { one: "{count} more field", other: "{count} more fields" }, { context: "tavo" });
+  }
+  return value.split("\n").map(oneLine).join("\n");
+}

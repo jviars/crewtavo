@@ -75,16 +75,13 @@ const STATUS_TEXT = {
   job: { active: msg("Active", "job"), requires_invoicing: msg("Requires invoicing", "job"), completed: msg("Completed", "job"), archived: msg("Archived", "job"), late: msg("Late", "job"), today: msg("Today", "job"), upcoming: msg("Upcoming", "job"), unscheduled: msg("Unscheduled", "job"), paused: msg("Paused", "job") },
   invoice: { draft: msg("Draft", "invoice"), sent: msg("Awaiting payment", "invoice"), partially_paid: msg("Partly paid", "invoice"), paid: msg("Paid", "invoice"), overdue: msg("Past due", "invoice"), void: msg("Void", "invoice"), written_off: msg("Written off", "invoice") },
   visit: { unscheduled: msg("Unscheduled", "visit"), scheduled: msg("Scheduled", "visit"), en_route: msg("On the way", "visit"), in_progress: msg("In progress", "visit"), completed: msg("Completed", "visit"), cancelled: msg("Cancelled", "visit") },
-  // The office's lists (referrals, campaigns, reviews, posts) are still in English, as their screens are.
-  // i18n-ignore
-  referral: { new: "New lead", quoted: "Quoted", won: "Won", lost: "Lost" },
-  credit: { pending: "Pending", earned: "Earned", applied: "Applied", issued: "Given", none: "No credit" }, // i18n-ignore
-  campaign: { draft: "Draft", scheduled: "Scheduled", sending: "Sending", sent: "Sent", cancelled: "Stopped", automated: "Automated" },
-  recipient: { pending: "Queued", sending: "Sending", sent: "Sent", failed: "Failed", skipped: "Skipped", opened: "Opened", clicked: "Clicked", delivered: "Delivered", undelivered: "Not delivered", replied: "Replied", opted_out: "Opted out" }, // i18n-ignore
-  // i18n-ignore
-  review: { needs_reply: "Needs a reply", replied: "Replied" },
-  post: { draft: "Draft", scheduled: "Scheduled", posting: "Posting", posted: "Posted", partly_posted: "Partly posted", check: "Unconfirmed", failed: "Failed", cancelled: "Cancelled" }, // i18n-ignore
-  network: { waiting: "Queued", sending: "Posting", posted: "Posted", retry: "Trying again", failed: "Failed", unknown: "Unconfirmed", skipped: "Skipped" }, // i18n-ignore
+  referral: { new: msg("New lead", "referral"), quoted: msg("Quoted", "referral"), won: msg("Won", "referral"), lost: msg("Lost", "referral") },
+  credit: { pending: msg("Pending", "credit"), earned: msg("Earned", "credit"), applied: msg("Applied", "credit"), issued: msg("Given", "credit"), none: msg("No credit", "credit") },
+  campaign: { draft: msg("Draft", "campaign"), scheduled: msg("Scheduled", "campaign"), sending: msg("Sending", "campaign"), sent: msg("Sent", "campaign"), cancelled: msg("Stopped", "campaign"), automated: msg("Automated", "campaign") },
+  recipient: { pending: msg("Queued", "recipient"), sending: msg("Sending", "recipient"), sent: msg("Sent", "recipient"), failed: msg("Failed", "recipient"), skipped: msg("Skipped", "recipient"), opened: msg("Opened", "recipient"), clicked: msg("Clicked", "recipient"), delivered: msg("Delivered", "recipient"), undelivered: msg("Not delivered", "recipient"), replied: msg("Replied", "recipient"), opted_out: msg("Opted out", "recipient") },
+  review: { needs_reply: msg("Needs a reply", "review"), replied: msg("Replied", "review") },
+  post: { draft: msg("Draft", "post"), scheduled: msg("Scheduled", "post"), posting: msg("Posting", "post"), posted: msg("Posted", "post"), partly_posted: msg("Partly posted", "post"), check: msg("Unconfirmed", "post"), failed: msg("Failed", "post"), cancelled: msg("Cancelled", "post") },
+  network: { waiting: msg("Queued", "network"), sending: msg("Posting", "network"), posted: msg("Posted", "network"), retry: msg("Trying again", "network"), failed: msg("Failed", "network"), unknown: msg("Unconfirmed", "network"), skipped: msg("Skipped", "network") },
 } satisfies Record<string, Record<string, string>>;
 
 export type StatusKind = keyof typeof STATUS_TEXT;

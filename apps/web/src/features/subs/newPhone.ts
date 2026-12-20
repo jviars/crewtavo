@@ -5,6 +5,7 @@
  */
 import { emailKey, isPlaceholderEmail } from "@crewtavo/core/email";
 import { phoneDisplay, phoneE164, textsCodesTo } from "@crewtavo/core/phone";
+import { t } from "@/lib/i18n";
 
 export interface NewPhoneInput {
   /** This Crewtavo texts. */
@@ -31,17 +32,26 @@ export function newPhoneWay(input: NewPhoneInput): { text: string; warning: stri
   const byText = input.sms && e164 && textsCodesTo(e164, input.countries) ? e164 : null;
   const address = input.emailAddress && !isPlaceholderEmail(input.emailAddress) ? emailKey(input.emailAddress) : null;
   const byEmail = input.email && address && !input.emailShared ? address : null;
-  const warning = input.email && address && input.emailShared ? "Another sub's sign-in has this email too, so codes by email go to neither. Give each sub their own email." : null;
-  const addPhone = input.sms ? "Add their mobile number under Details to text them a link and let them get codes by text" : "Add their mobile number under Details to text them a link";
+  const warning = input.email && address && input.emailShared ? t("Another sub's sign-in has this email too, so codes by email go to neither. Give each sub their own email.") : null;
+  const addPhone = input.sms ? t("Add their mobile number under Details to text them a link and let them get codes by text") : t("Add their mobile number under Details to text them a link");
 
-  if (byText && byEmail) return { text: `On a new phone, they can get a sign-in code by text at ${phoneDisplay(byText)} or by email at ${byEmail}.`, warning };
-  if (byText) return { text: `On a new phone, they can get a sign-in code by text at ${phoneDisplay(byText)}.`, warning };
-  if (byEmail) return { text: `On a new phone, they can get a sign-in code by email at ${byEmail}.${noPhone ? ` ${addPhone}.` : ""}`, warning };
+  if (byText && byEmail) return { text: t("On a new phone, they can get a sign-in code by text at {phone} or by email at {email}.", { phone: phoneDisplay(byText), email: byEmail }), warning };
+  if (byText) return { text: t("On a new phone, they can get a sign-in code by text at {phone}.", { phone: phoneDisplay(byText) }), warning };
+  if (byEmail) {
+    const text = noPhone
+      ? t("On a new phone, they can get a sign-in code by email at {email}. {addPhone}.", { email: byEmail, addPhone })
+      : t("On a new phone, they can get a sign-in code by email at {email}.", { email: byEmail });
+    return { text, warning };
+  }
 
   // Neither: a new link from the office, and what would let them get a code themselves.
-  const parts = ["On a new phone, they need a new sign-in link from you."];
-  if (input.email && !address) parts.push(noPhone ? `${addPhone}, or their email so they can get codes by email.` : "Add their email under Details so they can get a code themselves.");
-  else if (noPhone) parts.push(`${addPhone}.`);
-  if (!input.email) parts.push(`To send them codes by email, an owner can connect your email in Settings → Email${address ? "." : ", and add their email under Details."}`);
+  const parts = [t("On a new phone, they need a new sign-in link from you.")];
+  if (input.email && !address) parts.push(noPhone ? t("{addPhone}, or their email so they can get codes by email.", { addPhone }) : t("Add their email under Details so they can get a code themselves."));
+  else if (noPhone) parts.push(t("{addPhone}.", { addPhone }));
+  if (!input.email) {
+    parts.push(address
+      ? t("To send them codes by email, an owner can connect your email in Settings → Email.")
+      : t("To send them codes by email, an owner can connect your email in Settings → Email, and add their email under Details."));
+  }
   return { text: parts.join(" "), warning };
 }

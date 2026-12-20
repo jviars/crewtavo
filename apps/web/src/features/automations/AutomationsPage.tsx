@@ -3,7 +3,7 @@
  * are rows grouped by what starts them (requests, quotes, jobs, visits, invoices), each with its
  * switch; the history is a row for each run with what it did, filtered by how it went.
  */
-import { describeRuleSentence, TRIGGERS, triggerDef, type Action, type Condition } from "@crewtavo/core/automations";
+import { describeRuleSentence, TRIGGER_GROUP_LABELS, TRIGGERS, triggerDef, type Action, type Condition } from "@crewtavo/core/automations";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -25,6 +25,8 @@ import { toast } from "@/lib/toast";
 import { ConnectEmailHint, ConnectTextingHint } from "../settings/ConnectEmailHint";
 import { VisitNoticesNotice } from "../settings/VisitNotices";
 import styles from "./Automations.module.css";
+import { translateError } from "@crewtavo/core/i18n/patterns";
+import { msg, t } from "@/lib/i18n";
 
 export interface RuleRow {
   id: string;
@@ -41,7 +43,7 @@ export interface RuleRow {
 }
 
 export const RUN_TONES: Record<string, Tone> = { done: "good", failed: "danger", skipped: "muted", pending: "info", running: "info", cancelled: "muted" };
-export const RUN_LABELS: Record<string, string> = { done: "Done", failed: "Failed", skipped: "Skipped", pending: "Waiting", running: "Running", cancelled: "Cancelled" };
+export const RUN_LABELS: Record<string, string> = { done: msg("Done", "run"), failed: msg("Failed", "run"), skipped: msg("Skipped", "run"), pending: msg("Waiting", "run"), running: msg("Running", "run"), cancelled: msg("Cancelled", "run") };
 
 export function AutomationsPage() {
   const session = useSession();
@@ -72,7 +74,7 @@ export function AutomationsPage() {
     },
   });
 
-  if (!canEdit) return <NoAccess title="Automations" />;
+  if (!canEdit) return <NoAccess title={t("Automations")} />;
 
   const active = rules.data?.filter((r) => r.enabled).length ?? 0;
   const usesEmail = rules.data?.some((r) => r.enabled && r.actions.some((a) => a.type === "send_email" || a.type === "request_review" || a.type === "request_referral" || (a.type === "invite_autopay" && a.channel === "email")));
@@ -80,8 +82,8 @@ export function AutomationsPage() {
 
   return (
     <>
-      <BackLink to="/settings">Settings</BackLink>
-      <PageHeader title="Automations" actions={<Button variant="primary" icon="plus" onClick={() => navigate("/automations/new")}>New rule</Button>} />
+      <BackLink to="/settings">{t("Settings")}</BackLink>
+      <PageHeader title={t("Automations")} actions={<Button variant="primary" icon="plus" onClick={() => navigate("/automations/new")}>{t("New rule")}</Button>} />
 
       <VisitNoticesNotice rules={rules.data} link />
 
@@ -89,8 +91,10 @@ export function AutomationsPage() {
         <div className="callout callout-warning">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>{usesEmail && !session.config.features.email ? "Email isn't connected" : "Texting isn't set up"}</div>
-            Rules that send {usesEmail && !session.config.features.email ? "emails" : "texts"} will show as failed until it is. Notifications, tags and tasks still work.{usesEmail && !session.config.features.email ? <ConnectEmailHint /> : <ConnectTextingHint />}
+            <div>{usesEmail && !session.config.features.email ? t("Email isn't connected") : t("Texting isn't set up")}</div>
+            {usesEmail && !session.config.features.email
+              ? t("Rules that send emails will show as failed until it is. Notifications, tags and tasks still work.")
+              : t("Rules that send texts will show as failed until it is. Notifications, tags and tasks still work.")}{usesEmail && !session.config.features.email ? <ConnectEmailHint /> : <ConnectTextingHint />}
           </div>
         </div>
       ) : null}
@@ -99,19 +103,19 @@ export function AutomationsPage() {
       {stats.isPending || rules.isPending ? (
         <StatsSkeleton count={4} />
       ) : rules.error ? null : (
-        <StatStrip label="Automations">
-          <Stat label="Active rules" value={active} note={`of ${rules.data?.length ?? 0}`} onClick={tab === "rules" ? undefined : () => setTab("rules")} />
-          <Stat label="Done in the last 7 days" value={stats.data?.done ?? 0} />
-          <Stat label="Waiting to run" value={stats.data?.waiting ?? 0} note="delayed follow-ups" />
+        <StatStrip label={t("Automations")}>
+          <Stat label={t("Active rules")} value={active} note={t("of {count}", { count: rules.data?.length ?? 0 })} onClick={tab === "rules" ? undefined : () => setTab("rules")} />
+          <Stat label={t("Done in the last 7 days")} value={stats.data?.done ?? 0} />
+          <Stat label={t("Waiting to run")} value={stats.data?.waiting ?? 0} note={t("delayed follow-ups")} />
           {/* Red only when something failed: then it's what needs looking at, and it opens the runs. */}
-          <Stat label="Failed in the last 7 days" value={stats.data?.failed ?? 0} tone={stats.data?.failed ? "danger" : undefined} note={stats.data?.failed ? "Review and retry" : "All good"} onClick={() => setTab("activity")} />
+          <Stat label={t("Failed in the last 7 days")} value={stats.data?.failed ?? 0} tone={stats.data?.failed ? "danger" : undefined} note={stats.data?.failed ? t("Review and retry") : t("All good")} onClick={() => setTab("activity")} />
         </StatStrip>
       )}
 
       {/* Chips on a phone, as Marketing's and Finance's sections are (Mobile-Business.dc.html). */}
-      <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label="Automations">
-        <button type="button" role="tab" aria-selected={tab === "rules"} onClick={() => setTab("rules")}>Rules <span className="badge">{rules.data?.length ?? ""}</span></button>
-        <button type="button" role="tab" aria-selected={tab === "activity"} onClick={() => setTab("activity")}>Activity</button>
+      <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label={t("Automations")}>
+        <button type="button" role="tab" aria-selected={tab === "rules"} onClick={() => setTab("rules")}>{t("Rules")} <span className="badge">{rules.data?.length ?? ""}</span></button>
+        <button type="button" role="tab" aria-selected={tab === "activity"} onClick={() => setTab("activity")}>{t("Activity")}</button>
       </div>
 
       {tab === "rules" ? <RuleList rules={rules} /> : <RunHistory />}
@@ -125,7 +129,7 @@ function RuleList({ rules }: { rules: ReturnType<typeof useQuery<RuleRow[]>> }) 
   const queryClient = useQueryClient();
   const key = ["automation-rules", session.company.id];
   const toggle = useMutation({
-    meta: { success: (_: unknown, v: { enabled: boolean }) => (v.enabled ? "Rule turned on" : "Rule turned off") },
+    meta: { success: (_: unknown, v: { enabled: boolean }) => (v.enabled ? t("Rule turned on") : t("Rule turned off")) },
     mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) => unwrap(await supabase().from("automation_rules").update({ enabled }).eq("id", id)),
     onMutate: async ({ id, enabled }) => {
       await queryClient.cancelQueries({ queryKey: key });
@@ -146,12 +150,12 @@ function RuleList({ rules }: { rules: ReturnType<typeof useQuery<RuleRow[]>> }) 
           .single(),
       ),
     onSuccess: (row) => {
-      toast.success("Rule copied", { description: "It's off until you turn it on." });
+      toast.success(t("Rule copied"), { description: t("It's off until you turn it on.") });
       navigate(`/automations/${row.id}`);
     },
   });
   const remove = useMutation({
-    meta: { success: "Rule deleted" },
+    meta: { success: t("Rule deleted") },
     mutationFn: async (id: string) => unwrap(await supabase().from("automation_rules").delete().eq("id", id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   });
@@ -159,35 +163,35 @@ function RuleList({ rules }: { rules: ReturnType<typeof useQuery<RuleRow[]>> }) 
   if (rules.isPending) return <InboxSkeleton rows={5} groups={2} />;
   if (rules.error) return <ErrorState error={rules.error} onRetry={() => rules.refetch()} />;
   if (!rules.data?.length) {
-    return <EmptyState icon="bolt" title="No rules yet" action={<Button icon="plus" onClick={() => navigate("/automations/new")}>Create a rule</Button>} />;
+    return <EmptyState icon="bolt" title={t("No rules yet")} action={<Button icon="plus" onClick={() => navigate("/automations/new")}>{t("Create a rule")}</Button>} />;
   }
   // Grouped by what starts them, in workflow order (the list is sorted that way already).
   const groups = [...new Set(rules.data.map((r) => triggerDef(r.trigger)?.group ?? "Other"))].map((group) => ({ group, rows: rules.data.filter((r) => (triggerDef(r.trigger)?.group ?? "Other") === group) }));
   return (
-    <InboxList label="Rules">
+    <InboxList label={t("Rules")}>
       {groups.map(({ group, rows }) => (
-        <InboxGroup key={group} label={group} count={rows.length} end={`${rows.filter((r) => r.enabled).length} on`}>
+        <InboxGroup key={group} label={t(TRIGGER_GROUP_LABELS[group as keyof typeof TRIGGER_GROUP_LABELS] ?? group)} count={rows.length} end={t.plural(rows.filter((r) => r.enabled).length, { one: "{count} on", other: "{count} on" })}>
           {rows.map((r) => (
             <li key={r.id} className={styles.rule} data-off={r.enabled ? undefined : ""}>
               <span className={styles.switch}>
-                <input type="checkbox" className="switch" checked={r.enabled} aria-label={r.enabled ? `Turn off ${r.name}` : `Turn on ${r.name}`} onChange={(e) => toggle.mutate({ id: r.id, enabled: e.target.checked })} />
+                <input type="checkbox" className="switch" checked={r.enabled} aria-label={r.enabled ? t("Turn off {name}", { name: r.name }) : t("Turn on {name}", { name: r.name })} onChange={(e) => toggle.mutate({ id: r.id, enabled: e.target.checked })} />
               </span>
               <div className={styles.body}>
                 <Link to={`/automations/${r.id}`} className={styles.link}>{r.name}</Link>
-                <p className={styles.what}>{describeRuleSentence(r)}</p>
-                <MetaLine className={styles.meta} parts={[r.last_run_at ? `Ran ${r.run_count} ${r.run_count === 1 ? "time" : "times"} · last ${timeAgo(r.last_run_at)}` : "Hasn't run yet", !r.enabled && "Off"]} />
+                <p className={styles.what}>{describeRuleSentence(r, t)}</p>
+                <MetaLine className={styles.meta} parts={[r.last_run_at ? t.plural(r.run_count, { one: "Ran {count} time · last {when}", other: "Ran {count} times · last {when}" }, { count: r.run_count, when: timeAgo(r.last_run_at) }) : t("Hasn't run yet"), !r.enabled && t("Off")]} />
               </div>
               <div className={styles.end}>
                 <Menu
                   triggerClassName="btn btn-sm btn-ghost btn-icon"
-                  label={`Actions for ${r.name}`}
+                  label={t("Actions for {name}", { name: r.name })}
                   title={r.name}
                   items={[
-                    { label: "Edit", icon: "edit", kbd: "E", onSelect: () => navigate(`/automations/${r.id}`) },
-                    { label: "Duplicate", icon: "copy", kbd: "D", onSelect: () => duplicate.mutate(r) },
-                    { label: r.enabled ? "Turn off" : "Turn on", icon: r.enabled ? "pause" : "play", onSelect: () => toggle.mutate({ id: r.id, enabled: !r.enabled }) },
+                    { label: t("Edit"), icon: "edit", kbd: "E", onSelect: () => navigate(`/automations/${r.id}`) },
+                    { label: t("Duplicate"), icon: "copy", kbd: "D", onSelect: () => duplicate.mutate(r) },
+                    { label: r.enabled ? t("Turn off") : t("Turn on"), icon: r.enabled ? "pause" : "play", onSelect: () => toggle.mutate({ id: r.id, enabled: !r.enabled }) },
                     { separator: true },
-                    { label: "Delete", icon: "trash", danger: true, onSelect: async () => (await confirm({ title: `Delete “${r.name}”?`, body: "Follow-ups it has waiting are cancelled. Its history is deleted.", confirmLabel: "Delete rule", danger: true })) && remove.mutate(r.id) },
+                    { label: t("Delete"), icon: "trash", danger: true, onSelect: async () => (await confirm({ title: t("Delete “{name}”?", { name: r.name }), body: t("Follow-ups it has waiting are cancelled. Its history is deleted."), confirmLabel: t("Delete rule"), danger: true })) && remove.mutate(r.id) },
                   ]}
                 />
               </div>
@@ -200,12 +204,13 @@ function RuleList({ rules }: { rules: ReturnType<typeof useQuery<RuleRow[]>> }) 
 }
 
 const SUBJECT_PATH: Record<string, string> = { client: "/clients/", request: "/requests/", quote: "/quotes/", job: "/jobs/", invoice: "/invoices/" };
+const SUBJECT_NOUN: Record<string, string> = { client: msg("client", "subject"), request: msg("request", "subject"), quote: msg("quote", "subject"), job: msg("job", "subject"), invoice: msg("invoice", "subject") };
 type RunFilter = "all" | "failed" | "pending" | "skipped";
 const RUN_FILTERS: Array<{ value: RunFilter; label: string; empty: string }> = [
-  { value: "all", label: "All", empty: "Nothing has run yet" },
-  { value: "failed", label: "Failed", empty: "No failures" },
-  { value: "pending", label: "Waiting", empty: "Nothing waiting" },
-  { value: "skipped", label: "Skipped", empty: "Nothing skipped" },
+  { value: "all", label: msg("All", "runs"), empty: msg("Nothing has run yet") },
+  { value: "failed", label: msg("Failed", "runs"), empty: msg("No failures") },
+  { value: "pending", label: msg("Waiting", "runs"), empty: msg("Nothing waiting") },
+  { value: "skipped", label: msg("Skipped", "runs"), empty: msg("Nothing skipped") },
 ];
 
 export function RunHistory({ ruleId }: { ruleId?: string }) {
@@ -229,7 +234,7 @@ export function RunHistory({ ruleId }: { ruleId?: string }) {
     },
   });
   const act = useMutation({
-    meta: { success: (_: unknown, v: { action: string }) => (v.action === "retry" ? "Running it again" : "Cancelled") },
+    meta: { success: (_: unknown, v: { action: string }) => (v.action === "retry" ? t("Running it again") : t("Cancelled")) },
     mutationFn: ({ id, action }: { id: number; action: "retry" | "cancel" }) => api.post(`/automations/runs/${id}/${action}`),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["automation-runs"] });
@@ -240,13 +245,13 @@ export function RunHistory({ ruleId }: { ruleId?: string }) {
   return (
     <div className="stack-sm">
       <div className={styles.filters}>
-        <FilterTabs label="Filter runs" value={filter} onChange={setFilter} options={RUN_FILTERS.map((f) => ({ value: f.value, label: f.label }))} />
+        <FilterTabs label={t("Filter runs")} value={filter} onChange={setFilter} options={RUN_FILTERS.map((f) => ({ value: f.value, label: t(f.label) }))} />
       </div>
       {runs.isPending && <SectionSkeleton rows={3} />}
       {runs.error && <ErrorState compact error={runs.error} onRetry={() => runs.refetch()} />}
-      {runs.data?.length === 0 && <EmptyState inline title={RUN_FILTERS.find((f) => f.value === filter)!.empty} />}
+      {runs.data?.length === 0 && <EmptyState inline title={t(RUN_FILTERS.find((f) => f.value === filter)!.empty)} />}
       {Boolean(runs.data?.length) && (
-        <ul className="rel" aria-label="Runs">
+        <ul className="rel" aria-label={t("Runs")}>
           {runs.data!.map((r) => {
             const result = (Array.isArray(r.result) ? r.result : []) as Array<{ type: string; ok: boolean; detail: string; skipped?: boolean }>;
             const rule = r.rule as { id: string; name: string } | null;
@@ -254,10 +259,10 @@ export function RunHistory({ ruleId }: { ruleId?: string }) {
             return (
               <li key={r.id} className={styles.run}>
                 <div style={{ minWidth: 0 }}>
-                  {!ruleId && (rule ? <Link to={`/automations/${rule.id}`} className={styles.runName}>{rule.name}</Link> : <span className={styles.runName}>Deleted rule</span>)}
+                  {!ruleId && (rule ? <Link to={`/automations/${rule.id}`} className={styles.runName}>{rule.name}</Link> : <span className={styles.runName}>{t("Deleted rule")}</span>)}
                   <div className={styles.runWhen}>
-                    {r.status === "pending" ? `Runs ${timeAgo(r.run_after)}` : formatDateTime(r.finished_at ?? r.created_at)}
-                    {path && <> · <Link to={path}>Open {r.subject_type}</Link></>}
+                    {r.status === "pending" ? t("Runs {when}", { when: timeAgo(r.run_after) }) : formatDateTime(r.finished_at ?? r.created_at)}
+                    {path && <> · <Link to={path}>{t("Open {subject}", { subject: t(SUBJECT_NOUN[r.subject_type ?? ""] ?? r.subject_type ?? "") })}</Link></>}
                   </div>
                   {/* An action with nothing to do (Marketing off, a client who opted out) is neither done nor failed. The pill says Skipped when they all were. */}
                   {result.length > 0 && (
@@ -265,17 +270,17 @@ export function RunHistory({ ruleId }: { ruleId?: string }) {
                       {result.map((x, i) => (
                         <li key={i} data-tone={x.skipped ? "muted" : x.ok ? "good" : "danger"}>
                           <span aria-hidden="true">{x.skipped ? "–" : x.ok ? "✓" : "✕"}</span>
-                          <span>{x.skipped && r.status !== "skipped" ? `Skipped: ${x.detail}` : x.detail}</span>
+                          <span>{x.skipped && r.status !== "skipped" ? t("Skipped: {detail}", { detail: translateError(t.locale, x.detail) }) : translateError(t.locale, x.detail)}</span>
                         </li>
                       ))}
                     </ul>
                   )}
-                  {(!result.length || r.status === "pending") && r.error && <p className={styles.runError}>{r.error}</p>}
+                  {(!result.length || r.status === "pending") && r.error && <p className={styles.runError}>{translateError(t.locale, r.error)}</p>}
                 </div>
                 <div className={styles.runEnd}>
-                  <StatusPill label={RUN_LABELS[r.status] ?? r.status} tone={RUN_TONES[r.status] ?? "muted"} />
-                  {r.status === "failed" && <Button size="sm" icon="refresh" loading={act.isPending && act.variables?.id === r.id} onClick={() => act.mutate({ id: r.id, action: "retry" })}>Retry</Button>}
-                  {r.status === "pending" && <Button size="sm" variant="ghost" loading={act.isPending && act.variables?.id === r.id} onClick={() => act.mutate({ id: r.id, action: "cancel" })}>Cancel</Button>}
+                  <StatusPill label={t(RUN_LABELS[r.status] ?? r.status)} tone={RUN_TONES[r.status] ?? "muted"} />
+                  {r.status === "failed" && <Button size="sm" icon="refresh" loading={act.isPending && act.variables?.id === r.id} onClick={() => act.mutate({ id: r.id, action: "retry" })}>{t("Retry")}</Button>}
+                  {r.status === "pending" && <Button size="sm" variant="ghost" loading={act.isPending && act.variables?.id === r.id} onClick={() => act.mutate({ id: r.id, action: "cancel" })}>{t("Cancel")}</Button>}
                 </div>
               </li>
             );

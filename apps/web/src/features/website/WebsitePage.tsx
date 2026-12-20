@@ -14,23 +14,24 @@ import { Icon } from "@/components/ui/Icon";
 import { PageHeader, useDocumentTitle } from "@/components/ui/PageHeader";
 import { EmptyState, NoAccess } from "@/components/ui/States";
 import { can, hasRole, useSession } from "@/lib/session";
+import { T, t } from "@/lib/i18n";
 import s from "./website.module.css";
 
 export function WebsitePage() {
   const session = useSession();
   const site = websiteOf(session.company.settings);
-  useDocumentTitle(site ? siteName(site) : "Website");
+  useDocumentTitle(site ? siteName(site) : t("Website"));
   const canInstall = hasRole(session, "admin") && can(session, "apps");
 
-  if (!(hasRole(session, "admin", "office") && can(session, "marketing"))) return <div className="content"><NoAccess title="Website" /></div>;
+  if (!(hasRole(session, "admin", "office") && can(session, "marketing"))) return <div className="content"><NoAccess title={t("Website")} /></div>;
   if (!site) {
     return (
       <div className="content">
-        <PageHeader title="Website" />
-        <EmptyState icon="globe" title="Edit your website here" action={canInstall ? <Link className="btn btn-primary" to="/apps/sveltia">Install Sveltia CMS</Link> : undefined}>
+        <PageHeader title={t("Website")} />
+        <EmptyState icon="globe" title={t("Edit your website here")} action={canInstall ? <Link className="btn btn-primary" to="/apps/sveltia">{t("Install Sveltia CMS")}</Link> : undefined}>
           {canInstall
-            ? "If your website has Sveltia CMS, install it from Apps and add your website's address. Its editor then opens right here."
-            : "Ask an owner or admin to install Sveltia CMS from Apps. Your website's editor then opens right here."}
+            ? t("If your website has Sveltia CMS, install it from Apps and add your website's address. Its editor then opens right here.")
+            : t("Ask an owner or admin to install Sveltia CMS from Apps. Your website's editor then opens right here.")}
         </EmptyState>
       </div>
     );
@@ -49,13 +50,13 @@ function Editor({ site }: { site: WebsiteSite }) {
       <div className={s.bar}>
         <span className={s.icon} aria-hidden="true"><Icon name="globe" size={16} /></span>
         <strong className={s.name}>{name}</strong>
-        <span className={s.cms}>{site.cms ? CMS_NAMES[site.cms] : "Website editor"}</span>
+        <span className={s.cms}>{site.cms ? t(CMS_NAMES[site.cms]) : t("Website editor")}</span>
         <span className="grow" />
         <button
           type="button"
           className="btn btn-sm btn-ghost btn-icon"
-          aria-label="Reload the editor"
-          title="Reload the editor"
+          aria-label={t("Reload the editor")}
+          title={t("Reload the editor")}
           onClick={() => {
             setLoaded(false);
             setReloads((n) => n + 1);
@@ -63,18 +64,18 @@ function Editor({ site }: { site: WebsiteSite }) {
         >
           <Icon name="refresh" size={16} />
         </button>
-        <a className="btn btn-sm btn-ghost" href={site.admin_url} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab">
+        <a className="btn btn-sm btn-ghost" href={site.admin_url} target="_blank" rel="noreferrer" aria-label={t("Open in a new tab")} title={t("Open in a new tab")}>
           <Icon name="external" size={14} />
-          <span className="hide-mobile">Open in a new tab</span>
+          <span className="hide-mobile">{t("Open in a new tab")}</span>
         </a>
       </div>
       <div className={s.frameArea}>
-        {!loaded && <div className={s.loading}><Spinner size={22} label={`Loading ${name}`} /></div>}
+        {!loaded && <div className={s.loading}><Spinner size={22} label={t("Loading {name}", { name })} /></div>}
         <iframe
           key={reloads}
           className={s.frame}
           src={site.admin_url}
-          title={`${name} editor`}
+          title={t("{name} editor", { name })}
           // Copying and pasting in the editor, and its own full-screen buttons.
           allow="clipboard-read; clipboard-write; fullscreen"
           // Everything the editor does in a tab of its own (its sign-in window, which isn't
@@ -92,14 +93,15 @@ function OpensInTab({ site, canInstall }: { site: WebsiteSite; canInstall: boole
   const name = siteName(site);
   return (
     <div className="content">
-      <PageHeader title="Website" />
+      <PageHeader title={t("Website")} />
       <EmptyState
         icon="globe"
-        title={`${name} opens in its own tab`}
-        action={<a className="btn btn-primary" href={site.admin_url} target="_blank" rel="noreferrer">Open {site.cms ? CMS_NAMES[site.cms] : "the editor"} <Icon name="external" size={14} /></a>}
+        title={t("{name} opens in its own tab", { name })}
+        action={<a className="btn btn-primary" href={site.admin_url} target="_blank" rel="noreferrer">{site.cms ? t("Open {cms}", { cms: t(CMS_NAMES[site.cms]) }) : t("Open the editor")} <Icon name="external" size={14} /></a>}
       >
-        Your website doesn't let other sites show it, so its editor can't open inside Crewtavo.
-        {canInstall && <> <Link to="/apps/sveltia">See how to change that</Link>.</>}
+        {canInstall
+          ? <T text="Your website doesn't let other sites show it, so its editor can't open inside Crewtavo. <link>See how to change that</link>." link={(x) => <Link to="/apps/sveltia">{x}</Link>} />
+          : t("Your website doesn't let other sites show it, so its editor can't open inside Crewtavo.")}
       </EmptyState>
     </div>
   );

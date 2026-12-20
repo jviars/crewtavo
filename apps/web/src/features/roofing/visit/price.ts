@@ -15,6 +15,7 @@ import { decimalPoint, typedAmount } from "@/lib/decimal";
 import { dateLocale, formatMoneyCents, formatNumber } from "@/lib/format";
 import { counts, money } from "../estimate/rows";
 import type { EstimateLine, EstimateQuote } from "../estimate/types";
+import { t } from "@/lib/i18n";
 
 /** The most a price set on site can be (PUT /roofing/:id/site-price). */
 export const MAX_SITE_PRICE = 10_000_000;
@@ -22,7 +23,7 @@ export const MAX_SITE_PRICE = 10_000_000;
 /** "Round to" goes down to a whole hundred. */
 export const ROUND_TO = 100;
 
-type PriceLine = Pick<EstimateLine, "option_id" | "name" | "service_id" | "formula" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected">;
+type PriceLine = Pick<EstimateLine, "option_id" | "kind" | "name" | "service_id" | "formula" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected">;
 /** The quote as the price reads it; `option_id` is the option they chose (none without options). */
 type PriceQuote = Pick<EstimateQuote, "tax_rate" | "discount_amount" | "promo_code_id" | "priced_on_site_at"> & { option_id?: string | null; lines: readonly PriceLine[] };
 
@@ -91,8 +92,8 @@ export function priceToSave(quote: PriceQuote, override: number | null): number 
 export function keptNote(quote: PriceQuote): string | null {
   if (quote.promo_code_id) return null;
   const kept = keptCents(quote);
-  if (kept < 0) return `Before tax, with the ${money(-kept / 100)} off already on the estimate.`;
-  if (kept > 0) return `Before tax, with the ${money(kept / 100)} price adjustment already on the estimate.`;
+  if (kept < 0) return t("Before tax, with the {amount} off already on the estimate.", { amount: money(-kept / 100) });
+  if (kept > 0) return t("Before tax, with the {amount} price adjustment already on the estimate.", { amount: money(kept / 100) });
   return null;
 }
 
@@ -120,7 +121,7 @@ export function totalsAt(quote: PriceQuote, price: number | null): { subtotal: n
 }
 
 /** A line as the paper beside the visit prints it. */
-export type PaperLine = Pick<EstimateLine, "id" | "option_id" | "service_id" | "name" | "description" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected" | "formula" | "sort">;
+export type PaperLine = Pick<EstimateLine, "id" | "option_id" | "kind" | "service_id" | "name" | "description" | "quantity" | "unit" | "unit_price" | "taxable" | "optional" | "selected" | "formula" | "sort">;
 
 /**
  * The estimate's lines and discount as they will be once Review and sign saves the price set here
@@ -145,6 +146,7 @@ export function sitePriced<L extends PaperLine>(quote: Omit<PriceQuote, "lines">
   const added: PaperLine[] = parts.map((part, i) => ({
     id: `site-price-${i}`,
     option_id: shown,
+    kind: "site_adjustment",
     service_id: null,
     name: SITE_ADJUSTMENT_NAME,
     description: null,
@@ -206,8 +208,12 @@ export const priceInputText = (n: number) => formatNumber(n, toCents(n) % 100 ==
 export function adjustmentNote(subtotal: number, price: number | null, { onOption = false, discount = 0 }: { onOption?: boolean; discount?: Amount } = {}): string | null {
   if (price === null) return null;
   const diff = toCents(price) - toCents(subtotal) + (onOption ? toCents(discount) : 0);
-  if (diff > 0) return `The extra ${money(diff / 100)} shows on the estimate as a price adjustment.`;
-  if (diff < 0) return `The ${money(-diff / 100)} off shows on the estimate as ${onOption ? "a price adjustment" : "a discount"}.`;
+  if (diff > 0) return t("The extra {amount} shows on the estimate as a price adjustment.", { amount: money(diff / 100) });
+  if (diff < 0) {
+    return onOption
+      ? t("The {amount} off shows on the estimate as a price adjustment.", { amount: money(-diff / 100) })
+      : t("The {amount} off shows on the estimate as a discount.", { amount: money(-diff / 100) });
+  }
   return null;
 }
 
@@ -217,16 +223,27 @@ export function adjustmentNote(subtotal: number, price: number | null, { onOptio
 
 /** Where the price sits on the range, in words for the price panel and the bar along the bottom. */
 export function rangeNote(where: "below" | "inside" | "above", over: number, first: string, accepted: boolean, option: string | null = null): { text: string; short: string } {
-  const who = first || "they";
   // With options, the price is held against the range of the option they chose, not the whole span.
   if (option) {
-    if (where === "above") return { text: `${money(over)} above the range for ${option}. Say why in your notes.`, short: `${money(over)} above the range` };
-    return where === "below" ? { text: `Under the range for ${option}`, short: "Under the range" } : { text: `Inside the range for ${option}`, short: "Inside the range" };
+    if (where === "above") {
+      return {
+        text: t("{amount} above the range for {option}. Say why in your notes.", { amount: money(over), option }),
+        short: t("{amount} above the range", { amount: money(over) }),
+      };
+    }
+    return where === "below"
+      ? { text: t("Under the range for {option}", { option }), short: t("Under the range") }
+      : { text: t("Inside the range for {option}", { option }), short: t("Inside the range") };
   }
-  if (where === "above") return { text: `${money(over)} above the range. Say why in your notes.`, short: `${money(over)} above the range` };
-  const range = accepted ? `the range ${who} said yes to` : `the range ${who} ${first ? "was" : "were"} sent`;
-  if (where === "below") return { text: `Under ${range}`, short: "Under the range" };
-  return { text: `Inside ${range}`, short: "Inside the range" };
+  if (where === "above") {
+    return { text: t("{amount} above the range. Say why in your notes.", { amount: money(over) }), short: t("{amount} above the range", { amount: money(over) }) };
+  }
+  // The whose is inside the sentence, so each shape is its own whole line: a name's, theirs without one.
+  const inside = where !== "below";
+  if (accepted && first) return { text: inside ? t("Inside the range {who} said yes to", { who: first }) : t("Under the range {who} said yes to", { who: first }), short: inside ? t("Inside the range") : t("Under the range") };
+  if (accepted) return { text: inside ? t("Inside the range they said yes to") : t("Under the range they said yes to"), short: inside ? t("Inside the range") : t("Under the range") };
+  if (first) return { text: inside ? t("Inside the range {who} was sent", { who: first }) : t("Under the range {who} was sent", { who: first }), short: inside ? t("Inside the range") : t("Under the range") };
+  return { text: inside ? t("Inside the range they were sent") : t("Under the range they were sent"), short: inside ? t("Inside the range") : t("Under the range") };
 }
 
 /**
@@ -237,13 +254,17 @@ export function changesLine(changes: readonly Pick<LineChange, "kind" | "amount"
   if (!changes?.length) return null;
   const cents = changes.reduce((sum, c) => sum + toCents(c.amount), 0);
   const n = changes.length;
-  const what = changes.every((c) => c.kind === "added") ? `${n} added` : changes.every((c) => c.kind === "removed") ? `${n} taken off` : n === 1 ? "1 change" : `${n} changes`;
-  if (!cents) return `the same price with ${what}`;
-  return `${cents > 0 ? "up" : "down"} ${money(Math.abs(cents) / 100)} with ${what}`;
+  const what = changes.every((c) => c.kind === "added")
+    ? t.plural(n, { one: "{count} added", other: "{count} added" })
+    : changes.every((c) => c.kind === "removed")
+      ? t.plural(n, { one: "{count} taken off", other: "{count} taken off" })
+      : t.plural(n, { one: "{count} change", other: "{count} changes" });
+  if (!cents) return t("the same price with {what}", { what });
+  return cents > 0 ? t("up {amount} with {what}", { amount: money(cents / 100), what }) : t("down {amount} with {what}", { amount: money(-cents / 100), what });
 }
 
 /** "$18,300 to $21,050" */
-export const rangeWords = (low: number, high: number) => `${money(low)} to ${money(high)}`;
+export const rangeWords = (low: number, high: number) => t("{low} to {high}", { low: money(low), high: money(high), context: "money range" });
 
 /** "Oct 23", with the year when it isn't this year, in the business's time zone. */
 export function shortDay(iso: string, timeZone: string, now: Date = new Date()): string {
@@ -272,9 +293,9 @@ export function visitChanges(rangeLines: readonly SnapshotLine[] | null | undefi
 
 /** What's still missing before the estimate can be signed, as the button says it; null when ready. */
 export function signBlocker(s: { name: string; signature: string | null; companyNeeded: boolean; companySignature: string | null; company: string }): string | null {
-  if (!s.signature) return "Sign above to finish";
-  if (s.name.trim().length < 2) return "Type your name to finish";
-  if (s.companyNeeded && !s.companySignature) return `Sign for ${s.company} to finish`;
+  if (!s.signature) return t("Sign above to finish");
+  if (s.name.trim().length < 2) return t("Type your name to finish");
+  if (s.companyNeeded && !s.companySignature) return t("Sign for {company} to finish", { company: s.company });
   return null;
 }
 
@@ -302,16 +323,21 @@ export interface CopyMessage {
   created_at: string;
 }
 
+/** A signed copy's subject, in either language. */
+const SIGNED_COPY = /signed estimate|estimado firmado/i;
+
 /**
  * The signed copies sent since it was signed (messages logged by POST /quotes/:id/sign and
- * send-copy), the newest of each kind, so the signed screen knows after a reload too.
+ * send-copy), the newest of each kind, so the signed screen knows after a reload too. Their
+ * subjects are written in the client's language (apps/api services/signing.ts): "Your signed
+ * estimate from…", "Su estimado firmado de…", "Estimado firmado n.º…".
  */
 export function signedCopies(messages: readonly CopyMessage[], approvedAt: string | null): { email: CopyMessage | null; sms: CopyMessage | null } {
   // A couple of minutes' grace for the clocks of the server and the database.
   const since = approvedAt ? Date.parse(approvedAt) - 120_000 : Number.NEGATIVE_INFINITY;
   const newest = (channel: string) =>
     messages
-      .filter((m) => m.channel === channel && /signed estimate/i.test(m.subject ?? "") && Date.parse(m.created_at) >= since)
+      .filter((m) => m.channel === channel && SIGNED_COPY.test(m.subject ?? "") && Date.parse(m.created_at) >= since)
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
   return { email: newest("email"), sms: newest("sms") };
 }
@@ -321,7 +347,7 @@ export function signedWhen(iso: string, timeZone: string, now: Date = new Date()
   const at = new Date(iso);
   const time = at.toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit", timeZone });
   const day = (d: Date) => d.toLocaleDateString("en-CA", { timeZone });
-  return day(at) === day(now) ? `at ${time}` : `on ${shortDay(iso, timeZone, now)} at ${time}`;
+  return day(at) === day(now) ? t("at {time}", { time }) : t("on {day} at {time}", { day: shortDay(iso, timeZone, now), time });
 }
 
 /**
@@ -340,16 +366,26 @@ export function signedSentence(s: {
   byMe: boolean;
   now?: Date;
 }): { heading: string; text: string } {
-  const client = s.client.trim() || "The homeowner";
-  const them = s.client.trim().split(/\s+/)[0] || "them";
+  const client = s.client.trim() || t("The homeowner");
+  const them = s.client.trim().split(/\s+/)[0] || t("them", { context: "copy" });
   const when = s.signedAt ? ` ${signedWhen(s.signedAt, s.timeZone, s.now)}` : "";
   const amount = formatMoneyCents(s.amount);
-  if (s.method === "manual") return { heading: `Approved for ${amount}`, text: `It was marked approved${when}, and it's saved on the project.` };
-  if (s.method === "in_person") {
-    const who = s.byMe ? `${client} and you` : s.companySigner ? `${client} and ${s.companySigner}` : client;
-    return { heading: `Signed for ${amount}`, text: `${who} signed${when}. Give ${them} a copy before you go.` };
+  if (s.method === "manual") {
+    return {
+      heading: t("Approved for {amount}", { amount }),
+      text: t("It was marked approved{when}, and it's saved on the project.", { when }),
+    };
   }
-  return { heading: `Signed for ${amount}`, text: `${client} signed online${when}. It's saved on the project.` };
+  if (s.method === "in_person") {
+    const heading = t("Signed for {amount}", { amount });
+    if (s.byMe) return { heading, text: t("{client} and you signed{when}. Give {them} a copy before you go.", { client, when, them }) };
+    if (s.companySigner) return { heading, text: t("{client} and {signer} signed{when}. Give {them} a copy before you go.", { client, signer: s.companySigner, when, them }) };
+    return { heading, text: t("{client} signed{when}. Give {them} a copy before you go.", { client, when, them }) };
+  }
+  return {
+    heading: t("Signed for {amount}", { amount }),
+    text: t("{client} signed online{when}. It's saved on the project.", { client, when }),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

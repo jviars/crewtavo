@@ -18,9 +18,11 @@ import { Broken, ClientBody, ClientHeader, ClientPage, ClientSkeleton, Done, kit
 import p from "./paperwork.module.css";
 import { fileSize, isAbort, uploadToLink } from "../plans/plans";
 import { asksForEndDate, endDateProblem, greeting, kindsFor, needsEndDate, neededWhy, UPLOAD_ACCEPT, uploadProblem, withType } from "../subs/paperwork";
-import { getLocale, msg, t } from "@/lib/i18n";
+import { getLocale, msg, t, useClientLocale } from "@/lib/i18n";
 
 interface PaperworkView {
+  /** The language the server decided the sub reads (their own choice, else the business's): the same as the message that sent the link. */
+  language?: "en" | "es";
   /** `color`: the business's brand color, when the server sends it (else the kit's navy); `country`, for its dates. */
   company: { name: string; logo: string | null; color?: string | null; country?: string | null };
   sub: { name: string };
@@ -56,6 +58,8 @@ export function PaperworkPage() {
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<string[]>([]);
   const data = view.data;
+  // No session on this page, so the language is the one the server decided for this sub (the same as in the message that brought them here).
+  useClientLocale(data?.language ?? getLocale());
   // No session here: dates ("Ends 16 Oct 2026") are written the business's way from the page itself.
   if (data) setCountry({ country: data.company.country });
 
@@ -134,7 +138,7 @@ export function PaperworkPage() {
           <>
             {sent.length > 0 && (
               <Done role="status" headingLevel={allSent ? 1 : 2} title={t("Thanks, it's in")}>
-                <p className={k.doneText}>{t.plural(sent.length, { one: "{company} got {list}. They'll check it and get in touch if anything's missing.", other: "{company} got {list}. They'll check them and get in touch if anything's missing." }, { company: data.company.name, list: getLocale() === "en" ? askingFor(sent.map((label) => ({ label }))) : sent.map((label) => t(label)).join(", ") })}</p>
+                <p className={k.doneText}>{t.plural(sent.length, { one: "{company} got {list}. They'll check it and get in touch if anything's missing.", other: "{company} got {list}. They'll check them and get in touch if anything's missing." }, { company: data.company.name, list: getLocale() === "en" ? askingFor(sent.map((label) => ({ label })), t) : sent.map((label) => t(label)).join(", ") })}</p>
                 {allSent && <Button className={k.soft} onClick={() => setSent([])}>{t("Send something else")}</Button>}
               </Done>
             )}

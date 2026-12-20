@@ -11,10 +11,8 @@
  * Quotes and invoices print as the business's estimate template. Add ?print=1 to print or save a PDF.
  */
 import { greetingName } from "@crewtavo/core/automations";
-import { documentColor } from "@crewtavo/core/documents";
-import { notIncludedText } from "@crewtavo/core/estimates";
+import { documentColor, spanishStarterTerms } from "@crewtavo/core/documents";
 import { lineTotal, regularPrice } from "@crewtavo/core/money";
-import { promoRuleWords } from "@crewtavo/core/promos";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -28,32 +26,43 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { BrandMark } from "@/components/shell/BrandMark";
 import {
   awaitingInitials,
-  choiceLabel,
   contractTemplate,
   initialSection,
-  licenseLine,
   stillInitialed,
-  taxLine,
   websiteLabel,
   withInitials,
   type InitialedSections,
   type QuoteContract,
 } from "@/features/documents/build";
-import { quoteSchedule } from "@/features/documents/build";
 import { smallInitials } from "@/features/documents/data";
 import { DocumentSheet, PrintableDocument } from "@/features/documents/EstimateDocument";
 import { openPrintablePdf, printTicketsFrom } from "@/features/documents/pdfPrint";
-import { inkOn } from "@/features/documents/words";
+import { inkOn, quantityLabel } from "@/features/documents/words";
 import { nextFrames, paperSettled } from "@/features/documents/paper";
 import type { DocumentSection } from "@/features/documents/types";
 import { ApiError } from "@/lib/api";
-import { currencySymbol, dateIn, formatDate, formatMoney, formatMoneyCents, setCountry, setCurrency, todayIn } from "@/lib/format";
+import { translateError, translateLine } from "@crewtavo/core/i18n/patterns";
+import { LOCALE_NAMES, T, clientLocale, getLocale, languageChoice, msg, t, type Locale, useClientLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
+import { currencySymbol, dateIn, formatDate, formatMoney, formatMoneyCents, formatNumber, setCountry, setCurrency, todayIn } from "@/lib/format";
 import { sanitizeContractHtml } from "@/lib/html";
-import { ClientPortal, hubZone, MessageDialog, type ClientView, type PortalVisit } from "./ClientPortal";
+import { ClientPortal, hubZone, MessageDialog, type ClientView, type Fetch, type PortalVisit } from "./ClientPortal";
 import { CARD_REQUIRED } from "./HubAutopay";
 import { HubReviews } from "./HubReviews";
 import {
   autopayPayNote,
+  choiceTotalText,
+  clientChoiceLabel,
+  clientCreditLabel,
+  clientImageryCredit,
+  clientLicenseLine,
+  clientMeasuredLabel,
+  clientMeasuredTitle,
+  clientProjectTitle,
+  clientMethodText,
+  clientNotIncludedText,
+  clientTaxLine,
+  clientTierWord,
   contrastOnWhite,
   credentialLine,
   depositToBook,
@@ -64,25 +73,30 @@ import {
   hubContract,
   hubInvoiceContract,
   hubLetterhead,
+  hubPaymentSchedule,
   hubSteps,
   hubTemplate,
   hubTip,
   hubTotals,
   invoiceAutopayLine,
   invoiceDocument,
+  invoiceKickText,
   isRoofJob,
   keepPicks,
   listedLines,
   maybePrice,
   measuredLine,
   measuredRoof,
+  clientMaybeName,
   optionLinesOf,
   packageLabel,
   phoneHref,
   pickedOption,
   promoShortfall,
+  promoWhatText,
   propertyLine,
   quoteDocument,
+  quoteKickText,
   rangeDates,
   rangeWords,
   reviewChange,
@@ -110,7 +124,7 @@ import {
 } from "./document";
 import styles from "./range.module.css";
 import { SignaturePad } from "../field/SignaturePad";
-import { scheduleText } from "../jobs/repeatText";
+import { describeSchedule, scheduleText } from "../jobs/repeatText";
 
 type View = QuoteView | InvoiceView | ClientView;
 
@@ -119,13 +133,13 @@ async function hubFetch<T>(path: string, body?: unknown, method?: "DELETE"): Pro
   try {
     // Someone signed in to Crewtavo here is the office looking, which the server doesn't count as the client opening it.
     const member = teamMemberHere();
-    const headers = { ...(member ? { "X-Team-Member": member } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
+    const headers = { ...(member ? { "X-Team-Member": member } : {}), ...(languageChoice() ? { "X-Crewtavo-Locale": getLocale() } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) };
     res = await fetch(`/api/hub/${path}`, method ? { method, headers } : body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
   } catch {
-    throw new ApiError("Couldn't connect. Check your internet connection and try again.", 0);
+    throw new ApiError(t("Couldn't connect. Check your internet connection and try again."), 0);
   }
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError((json as { error?: string }).error ?? "Something went wrong. Try again.", res.status);
+  if (!res.ok) throw new ApiError(translateError(getLocale(), (json as { error?: string }).error ?? t("Something went wrong. Try again.", { context: "client" }), true), res.status);
   return json as T;
 }
 
@@ -136,6 +150,14 @@ async function hubFetch<T>(path: string, body?: unknown, method?: "DELETE"): Pro
  * own Print (put in place before the browser lays the page out). It stays after, since some
  * browsers say printing is over before they've made the copy.
  */
+/**
+ * A line's quantity and unit on the Hub: "2 ea" in English as ever; in Spanish as the printed page
+ * has it (documents/words quantityLabel), with no English "ea" for a unit that's just a count.
+ */
+function lineQuantity(quantity: number | string, unit: string): string {
+  return t.locale === "es" ? quantityLabel(quantity, unit, "es") : `${formatNumber(Number(quantity), 3, 0)} ${unit}`;
+}
+
 function usePrintMode(loaded: boolean) {
   const [asked, setOn] = useState(false);
   useEffect(() => {
@@ -192,6 +214,23 @@ async function printWhenReady() {
 /** "Acme Paving" -> "AP". */
 const monogram = (name: string) => (name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]).join("") || name.slice(0, 2)).toUpperCase();
 
+/** The Hub's English / Español switch: saving it with the client, so their next link opens in it too. */
+function LanguageSwitch({ token, locale, hubFetch, onPicked }: { token: string; locale: Locale | null; hubFetch: Fetch; onPicked: (locale: Locale) => void }) {
+  const save = useMutation({
+    mutationFn: (next: Locale) => hubFetch<{ locale: Locale }>(`${token}/language`, { locale: next }),
+    onSuccess: (_result, next) => onPicked(next),
+    onError: (error) => toast.error(error instanceof Error ? error.message : t("Something went wrong. Try again.", { context: "client" })),
+  });
+  if (!languageChoice() || !locale) return null;
+  const next = locale === "es" ? "en" : "es";
+  return (
+    <button type="button" className="hub-head-btn no-print" lang={next} aria-label={t("Language")} disabled={save.isPending} onClick={() => save.mutate(next)}>
+      <Icon name="globe" size={18} />
+      <span className="hub-head-text">{LOCALE_NAMES[next]}</span>
+    </button>
+  );
+}
+
 /** The company's logo, or its initials on its color when it has none (or the logo won't load). */
 function CompanyMark({ company, logoClass = "hub-logo", tileClass = "tile" }: { company: Pick<HubCompany, "name" | "logo">; logoClass?: string; tileClass?: string }) {
   const [broken, setBroken] = useState(false);
@@ -206,13 +245,16 @@ export function HubPage() {
   const printing = params.get("print") === "1";
   const view = useQuery({ queryKey: ["hub", token], queryFn: () => hubFetch<View>(token), retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 });
   const [messaging, setMessaging] = useState<{ visit?: PortalVisit } | null>(null);
+  const [pickedLocale, setPickedLocale] = useState<Locale | null>(null);
   const { on: printable, print, printHere } = usePrintMode(Boolean(view.data));
   const printed = useRef(false);
   // The Hub has no sign-in: its PDF's print ticket comes with its link (pdfPrint.ts), for this quote or invoice only.
   useEffect(() => printTicketsFrom(async () => (await hubFetch<{ ticket: string }>(`${token}/print-ticket`, {})).ticket), [token]);
 
   useEffect(() => {
-    if (view.data) document.title = `${view.data.kind === "quote" ? `${view.data.quote.range ? rangeWords({ roof: isRoofJob(view.data), options: 0, first: null }).kind : "Quote"} #${view.data.quote.number}` : view.data.kind === "invoice" ? `Invoice #${view.data.invoice.number}` : "Your account"} · ${view.data.company.name}`;
+    if (view.data) document.title = `${view.data.kind === "quote" ? (view.data.quote.range ? t("{kind} #{number}", { kind: rangeWords({ roof: isRoofJob(view.data), options: 0, first: null }).kind, number: view.data.quote.number }) : t("Quote #{number}", { number: view.data.quote.number, context: "client" })) : view.data.kind === "invoice" ? t("Invoice #{number}", { number: view.data.invoice.number, context: "client" }) : t("Your account")} · ${view.data.company.name}`;
+  });
+  useEffect(() => {
     // Once: a refresh of the page's data (after paying, say) doesn't print it again.
     if (view.data && printing && !printed.current) {
       printed.current = true;
@@ -221,6 +263,8 @@ export function HubPage() {
   }, [view.data, printing, printHere]);
 
   const d = view.data;
+  const pageLocale = d ? clientLocale(pickedLocale ?? d.locale, null) : undefined;
+  useClientLocale(pageLocale);
   // The Hub has no session: its money shows in the business's currency, and its dates the way its
   // country writes them, from the page itself.
   if (d) {
@@ -242,7 +286,7 @@ export function HubPage() {
   if (d?.kind === "quote" && d.quote.range) {
     return (
       // The message dialog inside the page, so it takes the page's colors.
-      <RangeHub token={token} data={d} onChanged={() => view.refetch()} onAsk={() => setMessaging({})} onPrint={print}>
+      <RangeHub token={token} data={d} locale={d.locale ? pageLocale ?? null : null} onLanguage={setPickedLocale} onChanged={() => view.refetch()} onAsk={() => setMessaging({})} onPrint={print}>
         {messaging && <MessageDialog token={token} company={d.company.name} hubFetch={hubFetch} onClose={() => setMessaging(null)} />}
       </RangeHub>
     );
@@ -264,22 +308,23 @@ export function HubPage() {
             {/* Who it's from and what this is (Client-Desktop); "Your account" under it is the way back. */}
             <div className="hub-company">
               <CompanyMark company={d.company} />
-              <span className="hub-company-text"><strong>{d.company.name}</strong><span>{d.kind === "client" ? "Your account" : d.kind === "quote" ? `Quote #${d.quote.number}` : `Invoice #${d.invoice.number}`}</span></span>
+              <span className="hub-company-text"><strong>{d.company.name}</strong><span>{d.kind === "client" ? t("Your account") : d.kind === "quote" ? t("Quote #{number}", { number: d.quote.number, context: "client" }) : t("Invoice #{number}", { number: d.invoice.number, context: "client" })}</span></span>
             </div>
             {/* Words beside the icons on a computer; on a phone round buttons, the words still their names. */}
+            {!preview && !site && <LanguageSwitch token={token} locale={d.locale ? pageLocale ?? null : null} hubFetch={hubFetch} onPicked={setPickedLocale} />}
             {d.company.phone && (
               <a className="hub-head-btn no-print" href={`tel:${d.company.phone}`}>
                 <Icon name="phone" size={18} />
-                <span className="hub-head-text"><span className="sr-only">Call {d.company.name} at </span>{d.company.phone}</span>
+                <span className="hub-head-text"><span className="sr-only">{t("Call {company} at", { company: d.company.name })}{" "}</span>{d.company.phone}</span>
               </a>
             )}
             {!preview && !site && (
               <button type="button" className="hub-head-btn no-print" onClick={() => setMessaging({})}>
                 <Icon name="messages" size={18} />
-                <span className="hub-head-text">Message us<span className="sr-only">: {d.company.name}</span></span>
+                <span className="hub-head-text">{t("Message us")}<span className="sr-only">: {d.company.name}</span></span>
               </button>
             )}
-            {d.kind !== "client" && <button type="button" className="hub-head-btn hub-head-icon no-print" onClick={print} aria-label="Print or save as PDF"><Icon name="printer" size={18} /></button>}
+            {d.kind !== "client" && <button type="button" className="hub-head-btn hub-head-icon no-print" onClick={print} aria-label={t("Print or save as PDF")}><Icon name="printer" size={18} /></button>}
           </div>
         </header>
       )}
@@ -288,22 +333,22 @@ export function HubPage() {
         {view.error && (
           <div className="hub-card hub-done hub-broken" role="alert">
             <span className="hub-done-mark" data-tone="quiet"><Icon name="link" size={26} /></span>
-            <h1>This link isn't working</h1>
+            <h1>{t("This link isn't working")}</h1>
             <p>{(view.error as Error).message}</p>
-            {!(view.error instanceof ApiError && view.error.status < 500) && <Button icon="refresh" onClick={() => view.refetch()}>Try again</Button>}
+            {!(view.error instanceof ApiError && view.error.status < 500) && <Button icon="refresh" onClick={() => view.refetch()}>{t("Try again", { context: "client" })}</Button>}
           </div>
         )}
         {d && (
           <>
-            {preview && <div className="callout callout-info no-print"><Icon name="eye" size={16} /><div className="grow">Preview: this is what your client sees.</div></div>}
-            {home && <a className="hub-back no-print" href={home}><Icon name="chevronLeft" size={16} />Your account</a>}
+            {preview && <div className="callout callout-info no-print"><Icon name="eye" size={16} /><div className="grow">{t("Preview: this is what your client sees.")}</div></div>}
+            {home && <a className="hub-back no-print" href={home}><Icon name="chevronLeft" size={16} />{t("Your account")}</a>}
             {d.kind === "quote" && <QuoteHub token={token} data={d} onChanged={() => view.refetch()} printing={printable} onPrint={print} />}
             {d.kind === "invoice" && <InvoiceHub token={token} data={d} onChanged={() => view.refetch()} printing={printable} />}
             {d.kind === "client" && <ClientPortal token={token} data={d} hubFetch={hubFetch} onMessage={(visit) => setMessaging({ visit })} onChanged={() => view.refetch()} />}
             <footer className="public-foot hub-foot">
-              <span><Icon name="lock" size={12} /> Private link{clientName ? ` for ${clientName}` : ""}. Keep it to yourself.</span>
+              <span><Icon name="lock" size={12} /> {clientName ? t("Private link for {client}. Keep it to yourself.", { client: clientName }) : t("Private link. Keep it to yourself.")}</span>
               {d.company.privacy_url && <span><PrivacyLink url={d.company.privacy_url} /></span>}
-              <span className="hub-powered">Powered by <BrandMark size={13} /> <strong>Crewtavo</strong></span>
+              <span className="hub-powered">{t("Powered by")} <BrandMark size={13} /> <strong>Crewtavo</strong></span>
             </footer>
           </>
         )}
@@ -313,12 +358,19 @@ export function HubPage() {
   );
 }
 
-const sizeText = (value: number, unit: string) => `${Number(value).toLocaleString(undefined, { maximumFractionDigits: unit === "ft" ? 1 : 0 })} ${unit}`;
+/** A measured size in the drawing's units: square feet as ft² in Spanish, and a count without the English "ea". */
+const sizeText = (value: number, unit: string) => {
+  const measured = unit === "sq ft" && t.locale === "es" ? "ft²" : unit === "ea" && t.locale === "es" ? "" : unit;
+  return `${formatNumber(Number(value), unit === "ft" ? 1 : 0, 0)}${measured ? ` ${measured}` : ""}`;
+};
 
 /** Beside "Roofing squares": the pitch, and that the number already has the waste in it. " (6/12 pitch, with 10% waste)". */
 const squaresNote = (pitch: string | null | undefined, waste: number | null | undefined) => {
-  const parts = [pitch ? `${pitch} pitch` : "", Number(waste) > 0 ? `with ${Number(waste)}% waste` : ""].filter(Boolean);
-  return parts.length ? ` (${parts.join(", ")})` : "";
+  const wastePct = Number(waste) > 0 ? Number(waste) : null;
+  if (pitch && wastePct !== null) return ` ${t("({pitch} pitch, with {percent}% waste)", { pitch, percent: wastePct })}`;
+  if (pitch) return ` ${t("({pitch} pitch)", { pitch })}`;
+  if (wastePct !== null) return ` ${t("(with {percent}% waste)", { percent: wastePct })}`;
+  return "";
 };
 
 /** The drawings on a quote or invoice: the picture of the map, then what was measured. */
@@ -336,24 +388,24 @@ function HubDrawings({ token, drawings }: { token: string; drawings?: HubDrawing
         // Counts read better added up: "Trees: 4" rather than four rows of one.
         const counts = new Map<string, number>();
         for (const s of d.sections.filter((s) => s.kind === "Count")) {
-          const label = /^Count \d+$/.test(s.label) ? "Items" : s.label;
+          const label = /^Count \d+$/.test(s.label) ? t("Items") : clientMeasuredLabel(s.label);
           counts.set(label, (counts.get(label) ?? 0) + Number(s.value));
         }
         return (
           <section key={d.id} className="hub-card hub-drawing">
             {d.has_picture && !broken.includes(d.id) && (
-              <img src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt={`Map of the measured areas: ${d.title}`} onError={() => setBroken((b) => [...b, d.id])} />
+              <img src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt={t("Map of the measured areas: {title}", { title: clientMeasuredTitle(d.title) })} onError={() => setBroken((b) => [...b, d.id])} />
             )}
             <div className="hub-drawing-body">
-              <h2 className="hub-card-title">{d.title}</h2>
+              <h2 className="hub-card-title">{clientMeasuredTitle(d.title)}</h2>
               <div className="hub-totals">
-                {measured.map((s, i) => <div key={i} className="line"><span>{s.label}{mixed && s.kind === "Area" && s.pitch ? ` (${s.pitch} pitch)` : ""}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
-                {[...counts].map(([label, n]) => <div key={label} className="line"><span>{label}</span><span className="tabular">{n.toLocaleString()}</span></div>)}
-                {cutouts.map((s, i) => <div key={`cut${i}`} className="line hub-quiet"><span>{/^Cutout \d+$/.test(s.label) ? "Left out" : `${s.label} (left out)`}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
-                {measured.filter((s) => s.kind === "Area").length > 1 && <div className="line grand"><span>Total area</span><span className="tabular">{sizeText(d.total_area_sqft, "sq ft")}</span></div>}
-                {d.roofing_squares && <div className="line"><span>Roofing squares{squaresNote(mixed ? null : d.roof_pitch, d.waste_pct)}</span><span className="tabular">{Number(d.roofing_squares).toLocaleString()}</span></div>}
+                {measured.map((s, i) => <div key={i} className="line"><span>{clientMeasuredLabel(s.label)}{mixed && s.kind === "Area" && s.pitch ? ` ${t("({pitch} pitch)", { pitch: s.pitch })}` : ""}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
+                {[...counts].map(([label, n]) => <div key={label} className="line"><span>{label}</span><span className="tabular">{formatNumber(n)}</span></div>)}
+                {cutouts.map((s, i) => <div key={`cut${i}`} className="line hub-quiet"><span>{/^Cutout \d+$/.test(s.label) ? t("Left out") : t("{label} (left out)", { label: clientMeasuredLabel(s.label) })}</span><span className="tabular">{sizeText(s.value, s.unit)}</span></div>)}
+                {measured.filter((s) => s.kind === "Area").length > 1 && <div className="line grand"><span>{t("Total area")}</span><span className="tabular">{sizeText(d.total_area_sqft, "sq ft")}</span></div>}
+                {d.roofing_squares && <div className="line"><span>{t("Roofing squares")}{squaresNote(mixed ? null : d.roof_pitch, d.waste_pct)}</span><span className="tabular">{formatNumber(Number(d.roofing_squares), 2, 0)}</span></div>}
               </div>
-              <p className="hub-fine">{d.from_report ? "From a roof measurement report" : `Measured from aerial imagery${d.imagery ? ` (${d.imagery})` : ""}`}. Sizes on site may differ slightly.</p>
+              <p className="hub-fine">{d.from_report ? t("From a roof measurement report. Sizes on site may differ slightly.") : d.imagery ? t("Measured from aerial imagery ({imagery}). Sizes on site may differ slightly.", { imagery: clientImageryCredit(d.imagery) }) : t("Measured from aerial imagery. Sizes on site may differ slightly.")}</p>
             </div>
           </section>
         );
@@ -381,7 +433,7 @@ function HubFieldList({ fields }: { fields?: ReadonlyArray<{ label: string; text
 function HubSkeleton() {
   return (
     <div className="hub-skeleton" aria-busy="true" role="status">
-      <span className="sr-only">Loading…</span>
+      <span className="sr-only">{t("Loading…")}</span>
       <Skeleton width={180} height={28} radius={8} />
       <div className="hub-card hub-skeleton-card"><Skeleton width={140} height={10} /><Skeleton width="62%" height={20} /><Skeleton width="38%" height={12} /><Skeleton width="100%" height={40} radius={12} /></div>
       <div className="hub-card hub-skeleton-card">{[0, 1, 2].map((i) => <div key={i} className="hub-skeleton-row"><span><Skeleton width="55%" /><Skeleton width="30%" height={10} /></span><Skeleton width={64} /></div>)}</div>
@@ -409,8 +461,8 @@ function QuoteHub({ token, data, onChanged, printing, onPrint }: { token: string
     return (
       <div className="hub-card hub-done">
         <span className="hub-done-mark" data-tone="quiet"><Icon name="clock" size={26} /></span>
-        <h1>This estimate isn't open anymore</h1>
-        <p>Still thinking about it? Send {data.company.name} a message with the button at the top, and they'll get back to you.</p>
+        <h1>{t("This estimate isn't open anymore")}</h1>
+        <p>{t("Still thinking about it? Send {company} a message with the button at the top, and they'll get back to you.", { company: data.company.name })}</p>
       </div>
     );
   }
@@ -456,8 +508,8 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
         <OptionPicture option={option} />
       </div>
       <div className={styles.optionHead}>
-        {option.tier && <span className={styles.tierChip}>{option.tier}</span>}
-        <h3 className={styles.optionName}>{option.name}</h3>
+        {option.tier && <span className={styles.tierChip}>{clientTierWord(option.tier)}</span>}
+        <h3 className={styles.optionName}>{translateLine(t.locale, option.name)}</h3>
       </div>
       {/* A pickable card's radio, for the eye only: the button below is what's pressed. */}
       {onPick && <span className={styles.radio} data-on={picked || undefined} aria-hidden="true" />}
@@ -485,7 +537,7 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
             }}
           >
             {picked ? words[1] : words[0]}
-            <span className="sr-only"> ({option.name})</span>
+            <span className="sr-only"> ({translateLine(t.locale, option.name)})</span>
           </Button>
         )}
       </div>
@@ -501,7 +553,7 @@ function OptionCard({ option, price, picked, onPick, words, disabled = false }: 
  * later. On a computer the details are on the left and the price and buttons on the right; on a phone
  * it's one column (range.module.css). The exact price never reaches this page.
  */
-function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token: string; data: QuoteView; onChanged: () => void; onAsk: () => void; onPrint: () => void; children?: ReactNode }) {
+function RangeHub({ token, data, locale, onLanguage, onChanged, onAsk, onPrint, children }: { token: string; data: QuoteView; locale: Locale | null; onLanguage: (locale: Locale) => void; onChanged: () => void; onAsk: () => void; onPrint: () => void; children?: ReactNode }) {
   const q = data.quote;
   const range = q.range!;
   const company = data.company;
@@ -520,15 +572,15 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
   const badges = trustBadges(template);
   const credits = credentialLine(template);
   const tagline = template.tagline.trim();
-  const license = template.show_license && template.license.trim() ? licenseLine(template.license) : null;
+  const license = template.show_license && template.license.trim() ? clientLicenseLine(template.license) : null;
   const phone = company.phone?.trim() || null;
   const email = company.email?.trim() || null;
   const website = company.website?.trim() || null;
   const address = (company.address ?? []).join(", ");
-  const roofType = options.length ? "From the lowest option to the highest" : roofJob ? packageLabel(q.package?.name) : (q.package?.name.trim() ?? "");
+  const roofType = options.length ? t("From the lowest option to the highest") : roofJob ? packageLabel(q.package?.name) : (q.package?.name.trim() ?? "");
   // What's included is the option shown first's (with the shared lines), and what the business says isn't.
   const shown = options.find((o) => o.id === q.option_id) ?? null;
-  const notIn = notIncludedText(q.left_out, q.option_id ?? null, range.included);
+  const notIn = clientNotIncludedText(q.left_out, q.option_id ?? null, range.included);
   const [previewNote, setPreviewNote] = useState(false);
   const [leaning, setLeaning] = useState<string | null>(null);
   const thanks = useRef<HTMLDivElement>(null);
@@ -573,43 +625,44 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
             )}
           </div>
           <div className={cx(styles.headActions, "no-print")}>
+            {!data.preview && <LanguageSwitch token={token} locale={locale} hubFetch={hubFetch} onPicked={onLanguage} />}
             {phone && (
               <a className={styles.headBtn} href={phoneHref(phone)}>
                 <Icon name="phone" size={16} />
-                <span className={styles.btnText}><span className="sr-only">Call </span>{phone}</span>
+                <span className={styles.btnText}><span className="sr-only">{t("Call")} </span>{phone}</span>
               </a>
             )}
             <button type="button" className={styles.headBtn} onClick={onPrint}>
               <Icon name="printer" size={16} />
-              <span className={styles.btnText}>Print<span className="sr-only"> or save as PDF</span></span>
+              <span className={styles.btnText}>{t("Print")}<span className="sr-only"> {t("or save as PDF")}</span></span>
             </button>
           </div>
         </div>
       </header>
 
       <main className={styles.main}>
-        {data.preview && <div className="callout callout-info no-print"><Icon name="eye" size={16} /><div className="grow">Preview: this is what your client sees.</div></div>}
-        {data.home && <a className="hub-back no-print" href={data.home}><Icon name="chevronLeft" size={16} />Your account</a>}
+        {data.preview && <div className="callout callout-info no-print"><Icon name="eye" size={16} /><div className="grow">{t("Preview: this is what your client sees.")}</div></div>}
+        {data.home && <a className="hub-back no-print" href={data.home}><Icon name="chevronLeft" size={16} />{t("Your account")}</a>}
 
         <section className={styles.intro}>
           <div className={styles.title}>
-            <span className={styles.eyebrow}>{words.kind} · No. {q.number}</span>
+            <span className={styles.eyebrow}>{t("{kind} · No. {number}", { kind: words.kind, number: q.number })}</span>
             <h1>{words.heading}</h1>
           </div>
           {(clientName || place || dates.sent || dates.goodUntil || (q.portal_fields?.length ?? 0) > 0) && (
             <div className={styles.meta}>
               {(clientName || place) && (
                 <div>
-                  <span className={styles.metaLabel}>Prepared for</span>
+                  <span className={styles.metaLabel}>{t("Prepared for")}</span>
                   {clientName && <strong>{clientName}</strong>}
                   {place && <span>{place}</span>}
                 </div>
               )}
               {(dates.sent || dates.goodUntil) && (
                 <div>
-                  <span className={styles.metaLabel}>{dates.sent ? "Sent" : "Good until"}</span>
+                  <span className={styles.metaLabel}>{dates.sent ? t("Sent") : t("Good until")}</span>
                   <strong>{dates.sent ?? dates.goodUntil}</strong>
-                  {dates.sent && dates.goodUntil && <span>{dates.expired ? "Was good until" : "Good until"} {dates.goodUntil}</span>}
+                  {dates.sent && dates.goodUntil && <span>{dates.expired ? t("Was good until {date}", { date: dates.goodUntil }) : t("Good until {date}", { date: dates.goodUntil })}</span>}
                 </div>
               )}
               {q.portal_fields?.map((f) => (
@@ -626,34 +679,34 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
           <div className={styles.details}>
             {options.length > 0 && (
               <section className={cx(styles.card, styles.choices)} aria-labelledby="range-options">
-                <h2 id="range-options">Your options</h2>
+                <h2 id="range-options">{t("Your options")}</h2>
                 <p className={styles.sub}>
                   {accepted
                     ? leanedOn
-                      ? `You told us you're leaning toward ${leanedOn.name}. You can still change your mind when we come out.`
-                      : "You'll choose one when we come out."
-                    : "Each has its own range. Tap the one you're leaning toward, if you like: you can still change your mind when we come out."}
+                      ? t("You told us you're leaning toward {option}. You can still change your mind when we come out.", { option: translateLine(t.locale, leanedOn.name) })
+                      : t("You'll choose one when we come out.")
+                    : t("Each has its own range. Tap the one you're leaning toward, if you like: you can still change your mind when we come out.")}
                 </p>
                 <div className={styles.optionGrid}>
                   {options.map((o) => (
                     <OptionCard
                       key={o.id}
                       option={o}
-                      price={o.range ? { text: `${formatMoney(o.range.low)} – ${formatMoney(o.range.high)}` } : { text: "Ask us about this one", ask: true }}
+                      price={o.range ? { text: `${formatMoney(o.range.low)} – ${formatMoney(o.range.high)}` } : { text: t("Ask us about this one"), ask: true }}
                       picked={marked === o.id}
                       onPick={accepted ? undefined : () => setLeaning((l) => (l === o.id ? null : o.id))}
-                      words={["I'm leaning toward this one", "Leaning toward this one"]}
+                      words={[t("I'm leaning toward this one"), t("Leaning toward this one")]}
                     />
                   ))}
                 </div>
               </section>
             )}
-            {roof && <RoofMeasured token={token} roof={roof} included={range.included} timeZone={tz} today={today} />}
+            {roof && <RoofMeasured token={token} roof={roof} included={range.included} tearOffLayers={range.tear_off_layers} timeZone={tz} today={today} />}
             {(range.included.length > 0 || range.maybe.length > 0) && (
               <div className={styles.lists}>
                 {range.included.length > 0 && (
                   <section className={cx(styles.card, styles.included)}>
-                    <h2>{shown ? `What's included with ${shown.name}` : "What's included"}</h2>
+                    <h2>{shown ? t("What's included with {option}", { option: translateLine(t.locale, shown.name) }) : t("What's included")}</h2>
                     <ul className={styles.checks}>
                       {range.included.map((item) => (
                         <li key={item}><span className={styles.tick}><Icon name="check" size={14} bold /></span><span>{item}</span></li>
@@ -665,9 +718,9 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
                 {range.maybe.length > 0 && (
                   <section className={cx(styles.card, styles.maybe)}>
                     <h2>{words.maybe}</h2>
-                    <p className={styles.sub}>Only if we find it, and only with your OK.</p>
+                    <p className={styles.sub}>{t("Only if we find it, and only with your OK.")}</p>
                     <ul className={styles.rows}>
-                      {range.maybe.map((m) => <li key={m.name}><span>{m.name}</span><strong>{maybePrice(m)}</strong></li>)}
+                      {range.maybe.map((m) => <li key={m.name}><span>{clientMaybeName(m.name)}</span><strong>{maybePrice(m)}</strong></li>)}
                     </ul>
                   </section>
                 )}
@@ -676,14 +729,14 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
           </div>
 
           <div className={styles.side}>
-            <section className={styles.priceCard} aria-label="Price">
+            <section className={styles.priceCard} aria-label={t("Price")}>
               <div className={cx(styles.card, styles.priceTop)}>
                 <div className={styles.bar} />
                 <div className={styles.priceBody}>
                   <div className={styles.priceHead}>
-                    <span className={styles.eyebrow}>Estimated price</span>
+                    <span className={styles.eyebrow}>{t("Estimated price")}</span>
                     <p className={styles.amount}>
-                      {formatMoney(range.low)} <span className={styles.dash} aria-hidden="true">–</span><span className="sr-only">to</span> {formatMoney(range.high)}
+                      {formatMoney(range.low)} <span className={styles.dash} aria-hidden="true">–</span><span className="sr-only">{t("to", { context: "range" })}</span> {formatMoney(range.high)}
                     </p>
                     {roofType && <span className={styles.package}>{roofType}</span>}
                   </div>
@@ -695,23 +748,23 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
                 {accepted ? (
                   <div ref={thanks} tabIndex={-1} className={styles.thanks}>
                     <span className={styles.thanksMark}><Icon name="check" size={20} bold /></span>
-                    <strong>{first ? `Thanks, ${first}. We'll call you soon.` : "Thanks. We'll call you soon."}</strong>
+                    <strong>{first ? t("Thanks, {first}. We'll call you soon.", { first }) : t("Thanks. We'll call you soon.")}</strong>
                     <p>{words.thanks}</p>
-                    {!data.preview && <button type="button" className={cx(styles.noteBtn, "no-print")} onClick={onAsk}>Send {company.name} a note</button>}
+                    {!data.preview && <button type="button" className={cx(styles.noteBtn, "no-print")} onClick={onAsk}>{t("Send {company} a note", { company: company.name })}</button>}
                   </div>
                 ) : (
                   <>
-                    <h2 className={styles.nextTitle}>Ready for the next step?</h2>
+                    <h2 className={styles.nextTitle}>{t("Ready for the next step?")}</h2>
                     <p className={styles.nextText}>{words.next}</p>
                     {dates.expired && dates.goodUntil && (
-                      <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">This range was good until {dates.goodUntil}. You can still say yes, and we'll confirm the price.</div></div>
+                      <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">{t("This range was good until {date}. You can still say yes, and we'll confirm the price.", { date: dates.goodUntil })}</div></div>
                     )}
-                    {leanedOn && <p className={styles.leaning}>Leaning toward <strong>{leanedOn.tier ? `${leanedOn.tier} · ` : ""}{leanedOn.name}</strong></p>}
-                    <Button variant="primary" size="lg" block className={styles.yes} loading={accept.isPending} onClick={yes}>Yes, send someone out</Button>
-                    <Button size="lg" block className={styles.ask} onClick={ask}>I have a question</Button>
-                    {previewNote && <div className="callout callout-info" role="status"><Icon name="eye" size={16} /><div className="grow">This is a preview, so nothing was sent. Your client's own link sends it.</div></div>}
+                    {leanedOn && <p className={styles.leaning}><T text="Leaning toward <strong>{choice}</strong>" strong={(part) => <strong>{part}</strong>} choice={clientChoiceLabel(leanedOn)} /></p>}
+                    <Button variant="primary" size="lg" block className={styles.yes} loading={accept.isPending} onClick={yes}>{t("Yes, send someone out")}</Button>
+                    <Button size="lg" block className={styles.ask} onClick={ask}>{t("I have a question")}</Button>
+                    {previewNote && <div className="callout callout-info" role="status"><Icon name="eye" size={16} /><div className="grow">{t("This is a preview, so nothing was sent. Your client's own link sends it.")}</div></div>}
                     <FormError error={accept.error} />
-                    <span className={styles.fine}>Saying yes doesn't commit you to anything.</span>
+                    <span className={styles.fine}>{t("Saying yes doesn't commit you to anything.")}</span>
                   </>
                 )}
               </div>
@@ -732,9 +785,14 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
                 {(phone || email) && (
                   <div className={styles.contact}>
                     <p>
-                      <strong>Questions?</strong>{" "}
-                      {phone && <>Call <a href={phoneHref(phone)}>{phone}</a></>}
-                      {email && <>{phone ? " or email " : "Email "}<a href={`mailto:${email}`}>{email}</a></>}.
+                      <strong>{t("Questions?")}</strong>{" "}
+                      {phone && email ? (
+                        <T text="Call <phone>{number}</phone> or email <email>{address}</email>." phone={(s) => <a href={phoneHref(phone)}>{s}</a>} number={phone} email={(s) => <a href={`mailto:${email}`}>{s}</a>} address={email} />
+                      ) : phone ? (
+                        <T text="Call <phone>{number}</phone>." phone={(s) => <a href={phoneHref(phone)}>{s}</a>} number={phone} />
+                      ) : (
+                        <T text="Email <email>{address}</email>." email={(s) => <a href={`mailto:${email}`}>{s}</a>} address={email} />
+                      )}
                     </p>
                   </div>
                 )}
@@ -758,7 +816,7 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
             {credits && <span>{credits}</span>}
             {company.privacy_url && <span><PrivacyLink url={company.privacy_url} /></span>}
           </div>
-          <span className={styles.private}>A private link{clientName ? ` for ${clientName}` : ""}. Powered by Crewtavo.</span>
+          <span className={styles.private}>{clientName ? t("A private link for {client}. Powered by Crewtavo.", { client: clientName }) : t("A private link. Powered by Crewtavo.")}</span>
         </div>
       </footer>
       {children}
@@ -767,24 +825,24 @@ function RangeHub({ token, data, onChanged, onAsk, onPrint, children }: { token:
 }
 
 /** "Your roof, measured": the picture from the drawing, the roof's size, area and pitch as tiles, and when it was measured. */
-function RoofMeasured({ token, roof, included, timeZone, today }: { token: string; roof: MeasuredRoof; included: string[]; timeZone: string; today: string }) {
+function RoofMeasured({ token, roof, included, tearOffLayers, timeZone, today }: { token: string; roof: MeasuredRoof; included: string[]; tearOffLayers?: number | null; timeZone: string; today: string }) {
   const [broken, setBroken] = useState<string[]>([]);
   const pictures = roof.drawings.filter((d) => d.has_picture && !broken.includes(d.id));
   // The imagery's credit, which the photo's provider asks for wherever it's shown.
-  const credits = [...new Set(roof.drawings.map((d) => d.imagery).filter((c): c is string => Boolean(c)))];
+  const credits = [...new Set(roof.drawings.map((d) => (d.imagery ? clientImageryCredit(d.imagery) : null)).filter((c): c is string => Boolean(c)))];
   return (
     <section className={cx(styles.card, styles.roof)}>
       {pictures.length > 0 && (
         <div className={styles.roofPictures}>
           {pictures.map((d) => (
-            <img key={d.id} src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt="Your roof from above, with the measured parts outlined" onError={() => setBroken((b) => [...b, d.id])} />
+            <img key={d.id} src={`/api/hub/${token}/drawings/${d.id}.jpg`} alt={t("Your roof from above, with the measured parts outlined")} onError={() => setBroken((b) => [...b, d.id])} />
           ))}
         </div>
       )}
       <div className={styles.roofBody}>
-        <h2>Your roof, measured</h2>
+        <h2>{t("Your roof, measured")}</h2>
         <dl className={styles.stats}>
-          {roofTiles(roof, included).map((t) => <div key={t.label} className={styles.stat}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}
+          {roofTiles(roof, included, tearOffLayers).map((t) => <div key={t.label} className={styles.stat}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}
         </dl>
         <p className={styles.roofNote}>{measuredLine(roof, timeZone, today)}</p>
         {credits.length > 0 && <p className={styles.credit}>{credits.join(" · ")}</p>}
@@ -809,10 +867,10 @@ function BadgeIcon({ kind, size = 22 }: { kind: TrustBadge["kind"]; size?: numbe
  */
 function AutopayOffer({ home, required }: { home: string; required: boolean }) {
   return (
-    <section className="hub-card hub-todo no-print" aria-label="Autopay">
-      <strong className="hub-title">{required ? "Finish setting up: add your card" : "Pay automatically after each visit"}</strong>
-      <span className="hub-sub">{required ? CARD_REQUIRED : "Save a card once, and you won't have to pay each invoice."}</span>
-      <a className="hub-btn hub-btn-sm" href={`${home}?view=autopay`}>{required ? "Add your card" : "Set up autopay"}</a>
+    <section className="hub-card hub-todo no-print" aria-label={t("Autopay")}>
+      <strong className="hub-title">{required ? t("Finish setting up: add your card") : t("Pay automatically after each visit")}</strong>
+      <span className="hub-sub">{required ? t(CARD_REQUIRED) : t("Save a card once, and you won't have to pay each invoice.")}</span>
+      <a className="hub-btn hub-btn-sm" href={`${home}?view=autopay`}>{required ? t("Add your card") : t("Set up autopay")}</a>
     </section>
   );
 }
@@ -834,20 +892,20 @@ function SignedQuote({ token, data, printing, onPrint }: { token: string; data: 
   return (
     <div className="hub-column">
       <Done
-        title={`${signed ? "Signed" : "Approved"}${when ? ` on ${formatDate(dateIn(when, tz))}` : ""}`}
+        title={signed ? (when ? t("Signed on {date}", { date: formatDate(dateIn(when, tz)) }) : t("Signed")) : when ? t("Approved on {date}", { date: formatDate(dateIn(when, tz)) }) : t("Approved")}
         action={
           <>
-            {owed && <a className="hub-btn" href={data.deposit!.link}>Pay the {formatMoneyCents(data.deposit!.balance_due)} deposit</a>}
+            {owed && <a className="hub-btn" href={data.deposit!.link}>{t("Pay the {amount} deposit", { amount: formatMoneyCents(data.deposit!.balance_due) })}</a>}
             {/* Owed, with nothing to pay it with here: its invoice to look at, and the words below say what happens next. */}
-            {data.deposit_due && <a className="hub-btn hub-btn-ghost" href={data.deposit_due.link}>View the deposit invoice</a>}
-            <button type="button" className="hub-btn hub-btn-ghost" onClick={onPrint}><Icon name="printer" size={18} />Print or save PDF</button>
+            {data.deposit_due && <a className="hub-btn hub-btn-ghost" href={data.deposit_due.link}>{t("View the deposit invoice")}</a>}
+            <button type="button" className="hub-btn hub-btn-ghost" onClick={onPrint}><Icon name="printer" size={18} />{t("Print or save PDF")}</button>
           </>
         }
       >
         {signedThanks(data)}
       </Done>
       {data.autopay_offer && data.home && <AutopayOffer home={data.home} required={data.card_required === true} />}
-      <section className="hub-document" aria-label={`${signed ? "Signed estimate" : "Estimate"} #${q.number}`}>
+      <section className="hub-document" aria-label={signed ? t("Signed estimate #{number}", { number: q.number }) : t("Estimate #{number}", { number: q.number })}>
         <DocumentSheet {...doc} headingLevel={3} />
       </section>
       {contract && <TermsToRead contract={contract} />}
@@ -859,7 +917,7 @@ function SignedQuote({ token, data, printing, onPrint }: { token: string; data: 
   );
 }
 
-const STEP_LABELS: Record<HubStep, string> = { choose: "Choose", review: "Review", sign: "Sign" };
+const STEP_LABELS: Record<HubStep, string> = { choose: msg("Choose"), review: msg("Review"), sign: msg("Sign") };
 
 /**
  * A quote waiting for the client's answer, in steps: choose one of the options it offers (with its
@@ -919,6 +977,17 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
   const badges = trustBadges(hubTemplate(data));
   const agreeKey = `${optionId ?? ""}|${totals.total}|${contract?.hash ?? ""}`;
   const agree = agreed === agreeKey;
+  const approvalTotal = q.recurrence_rule
+    ? t("{total} per visit, {schedule}", { total: formatMoneyCents(totals.total), schedule: describeSchedule(q.recurrence_rule, q.active_months) })
+    : formatMoneyCents(totals.total);
+  const approvalAmount = choice ? t("{total} ({choice})", { total: approvalTotal, choice: clientChoiceLabel(choice) }) : approvalTotal;
+  const approvalWords = q.change_order_for
+    ? steps.includes("review")
+      ? t("I approve this change order for {total}, agree to the terms I reviewed, and authorize {company} to do this added work.", { total: approvalAmount, company: data.company.name })
+      : t("I approve this change order for {total} and authorize {company} to do this added work.", { total: approvalAmount, company: data.company.name })
+    : steps.includes("review")
+      ? t("I approve this quote for {total}, agree to the terms I reviewed, and authorize {company} to do the work.", { total: approvalAmount, company: data.company.name })
+      : t("I approve this quote for {total} and authorize {company} to do the work.", { total: approvalAmount, company: data.company.name });
   // Everything signing needs: the box ticked, their name, their signature and every initial asked for.
   const ready = agree && name.trim().length >= 2 && Boolean(signature) && missing.length === 0;
   const signing = current !== "choose";
@@ -937,8 +1006,8 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
   // Paid as they approve, when the business takes payments online: Stripe's page opens after.
   const depositDue = data.deposit_online ? depositToBook(q.deposit_amount, totals.total, q.deposit_percent) : 0;
   // Approve goes on to the deposit whenever one's due (Approve and set up autopay goes to the card instead).
-  const approveLabel = depositDue > 0 ? "Approve and pay deposit" : q.change_order_for ? "Approve change order" : "Approve quote";
-  const depositNote = depositDue > 0 && <p className="hub-fine">The {formatMoneyCents(depositDue)} deposit is paid next, by card or bank, on Stripe's secure page.</p>;
+  const approveLabel = depositDue > 0 ? t("Approve and pay deposit") : q.change_order_for ? t("Approve change order") : t("Approve quote");
+  const depositNote = depositDue > 0 && <p className="hub-fine">{t("The {amount} deposit is paid next, by card or bank, on Stripe's secure page.", { amount: formatMoneyCents(depositDue) })}</p>;
   // `withAutopay`: "Approve and set up autopay" was pressed, so it goes on to saving a card.
   const approve = useMutation({
     meta: { inline: true },
@@ -1000,27 +1069,27 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
   const initial = (section: DocumentSection, on: boolean) => setInitialed((was) => initialSection(was, section, on));
 
   const nextStep = steps[at + 1];
-  const nextLabel = nextStep === "review" ? "Review the agreement" : "Continue to sign";
+  const nextLabel = nextStep === "review" ? t("Review the agreement") : t("Continue to sign");
   const shownLines = offers ? optionLinesOf(q.lines, optionId) : q.lines;
   // What still has to be done before going on, as the line under the buttons says it.
   const group = unpickedGroup(shownLines, chosen);
   const hold =
     current === "choose"
       ? !option || option.total === null
-        ? "Pick one of the options to go on."
-        : group && `Pick one of the choices for ${group} to go on.`
+        ? t("Pick one of the options to go on.")
+        : group && t("Pick one of the choices for {group} to go on.", { group })
       : current === "review"
         ? group && !offers
-          ? `Pick one of the choices for ${group} to go on.`
+          ? t("Pick one of the choices for {group} to go on.", { group })
           : open && missing.length
             ? initials
-              ? `Add your initials to ${missing.length === 1 ? "the last section that asks" : `the ${missing.length} sections that ask`} to go on.`
-              : "Draw your initials above, then add them to each section that asks."
+              ? t.plural(missing.length, { one: "Add your initials to the last section that asks to go on.", other: "Add your initials to the {count} sections that ask to go on." })
+              : t("Draw your initials above, then add them to each section that asks.")
             : null
         : null;
   // What's signed is what was reviewed: once signing, the add-ons and the promo code are changed from the steps before.
   const editable = open && (current !== "sign" || steps.length === 1);
-  const lineCard = <LinesCard data={data} lines={shownLines} chosen={chosen} onChoose={setChosen} editable={editable} title={offers && option ? `What's in ${option.name}` : "What's included"} />;
+  const lineCard = <LinesCard data={data} lines={shownLines} chosen={chosen} onChoose={setChosen} editable={editable} title={offers && option ? t("What's in {option}", { option: translateLine(t.locale, option.name) }) : t("What's included")} />;
   const closed = !waiting && !data.preview;
   // Going through the steps (not asking for changes, and not answered already).
   const flow = !requestChanges.isSuccess && !closed && mode === "approve";
@@ -1032,21 +1101,28 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
     <div className="hub-card hub-summary">
       {choice && option && (
         <div className="hub-summary-choice">
-          <span className="hub-kick">Your choice</span>
+          <span className="hub-kick">{t("Your choice")}</span>
           <div className="hub-summary-pick">
             <span className="hub-choice-thumb"><OptionPicture option={option} /></span>
             <span className="hub-summary-name">
-              <strong>{option.name}</strong>
-              {(option.tier || option.warranty.trim()) && <span>{[option.tier, option.warranty.trim()].filter(Boolean).join(" · ")}</span>}
+              <strong>{translateLine(t.locale, option.name)}</strong>
+              {(option.tier || option.warranty.trim()) && <span>{[option.tier ? clientTierWord(option.tier) : null, option.warranty.trim()].filter(Boolean).join(" · ")}</span>}
             </span>
-            {open && current !== "choose" && <button type="button" className="hub-link" onClick={() => goTo("choose")}>Change<span className="sr-only"> the option</span></button>}
+            {open && current !== "choose" && <button type="button" className="hub-link" onClick={() => goTo("choose")}>{t("Change")}<span className="sr-only"> {t("the option")}</span></button>}
           </div>
         </div>
       )}
       <QuoteTotals token={token} data={data} lines={shownLines} optionId={offers ? optionId : null} chosen={chosen} editable={editable} totals={totals} expired={expired} onChanged={onChanged} />
     </div>
   );
-  const barLabel = `${option ? option.name : "Total"}${q.recurrence_rule ? " per visit" : ""}${totals.tax > 0 ? " · with tax" : ""}`;
+  const barBase = option ? translateLine(t.locale, option.name) : t("Total");
+  const barLabel = q.recurrence_rule
+    ? totals.tax > 0
+      ? t("{name} per visit · with tax", { name: barBase })
+      : t("{name} per visit", { name: barBase })
+    : totals.tax > 0
+      ? t("{name} · with tax", { name: barBase })
+      : barBase;
   const bar = (
     <div className="hub-bar no-print" data-pinned={nextStep ? "" : undefined}>
       {nextStep && (
@@ -1064,8 +1140,8 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
       {nextStep && hold && <p className="hub-hold" role="status">{hold}</p>}
       {(at > 0 || open) && (
         <div className="hub-bar-links">
-          {at > 0 && <button type="button" className="hub-link" onClick={() => goTo(steps[at - 1]!)}><Icon name="chevronLeft" size={16} />Back</button>}
-          {open && <button type="button" className="hub-link" onClick={() => setMode("changes")}>Request changes</button>}
+          {at > 0 && <button type="button" className="hub-link" onClick={() => goTo(steps[at - 1]!)}><Icon name="chevronLeft" size={16} />{t("Back")}</button>}
+          {open && <button type="button" className="hub-link" onClick={() => setMode("changes")}>{t("Request changes")}</button>}
         </div>
       )}
     </div>
@@ -1076,8 +1152,8 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
       <div className="hub-layout" data-single={requestChanges.isSuccess || undefined}>
         <div className="hub-main">
           <section className="hub-card hub-intro">
-            <span className="hub-kick">Quote #{q.number}{q.client ? ` for ${q.client.display_name}` : ""}{q.valid_until ? ` · valid until ${formatDate(q.valid_until)}` : ""}</span>
-            <h1>{q.title}</h1>
+            <span className="hub-kick">{quoteKickText({ number: q.number, client: q.client?.display_name, validUntil: q.valid_until ? formatDate(q.valid_until) : null })}</span>
+            <h1>{clientProjectTitle(q.title)}</h1>
             {q.property && <span className="hub-intro-place">{q.property.line1}{q.property.city ? `, ${q.property.city}` : ""}</span>}
             {q.message && <p className="hub-intro-note pre-wrap">{q.message}</p>}
             <HubFieldList fields={q.portal_fields} />
@@ -1089,44 +1165,44 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
           {!offers && !flow && lineCard}
 
           {requestChanges.isSuccess ? (
-            <Done title="Request sent">{data.company.name} will review your notes and follow up with an updated quote.</Done>
+            <Done title={t("Request sent")}>{t("{company} will review your notes and follow up with an updated quote.", { company: data.company.name })}</Done>
           ) : closed ? (
             <>
               {offers && <OptionsCompared options={options} optionId={q.option_id ?? null} />}
               {offers && lineCard}
-              <p className="hub-card hub-pad hub-note">This quote is no longer open. Contact {data.company.name} if you have questions.</p>
+              <p className="hub-card hub-pad hub-note">{t("This quote is no longer open. Contact {company} if you have questions.", { company: data.company.name })}</p>
             </>
           ) : mode === "changes" ? (
             <section className="hub-card hub-pad hub-changes no-print" aria-labelledby="hub-changes">
-              <h2 id="hub-changes" className="hub-step-title">Request changes</h2>
+              <h2 id="hub-changes" className="hub-step-title">{t("Request changes")}</h2>
               <form className="hub-form" onSubmit={(e: FormEvent) => { e.preventDefault(); requestChanges.mutate(); }}>
-                <Field label="What would you like changed?" requiredMessage="Tell us what you'd like changed, and we'll update the quote."><textarea className="textarea" value={changes} onChange={(e) => setChanges(e.target.value)} required minLength={3} maxLength={2000} placeholder="Could you add the side walkway? Can we start after the 15th?" /></Field>
+                <Field label={t("What would you like changed?")} requiredMessage={t("Tell us what you'd like changed, and we'll update the quote.")}><textarea className="textarea" value={changes} onChange={(e) => setChanges(e.target.value)} required minLength={3} maxLength={2000} placeholder={t("Could you add the side walkway? Can we start after the 15th?")} /></Field>
                 <FormError error={requestChanges.error} />
                 <div className="hub-form-actions">
-                  <Button type="submit" variant="primary" size="lg" icon="send" loading={requestChanges.isPending}>Send request</Button>
-                  <Button size="lg" variant="ghost" onClick={() => setMode("approve")}>Back to the quote</Button>
+                  <Button type="submit" variant="primary" size="lg" icon="send" loading={requestChanges.isPending}>{t("Send request")}</Button>
+                  <Button size="lg" variant="ghost" onClick={() => setMode("approve")}>{t("Back to the quote")}</Button>
                 </div>
               </form>
             </section>
           ) : (
             <>
-              {expired && <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">This quote's valid-until date has passed. You can still approve it, and {data.company.name} will confirm the price.</div></div>}
-              {q.status === "changes_requested" && <div className="callout"><Icon name="messages" size={16} /><div className="grow">You've asked for changes. {data.company.name} may send an updated quote, or you can approve this one as it is.</div></div>}
+              {expired && <div className="callout callout-warning"><Icon name="clock" size={16} /><div className="grow">{t("This quote's valid-until date has passed. You can still approve it, and {company} will confirm the price.", { company: data.company.name })}</div></div>}
+              {q.status === "changes_requested" && <div className="callout"><Icon name="messages" size={16} /><div className="grow">{t("You've asked for changes. {company} may send an updated quote, or you can approve this one as it is.", { company: data.company.name })}</div></div>}
 
               {steps.length > 1 && (
-                <ol className="hub-steps no-print" aria-label="Steps">
+                <ol className="hub-steps no-print" aria-label={t("Steps")}>
                   {steps.map((s, i) => (
                     <li key={s} aria-current={s === current ? "step" : undefined} data-done={i < at || undefined}>
                       {i < at ? (
                         <button type="button" onClick={() => goTo(s)}>
                           <span className="hub-step-n"><Icon name="check" size={13} bold /></span>
-                          {STEP_LABELS[s]}
-                          <span className="sr-only"> (done, go back)</span>
+                          {t(STEP_LABELS[s])}
+                          <span className="sr-only"> {t("(done, go back)")}</span>
                         </button>
                       ) : (
                         <span>
                           <span className="hub-step-n">{i + 1}</span>
-                          {STEP_LABELS[s]}
+                          {t(STEP_LABELS[s])}
                         </span>
                       )}
                     </li>
@@ -1147,19 +1223,19 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
                 <>
                   <section className="hub-step" aria-labelledby="hub-choose">
                     <div className="hub-step-head">
-                      <h2 id="hub-choose" ref={heading} tabIndex={-1} className="hub-step-title">Choose your option</h2>
-                      <p>{options.length} options to compare. Pick one to see what's in it.</p>
+                      <h2 id="hub-choose" ref={heading} tabIndex={-1} className="hub-step-title">{t("Choose your option")}</h2>
+                      <p>{t.plural(options.length, { one: "{count} option to compare. Pick one to see what's in it.", other: "{count} options to compare. Pick one to see what's in it." })}</p>
                     </div>
                     <div className={styles.optionGrid}>
                       {options.map((o) => (
                         <OptionCard
                           key={o.id}
                           option={o}
-                          price={o.total !== null ? { text: formatMoneyCents(o.total) } : { text: "Ask us about this one", ask: true }}
+                          price={o.total !== null ? { text: formatMoneyCents(o.total) } : { text: t("Ask us about this one"), ask: true }}
                           picked={o.id === optionId}
                           onPick={() => pick(o.id)}
                           disabled={o.total === null}
-                          words={["Choose this one", "Your choice"]}
+                          words={[t("Choose this one"), t("Your choice")]}
                         />
                       ))}
                     </div>
@@ -1173,23 +1249,23 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
                 <div className="hub-card hub-choice-strip">
                   <span className="hub-choice-thumb"><OptionPicture option={option} /></span>
                   <span className="hub-choice-text">
-                    <span>Your choice</span>
-                    <strong>{choiceLabel(choice)} · {formatMoneyCents(totals.total)}{q.recurrence_rule ? " per visit" : ""}</strong>
+                    <span>{t("Your choice")}</span>
+                    <strong>{choiceTotalText(clientChoiceLabel(choice), formatMoneyCents(totals.total), Boolean(q.recurrence_rule))}</strong>
                   </span>
-                  {open && <button type="button" className="hub-link" onClick={() => goTo("choose")}>Change<span className="sr-only"> the option</span></button>}
+                  {open && <button type="button" className="hub-link" onClick={() => goTo("choose")}>{t("Change")}<span className="sr-only"> {t("the option")}</span></button>}
                 </div>
               )}
 
               {current === "review" && (
                 <>
                   <section className="hub-step-head" aria-labelledby="hub-review">
-                    <h2 id="hub-review" ref={heading} tabIndex={-1} className="hub-step-title">Review the agreement</h2>
+                    <h2 id="hub-review" ref={heading} tabIndex={-1} className="hub-step-title">{t("Review the agreement")}</h2>
                     <p>
-                      This is what you'll sign: the estimate{contract?.sections.length ? " and its terms" : ""}, as it prints.
-                      {asking.length ? " Add your initials where it asks, below." : ""}
+                      {contract?.sections.length ? t("This is what you'll sign: the estimate and its terms, as it prints.") : t("This is what you'll sign: the estimate, as it prints.")}
+                      {asking.length ? ` ${t("Add your initials where it asks, below.")}` : ""}
                     </p>
                   </section>
-                  <section className="hub-document" aria-label="The agreement">
+                  <section className="hub-document" aria-label={t("The agreement")}>
                     {/* Its headings go under the step's. */}
                     <DocumentSheet {...doc} headingLevel={3} />
                   </section>
@@ -1200,9 +1276,9 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
 
               {current === "sign" && (
                 <section className="hub-card hub-sign no-print" aria-labelledby="hub-sign">
-                  <h2 id="hub-sign" ref={heading} tabIndex={-1} className="hub-step-title">{steps.length > 1 ? "Sign" : "Approve"}</h2>
+                  <h2 id="hub-sign" ref={heading} tabIndex={-1} className="hub-step-title">{steps.length > 1 ? t("Sign") : t("Approve")}</h2>
                   {data.preview ? (
-                    <div className="callout callout-info"><Icon name="eye" size={16} /><div className="grow">Preview: your client signs here.</div></div>
+                    <div className="callout callout-info"><Icon name="eye" size={16} /><div className="grow">{t("Preview: your client signs here.")}</div></div>
                   ) : (
                     <form
                       className="hub-form"
@@ -1212,35 +1288,31 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
                         approve.mutate((e.nativeEvent as SubmitEvent).submitter?.dataset.autopay === "1");
                       }}
                     >
-                      <Field label="Your full name" requiredMessage="Enter your full name, as you'd sign it."><input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} autoComplete="name" /></Field>
+                      <Field label={t("Your full name")} requiredMessage={t("Enter your full name, as you'd sign it.")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} autoComplete="name" /></Field>
                       <div className="field hub-signature">
-                        <span>Your signature</span>
-                        <SignaturePad value={signature} onChange={setSignature} label="Sign with your finger or mouse" />
+                        <span>{t("Your signature")}</span>
+                        <SignaturePad value={signature} onChange={setSignature} label={t("Sign with your finger or mouse")} />
                       </div>
                       <label className="checkbox">
                         <input type="checkbox" checked={agree} onChange={(e) => setAgreed(e.target.checked ? agreeKey : null)} />
-                        <span>
-                          I approve this {q.change_order_for ? "change order" : "quote"} for {formatMoneyCents(totals.total)}{q.recurrence_rule ? ` per visit, ${scheduleText(q.recurrence_rule, q.active_months).replace(/^./, (c) => c.toLowerCase())}` : ""}
-                          {choice ? ` (${choiceLabel(choice)})` : ""}
-                          {steps.includes("review") ? ", agree to the terms I reviewed," : ""} and authorize {data.company.name} to do {q.change_order_for ? "this added work" : "the work"}.
-                        </span>
+                        <span>{approvalWords}</span>
                       </label>
                       <FormError error={approve.error} />
                       {approve.error instanceof ApiError && approve.error.status === 400 && steps[0] !== "sign" && (
-                        <Button icon="refresh" style={{ justifySelf: "start" }} onClick={() => goTo(steps[0]!)}>Look it over again</Button>
+                        <Button icon="refresh" style={{ justifySelf: "start" }} onClick={() => goTo(steps[0]!)}>{t("Look it over again")}</Button>
                       )}
                       {data.card_required ? (
                         // The business needs a card on file: approving always goes on to adding one.
                         <>
-                          <div className="callout callout-info"><Icon name="card" size={16} /><div className="grow">A card on file is required for service. After you sign, you'll add yours on Stripe's secure page.</div></div>
-                          <Button type="submit" variant="primary" size="lg" block icon="card" data-autopay="1" loading={approve.isPending} disabled={!ready || approve.isPending}>Approve and add your card</Button>
+                          <div className="callout callout-info"><Icon name="card" size={16} /><div className="grow">{t("A card on file is required for service. After you sign, you'll add yours on Stripe's secure page.")}</div></div>
+                          <Button type="submit" variant="primary" size="lg" block icon="card" data-autopay="1" loading={approve.isPending} disabled={!ready || approve.isPending}>{t("Approve and add your card")}</Button>
                         </>
                       ) : data.autopay_offer ? (
                         // Work charged by the visit: approving can go straight on to saving a card for it.
                         <>
                           <div className="hub-form-actions">
                             <Button type="submit" variant="primary" size="lg" icon={depositDue > 0 ? "card" : "check"} loading={approve.isPending && !approve.variables} disabled={!ready || approve.isPending}>{approveLabel}</Button>
-                            <Button type="submit" data-autopay="1" size="lg" icon="card" loading={approve.isPending && approve.variables === true} disabled={!ready || approve.isPending}>Approve and set up autopay</Button>
+                            <Button type="submit" data-autopay="1" size="lg" icon="card" loading={approve.isPending && approve.variables === true} disabled={!ready || approve.isPending}>{t("Approve and set up autopay")}</Button>
                           </div>
                           {depositNote}
                         </>
@@ -1261,7 +1333,7 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
         </div>
 
         {!requestChanges.isSuccess && (
-          <aside className="hub-aside" aria-label="Summary">
+          <aside className="hub-aside" aria-label={t("Summary")}>
             {summary}
             {flow && bar}
             {/* Licensed, Fully insured: under the button (Client-Desktop), when the document style shows them. */}
@@ -1283,10 +1355,10 @@ function OpenQuote({ token, data, onChanged, printing }: { token: string; data: 
 /** The options a closed quote offered, side by side, the one it showed marked. */
 function OptionsCompared({ options, optionId }: { options: HubOption[]; optionId: string | null }) {
   return (
-    <section className="hub-step" aria-label="The options">
+    <section className="hub-step" aria-label={t("The options")}>
       <div className={styles.optionGrid}>
         {options.map((o) => (
-          <OptionCard key={o.id} option={o} price={o.total !== null ? { text: formatMoneyCents(o.total) } : { text: "Ask us about this one", ask: true }} picked={o.id === optionId} words={["", ""]} />
+          <OptionCard key={o.id} option={o} price={o.total !== null ? { text: formatMoneyCents(o.total) } : { text: t("Ask us about this one"), ask: true }} picked={o.id === optionId} words={["", ""]} />
         ))}
       </div>
     </section>
@@ -1326,17 +1398,17 @@ function LinesCard({ data, lines, chosen, onChoose, editable, title }: {
       <h2 id={titleId} className="hub-card-title">{title}</h2>
       {listed.map((l, i) => (
         <Fragment key={l.id}>
-          {firstOf(l, i) && <div className="hub-line-group"><strong>{l.option_group}</strong><span>{editable ? "Pick one" : "One of these"}</span></div>}
+          {firstOf(l, i) && <div className="hub-line-group"><strong>{l.option_group}</strong><span>{editable ? t("Pick one") : t("One of these")}</span></div>}
           <div className="hub-line" data-off={included(l) ? undefined : ""}>
             {l.optional && (
-              <input type={groupOf(l) ? "radio" : "checkbox"} name={groupOf(l) ? `choice-${groupOf(l)}` : undefined} aria-label={groupOf(l) ? `Choose ${l.name}` : `Add ${l.name}`} checked={chosen.includes(l.id!)} disabled={!editable} onChange={(e) => choose(l, e.target.checked)} />
+              <input type={groupOf(l) ? "radio" : "checkbox"} name={groupOf(l) ? `choice-${groupOf(l)}` : undefined} aria-label={groupOf(l) ? t("Choose {name}", { name: translateLine(t.locale, l.name) }) : t("Add {name}", { name: translateLine(t.locale, l.name) })} checked={chosen.includes(l.id!)} disabled={!editable} onChange={(e) => choose(l, e.target.checked)} />
             )}
             <div className="hub-line-text">
-              <strong>{l.name}</strong>
-              {l.optional && <span className="tag">{groupOf(l) ? tiers.get(l.id!) ?? "Choice" : "Optional"}</span>}
-              {l.description && <span className="hub-line-desc pre-wrap">{l.description}</span>}
+              <strong>{translateLine(t.locale, l.name)}</strong>
+              {l.optional && <span className="tag">{groupOf(l) ? tiers.get(l.id!) ?? t("Choice") : t("Optional")}</span>}
+              {l.description && <span className="hub-line-desc pre-wrap">{translateLine(t.locale, l.description)}</span>}
               <span className="hub-line-qty">
-                {Number(l.quantity).toLocaleString()} {l.unit} × {regularPrice(l) !== null && <><s aria-label={`Regular price ${formatMoneyCents(regularPrice(l)!)}`}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
+                {lineQuantity(l.quantity, l.unit)} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}
               </span>
             </div>
             <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
@@ -1366,13 +1438,13 @@ function QuoteTotals({ token, data, lines, optionId, chosen, editable, totals, e
   const q = data.quote;
   const deposit = depositToBook(q.deposit_amount, totals.total, q.deposit_percent);
   // How it's paid, on what they're choosing; signed, as it was signed.
-  const schedule = quoteSchedule({ payment_schedule: q.payment_schedule, approval: q.approval, total: totals.total }, q.status === "approved" || q.status === "converted");
+  const schedule = hubPaymentSchedule({ payment_schedule: q.payment_schedule, approval: q.approval, total: totals.total }, q.status === "approved" || q.status === "converted");
   // The add-ons ticked among these lines: what the code's minimum order is checked against, as it will be when they approve.
   const ticked = chosen.filter((id) => lines.some((l) => l.id === id));
   const short = promoShortfall(q.promo, lines, ticked);
   return (
     <div className="hub-totals">
-      <div className="line"><span>Subtotal</span><span>{formatMoneyCents(totals.subtotal)}</span></div>
+      <div className="line"><span>{t("Subtotal")}</span><span>{formatMoneyCents(totals.subtotal)}</span></div>
       <HubDiscount
         token={token}
         promo={q.promo}
@@ -1387,22 +1459,22 @@ function QuoteTotals({ token, data, lines, optionId, chosen, editable, totals, e
       {short !== null && (
         <div className="callout callout-warning" role="status">
           <Icon name="alert" size={16} />
-          <div className="grow">{q.promo?.code} needs an order of at least {formatMoneyCents(short)}. Remove the code, or change your choices.</div>
+          <div className="grow">{t("{code} needs an order of at least {amount}. Remove the code, or change your choices.", { code: q.promo?.code, amount: formatMoneyCents(short) })}</div>
         </div>
       )}
-      {totals.tax > 0 && <div className="line"><span>{taxLine(hubLetterhead(data.company), { taxRate: q.tax_rate })}</span><span>{formatMoneyCents(totals.tax)}</span></div>}
-      {q.client?.tax_exempt && totals.tax === 0 && <div className="line"><span>Tax exempt{q.client.tax_exempt_note ? ` · ${q.client.tax_exempt_note}` : ""}</span><span>{formatMoneyCents(0)}</span></div>}
-      <div className="line grand"><span>{q.recurrence_rule ? "Total per visit" : "Total"}</span><span>{formatMoneyCents(totals.total)}</span></div>
-      {q.recurrence_rule && <div className="line"><span>How often</span><span>{scheduleText(q.recurrence_rule, q.active_months)}</span></div>}
+      {totals.tax > 0 && <div className="line"><span>{clientTaxLine(hubLetterhead(data.company), { taxRate: q.tax_rate })}</span><span>{formatMoneyCents(totals.tax)}</span></div>}
+      {q.client?.tax_exempt && totals.tax === 0 && <div className="line"><span>{q.client.tax_exempt_note ? t("Tax exempt · {note}", { note: q.client.tax_exempt_note }) : t("Tax exempt")}</span><span>{formatMoneyCents(0)}</span></div>}
+      <div className="line grand"><span>{q.recurrence_rule ? t("Total per visit") : t("Total")}</span><span>{formatMoneyCents(totals.total)}</span></div>
+      {q.recurrence_rule && <div className="line"><span>{t("How often")}</span><span>{scheduleText(q.recurrence_rule, q.active_months)}</span></div>}
       {schedule ? (
         <>
-          <div className="line hub-totals-head"><strong>Payment schedule</strong></div>
+          <div className="line hub-totals-head"><strong>{t("Payment schedule")}</strong></div>
           {schedule.map((p, i) => <div key={i} className="line"><span>{p.name}: {p.due}</span><span>{formatMoneyCents(p.amount)}</span></div>)}
         </>
       ) : (
-        deposit > 0 && <div className="line hub-deposit"><span>Deposit to book</span><span>{formatMoneyCents(deposit)}</span></div>
+        deposit > 0 && <div className="line hub-deposit"><span>{t("Deposit to book")}</span><span>{formatMoneyCents(deposit)}</span></div>
       )}
-      {q.valid_until && <div className="line"><span>Valid until</span><span className={expired ? "text-danger" : undefined}>{formatDate(q.valid_until)}</span></div>}
+      {q.valid_until && <div className="line"><span>{t("Valid until")}</span><span className={expired ? "text-danger" : undefined}>{formatDate(q.valid_until)}</span></div>}
     </div>
   );
 }
@@ -1422,29 +1494,29 @@ function InitialsCard({ sections, initials, onInitials, initialed, onInitial }: 
   return (
     <section className="hub-card hub-pad hub-initials-card no-print" aria-labelledby={id}>
       <div className="hub-card-head">
-        <h3 id={id} className="hub-card-title">Your initials</h3>
+        <h3 id={id} className="hub-card-title">{t("Your initials")}</h3>
         <p>
-          {sections.length === 1 ? "One section asks for your initials." : `${sections.length} sections ask for your initials.`} Draw them once, then add them to each.
+          {t.plural(sections.length, { one: "One section asks for your initials.", other: "{count} sections ask for your initials." })} {t("Draw them once, then add them to each.")}
         </p>
       </div>
-      <SignaturePad value={initials} onChange={onInitials} label="Draw your initials" height={90} maxWidth={240} />
+      <SignaturePad value={initials} onChange={onInitials} label={t("Draw your initials")} height={90} maxWidth={240} />
       <div className="hub-initials">
         {sections.map((s) => {
-          const title = s.title.trim() || "This section";
+          const title = s.title.trim() || t("This section");
           const on = Boolean(initials) && initialed.has(s.id);
           return (
             <div key={s.id} className="hub-initials-row" data-on={on || undefined}>
               <span className="hub-initials-text">
                 <strong>{title}</strong>
-                <span>{s.place === "signatures" ? "Above the signatures" : "On the terms pages"}</span>
+                <span>{s.place === "signatures" ? t("Above the signatures") : t("On the terms pages")}</span>
               </span>
               {on ? (
                 <>
                   <img className="hub-initials-mark" src={initials!} alt="" />
-                  <Button size="sm" variant="ghost" onClick={() => onInitial(s, false)}>Remove<span className="sr-only"> my initials from {title}</span></Button>
+                  <Button size="sm" variant="ghost" onClick={() => onInitial(s, false)}>{t("Remove")}<span className="sr-only"> {t("my initials from {title}", { title })}</span></Button>
                 </>
               ) : (
-                <Button size="sm" icon="pen" disabled={!initials} onClick={() => onInitial(s, true)}>Add my initials<span className="sr-only"> to {title}</span></Button>
+                <Button size="sm" icon="pen" disabled={!initials} onClick={() => onInitial(s, true)}>{t("Add my initials")}<span className="sr-only"> {t("to {title}", { title })}</span></Button>
               )}
             </div>
           );
@@ -1461,21 +1533,22 @@ function InitialsCard({ sections, initials, onInitials, initialed, onInitial }: 
  */
 function TermsToRead({ contract }: { contract: QuoteContract }) {
   const id = useId();
-  const terms = contract.terms.trim();
+  // As the pages above print them: starter terms still exactly as they came read in Spanish in a Spanish Hub.
+  const terms = (t.locale === "es" && spanishStarterTerms(contract.terms)) || contract.terms.trim();
   const sections = [...contract.sections.filter((s) => s.place === "signatures"), ...contract.sections.filter((s) => s.place === "terms")];
   if (!terms && !sections.length) return null;
   return (
     <section className="hub-card hub-pad hub-terms-read no-print" aria-labelledby={id}>
       <div className="hub-card-head">
-        <h3 id={id} className="hub-card-title">Read the terms</h3>
-        <p>The words on the pages above, in a size that's easy to read.</p>
+        <h3 id={id} className="hub-card-title">{t("Read the terms")}</h3>
+        <p>{t("The words on the pages above, in a size that's easy to read.")}</p>
       </div>
       {terms && <p className="pre-wrap">{terms}</p>}
       {sections.map((s) => (
         <div key={s.id} className="hub-terms-section">
           <h4>
-            {s.title.trim() || "This section"}
-            {s.initials && <span className="tag">Asks for your initials</span>}
+            {s.title.trim() || t("This section")}
+            {s.initials && <span className="tag">{t("Asks for your initials")}</span>}
           </h4>
           <div className="prose" dangerouslySetInnerHTML={{ __html: sanitizeContractHtml(s.html) }} />
         </div>
@@ -1499,18 +1572,18 @@ function TipChoices({ percents, base, choice, onChoice, custom, onCustom }: {
 }) {
   return (
     <>
-      <div className="hub-tips" role="group" aria-label="Tip" data-count={percents.length}>
+      <div className="hub-tips" role="group" aria-label={t("Tip", { context: "gratuity" })} data-count={percents.length}>
         {percents.map((pct) => (
           <button key={pct} type="button" className="hub-tip" aria-pressed={choice === pct} onClick={() => onChoice(pct)}>
-            {pct ? `${pct}%` : "No tip"}
+            {pct ? `${pct}%` : t("No tip")}
             {pct > 0 && <small>{formatMoneyCents(hubTip({ tips: true, base, choice: pct, custom: "" }))}</small>}
           </button>
         ))}
       </div>
       <div className="hub-tip-other">
-        <button type="button" className="hub-link" aria-pressed={choice === "custom"} onClick={() => onChoice("custom")}>Other amount</button>
+        <button type="button" className="hub-link" aria-pressed={choice === "custom"} onClick={() => onChoice("custom")}>{t("Other amount")}</button>
         {choice === "custom" && (
-          <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" inputMode="decimal" aria-label="Tip amount" value={custom} onChange={(e) => onCustom(e.target.value.replace(/[^0-9.]/g, ""))} autoFocus /></span>
+          <span className="input-group"><span className="addon">{currencySymbol()}</span><DecimalInput className="input" inputMode="decimal" aria-label={t("Tip amount")} value={custom} onChange={(e) => onCustom(e.target.value.replace(/[^0-9.]/g, ""))} autoFocus /></span>
         )}
       </div>
     </>
@@ -1594,19 +1667,19 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
       <div className="hub-layout">
         <div className="hub-main">
           <section className="hub-card hub-intro hub-due">
-            <span className="hub-sub">{inv.subject ? `${inv.subject} · ` : ""}Invoice #{inv.number}{inv.client ? ` for ${inv.client.display_name}` : ""}</span>
-            <h1>{balance > 0 ? <>{formatMoneyCents(balance)}<span className="hub-due-word"> due</span></> : writtenOff ? "Nothing due" : "Paid in full"}</h1>
+            <span className="hub-sub">{invoiceKickText({ number: inv.number, subject: inv.subject, client: inv.client?.display_name })}</span>
+            <h1>{balance > 0 ? <>{formatMoneyCents(balance)}<span className="hub-due-word"> {t("due")}</span></> : writtenOff ? t("Nothing due") : t("Paid in full")}</h1>
             {/* Past due: only the date it was due in red, the words that ask for something. */}
-            <span className="hub-sub">Issued {formatDate(inv.issued_on)} · {inv.due_on ? <span className={late ? "hub-late" : undefined}>due {formatDate(inv.due_on)}</span> : "due on receipt"}</span>
+            <span className="hub-sub">{inv.due_on ? <T text="Issued {date} · due <when>{due}</when>" when={(s) => <span className={late ? "hub-late" : undefined}>{s}</span>} date={formatDate(inv.issued_on)} due={formatDate(inv.due_on)} /> : t("Issued {date} · due on receipt", { date: formatDate(inv.issued_on) })}</span>
             {autopayLine && <span className="hub-sub" role={autopay?.status === "paid" ? undefined : "status"}>{autopayLine}</span>}
             {yoursNote && <span className="hub-sub">{yoursNote}</span>}
             <HubFieldList fields={inv.portal_fields} />
           </section>
           {offerSave && (
             <section className="hub-card hub-todo no-print" aria-labelledby="hub-save-card">
-              <strong id="hub-save-card" className="hub-title">Paid. Pay automatically next time?</strong>
-              <span className="hub-sub">Save a card once, and we charge it after each visit. You'll get a receipt each time.</span>
-              <Button variant="primary" icon="card" loading={saveCard.isPending} onClick={() => saveCard.mutate()}>Save a card</Button>
+              <strong id="hub-save-card" className="hub-title">{t("Paid. Pay automatically next time?")}</strong>
+              <span className="hub-sub">{t("Save a card once, and we charge it after each visit. You'll get a receipt each time.")}</span>
+              <Button variant="primary" icon="card" loading={saveCard.isPending} onClick={() => saveCard.mutate()}>{t("Save a card")}</Button>
               <FormError error={saveCard.error} />
             </section>
           )}
@@ -1615,9 +1688,9 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
             {inv.lines.map((l, i) => (
               <div key={i} className="hub-line">
                 <div className="hub-line-text">
-                  <strong>{l.name}</strong>
-                  {l.description && <span className="hub-line-desc pre-wrap">{l.description}</span>}
-                  <span className="hub-line-qty">{Number(l.quantity).toLocaleString()} {l.unit} × {regularPrice(l) !== null && <><s aria-label={`Regular price ${formatMoneyCents(regularPrice(l)!)}`}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}</span>
+                  <strong>{translateLine(t.locale, l.name)}</strong>
+                  {l.description && <span className="hub-line-desc pre-wrap">{translateLine(t.locale, l.description)}</span>}
+                  <span className="hub-line-qty">{lineQuantity(l.quantity, l.unit)} × {regularPrice(l) !== null && <><s aria-label={t("Regular price {price}", { price: formatMoneyCents(regularPrice(l)!) })}>{formatMoneyCents(regularPrice(l)!)}</s> </>}{formatMoneyCents(l.unit_price)}</span>
                 </div>
                 <span className="hub-line-total">{formatMoneyCents(lineTotal(l.quantity, l.unit_price))}</span>
               </div>
@@ -1625,23 +1698,23 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
           </div>
           {tipAfter && (
             <section ref={tipSection} tabIndex={-1} className="hub-card hub-pad hub-tip-card no-print" aria-labelledby="hub-tip-after">
-              <h2 id="hub-tip-after" className="hub-card-title">Add a tip for the crew?</h2>
+              <h2 id="hub-tip-after" className="hub-card-title">{t("Add a tip for the crew?")}</h2>
               <TipChoices percents={TIP_PERCENTS} base={Number(inv.total)} choice={afterChoice} onChoice={setAfterChoice} custom={afterCustom} onCustom={setAfterCustom} />
-              {afterTip > 0 && afterTip < TIP_MINIMUM && <span className="hub-fine">A tip has to be at least {formatMoneyCents(TIP_MINIMUM)}.</span>}
-              {afterTip > Number(inv.total) && <span className="hub-fine">A tip can be up to the invoice total.</span>}
+              {afterTip > 0 && afterTip < TIP_MINIMUM && <span className="hub-fine">{t("A tip has to be at least {amount}.", { amount: formatMoneyCents(TIP_MINIMUM) })}</span>}
+              {afterTip > Number(inv.total) && <span className="hub-fine">{t("A tip can be up to the invoice total.")}</span>}
               <Button variant="primary" icon="card" wrap loading={addTip.isPending} disabled={afterTip < TIP_MINIMUM || afterTip > Number(inv.total)} onClick={() => addTip.mutate()}>
-                {afterTip > 0 ? `Add a ${formatMoneyCents(afterTip)} tip to your ${data.tip_method ?? "card"}` : `Add a tip to your ${data.tip_method ?? "card"}`}
+                {afterTip > 0 ? t("Add a {amount} tip to your {method}", { amount: formatMoneyCents(afterTip), method: data.tip_method ? clientMethodText(data.tip_method) : t("card") }) : t("Add a tip to your {method}", { method: data.tip_method ? clientMethodText(data.tip_method) : t("card") })}
               </Button>
             </section>
           )}
-          {addTip.isSuccess && <Done title="Thank you">Your {formatMoneyCents(addTip.data.tip)} tip is on its way to the crew.</Done>}
+          {addTip.isSuccess && <Done title={t("Thank you")}>{t("Your {amount} tip is on its way to the crew.", { amount: formatMoneyCents(addTip.data.tip) })}</Done>}
           <FormError error={addTip.error} />
         </div>
 
-        <aside className="hub-aside" aria-label="Summary">
+        <aside className="hub-aside" aria-label={t("Summary")}>
           <div className="hub-card hub-summary">
             <div className="hub-totals">
-              <div className="line"><span>Subtotal</span><span>{formatMoneyCents(inv.subtotal)}</span></div>
+              <div className="line"><span>{t("Subtotal")}</span><span>{formatMoneyCents(inv.subtotal)}</span></div>
               <HubDiscount
                 token={token}
                 promo={inv.promo}
@@ -1652,19 +1725,19 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
                 canAdd={promoCanChange && !data.promo_line}
                 onChanged={onChanged}
               />
-              {(doc.data.credits ?? []).map((c, i) => <div key={i} className="line"><span>{c.label}</span><span className="nowrap">−{formatMoneyCents(c.amount)}</span></div>)}
-              {Number(inv.tax_amount) > 0 && <div className="line"><span>{taxLine(doc.company, { taxRate: inv.tax_rate })}</span><span>{formatMoneyCents(inv.tax_amount)}</span></div>}
-              {inv.client?.tax_exempt && Number(inv.tax_amount) === 0 && <div className="line"><span>Tax exempt{inv.client.tax_exempt_note ? ` · ${inv.client.tax_exempt_note}` : ""}</span><span>{formatMoneyCents(0)}</span></div>}
-              <div className="line"><span>Total</span><span>{formatMoneyCents(inv.total)}</span></div>
-              {Number(inv.retainage_amount) > 0 && <div className="line"><span>Retainage (billed later)</span><span>−{formatMoneyCents(inv.retainage_amount)}</span></div>}
+              {(doc.data.credits ?? []).map((c, i) => <div key={i} className="line"><span>{clientCreditLabel(c.label)}</span><span className="nowrap">−{formatMoneyCents(c.amount)}</span></div>)}
+              {Number(inv.tax_amount) > 0 && <div className="line"><span>{clientTaxLine(doc.company, { taxRate: inv.tax_rate })}</span><span>{formatMoneyCents(inv.tax_amount)}</span></div>}
+              {inv.client?.tax_exempt && Number(inv.tax_amount) === 0 && <div className="line"><span>{inv.client.tax_exempt_note ? t("Tax exempt · {note}", { note: inv.client.tax_exempt_note }) : t("Tax exempt")}</span><span>{formatMoneyCents(0)}</span></div>}
+              <div className="line"><span>{t("Total")}</span><span>{formatMoneyCents(inv.total)}</span></div>
+              {Number(inv.retainage_amount) > 0 && <div className="line"><span>{t("Retainage (billed later)")}</span><span>−{formatMoneyCents(inv.retainage_amount)}</span></div>}
               {inv.payments.map((p, i) =>
                 Number(p.amount) > 0 ? (
-                  <div key={i} className="line"><span>Paid {formatDate(dateIn(p.received_at, tz))}</span><span>−{formatMoneyCents(p.amount)}</span></div>
+                  <div key={i} className="line"><span>{t("Paid {date}", { date: formatDate(dateIn(p.received_at, tz)) })}</span><span>−{formatMoneyCents(p.amount)}</span></div>
                 ) : (
-                  <div key={i} className="line"><span>Refunded {formatDate(dateIn(p.received_at, tz))}</span><span>+{formatMoneyCents(-Number(p.amount))}</span></div>
+                  <div key={i} className="line"><span>{t("Refunded {date}", { date: formatDate(dateIn(p.received_at, tz)) })}</span><span>+{formatMoneyCents(-Number(p.amount))}</span></div>
                 ),
               )}
-              <div className="line grand"><span>Balance due</span><span>{formatMoneyCents(balance)}</span></div>
+              <div className="line grand"><span>{t("Balance due")}</span><span>{formatMoneyCents(balance)}</span></div>
             </div>
           </div>
           {payNote && !data.preview && (
@@ -1672,7 +1745,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
               <Icon name="card" size={16} />
               <div className="grow">
                 {payNote}
-                {data.home && <> <a href={`${data.home}?view=autopay`}>Update your card</a></>}
+                {data.home && <> <a href={`${data.home}?view=autopay`}>{t("Update your card")}</a></>}
               </div>
             </div>
           )}
@@ -1680,13 +1753,13 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
             data.processing ? (
               // A bank payment from autopay says so under the heading already.
               autopay?.status === "processing" ? null : (
-                <p className="hub-card hub-pad hub-note no-print" role="status">Your bank payment is on its way. It usually takes a few business days to clear, and this page updates when it does.</p>
+                <p className="hub-card hub-pad hub-note no-print" role="status">{t("Your bank payment is on its way. It usually takes a few business days to clear, and this page updates when it does.")}</p>
               )
             ) : data.can_pay ? (
               <>
                 {data.tips && (
                   <section className="hub-card hub-pad hub-tip-card no-print" aria-labelledby="hub-tip">
-                    <h2 id="hub-tip" className="hub-card-title">Add a tip for the crew?</h2>
+                    <h2 id="hub-tip" className="hub-card-title">{t("Add a tip for the crew?")}</h2>
                     <TipChoices percents={[0, ...TIP_PERCENTS]} base={balance} choice={tipChoice} onChoice={setTipChoice} custom={customTip} onCustom={setCustomTip} />
                   </section>
                 )}
@@ -1694,16 +1767,16 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
                 <div className="hub-bar no-print" data-pinned="">
                   {tip > 0 && (
                     <div className="hub-bar-total">
-                      <span>With a {formatMoneyCents(tip)} tip</span>
+                      <span>{t("With a {amount} tip", { amount: formatMoneyCents(tip) })}</span>
                       <strong>{formatMoneyCents(balance + tip)}</strong>
                     </div>
                   )}
-                  <Button variant="primary" size="lg" block loading={pay.isPending} onClick={() => pay.mutate()}>Pay {formatMoneyCents(balance + tip)} by card or bank</Button>
-                  <span className="hub-secure"><Icon name="lock" size={13} />Secure checkout on Stripe</span>
+                  <Button variant="primary" size="lg" block loading={pay.isPending} onClick={() => pay.mutate()}>{t("Pay {amount} by card or bank", { amount: formatMoneyCents(balance + tip) })}</Button>
+                  <span className="hub-secure"><Icon name="lock" size={13} />{t("Secure checkout on Stripe")}</span>
                 </div>
               </>
             ) : (
-              <p className="hub-card hub-pad hub-note">To pay, contact {data.company.name}{data.company.phone ? ` at ${data.company.phone}` : ""}.</p>
+              <p className="hub-card hub-pad hub-note">{data.company.phone ? t("To pay, contact {company} at {phone}.", { company: data.company.name, phone: data.company.phone }) : t("To pay, contact {company}.", { company: data.company.name })}</p>
             )
           )}
           <FormError error={pay.error} />
@@ -1712,7 +1785,7 @@ function InvoiceHub({ token, data, onChanged, printing }: { token: string; data:
         {/* The paper and its notes: under the summary on a phone, so paying comes first. */}
         <div className="hub-main hub-later">
           {inv.notes && <section className="hub-card hub-pad pre-wrap">{inv.notes}</section>}
-          <section className="hub-document" aria-label={`Invoice #${inv.number}, as it prints`}>
+          <section className="hub-document" aria-label={t("Invoice #{number}, as it prints", { number: inv.number })}>
             <DocumentSheet {...doc} />
           </section>
           {contract && <TermsToRead contract={contract} />}
@@ -1757,8 +1830,8 @@ function HubDiscount({ token, promo, discount, canChange, canAdd = canChange, ch
       <div className="line hub-promo">
         <span className="hub-promo-text">
           <span className="hub-promo-code">{promo.code}</span>
-          <span className="hub-promo-what">{promo.description ?? (promo.kind === "percent" ? `${Number(promo.value)}% off` : "Discount")}{showRule && promo.every_visit != null ? ` · ${promoRuleWords(promo.every_visit)}` : ""}</span>
-          {canChange && <button type="button" className="hub-link no-print" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove<span className="sr-only"> {promo.code}</span></button>}
+          <span className="hub-promo-what">{promoWhatText(promo, showRule)}</span>
+          {canChange && <button type="button" className="hub-link no-print" disabled={remove.isPending} onClick={() => remove.mutate()}>{t("Remove")}<span className="sr-only"> {promo.code}</span></button>}
         </span>
         <span className="nowrap">−{formatMoneyCents(discount)}</span>
       </div>
@@ -1766,15 +1839,15 @@ function HubDiscount({ token, promo, discount, canChange, canAdd = canChange, ch
   }
   return (
     <>
-      {discount > 0 && <div className="line"><span>Discount</span><span>−{formatMoneyCents(discount)}</span></div>}
+      {discount > 0 && <div className="line"><span>{t("Discount")}</span><span>−{formatMoneyCents(discount)}</span></div>}
       {canAdd && (
         entering ? (
           <form className="hub-promo-entry no-print" onSubmit={(e: FormEvent) => { e.preventDefault(); if (code.trim()) apply.mutate(); }}>
-            <input className="input mono" aria-label="Promo code" placeholder="Promo code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={24} autoFocus autoCapitalize="characters" />
-            <Button type="submit" loading={apply.isPending} disabled={!code.trim()}>Apply</Button>
+            <input className="input mono" aria-label={t("Promo code")} placeholder={t("Promo code")} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={24} autoFocus autoCapitalize="characters" />
+            <Button type="submit" loading={apply.isPending} disabled={!code.trim()}>{t("Apply")}</Button>
           </form>
         ) : (
-          <div className="line no-print"><button type="button" className="hub-link" onClick={() => setEntering(true)}>Have a promo code?</button></div>
+          <div className="line no-print"><button type="button" className="hub-link" onClick={() => setEntering(true)}>{t("Have a promo code?")}</button></div>
         )
       )}
       {apply.error && <FormError error={apply.error} />}

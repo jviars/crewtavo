@@ -15,13 +15,13 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 import { getLocale, intlLocale, t } from "@/lib/i18n";
 import { phoneLayout } from "./Help";
-import { translateNotice } from "@crewtavo/core/i18n/patterns";
+import { activityText, translateNotice } from "@crewtavo/core/i18n/patterns";
 
 /** A notification as the database or the server wrote it (in English), in the app's language: read by its kind, and left whole in English when it isn't one the app knows. */
 const inMyLanguage = <N extends { kind: string; title: string; body: string | null }>(n: N): N => translateNotice(getLocale(), n);
 
 // By notification kind, and by the first word of an activity's verb ("autopay.failed", "payment_method.expiring") or its subject.
-const ICONS: Record<string, IconName> = { quote: "quote", invoice: "invoice", request: "requests", job: "job", visit: "calendar", client: "clients", equipment: "truck", subs: "users", jobs: "job", applicant: "user", autopay: "card", payment_method: "card", membership: "star" };
+const ICONS: Record<string, IconName> = { quote: "quote", invoice: "invoice", request: "requests", job: "job", visit: "calendar", client: "clients", equipment: "truck", subs: "users", jobs: "job", applicant: "user", autopay: "card", payment_method: "card", membership: "star", calendar: "calendar" };
 
 /**
  * A notice's color, read from what it says (in English, as it was written): green for good news, red
@@ -271,7 +271,7 @@ export function NotificationsButton() {
                     <button type="button" className="notice" onClick={() => openLink(subjectPath(a.subject_type, a.subject_id))}>
                       <span className={`n-icon${tone ? ` n-${tone}` : ""}`}><Icon name={ICONS[a.verb.split(".")[0]] ?? ICONS[a.subject_type] ?? "history"} size={14} /></span>
                       <span className="n-main">
-                        <span className="n-body n-summary">{a.summary}</span>
+                        <span className="n-body n-summary">{activityText(getLocale(), a)}</span>
                       </span>
                       {when(a.created_at)}
                     </button>

@@ -19,6 +19,7 @@ import type { TakeoffRow } from "../../paving/data";
 import { useRefreshProject } from "./data";
 import styles from "./flow.module.css";
 import { Select } from "@/components/ui/Select";
+import { t } from "@/lib/i18n";
 
 const EDGES = [
   ["eave_ft", "Eaves"],
@@ -88,7 +89,7 @@ export function RoofReportDialog({ quote, takeoff, onClose }: { quote: { id: str
   const [draft, setDraft] = useState(() => reportDraft(takeoff ? roofReportOf(takeoff) : null));
   const report = draftReport(draft);
   const save = useMutation({
-    meta: { inline: true, success: takeoff ? "Roof measurements saved" : "Roof measurements entered" },
+    meta: { inline: true, success: takeoff ? t("Roof measurements saved") : t("Roof measurements entered") },
     mutationFn: async () => {
       const problem = roofReportProblem(report);
       if (problem) throw new Error(problem);
@@ -111,35 +112,35 @@ export function RoofReportDialog({ quote, takeoff, onClose }: { quote: { id: str
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Roof measurements from a report" description="Type in what the report says (EagleView, Hover, the insurer's). The estimate prices from these numbers the way it does from a roof drawn on the map, and says they came from a report.">
+    <Dialog open onClose={onClose} title={t("Roof measurements from a report")} description={t("Type in what the report says (EagleView, Hover, the insurer's). The estimate prices from these numbers the way it does from a roof drawn on the map, and says they came from a report.")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label={draft.by === "squares" ? "Roof size, in squares" : "Roof size, in square feet"} hint="The roof's surface, before waste." requiredMessage="Enter the roof's size.">
+          <Field label={draft.by === "squares" ? t("Roof size, in squares") : t("Roof size, in square feet")} hint={t("The roof's surface, before waste.")} requiredMessage={t("Enter the roof's size.")}>
             <DecimalInput className="input" inputMode="decimal" value={draft.size} onChange={(e) => setDraft({ ...draft, size: numeric(e.target.value) })} required autoFocus />
           </Field>
-          <Field label="The report gives it in">
+          <Field label={t("The report gives it in")}>
             <Select className="select" value={draft.by} onChange={(e) => setDraft({ ...draft, by: e.target.value as ReportDraft["by"] })}>
-              <option value="squares">Squares</option>
-              <option value="sqft">Square feet</option>
+              <option value="squares">{t("Squares")}</option>
+              <option value="sqft">{t("Square feet")}</option>
             </Select>
           </Field>
-          <Field label="Predominant pitch" hint="Like 6/12. Flat is 0/12." requiredMessage="Enter the pitch.">
+          <Field label={t("Predominant pitch")} hint={t("Like 6/12. Flat is 0/12.")} requiredMessage={t("Enter the pitch.")}>
             <input className="input" value={draft.pitch} maxLength={20} placeholder="6/12" onChange={(e) => setDraft({ ...draft, pitch: e.target.value })} required />
           </Field>
-          <Field label="Waste (%)" optional hint="Left empty: 10%, or 15% with hips or valleys.">
+          <Field label={t("Waste (%)")} optional hint={t("Left empty: 10%, or 15% with hips or valleys.")}>
             <DecimalInput className="input" inputMode="decimal" value={draft.waste} onChange={(e) => setDraft({ ...draft, waste: numeric(e.target.value) })} />
           </Field>
           {EDGES.map(([field, label]) => (
-            <Field key={field} label={`${label} (ft)`} optional>
+            <Field key={field} label={t("{label} (ft)", { label: t(label) })} optional>
               <DecimalInput className="input" inputMode="decimal" value={draft.edges[field]} onChange={(e) => setDraft({ ...draft, edges: { ...draft.edges, [field]: numeric(e.target.value) } })} />
             </Field>
           ))}
         </div>
-        <span className="muted small">The edges price drip edge, ridge cap, valley flashing and the like. Leave out any the report doesn't give.</span>
+        <span className="muted small">{t("The edges price drip edge, ridge cap, valley flashing and the like. Leave out any the report doesn't give.")}</span>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{takeoff ? "Save" : "Use these measurements"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="check" loading={save.isPending}>{takeoff ? t("Save") : t("Use these measurements")}</Button>
         </div>
       </form>
     </Dialog>

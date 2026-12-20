@@ -42,7 +42,8 @@ import { FIELD_SCOPE } from "@/lib/offline";
 import { addVisitPhoto, phonePhotos, removePhonePhoto, subscribePhonePhotos, type PhonePhoto } from "@/lib/offlinePhotos";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { IN_TRASH } from "../drive/trash";
+import { visitTitleText } from "@/lib/visitText";
+import { inTrashWords } from "../drive/trash";
 import { ShareToggle, shareToggleState } from "../marketing/ShareToggle";
 import { galleryOf, usePhotoGallery } from "../files/PhotoGallery";
 import { undoable } from "@/lib/undo";
@@ -54,6 +55,7 @@ import { FieldPlans } from "../plans/FieldPlans";
 import { PropertyEquipment } from "../clients/PropertyEquipment";
 import { guideQuery } from "../kb/kbData";
 import { contactLinks, visitContact, type VisitContact } from "./contact";
+import { weatherRisksText } from "../paving/weatherText";
 import { pendingChecklistSaves, pendingVisitSave, pendingVisitStatus, showVisitStatus, statusSaved, type ChecklistSave, type VisitNotesSave, type VisitStatusChange } from "./fieldActions";
 import { formatDuration, useStatusTap } from "./fieldData";
 import { GeofenceCard } from "./GeofenceCard";
@@ -114,7 +116,7 @@ export function FieldVisitPage() {
     },
   });
   const v = visit.data;
-  useDocumentTitle(v?.title ?? t("Visit"));
+  useDocumentTitle(v?.title ? visitTitleText(v.title) : t("Visit"));
   // The job's and property's own fields, to read (a sub reads none: they're the business's).
   const jobFields = useCustomFields("job");
   const propertyFields = useCustomFields("property");
@@ -269,8 +271,8 @@ export function FieldVisitPage() {
       <div className="page-header detail-head visit-head">
         <div className="detail-crumb"><Crumb to="/field">{t("My day")}</Crumb></div>
         {stopText && <span className="visit-stop">{stopText}</span>}
-        <h1 className="page-title">{v.title}</h1>
-        <div className="page-actions"><Menu items={more} title={v.title} /></div>
+        <h1 className="page-title">{visitTitleText(v.title)}</h1>
+        <div className="page-actions"><Menu items={more} title={visitTitleText(v.title)} /></div>
         <MetaLine
           className="detail-meta"
           parts={[
@@ -280,8 +282,7 @@ export function FieldVisitPage() {
             v.series_total && v.series_total > 1 && <span key="series" className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>,
             clocks && minutes > 0 && <span key="you" className="tabular">{t("You: {time}", { time: formatDuration(minutes) })}</span>,
             plans.length > 0 && <span key="member" className="chip chip-green" title={t("The client is on a plan with you")}><Icon name="star" size={12} />{t("Member")} · {plans.join(", ")}</span>,
-            /* i18n-ignore: test/invoices.test.ts reads this chip as written, so it stays in English */
-            <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />Autopay</span>}</Fragment>,
+            <Fragment key="autopay">{!sub && autopay.data && <span className="chip" title={t("The client is charged automatically after the visit")}><Icon name="card" size={12} />{t("Autopay")}</span>}</Fragment>,
           ]}
         />
       </div>
@@ -319,7 +320,7 @@ export function FieldVisitPage() {
           )}
           {codes?.instructions && <p className="visit-site-note pre-wrap">{codes.instructions}</p>}
           {v.property?.notes && <p className="visit-site-note pre-wrap">{v.property.notes}</p>}
-          {v.hold_reason && <div className="visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: v.hold_reason })}</div>}
+          {v.hold_reason && <div className="visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
         </section>
 
         {(v.job?.instructions || v.request?.details) && (
@@ -869,7 +870,7 @@ function useVisitPhotos(visitId: string) {
       undoable({
         title: t("Photo removed"),
         // A sub has no Trash to take it from later: the office can.
-        description: isSub(session) ? undefined : IN_TRASH,
+        description: isSub(session) ? undefined : inTrashWords(),
         tone: "job",
         hide: () => {
           void queryClient.cancelQueries({ queryKey: key });

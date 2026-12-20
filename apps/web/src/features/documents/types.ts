@@ -4,6 +4,7 @@
  * sample. The look comes separately, from the business's estimate template (core documents.ts).
  */
 import type { PaperSize, TemplateSettings } from "@crewtavo/core/documents";
+import type { Locale } from "@crewtavo/core/i18n";
 import type { ContractBlock } from "../../lib/html";
 import type { PaperFragment, PaperPage } from "./paginate";
 import type { PaperWords } from "./paper";
@@ -90,6 +91,12 @@ export interface DocumentOption {
 export interface DocumentData {
   kind: "estimate" | "invoice";
   number: number | null;
+  /**
+   * The language the document is written in (the client's): its fixed words, dates and starter
+   * terms follow it, while what the business typed stays as typed. English without one, and always
+   * English while nobody may choose a language (languageChoice).
+   */
+  locale?: Locale | null;
   /** ISO date the document is dated. */
   date: string | null;
   /** Estimates: "Good until". */

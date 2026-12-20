@@ -93,6 +93,15 @@ describe("an error report from a page a business's client has open", () => {
   });
 });
 
+describe("a page open while the server updates", () => {
+  it("doesn't report the server's wait-a-moment answer, but still reports a crash", () => {
+    start({ dsn: "https://public@errors.example.com/1", environment: "production", anonymous: true });
+    const starting = { exception: { values: [{ type: "Error", value: "This part of Crewtavo is still starting. Try again in a moment." }] } };
+    expect(sdk.options.beforeSend(starting)).toBeNull();
+    expect(sdk.options.beforeSend({ exception: { values: [{ type: "TypeError", value: "Couldn't list the openings" }] } })).not.toBeNull();
+  });
+});
+
 describe("a page left open after reports are turned off", () => {
   it("sends nothing more, and starts again only when told to", () => {
     const config = { dsn: "https://public@errors.example.com/1", environment: "production", anonymous: true };

@@ -1,6 +1,7 @@
 /** Report date ranges (in the company's time zone) and how to bucket them for charts. */
 import { addDays, localDate } from "@crewtavo/core/time";
 import { dateLocale, formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 // The ranges themselves are shared with AI assistants' report tools (packages/core/src/reports.ts).
 export { calendarWords, hoursBetween, REPORT_PRESETS as PRESETS, resolveRange, stepRange, type ReportPreset as PresetKey, type ReportRange as Range } from "@crewtavo/core/reports";
@@ -12,8 +13,8 @@ export const shortDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateS
 
 /** A day as a list says it: "Today", "Yesterday", "Wed, Nov 19" this past week, "Nov 3", or "Nov 3, 2025" from another year. */
 export function dayWords(day: string, today: string): string {
-  if (day === today) return "Today";
-  if (day === addDays(today, -1)) return "Yesterday";
+  if (day === today) return t("Today");
+  if (day === addDays(today, -1)) return t("Yesterday");
   if (day.slice(0, 4) !== today.slice(0, 4)) return formatDate(day);
   return new Date(`${day}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: day >= addDays(today, -6) ? "short" : undefined, month: "short", day: "numeric", timeZone: "UTC" });
 }
@@ -43,7 +44,7 @@ export function bucketsFor(range: Range): Bucket[] {
       const end = addDays(d, 6);
       const from = d < range.from ? range.from : d;
       const to = end > range.to ? range.to : end;
-      out.push({ key: d, label: shortDate(from), title: `Week of ${shortDate(from)}`, from, to });
+      out.push({ key: d, label: shortDate(from), title: t("Week of {date}", { date: shortDate(from) }), from, to });
       d = addDays(d, 7);
     }
   } else {

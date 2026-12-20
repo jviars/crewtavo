@@ -7,6 +7,7 @@
  * Stall rows save clicking every stall: a line drawn along the front of a row of stalls counts one
  * stall per STALL_WIDTH_FT and the painted lines between them, STALL_LINE_FT each.
  */
+import { msg } from "./i18n";
 import type { Section } from "./geo";
 import { lawnItem } from "./lawn";
 
@@ -25,7 +26,7 @@ export interface PavingItem {
   hint: string;
 }
 
-export const PAVING_GROUPS = ["Pavement", "Sealcoat and repair", "Striping", "Curb and site"] as const;
+export const PAVING_GROUPS = [msg("Pavement"), msg("Sealcoat and repair"), msg("Striping"), msg("Curb and site")] as const;
 export type PavingGroup = (typeof PAVING_GROUPS)[number];
 
 /** Standard stall: 9 ft wide, with an 18 ft line between neighbors. */
@@ -33,29 +34,29 @@ export const STALL_WIDTH_FT = 9;
 export const STALL_LINE_FT = 18;
 
 export const PAVING_ITEMS: readonly PavingItem[] = [
-  { id: "asphalt", name: "Asphalt", group: "Pavement", geometry: "area", color: "#3b82f6", hint: "Outline the asphalt. Cut out islands and buildings." },
-  { id: "concrete", name: "Concrete", group: "Pavement", geometry: "area", color: "#f472b6", hint: "Sidewalks, pads and aprons." },
-  { id: "gravel", name: "Gravel", group: "Pavement", geometry: "area", color: "#d97706", hint: "Gravel or stone surfaces." },
-  { id: "sealcoat", name: "Sealcoat area", group: "Sealcoat and repair", geometry: "area", color: "#8b5cf6", hint: "Only when part of the asphalt gets sealed; otherwise all of it does." },
-  { id: "patch", name: "Patch", group: "Sealcoat and repair", geometry: "area", color: "#f97316", hint: "Potholes and failed spots to cut out and patch." },
-  { id: "overlay", name: "Mill and overlay", group: "Sealcoat and repair", geometry: "area", color: "#14b8a6", hint: "Areas to mill and pave over." },
-  { id: "crack", name: "Crack seal", group: "Sealcoat and repair", geometry: "line", color: "#fb923c", hint: "Trace the cracks to fill." },
-  { id: "stall_row", name: "Stall row", group: "Striping", geometry: "line", color: "#ffffff", hint: `Draw along the front of a row: one stall every ${STALL_WIDTH_FT} ft, with its ${STALL_LINE_FT} ft lines.` },
-  { id: "stall", name: "Stall", group: "Striping", geometry: "count", color: "#e2e8f0", hint: "Tap single stalls that aren't in a row." },
-  { id: "ada_stall", name: "ADA stall", group: "Striping", geometry: "count", color: "#60a5fa", hint: "Tap each accessible stall." },
-  { id: "stripe_white", name: "White line", group: "Striping", geometry: "line", color: "#f8fafc", hint: "Lane lines and other white striping." },
-  { id: "stripe_yellow", name: "Yellow line", group: "Striping", geometry: "line", color: "#facc15", hint: "Yellow striping and curb paint." },
-  { id: "stripe_blue", name: "Blue line", group: "Striping", geometry: "line", color: "#2563eb", hint: "ADA aisle and access striping." },
-  { id: "stripe_red", name: "Red line", group: "Striping", geometry: "line", color: "#dc2626", hint: "Fire lanes." },
-  { id: "crosswalk", name: "Crosswalk", group: "Striping", geometry: "line", color: "#5eead4", hint: "Draw across the crosswalk: its length." },
-  { id: "stop_bar", name: "Stop bar", group: "Striping", geometry: "line", color: "#fca5a5", hint: "Draw along each stop bar." },
-  { id: "arrow", name: "Arrow", group: "Striping", geometry: "count", color: "#fde047", hint: "Tap each arrow." },
-  { id: "symbol", name: "Stencil or symbol", group: "Striping", geometry: "count", color: "#c084fc", hint: "ADA symbols, FIRE LANE, STOP and other stencils." },
-  { id: "curb", name: "Curb", group: "Curb and site", geometry: "line", color: "#a3e635", hint: "Curb and gutter, along its face." },
-  { id: "wheel_stop", name: "Wheel stop", group: "Curb and site", geometry: "count", color: "#f59e0b", hint: "Tap each wheel stop." },
-  { id: "bollard", name: "Bollard", group: "Curb and site", geometry: "count", color: "#eab308", hint: "Tap each bollard." },
-  { id: "speed_bump", name: "Speed bump", group: "Curb and site", geometry: "count", color: "#fb7185", hint: "Tap each speed bump." },
-  { id: "drain", name: "Drain", group: "Curb and site", geometry: "count", color: "#22d3ee", hint: "Catch basins and drains." },
+  { id: "asphalt", name: msg("Asphalt"), group: msg("Pavement"), geometry: "area", color: "#3b82f6", hint: msg("Outline the asphalt. Cut out islands and buildings.") },
+  { id: "concrete", name: msg("Concrete"), group: msg("Pavement"), geometry: "area", color: "#f472b6", hint: msg("Sidewalks, pads and aprons.") },
+  { id: "gravel", name: msg("Gravel"), group: msg("Pavement"), geometry: "area", color: "#d97706", hint: msg("Gravel or stone surfaces.") },
+  { id: "sealcoat", name: msg("Sealcoat area"), group: msg("Sealcoat and repair"), geometry: "area", color: "#8b5cf6", hint: msg("Only when part of the asphalt gets sealed; otherwise all of it does.") },
+  { id: "patch", name: msg("Patch"), group: msg("Sealcoat and repair"), geometry: "area", color: "#f97316", hint: msg("Potholes and failed spots to cut out and patch.") },
+  { id: "overlay", name: msg("Mill and overlay"), group: msg("Sealcoat and repair"), geometry: "area", color: "#14b8a6", hint: msg("Areas to mill and pave over.") },
+  { id: "crack", name: msg("Crack seal"), group: msg("Sealcoat and repair"), geometry: "line", color: "#fb923c", hint: msg("Trace the cracks to fill.") },
+  { id: "stall_row", name: msg("Stall row"), group: msg("Striping"), geometry: "line", color: "#ffffff", hint: msg("Draw along the front of a row: one stall every 9 ft, with its 18 ft lines.") },
+  { id: "stall", name: msg("Stall"), group: msg("Striping"), geometry: "count", color: "#e2e8f0", hint: msg("Tap single stalls that aren't in a row.") },
+  { id: "ada_stall", name: msg("ADA stall"), group: msg("Striping"), geometry: "count", color: "#60a5fa", hint: msg("Tap each accessible stall.") },
+  { id: "stripe_white", name: msg("White line"), group: msg("Striping"), geometry: "line", color: "#f8fafc", hint: msg("Lane lines and other white striping.") },
+  { id: "stripe_yellow", name: msg("Yellow line"), group: msg("Striping"), geometry: "line", color: "#facc15", hint: msg("Yellow striping and curb paint.") },
+  { id: "stripe_blue", name: msg("Blue line"), group: msg("Striping"), geometry: "line", color: "#2563eb", hint: msg("ADA aisle and access striping.") },
+  { id: "stripe_red", name: msg("Red line"), group: msg("Striping"), geometry: "line", color: "#dc2626", hint: msg("Fire lanes.") },
+  { id: "crosswalk", name: msg("Crosswalk"), group: msg("Striping"), geometry: "line", color: "#5eead4", hint: msg("Draw across the crosswalk: its length.") },
+  { id: "stop_bar", name: msg("Stop bar"), group: msg("Striping"), geometry: "line", color: "#fca5a5", hint: msg("Draw along each stop bar.") },
+  { id: "arrow", name: msg("Arrow"), group: msg("Striping"), geometry: "count", color: "#fde047", hint: msg("Tap each arrow.") },
+  { id: "symbol", name: msg("Stencil or symbol"), group: msg("Striping"), geometry: "count", color: "#c084fc", hint: msg("ADA symbols, FIRE LANE, STOP and other stencils.") },
+  { id: "curb", name: msg("Curb"), group: msg("Curb and site"), geometry: "line", color: "#a3e635", hint: msg("Curb and gutter, along its face.") },
+  { id: "wheel_stop", name: msg("Wheel stop"), group: msg("Curb and site"), geometry: "count", color: "#f59e0b", hint: msg("Tap each wheel stop.") },
+  { id: "bollard", name: msg("Bollard"), group: msg("Curb and site"), geometry: "count", color: "#eab308", hint: msg("Tap each bollard.") },
+  { id: "speed_bump", name: msg("Speed bump"), group: msg("Curb and site"), geometry: "count", color: "#fb7185", hint: msg("Tap each speed bump.") },
+  { id: "drain", name: msg("Drain"), group: msg("Curb and site"), geometry: "count", color: "#22d3ee", hint: msg("Catch basins and drains.") },
 ];
 
 const BY_ID = new Map(PAVING_ITEMS.map((item) => [item.id, item]));
@@ -83,30 +84,30 @@ export const stallRowStripeFt = (lengthFt: number) => {
  * assistants. Square feet are after cutouts; lines are feet along the map.
  */
 export const PAVING_VARIABLES = {
-  asphalt_sqft: "Asphalt, sq ft (every area, when a drawing marks none as an item)",
-  asphalt_sqyd: "Asphalt, sq yd",
-  concrete_sqft: "Concrete, sq ft",
-  gravel_sqft: "Gravel, sq ft",
-  sealcoat_sqft: "Sealcoat areas, sq ft (all the asphalt when none are drawn)",
-  patch_sqft: "Patch areas, sq ft",
-  overlay_sqft: "Mill and overlay areas, sq ft",
-  crack_ft: "Crack seal, ft",
-  curb_ft: "Curb, ft",
-  stripe_ft: "All painted lines, ft (white, yellow, blue and red lines, and the lines in stall rows)",
-  stripe_white_ft: "White lines, ft, with stall rows",
-  stripe_yellow_ft: "Yellow lines, ft",
-  stripe_blue_ft: "Blue lines, ft",
-  stripe_red_ft: "Red lines, ft",
-  crosswalk_ft: "Crosswalks, ft",
-  stop_bar_ft: "Stop bars, ft",
-  stalls: "Stalls, ADA stalls included (single stalls and stall rows)",
-  ada_stalls: "ADA stalls",
-  arrows: "Arrows",
-  symbols: "Stencils and symbols",
-  wheel_stops: "Wheel stops",
-  bollards: "Bollards",
-  speed_bumps: "Speed bumps",
-  drains: "Drains",
+  asphalt_sqft: msg("Asphalt, sq ft (every area, when a drawing marks none as an item)"),
+  asphalt_sqyd: msg("Asphalt, sq yd"),
+  concrete_sqft: msg("Concrete, sq ft"),
+  gravel_sqft: msg("Gravel, sq ft"),
+  sealcoat_sqft: msg("Sealcoat areas, sq ft (all the asphalt when none are drawn)"),
+  patch_sqft: msg("Patch areas, sq ft"),
+  overlay_sqft: msg("Mill and overlay areas, sq ft"),
+  crack_ft: msg("Crack seal, ft"),
+  curb_ft: msg("Curb, ft"),
+  stripe_ft: msg("All painted lines, ft (white, yellow, blue and red lines, and the lines in stall rows)"),
+  stripe_white_ft: msg("White lines, ft, with stall rows"),
+  stripe_yellow_ft: msg("Yellow lines, ft"),
+  stripe_blue_ft: msg("Blue lines, ft"),
+  stripe_red_ft: msg("Red lines, ft"),
+  crosswalk_ft: msg("Crosswalks, ft"),
+  stop_bar_ft: msg("Stop bars, ft"),
+  stalls: msg("Stalls, ADA stalls included (single stalls and stall rows)"),
+  ada_stalls: msg("ADA stalls"),
+  arrows: msg("Arrows"),
+  symbols: msg("Stencils and symbols"),
+  wheel_stops: msg("Wheel stops"),
+  bollards: msg("Bollards"),
+  speed_bumps: msg("Speed bumps"),
+  drains: msg("Drains"),
 } as const;
 export type PavingVariable = keyof typeof PAVING_VARIABLES;
 export const PAVING_VARIABLE_NAMES = Object.keys(PAVING_VARIABLES) as PavingVariable[];
@@ -175,6 +176,58 @@ export function itemTotal(sections: readonly Section[], id: string): { value: nu
 export const isPavingTakeoff = (sections: readonly Pick<Section, "item">[]) => sections.some((s) => pavingItem(s.item));
 
 // ---------------------------------------------------------------------------------------------
+// The paving calculator's Spanish starter content
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The standard calculator setup written in Spanish, and the fixed words its scope sentence is built
+ * with. This is starter business data (like presetsEs.ts), not screen copy, so it is written out
+ * here rather than read from the catalog; es/lines.ts uses the same table for canonical English
+ * scopes saved before the calculator had Spanish.
+ */
+export const PAVING_CALCULATOR_ES = {
+  words: { paving: "Pavimentación", takeoff: "Medición de pavimento", item: "Artículo", other: "Otro", materials: "Materiales", job: "Trabajo" },
+  items: {
+    "Top coat asphalt": "Asfalto de capa de rodadura",
+    "Intermediate asphalt": "Asfalto intermedio",
+    "Base asphalt": "Asfalto de base",
+    "Crusher run base stone (21A)": "Base de piedra triturada (21A)",
+    "Chip stone, 3/8 inch (#8), top layer": "Gravilla de 3/8 de pulgada (#8), capa superior",
+    "Chip stone, 3/4 inch (#68), prime coat": "Gravilla de 3/4 de pulgada (#68), primera capa",
+    "Liquid asphalt emulsion (CRS-2)": "Emulsión asfáltica líquida (CRS-2)",
+    Milling: "Fresado",
+    Fabric: "Geotela",
+    "Saw cutting": "Corte con sierra",
+    "Full crew": "Cuadrilla completa",
+    "Half crew": "Media cuadrilla",
+    "Truck hire": "Camión contratado",
+    Trucking: "Acarreo",
+    Mobilization: "Movilización",
+  },
+  sections: {
+    Asphalt: "Asfalto",
+    "Stone and tar": "Piedra y brea",
+    "Milling and prep": "Fresado y preparación",
+    "Crew and trucks": "Cuadrilla y camiones",
+  },
+  choices: {
+    "Tack coat": "Capa de adherencia",
+    "Over existing tar": "Sobre asfalto existente",
+    "New tar": "Asfalto nuevo",
+  },
+  jobs: {
+    "Mill and overlay": "Fresado y sobrecapa",
+    "New asphalt paving": "Pavimento asfáltico nuevo",
+    "Tar and chip": "Riego asfáltico con grava",
+    Gravel: "Grava",
+  },
+  units: { ton: ["tonelada", "toneladas"], gal: ["galón", "galones"], ft: ["pie", "pies"], ea: ["", ""] },
+  scopeDepth: (value: string) => `, ${value} pulg de espesor`,
+  scopeLead: (sqft: string, sqyd: string) => `${sqft} pies² (${sqyd} yardas²)`,
+  titleAt: (job: string, street: string) => `${job} en ${street}`,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
 // Kinds of work on a job priced with the paving calculator
 // ---------------------------------------------------------------------------------------------
 
@@ -186,18 +239,27 @@ export const isPavingTakeoff = (sections: readonly Pick<Section, "item">[]) => s
  * be for a kind. The database knows the same list (private.paving_work_label).
  */
 export const PAVING_WORK = {
-  asphalt: "Hot-mix asphalt",
-  tar_chip: "Tar and chip",
-  sealcoat: "Sealcoat",
-  striping: "Striping",
-  stone: "Stone base and gravel",
-  milling: "Milling",
+  // i18n-ignore: canonical weather-rule identity, translated where shown
+  asphalt: msg("Hot-mix asphalt"),
+  tar_chip: msg("Tar and chip"),
+  sealcoat: msg("Sealcoat"),
+  striping: msg("Striping"),
+  stone: msg("Stone base and gravel"),
+  milling: msg("Milling"),
 } as const;
 export type PavingWork = keyof typeof PAVING_WORK;
 export const PAVING_WORK_IDS = Object.keys(PAVING_WORK) as PavingWork[];
 export const isPavingWork = (value: unknown): value is PavingWork => typeof value === "string" && Object.hasOwn(PAVING_WORK, value);
 /** What a weather rule for a kind of calculator work is called: "Hot-mix asphalt (paving calculator)". */
-export const pavingWorkLabel = (work: PavingWork) => `${PAVING_WORK[work]} (paving calculator)`;
+const PAVING_WORK_LABELS = {
+  asphalt: msg("Hot-mix asphalt (paving calculator)"),
+  tar_chip: msg("Tar and chip (paving calculator)"),
+  sealcoat: msg("Sealcoat (paving calculator)"),
+  striping: msg("Striping (paving calculator)"),
+  stone: msg("Stone base and gravel (paving calculator)"),
+  milling: msg("Milling (paving calculator)"),
+} as const;
+export const pavingWorkLabel = (work: PavingWork) => PAVING_WORK_LABELS[work];
 
 /**
  * One of the calculator's items on a quote or job line, as the line keeps it (`parts`): how much of

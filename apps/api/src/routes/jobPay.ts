@@ -107,8 +107,8 @@ const rangeOf = (c: Context<AppEnv>) => {
 };
 
 // Each sub's total for a calendar year, and who needs a 1099.
-jobPay.get("/subs/1099", requireUser, subsOffice, async (c) => c.json(await subYearTotals(scope(c), yearOf(c))));
-jobPay.get("/subs/1099/csv", requireUser, subsOffice, async (c) => c.json(await subYearTotalsCsv(scope(c), yearOf(c))));
+jobPay.get("/subs/1099", requireUser, subsOffice, async (c) => c.json(await subYearTotals(scope(c), yearOf(c), c.var.locale)));
+jobPay.get("/subs/1099/csv", requireUser, subsOffice, async (c) => c.json(await subYearTotalsCsv(scope(c), yearOf(c), c.var.locale)));
 
 // The workers' comp audit for a stretch of dates (usually the policy year).
 jobPay.get("/subs/workers-comp", requireUser, subsOffice, async (c) => {

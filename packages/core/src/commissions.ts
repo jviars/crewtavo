@@ -5,31 +5,32 @@
  * these are its words, the rule for which rate applies (as the database picks it), and a person's
  * statement for a period with its download. docs/commissions.md says it for the business.
  */
+import { english, msg, t } from "./i18n";
 import type { Role } from "./roles";
 
 export const COMMISSION_BASES = [
-  { key: "sold", label: "Sold work", hint: "Quotes won, credited to the salesperson on the quote (else whoever made it)." },
-  { key: "paid", label: "Paid work", hint: "Invoice payments, split among the people on the visits they paid for. Money paid before a visit is finished, like a deposit, is earned when the first one is." },
+  { key: "sold", label: msg("Sold work"), hint: msg("Quotes won, credited to the salesperson on the quote (else whoever made it).") },
+  { key: "paid", label: msg("Paid work"), hint: msg("Invoice payments, split among the people on the visits they paid for. Money paid before a visit is finished, like a deposit, is earned when the first one is.") },
 ] as const;
 export type CommissionBasis = (typeof COMMISSION_BASES)[number]["key"];
 export const commissionBasisLabel = (basis: string) => COMMISSION_BASES.find((b) => b.key === basis)?.label ?? basis;
 
 /** When commission on sold work is earned (commission_settings.sold_earned). */
 export const SOLD_EARNED = [
-  { key: "sold", label: "When the quote is won", hint: "On its value before tax, on the day it's approved." },
-  { key: "paid", label: "As the client pays", hint: "On each payment for the work, before tax and tips. Nothing is earned on what's never paid." },
+  { key: "sold", label: msg("When the quote is won"), hint: msg("On its value before tax, on the day it's approved.") },
+  { key: "paid", label: msg("As the client pays"), hint: msg("On each payment for the work, before tax and tips. Nothing is earned on what's never paid.") },
 ] as const;
 export type SoldEarned = (typeof SOLD_EARNED)[number]["key"];
 
 /** What each entry in the ledger is (commission_entries.event). */
 export const COMMISSION_EVENTS: Record<string, string> = {
-  sold: "Quote won",
-  unsold: "Quote reopened",
-  paid: "Payment",
-  refund: "Refund",
-  payment_removed: "Payment changed or removed",
-  written_off: "Written off",
-  write_off_undone: "Write-off undone or paid",
+  sold: msg("Quote won"),
+  unsold: msg("Quote reopened"),
+  paid: msg("Payment"),
+  refund: msg("Refund", "event"),
+  payment_removed: msg("Payment changed or removed"),
+  written_off: msg("Written off"),
+  write_off_undone: msg("Write-off undone or paid"),
 };
 export const commissionEventLabel = (event: string) => COMMISSION_EVENTS[event] ?? event;
 
@@ -72,8 +73,14 @@ export function ratesText(rules: readonly CommissionRule[], person: { user_id: s
       .map((c) => ({ c, rule: commissionRuleFor(rules, person, basis, c) }))
       .filter((x) => x.rule && x.rule.category && Number(x.rule.percent) !== Number(general?.percent ?? -1));
     if (!general && !categories.length) continue;
-    const head = general ? `${percentText(general.percent)} of ${basis === "sold" ? "sold" : "paid"} work` : `${basis === "sold" ? "Sold" : "Paid"} work`;
-    parts.push([head, ...categories.map((x) => `${percentText(x.rule!.percent)} on ${x.rule!.category!.trim()}`)].join(", "));
+    const head = general
+      ? basis === "sold"
+        ? t("{percent} of sold work", { percent: percentText(general.percent) })
+        : t("{percent} of paid work", { percent: percentText(general.percent) })
+      : basis === "sold"
+        ? t("Sold work")
+        : t("Paid work");
+    parts.push([head, ...categories.map((x) => t("{percent} on {category}", { percent: percentText(x.rule!.percent), category: x.rule!.category!.trim() }))].join(", "));
   }
   return parts.join(" · ");
 }
@@ -118,20 +125,29 @@ export function commissionStatement(entries: readonly CommissionEntry[]) {
   };
 }
 
-/** "2/3 of" for a share that isn't the whole. */
-export function shareText(share: number | string): string {
+/** "2/3" or "43.8%" for a share that isn't the whole, "" when it is. */
+function shareFraction(share: number | string): string {
   const n = Number(share);
   if (!(n > 0) || n >= 1) return "";
   for (let d = 2; d <= 12; d++) {
     const top = Math.round(n * d);
-    if (top > 0 && Math.abs(top / d - n) < 0.000_01) return `${top}/${d} of`;
+    if (top > 0 && Math.abs(top / d - n) < 0.000_01) return `${top}/${d}`;
   }
-  return `${Math.round(n * 1000) / 10}% of`;
+  return `${Math.round(n * 1000) / 10}%`;
+}
+
+/** "2/3 of" for a share that isn't the whole. */
+export function shareText(share: number | string): string {
+  const fraction = shareFraction(share);
+  return fraction ? `${fraction} of` : "";
 }
 
 /** How an entry was worked out: "10% of 2/3 of $200.00". */
 export function entryMath(e: Pick<CommissionEntry, "base" | "share" | "percent">, money: (n: number) => string): string {
-  return [percentText(e.percent), "of", shareText(e.share), money(Number(e.base))].filter(Boolean).join(" ");
+  const share = shareFraction(e.share);
+  const base = money(Number(e.base));
+  const percent = percentText(e.percent);
+  return share ? t("{percent} of {share} of {base}", { percent, share, base }) : t("{percent} of {base}", { percent, base });
 }
 
 // RFC 4180, with a leading = + - @ (or tab or CR) quoted out so a spreadsheet doesn't run it as a
@@ -147,7 +163,7 @@ const cell = (value: unknown) => {
 export function commissionStatementCsv(statement: ReturnType<typeof commissionStatement>, person: string): string {
   const header = ["Person", "Date", "For", "What", "Kind", "Category", "Of", "Share", "Rate", "Commission"];
   const rows = statement.lines.map((l) => [
-    person, l.earned_on, l.label, commissionEventLabel(l.event), commissionBasisLabel(l.basis), l.category ?? "", l.base.toFixed(2), Number(l.share.toFixed(6)), Number(l.percent.toFixed(3)), l.amount.toFixed(2),
+    person, l.earned_on, l.label, english(commissionEventLabel(l.event)), english(commissionBasisLabel(l.basis)), l.category ?? "", l.base.toFixed(2), Number(l.share.toFixed(6)), Number(l.percent.toFixed(3)), l.amount.toFixed(2),
   ]);
   rows.push([person, "", "Total", "", "", "", "", "", "", statement.total.toFixed(2)]);
   return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");

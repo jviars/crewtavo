@@ -10,6 +10,8 @@
  * initials) is checked and kept the same way as online, by services/contracts.ts.
  */
 import { pickTemplate } from "@crewtavo/core/documents";
+import { isLocale, msg, translator } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { countsOn } from "@crewtavo/core/money";
 import { z } from "zod";
 import type { Env } from "../env";
@@ -80,7 +82,7 @@ const COPY_DAYS = 365;
 const CHANGED = "The option or the price changed. Check it again.";
 
 const QUOTE_FIELDS =
-  "id, number, status, title, client_id, template_id, salesperson_id, option_id, section_ids, roof_package_id, sent_at, created_at, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, approval, promo:promo_codes(kind, value), client:clients(display_name, email, phone, billing_address), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected)";
+  "id, number, status, title, client_id, template_id, salesperson_id, option_id, section_ids, roof_package_id, sent_at, created_at, subtotal, discount_amount, tax_rate, tax_amount, total, deposit_amount, approval, promo:promo_codes(kind, value), client:clients(display_name, email, phone, billing_address, locale), property:properties(line1, city, region, postal_code), lines:quote_line_items(id, option_id, quantity, unit_price, taxable, optional, selected)";
 
 // ---------------------------------------------------------------------------------------------
 // Saved signatures
@@ -140,8 +142,9 @@ async function signerName(s: SigningScope): Promise<string> {
 /** Why a quote that isn't open can't be signed, in words. */
 function notOpen(status: string): HttpError {
   if (SIGNED.includes(status)) return new HttpError(409, "This estimate was already signed.");
-  const word = status === "lost" ? "marked lost" : status === "archived" ? "archived" : status;
-  return new HttpError(409, `This estimate is ${word}, so it can't be signed. Reopen it as a draft first.`);
+  if (status === "lost") return new HttpError(409, msg("This estimate is marked lost, so it can't be signed. Reopen it as a draft first."));
+  if (status === "archived") return new HttpError(409, msg("This estimate is archived, so it can't be signed. Reopen it as a draft first."));
+  return new HttpError(409, `This estimate is ${status}, so it can't be signed. Reopen it as a draft first.`);
 }
 
 /**
@@ -270,13 +273,19 @@ export async function sendSignedCopy(s: SigningScope, id: string, body: CopyBody
  * the copy kept on their timeline none (`links.kept`, lib/links KEPT_LINK).
  */
 async function deliverCopy(s: SigningScope, quote: Quote, company: Company, links: { own: string; office: string; kept: string }, body: CopyBody): Promise<{ sent: boolean; reason?: string }> {
-  const client = quote.client as { display_name: string; email: string | null; phone: string | null } | null;
+  installSpanish();
+  const client = quote.client as { display_name: string; email: string | null; phone: string | null; locale?: string | null } | null;
+  // What the client receives is in their own language first, then the business's; English while
+  // nobody may choose one. The reason returned to the office stays in canonical English, as the
+  // estimate send's reasons do, and the screen showing it translates it for whoever is looking.
+  const businessLocale = (company.settings as Record<string, unknown> | null)?.locale;
+  const t = translator(isLocale(client?.locale) ? client!.locale : isLocale(businessLocale) ? businessLocale : null);
   const who = client?.display_name || "this client";
-  const intro = `Here's your signed estimate from ${company.name}. You can view, print or save it any time:`;
-  const email = (link: string) => `Hi ${firstName(client?.display_name)},\n\n${intro}\n\n${link}\n\nThanks,\n${company.name}`;
-  const sms = (link: string) => `${company.name}: Here's your signed estimate. You can view, print or save it any time: ${link}`;
+  const intro = t("Here's your signed estimate from {company}. You can view, print or save it any time:", { company: company.name });
+  const email = (link: string) => `${t("Hi {name},", { name: firstName(client?.display_name) })}\n\n${intro}\n\n${link}\n\n${t("Thanks,")}\n${company.name}`;
+  const sms = (link: string) => t("{company}: Here's your signed estimate. You can view, print or save it any time: {link}", { company: company.name, link });
   const linkFor = (channel: "email" | "sms", to: string) => (sentToClient(channel, to, client) ? links.own : links.office);
-  const subject = `Your signed estimate from ${company.name}`;
+  const subject = t("Your signed estimate from {company}", { company: company.name });
   let result: { sent: boolean; reason?: string; id?: string };
   try {
     if (body.channel === "email") {
@@ -287,7 +296,7 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
       const text = email(linkFor("email", to));
       result = await sendEmail(
         s.env,
-        { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer }), replyTo: company.email ?? undefined, fromName: company.name },
+        { to, subject, ...renderEmail({ companyName: company.name, logo: logoImage(s.baseUrl, s.companyId, company.settings), text, footer, locale: t.locale }), replyTo: company.email ?? undefined, fromName: company.name },
         s.companyId,
       );
     } else {
@@ -299,7 +308,7 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
       if (texted && textsOffTo(texted, to)) return { sent: false, reason: textsOffRefusal(who) };
       // Nor to any other number that texted STOP.
       if (await numberStopped(adminClient(s.env), s.companyId, to)) return { sent: false, reason: numberStoppedRefusal(to) };
-      result = await textWithStopLine(adminClient(s.env), s.companyId, to, sms(linkFor("sms", to)), (text) => sendSms(s.env, { to, body: text, company: s.companyId, kept: true }));
+      result = await textWithStopLine(adminClient(s.env), s.companyId, to, sms(linkFor("sms", to)), (text) => sendSms(s.env, { to, body: text, company: s.companyId, kept: true }), { stopLine: t("Reply STOP to opt out.") });
       if (texted) await noteRefusedText(adminClient(s.env), texted, to, result, s.companyId);
     }
   } catch (error) {
@@ -312,7 +321,7 @@ async function deliverCopy(s: SigningScope, quote: Quote, company: Company, link
       company_id: s.companyId,
       client_id: quote.client_id,
       channel: body.channel,
-      subject: body.channel === "email" ? subject : `Signed estimate #${quote.number}`,
+      subject: body.channel === "email" ? subject : t("Signed estimate #{number}", { number: quote.number }),
       // A quote's timeline is read by estimators too: its copy leaves the money out of the Client Hub home (lib/links clientLinks).
       body: body.channel === "email" ? email(links.kept) : sms(links.kept),
       related_type: "quote",

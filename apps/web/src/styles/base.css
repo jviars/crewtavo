@@ -11,6 +11,26 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font); font-size: var(--fs-14); line-height: 1.45; }
 body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/*
+ * A touch screen (a phone, a tablet, a phone turned sideways) or a narrow window: what's typed is 16px
+ * or larger, wherever the field is. Safari zooms the page in on a field whose words are smaller when
+ * it's tapped, and leaves it zoomed. 1em is what the field would inherit, so one in a larger title
+ * keeps its size. Weighted to beat a screen's own smaller size (.input-sm, a table's 15px select); a
+ * field bigger on purpose says so with more (a roofing visit's price) or is left out here (the code
+ * boxes, and a guide's title in its editor, .own-size: far above 16px, and set by its own screen).
+ */
+@media (pointer: coarse), (max-width: 900px) {
+  :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="button"], [type="submit"], [type="reset"], [type="image"], .code-slot), select, textarea:not(.own-size)) { font-size: max(16px, 1em); }
+}
+/*
+ * iPhone and iPad Safari draw a date or time field's padding and border outside its width whatever
+ * box-sizing says, so a full-width one sticks out of its form by 22px and the dialog scrolls sideways.
+ * Without Safari's own look it measures like any field, looks the same, and still opens the date or
+ * time picker. (-webkit-touch-callout is Safari's on iPhone and iPad only.)
+ */
+@supports (-webkit-touch-callout: none) {
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]) { -webkit-appearance: none; appearance: none; }
+}
 button { cursor: pointer; }
 a { color: var(--green); text-decoration: none; transition: color var(--dur-fast); }
 a:hover { color: var(--green-dark); }

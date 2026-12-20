@@ -3,12 +3,13 @@
  * tile, their paperwork as dots with the problem in words, what's owed grouped by sub, what was paid
  * this year by sub and by month, the offers waiting and how many were taken, the average job, and
  * the reminder line. Days are the company's (todayIn, dateIn). No React or Supabase here, so it's
- * tested on its own (test/subFigures.test.ts). Office screens: plain English, no t().
+ * tested on its own (test/subFigures.test.ts).
  */
 import { isChangeOffer } from "@crewtavo/core/subOffers";
 import { currencySymbol, dateIn, dateLocale } from "@/lib/format";
 import { ranOut } from "./offers";
 import type { PaperworkRow } from "./paperwork";
+import { msg, t } from "@/lib/i18n";
 
 // ---------------------------------------------------------------------------------------------
 // Names and tiles
@@ -39,8 +40,8 @@ export function names(list: readonly string[]): string {
   const unique = [...new Set(list)];
   if (unique.length === 1) return shortName(unique[0]!);
   const short = unique.map(firstWord);
-  if (short.length === 2) return `${short[0]} and ${short[1]}`;
-  return `${short.slice(0, 2).join(", ")} and ${short.length - 2} more`;
+  if (short.length === 2) return t("{first} and {second}", { first: short[0]!, second: short[1]! });
+  return t("{first} and {count} more", { first: short.slice(0, 2).join(", "), count: short.length - 2 });
 }
 
 /** Muted tile colors that carry white letters in either theme. */
@@ -94,9 +95,9 @@ export function answerDay(respondBy: string, timeZone: string, today: string): s
 export type PaperTone = "ok" | "soon" | "bad" | "check";
 
 /** The dot's words in the list's narrow column. */
-export const PAPER_SHORT: Record<string, string> = { w9: "W-9", liability: "Liability", workers_comp: "Comp" };
+export const PAPER_SHORT: Record<string, string> = { w9: "W-9", liability: msg("Liability", "paperwork"), workers_comp: msg("Comp", "paperwork") };
 /** The paper's name on the sub's page. */
-export const PAPER_LONG: Record<string, string> = { w9: "W-9", liability: "Liability insurance", workers_comp: "Workers’ comp" };
+export const PAPER_LONG: Record<string, string> = { w9: "W-9", liability: msg("Liability insurance"), workers_comp: msg("Workers’ comp") };
 
 /** The same order paperworkChip() reads them in: missing, sent and waiting, run out, not checked, running out, fine. */
 export function paperTone(r: Pick<PaperworkRow, "state" | "verified" | "waiting">): PaperTone {
@@ -113,20 +114,27 @@ const RANK: Record<PaperTone, number> = { bad: 0, check: 1, soon: 2, ok: 3 };
 /** "Comp runs out Dec 31, in 19 days", "Liability ran out Dec 2", "No W-9: get it before you pay them". */
 export function paperProblem(r: Pick<PaperworkRow, "requirement" | "state" | "verified" | "waiting" | "expires_on" | "days_left">, today: string): string | null {
   const tone = paperTone(r);
-  const name = PAPER_SHORT[r.requirement ?? ""] ?? "Paperwork";
+  const name = t(PAPER_SHORT[r.requirement ?? ""] ?? msg("Paperwork"));
   switch (tone) {
     case "ok":
       return null;
     case "bad":
-      if (r.state === "expired") return r.expires_on ? `${name} ran out ${dayWords(r.expires_on, today)}` : `${name} ran out`;
-      return r.requirement === "w9" ? "No W-9: get it before you pay them" : r.requirement === "liability" ? "No liability insurance on file" : "No workers’ comp on file";
+      if (r.state === "expired") return r.expires_on ? t("{name} ran out {when}", { name, when: dayWords(r.expires_on, today) }) : t("{name} ran out", { name });
+      return r.requirement === "w9" ? t("No W-9: get it before you pay them") : r.requirement === "liability" ? t("No liability insurance on file") : t("No workers’ comp on file");
     case "check":
-      return r.waiting ? `New ${name === "Comp" ? "comp" : name === "Liability" ? "liability" : name} sent in: check it` : `${name} not checked yet`;
+      if (!r.waiting) return t("{name} not checked yet", { name });
+      return r.requirement === "liability"
+        ? t("New liability sent in: check it")
+        : r.requirement === "workers_comp"
+          ? t("New comp sent in: check it")
+          : t("New {name} sent in: check it", { name });
     case "soon": {
       const days = r.days_left ?? 0;
-      if (days <= 0) return `${name} runs out today`;
-      if (days === 1) return `${name} runs out tomorrow`;
-      return r.expires_on ? `${name} runs out ${dayWords(r.expires_on, today)}, in ${days} days` : `${name} runs out in ${days} days`;
+      if (days <= 0) return t("{name} runs out today", { name });
+      if (days === 1) return t("{name} runs out tomorrow", { name });
+      return r.expires_on
+        ? t("{name} runs out {when}, in {days} days", { name, when: dayWords(r.expires_on, today), days })
+        : t("{name} runs out in {days} days", { name, days });
     }
   }
 }
@@ -178,8 +186,12 @@ export function chaseCounts(subs: ReadonlyArray<ReadonlyArray<Pick<PaperworkRow,
 
 /** "2 missing or ran out, 2 run out within 30 days", "1 sent in to check", "everything’s on file". */
 export function chaseNote(c: { bad: number; check: number; soon: number }): string {
-  const parts = [c.bad && `${c.bad} missing or ran out`, c.check && `${c.check} sent in to check`, c.soon && `${c.soon} ${c.soon === 1 ? "runs" : "run"} out within 30 days`].filter(Boolean);
-  return parts.length ? parts.join(", ") : "everything’s on file";
+  const parts = [
+    c.bad && t.plural(c.bad, { one: "{count} missing or ran out", other: "{count} missing or ran out" }),
+    c.check && t.plural(c.check, { one: "{count} sent in to check", other: "{count} sent in to check" }),
+    c.soon && t.plural(c.soon, { one: "{count} runs out within 30 days", other: "{count} run out within 30 days" }),
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : t("everything’s on file");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -295,8 +307,13 @@ export function offersTaken(rows: readonly OfferFigure[], year: number, timeZone
 
 /** Under "Offers taken": "turned down 2 in July", "turned down 1, 1 not answered", "took every one". */
 export function offersTakenNote(o: ReturnType<typeof offersTaken>): string {
-  const parts = [o.declined && `turned down ${o.declined}${o.declinedIn != null ? ` in ${monthName(o.declinedIn)}` : ""}`, o.expired && `${o.expired} not answered`].filter(Boolean);
-  return parts.length ? parts.join(", ") : o.answered === 1 ? "took it" : "took every one";
+  const parts = [
+    o.declined && (o.declinedIn != null
+      ? t("turned down {count} in {month}", { count: o.declined, month: monthName(o.declinedIn) })
+      : t("turned down {count}", { count: o.declined })),
+    o.expired && t("{count} not answered", { count: o.expired }),
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : o.answered === 1 ? t("took it") : t("took every one");
 }
 
 /** Offers still waiting for an answer: not run out yet. */
@@ -304,13 +321,13 @@ export const waiting = <T extends OfferFigure>(rows: readonly T[], now: Date = n
 
 /** "Precision and Summit, answer by Monday", "Summit Hauling, no deadline". */
 export function waitingNote(rows: ReadonlyArray<OfferFigure & { sub?: { name: string } | null }>, timeZone: string, today: string): string {
-  if (!rows.length) return "none out now";
+  if (!rows.length) return t("none out now");
   const who = names(rows.map((r) => r.sub?.name ?? "A sub"));
   const due = rows.filter((r) => r.respond_by).map((r) => r.respond_by!).sort();
-  if (!due.length) return `${who}, no deadline`;
+  if (!due.length) return t("{who}, no deadline", { who });
   const days = new Set(due.map((d) => dateIn(d, timeZone)));
   const first = answerDay(due[0]!, timeZone, today);
-  return `${who}, ${days.size === 1 && due.length === rows.length ? "answer by" : "first answer by"} ${first}`;
+  return `${who}, ${days.size === 1 && due.length === rows.length ? t("answer by") : t("first answer by")} ${first}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -320,25 +337,25 @@ export function waitingNote(rows: ReadonlyArray<OfferFigure & { sub?: { name: st
 /** The pill in a sub's list of jobs. Tones: wait (grey), am (amber), ok (green), info (blue), off (quiet). */
 export function jobPill(p: OfferFigure, now: Date = new Date()): { label: string; tone: "wait" | "am" | "ok" | "info" | "off" } {
   // A new price they didn't answer in time leaves the one they agreed (offers.ts offerChip).
-  if (isChangeOffer(p)) return ranOut(p, now) ? { label: "Agreed", tone: "info" } : { label: "New price waiting", tone: "wait" };
-  if (p.status === "offered") return ranOut(p, now) ? { label: "No answer", tone: "off" } : { label: "Offered", tone: "wait" };
+  if (isChangeOffer(p)) return ranOut(p, now) ? { label: t("Agreed"), tone: "info" } : { label: t("New price waiting"), tone: "wait" };
+  if (p.status === "offered") return ranOut(p, now) ? { label: t("No answer"), tone: "off" } : { label: t("Offered"), tone: "wait" };
   switch (p.status) {
     case "draft":
-      return { label: "Draft", tone: "off" };
+      return { label: t("Draft"), tone: "off" };
     case "accepted":
-      return { label: "Agreed", tone: "info" };
+      return { label: t("Agreed"), tone: "info" };
     case "done":
-      return { label: "Work done", tone: "am" };
+      return { label: t("Work done"), tone: "am" };
     case "paid":
-      return { label: "Paid", tone: "ok" };
+      return { label: t("Paid"), tone: "ok" };
     case "declined":
-      return { label: "Turned down", tone: "off" };
+      return { label: t("Turned down"), tone: "off" };
     case "expired":
-      return { label: "No answer", tone: "off" };
+      return { label: t("No answer"), tone: "off" };
     case "withdrawn":
-      return { label: "Withdrawn", tone: "off" };
+      return { label: t("Withdrawn"), tone: "off" };
     default:
-      return { label: "Cancelled", tone: "off" };
+      return { label: t("Cancelled"), tone: "off" };
   }
 }
 
@@ -368,8 +385,9 @@ export function barMoney(n: number, symbol = currencySymbol()): string {
  * and how this Crewtavo can reach them (an email or a text, as it's set up).
  */
 export function reminderLine(on: boolean, reach: { email: boolean; sms: boolean }): string {
-  if (!on) return "Subs don’t get reminders when their insurance is about to run out. You still do";
-  const how = reach.email && reach.sms ? "an email or text" : reach.sms ? "a text" : reach.email ? "an email" : null;
-  if (!how) return "Reminders to subs are on, but email and texting aren’t set up here yet, so none go out. You still get yours";
-  return `Subs get ${how} 30 days and 7 days before their insurance runs out, and the day it does`;
+  if (!on) return t("Subs don’t get reminders when their insurance is about to run out. You still do");
+  if (!reach.email && !reach.sms) return t("Reminders to subs are on, but email and texting aren’t set up here yet, so none go out. You still get yours");
+  if (reach.email && reach.sms) return t("Subs get an email or text 30 days and 7 days before their insurance runs out, and the day it does");
+  if (reach.sms) return t("Subs get a text 30 days and 7 days before their insurance runs out, and the day it does");
+  return t("Subs get an email 30 days and 7 days before their insurance runs out, and the day it does");
 }

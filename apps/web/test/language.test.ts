@@ -4,15 +4,21 @@
  * the person who then signs in; opening in Spanish never hangs on its file; a language that can't
  * be kept doesn't reload the page for ever; and dates follow the language of the screen.
  */
-import { getLocale, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { getLocale, LOCALES, setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getToasts } from "../src/lib/toast";
 
 const {
-  askedHere, canReloadInto, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, onSpanishScreen, openingLocale,
-  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad,
+  askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, openingLocale,
+  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, startLocale, switchLocale,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
+const { api } = await import("../src/lib/api");
+const { publicFetch } = await import("../src/lib/publicApi");
+
+installSpanish();
 
 /** A device's storage, which a test can fill up (nothing more can be written). */
 function storageOf(store: Map<string, string>, state: { full: boolean }) {
@@ -90,6 +96,51 @@ describe("with no choice of language", () => {
   });
 });
 
+describe("the database's language checks", () => {
+  it("stay in step with LOCALES", () => {
+    const schema = (path: string) => readFileSync(fileURLToPath(new URL(`../../../supabase/schema/${path}`, import.meta.url)), "utf8");
+    const checkedLocales = (table: string, constraint: string) => {
+      const line = schema(`public/tables/${table}.sql`).split("\n").find((row) => row.includes(`CONSTRAINT ${constraint}`));
+      expect(line, `${table}.${constraint}`).toBeTruthy();
+      return [...line!.matchAll(/'([a-z]{2})'::text/g)].map((match) => match[1]);
+    };
+    expect(checkedLocales("profiles", "profiles_locale_check")).toEqual([...LOCALES]);
+    expect(checkedLocales("clients", "clients_locale_check")).toEqual([...LOCALES]);
+    expect(checkedLocales("companies", "companies_locale_check")).toEqual([...LOCALES]);
+  });
+});
+
+describe("the language on API requests", () => {
+  it("goes with them only while people may choose a language", async () => {
+    const sent: Array<Record<string, string> | undefined> = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(init?.headers as Record<string, string> | undefined);
+      return Response.json({ ok: true });
+    });
+    setLocale("es");
+    await api.get("/try");
+    expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
+    setLanguageChoice(false);
+    await api.get("/try");
+    expect(sent[1]?.["X-Crewtavo-Locale"]).toBeUndefined();
+  });
+
+  it("goes with public client requests too, and a fixed server error is Spanish even before the server knows the page's language", async () => {
+    const sent: Array<Record<string, string> | undefined> = [];
+    vi.stubGlobal("fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push(init?.headers as Record<string, string> | undefined);
+      return Response.json({ error: "That code isn't valid. Check the spelling and try again." }, { status: 400 });
+    });
+    setLocale("es");
+    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "Ese código no es válido. Revise la ortografía e intente de nuevo." });
+    expect(sent[0]?.["X-Crewtavo-Locale"]).toBe("es");
+    setLocale("en");
+    setLanguageChoice(false);
+    await expect(publicFetch("/try")).rejects.toMatchObject({ message: "That code isn't valid. Check the spelling and try again." });
+    expect(sent[1]?.["X-Crewtavo-Locale"]).toBeUndefined();
+  });
+});
+
 describe("a shared device", () => {
   it("is English for the next person: Maria's Spanish leaves with her when she signs out", async () => {
     // Maria, who uses Spanish, signed in on the shop tablet: it holds her language, and that My day asked her.
@@ -131,6 +182,15 @@ describe("a shared device", () => {
     expect(openingLocale("es", true, null)).toBe("es");
     expect(openingLocale("es", false, "es")).toBe("es");
     expect(openingLocale(null, true, null)).toBe("en");
+  });
+
+  it("opens a client's page in English until its data says whose language it is, never in a staff member's left on the device", async () => {
+    device.set(SIGNED_IN, "{}");
+    device.set("crewtavo.locale", "es");
+    page.pathname = "/hub/tok";
+    await startLocale();
+    expect(getLocale()).toBe("en");
+    expect(document.documentElement.lang).toBe("en");
   });
 
   it("puts someone who is signed in with no choice of their own back in English, once, when the device still holds another's Spanish", async () => {
@@ -242,14 +302,19 @@ describe("opening the app in Spanish", () => {
   });
 
   it("says so once, with a way to try again, and choosing Español again tries again", async () => {
-    // Signed in as someone who uses Spanish, and the file didn't load: the app is in English.
+    // Signed in as someone who uses Spanish, and its lines didn't download: the app is in English.
+    // A page opening afresh (what's downloaded is kept for the page's life, lib/spanish.ts).
     device.set(SIGNED_IN, "{}");
     device.set("crewtavo.locale", "es");
-    vi.doMock("@crewtavo/core/i18n/es", () => {
-      throw new Error("Failed to fetch dynamically imported module");
-    });
+    vi.resetModules();
+    vi.doMock("virtual:spanish-parts", () => ({ first: () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")), screens: {} }));
+    const opened = { core: await import("@crewtavo/core/i18n"), app: await import("../src/lib/i18n"), toast: await import("../src/lib/toast") };
+    vi.doUnmock("virtual:spanish-parts");
+    const { getLocale, setLanguageChoice } = opened.core;
+    const { spanishDidntLoad, startLocale, switchLocale, tellIfSpanishDidntLoad } = opened.app;
+    const { getToasts } = opened.toast;
+    setLanguageChoice(true);
     await startLocale();
-    vi.doUnmock("@crewtavo/core/i18n/es");
     expect(getLocale()).toBe("en");
     expect(spanishDidntLoad()).toBe(true);
 
@@ -298,85 +363,79 @@ describe("a language the device can't keep", () => {
 });
 
 describe("the language the page says it's in (<html lang>)", () => {
-  it("is Spanish on the crew's screens for someone using Spanish, and English on the office's, which still are", () => {
-    for (const path of ["/field", "/field/visits/v1", "/chat", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok"]) {
+  it("is the person's own on every screen, since every screen has its Spanish", () => {
+    for (const path of ["/", "/field", "/field/visits/v1", "/chat", "/chat/settings", "/assistant", "/kb", "/kb/new", "/kb/insights", "/apps", "/apps/stripe", "/license", "/settings", "/inventory/orders", "/roofing/r1/visit", "/nothing-here"]) {
       expect(screenLang("es", path), path).toBe("es");
       expect(screenLang("en", path), path).toBe("en");
     }
-    for (const path of ["/", "/jobs", "/invoices/i1", "/clients", "/finance", "/chat/settings", "/kb/new", "/marketing", "/roofing/r1/visit"]) expect(screenLang("es", path), path).toBe("en");
-    expect(screenLang("es", "/settings", "?tab=profile")).toBe("es");
-    expect(screenLang("es", "/settings", "?tab=company")).toBe("en");
   });
 
-  it("is Spanish on the sign-in page for someone who picked Spanish there, whatever the address", () => {
-    expect(screenLang("es", "/", "", false)).toBe("es");
-    expect(screenLang("es", "/invoices/i1", "", false)).toBe("es");
-    expect(screenLang("en", "/", "", false)).toBe("en");
-  });
-
-  it("is always English on the pages clients open", () => {
+  it("follows the client on the pages clients open once they can choose a language, and stays English while they can't", () => {
     for (const path of ["/hub/tok", "/book/acme/estimate", "/u/tok", "/refer/tok", "/s/tok"]) {
+      expect(screenLang("es", path), path).toBe("es");
+      expect(screenIntlLocale("es"), path).toBe("es-US");
+      setLanguageChoice(false);
       expect(screenLang("es", path), path).toBe("en");
-      expect(screenLang("es", path, "", false), path).toBe("en");
+      expect(screenIntlLocale("es"), path).toBe("en-US");
+      setLanguageChoice(true);
     }
   });
 
-  it("follows the screen as someone moves between them, and is right as the app opens", async () => {
+  it("is right as the app opens and at every move", async () => {
     setLocale("es");
     showScreenLang("/field");
     expect(document.documentElement.lang).toBe("es");
-    // Into the office: the words are English, and so is what a screen reader is told.
-    showScreenLang("/invoices");
-    expect(document.documentElement.lang).toBe("en");
-    showScreenLang("/timesheets");
+    showScreenLang("/kb/new");
     expect(document.documentElement.lang).toBe("es");
     // Opening straight onto an office screen, signed in with Spanish on the device.
     device.set(SIGNED_IN, "{}");
     device.set("crewtavo.locale", "es");
-    page.pathname = "/jobs";
+    page.pathname = "/kb/new";
     await startLocale();
     expect(getLocale()).toBe("es");
-    expect(document.documentElement.lang).toBe("en");
-    page.pathname = "/field";
-    await startLocale();
     expect(document.documentElement.lang).toBe("es");
   });
 
-  it("is set by the app's shell at every move, and the navigation says it's in Spanish on an English screen", async () => {
+  it("is set by the app's shell at every move, with the navigation marked as the person's language", async () => {
     const { readFileSync } = await import("node:fs");
     const shell = readFileSync(new URL("../src/components/shell/AppShell.tsx", import.meta.url), "utf8");
-    expect(shell).toContain("showScreenLang(location.pathname, location.search);");
-    expect(shell).toContain("}, [location.pathname, location.search]);");
+    expect(shell).toContain("showScreenLang(location.pathname);");
     expect(shell).toContain('const shellLang = getLocale() === "es" ? "es" : undefined;');
     for (const part of ['<aside className="sidebar" id="sidebar" aria-label={t("Primary")} lang={shellLang} data-tip={icons ? "right" : undefined}>', '<header className="topbar" data-scrolled={scrolled || undefined} lang={shellLang}>', 'lang={shellLang} data-typing']) expect(shell).toContain(part);
     // And the sign-in page says its own.
-    expect(readFileSync(new URL("../src/features/auth/LoginPage.tsx", import.meta.url), "utf8")).toContain("useEffect(() => showScreenLang(window.location.pathname, window.location.search, false), []);");
+    expect(readFileSync(new URL("../src/features/auth/LoginPage.tsx", import.meta.url), "utf8")).toContain("useEffect(() => showScreenLang(window.location.pathname), []);");
+  });
+});
+
+describe("a client page's language", () => {
+  it("is the client's own first, then the business's, then a Spanish browser only where there's no client yet", () => {
+    vi.stubGlobal("navigator", { languages: ["es-US"], language: "es-US" });
+    expect(clientLocale("es", "en", true)).toBe("es");
+    expect(clientLocale("en", "es", true)).toBe("en");
+    expect(clientLocale(null, "es", true)).toBe("es");
+    expect(clientLocale(null, null, true)).toBe("es");
+    // Only the booking form falls back to the browser: a client's own page never does.
+    expect(clientLocale(null, null, false)).toBe("en");
+    vi.stubGlobal("navigator", { languages: ["en-US"], language: "en-US" });
+    expect(clientLocale(null, null, true)).toBe("en");
+    setLanguageChoice(false);
+    expect(clientLocale("es", "es", true)).toBe("en");
   });
 });
 
 describe("dates and times", () => {
-  it("are Spanish on the screens that are in Spanish, and English on the office's, for someone using Spanish", () => {
-    for (const path of ["/field", "/field/visits/v1", "/field/jobs", "/chat", "/chat/c1", "/kb", "/kb/p1", "/schedule", "/timesheets", "/paperwork/tok"]) {
-      expect(screenIntlLocale("es", path), path).toBe("es-US");
-      expect(screenIntlLocale("en", path), path).toBe("en-US");
-    }
-    for (const path of ["/", "/jobs", "/jobs/j1", "/invoices", "/quotes/q1", "/clients", "/finance", "/chat/settings", "/kb/new", "/kb/insights", "/kb/p1/edit", "/equipment", "/subs", "/marketing", "/payouts"]) {
-      expect(screenIntlLocale("es", path), path).toBe("en-US");
-    }
-    // Settings: their own profile is in Spanish, the office's tabs aren't.
-    expect(onSpanishScreen("/settings", "?tab=profile")).toBe(true);
-    expect(onSpanishScreen("/settings", "")).toBe(true);
-    expect(onSpanishScreen("/settings", "?tab=company")).toBe(false);
-  });
-
-  it("follow the screen as it's drawn", () => {
+  it("are Spanish for someone using Spanish, on every screen", () => {
+    expect(screenIntlLocale("es")).toBe("es-US");
+    expect(screenIntlLocale("en")).toBe("en-US");
     setLocale("es");
-    page.pathname = "/field";
-    expect(intlLocale()).toBe("es-US");
+    for (const path of ["/field", "/chat/settings", "/finance", "/kb/new"]) {
+      page.pathname = path;
+      expect(intlLocale(), path).toBe("es-US");
+    }
     expect(formatDay("2026-10-15T12:00:00")).toBe("jue, 15 de oct");
-    page.pathname = "/invoices";
-    expect(intlLocale()).toBe("en-US");
-    expect(formatDay("2026-10-15T12:00:00")).toBe("Thu, Oct 15");
+    setLanguageChoice(false);
+    expect(screenIntlLocale("es")).toBe("en-US");
+    setLanguageChoice(true);
   });
 
   it("are always English in a file that's downloaded, whatever screen it's made on", () => {

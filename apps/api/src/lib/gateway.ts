@@ -3,6 +3,7 @@
  * and supabase-js use this server's address as the Supabase URL (server.ts mounts it in stack mode;
  * see lib/stack.ts).
  */
+import { NOT_ANSWERING, STILL_STARTING } from "@crewtavo/core/stillStarting";
 import type { HttpBindings } from "@hono/node-server";
 import { Hono, type Context } from "hono";
 import type { Env } from "../env";
@@ -18,15 +19,23 @@ import { guardStorage, routedPath, snapshotsFrom, verifiedClaims, type SnapshotS
 import { adminClient } from "./supabase";
 import { connectionOf, visitorIp } from "./visitor";
 import { DEMO_OFF, demoSnapshots, gatewayRefusal, isDemo } from "./demoMode";
+import { msg } from "@crewtavo/core/i18n";
 
 type Gateway = { Bindings: HttpBindings };
+
+/**
+ * How long after the server starts a service that doesn't answer is taken to be starting with it.
+ * An update or restart brings the services up in a minute or two; one still not answering after
+ * this is down, and says so in words that are reported (STILL_STARTING's aren't).
+ */
+export const STARTING_MS = 5 * 60_000;
 
 /**
  * `storage`: where the storage limits' numbers come from (the database, unless a test says
  * otherwise). `jwtSecret`: what the instance's services sign tokens with (JWT_SECRET, which stack
  * mode always has), so the limits know who's really uploading. `uploads`: the records and daily
  * counts that hold uploads through the links the server makes for people without an account
- * (lib/publicUploads.ts).
+ * (lib/publicUploads.ts). `upFor`: how long this server has been running, in milliseconds.
  */
 export function gateway(
   env: Env,
@@ -35,9 +44,12 @@ export function gateway(
     storage = snapshotsFrom(() => adminClient(env)),
     jwtSecret = (env as Env & { JWT_SECRET?: string }).JWT_SECRET,
     uploads = publicUploadsFrom(env),
-  }: { storage?: SnapshotSource; jwtSecret?: string; uploads?: PublicUploads } = {},
+    upFor = () => process.uptime() * 1000,
+  }: { storage?: SnapshotSource; jwtSecret?: string; uploads?: PublicUploads; upFor?: () => number } = {},
 ) {
   const routes = new Hono<Gateway>();
+  // What a 503 says when a service behind the gateway doesn't answer.
+  const down = () => (upFor() < STARTING_MS ? STILL_STARTING : NOT_ANSWERING);
   const visitor = (c: Context<Gateway>) => visitorIp(env, c.req.raw.headers, connectionOf(c.env));
   // The public demo holds each business to a few photos (lib/demoMode.ts).
   if (isDemo(env)) storage = demoSnapshots(storage);
@@ -52,7 +64,7 @@ export function gateway(
     routes.get(`/auth/v1/.well-known/${doc}`, async (c) => {
       const issuer = `${(env.APP_URL ?? new URL(c.req.url).origin).replace(/\/$/, "")}/auth/v1`;
       const metadata = await authMetadata([`${stack.auth.replace(/\/$/, "")}/.well-known/${doc}`], stack.auth, issuer);
-      if (!metadata) return c.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, 503);
+      if (!metadata) return c.json({ message: down() }, 503);
       return c.json(metadata, 200, { "Cache-Control": "public, max-age=300" });
     });
   }
@@ -60,7 +72,7 @@ export function gateway(
   // changes their sign-in (lib/assistants.ts)...
   routes.all("/auth/v1/*", async (c) => {
     const address = visitor(c);
-    const send = (request: Request) => forward(request, stack.auth, "/auth/v1", address);
+    const send = (request: Request) => forward(request, stack.auth, "/auth/v1", address, down);
     let incoming = c.req.raw;
     // A connector's sign-in asking for an ID token Auth can't sign goes ahead without one.
     const plain = c.req.method === "GET" && c.req.path === "/auth/v1/oauth/authorize" ? withoutOpenId(new URL(incoming.url)) : null;
@@ -88,7 +100,7 @@ export function gateway(
     );
   });
   routes.all("/rest/v1/*", (c) =>
-    withinSize(c.req.raw, MAX_REST_BODY, jwtSecret, "/rest/v1", (sized) => guardAssistant(env, sized, "/rest/v1", (request) => forward(request, stack.rest, "/rest/v1", visitor(c)))),
+    withinSize(c.req.raw, MAX_REST_BODY, jwtSecret, "/rest/v1", (sized) => guardAssistant(env, sized, "/rest/v1", (request) => forward(request, stack.rest, "/rest/v1", visitor(c), down))),
   );
   routes.all("/storage/v1/*", async (c) => {
     const refused = await gatewayRefusal(env, c.req.raw, visitor(c), who, connectionOf(c.env));
@@ -103,7 +115,7 @@ export function gateway(
       return c.json({ statusCode: "403", error: "Forbidden", message: NO_S3 }, 403);
     }
     if (copiesAsPerson(c.req.raw, jwtSecret)) {
-      return c.json({ statusCode: "403", error: "Forbidden", message: "Crewtavo copies and moves stored files itself. Upload the file where you want it instead." }, 403);
+      return c.json({ statusCode: "403", error: "Forbidden", message: msg("Crewtavo copies and moves stored files itself. Upload the file where you want it instead.") }, 403);
     }
     if (unsizedUpload(c.req.raw)) {
       return c.json({ statusCode: "411", error: "Length Required", message: "Send the file's size (Content-Length) with the upload, or send it as a form." }, 411);
@@ -111,7 +123,7 @@ export function gateway(
     // The upload's size goes along: Storage checks a file sent as the bare body against
     // FILE_SIZE_LIMIT by it (a form's file it checks as it arrives).
     const request = c.req.raw;
-    const send = (r: Request) => forward(r, stack.storage, "/storage/v1", visitor(c), { "x-forwarded-prefix": "/storage/v1" }, true);
+    const send = (r: Request) => forward(r, stack.storage, "/storage/v1", visitor(c), down, { "x-forwarded-prefix": "/storage/v1" }, true);
     // A signed-in person's upload over the company's storage limit, or their own, is refused before
     // anything is stored (lib/storageLimits.ts); so is one through a link the server made for
     // someone without an account that's bigger than it was made for, or past the day's worth.
@@ -140,7 +152,7 @@ async function withinSize(request: Request, max: number, secret: string | undefi
   const tooLarge = () =>
     prefix === "/auth/v1"
       ? Response.json({ code: 413, error_code: "request_too_large", msg: "That request is too large." }, { status: 413 })
-      : Response.json({ code: "PGRST413", message: "That's too much to send at once. Send it in smaller parts.", details: null, hint: null }, { status: 413 });
+      : Response.json({ code: "PGRST413", message: msg("That's too much to send at once. Send it in smaller parts."), details: null, hint: null }, { status: 413 });
   const length = request.headers.get("content-length");
   if (length !== null) return Number(length) > max ? tooLarge() : next(request);
   let size = 0;
@@ -254,7 +266,7 @@ export function storesFile(request: Request): boolean {
 /** Storage's S3 address (s3/...), as Storage's router reads the path. */
 const S3 = /^\/storage\/v1\/s3(?:\/|$)/;
 
-export const NO_S3 = "Crewtavo doesn't use Storage's S3 address. Open and upload files in Crewtavo.";
+export const NO_S3 = msg("Crewtavo doesn't use Storage's S3 address. Open and upload files in Crewtavo.");
 
 /**
  * A request to Storage's S3 address, to read or to write. Storage takes those from anyone signed in
@@ -326,8 +338,8 @@ export function unsizedUpload(request: Request): boolean {
   return !(request.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
 }
 
-/** `keepLength`: pass the body's length on (only where the body is passed on untouched). */
-async function forward(request: Request, upstream: string, prefix: string, visitor: string, extra: Record<string, string> = {}, keepLength = false): Promise<Response> {
+/** `down`: what to say when the service doesn't answer. `keepLength`: pass the body's length on (only where the body is passed on untouched). */
+async function forward(request: Request, upstream: string, prefix: string, visitor: string, down: () => string, extra: Record<string, string> = {}, keepLength = false): Promise<Response> {
   const incoming = new URL(request.url);
   const target = new URL(upstream);
   target.pathname = target.pathname.replace(/\/$/, "") + (incoming.pathname.slice(prefix.length) || "/");
@@ -361,6 +373,6 @@ async function forward(request: Request, upstream: string, prefix: string, visit
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: out });
   } catch (error) {
     console.error(`Gateway: ${target.host} didn't answer`, (error as Error).message);
-    return Response.json({ message: "This part of Crewtavo is still starting. Try again in a moment." }, { status: 503 });
+    return Response.json({ message: down() }, { status: 503 });
   }
 }

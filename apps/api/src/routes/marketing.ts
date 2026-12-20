@@ -38,7 +38,8 @@ import {
   type AskRule,
   type AskRuleKind,
 } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
+import { translator, msg } from "@crewtavo/core/i18n";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -163,12 +164,12 @@ marketing.post("/campaigns/:id/test-text", requireUser, requireCompany(OFFICE, "
   if (await numberOptedOut(admin, c.var.companyId, to)) throw new HttpError(400, numberStoppedRefusal(to));
   // Counted only for a text that would go, and refused when it can't be counted: each one is billed.
   if (!(await allowStrict(c.env, `test-text:${c.var.companyId}`, TEST_TEXTS_AN_HOUR, 60 * 60))) {
-    throw new HttpError(429, `That's ${TEST_TEXTS_AN_HOUR} test texts in an hour, which is the most Crewtavo sends. Try again in a little while.`);
+    throw new HttpError(429, c.var.t(msg("That's {count} test texts in an hour, which is the most Crewtavo sends. Try again in a little while."), { count: TEST_TEXTS_AN_HOUR }));
   }
   const company = await companyForTexts(admin, c.var.companyId);
   const text = `[Test] ${renderCampaignText(campaign.sms_body, me.full_name, company, appUrl(c))}`;
   const result = await sendSms(c.env, { to, body: text, company: c.var.companyId });
-  if (!result.sent) throw new HttpError(502, result.reason ?? "The test text wasn't sent.");
+  if (!result.sent) throw new HttpError(502, result.reason ?? msg("The test text wasn't sent."));
   return c.json({ sent: true, to });
 });
 
@@ -241,7 +242,20 @@ marketing.put("/campaigns/automated/:key", requireUser, requireCompany(ADMINS, "
     const days = own ? inactiveDays(rule.conditions) : (body.days ?? campaign.days.default);
     const { data: waiting, error: countError } = await db.rpc("inactive_client_count", { p_company: companyId, p_days: days });
     if (countError) throw dbError(countError);
-    if (waiting) throw new HttpError(409, `${waiting.toLocaleString("en-US")} past ${waiting === 1 ? "client qualifies" : "clients qualify"} already. Turn it on again to choose whether to email them too or only clients who reach it from now on.`);
+    if (waiting) {
+      const t = c.var.t;
+      throw new HttpError(
+        409,
+        t.plural(
+          waiting,
+          {
+            one: "{count} past client qualifies already. Turn it on again to choose whether to email them too or only clients who reach it from now on.",
+            other: "{count} past clients qualify already. Turn it on again to choose whether to email them too or only clients who reach it from now on.",
+          },
+          { count: formatter(c.var.locale).number(waiting) },
+        ),
+      );
+    }
   }
   const skipBacklog = turningOn && body.backlog === "skip";
   let ruleId: string;
@@ -299,17 +313,20 @@ marketing.post("/campaigns/automated/:key/test", requireUser, requireCompany(OFF
   const vars = {
     number: 1042,
     ...(key === "reengage" ? {} : { title: "Spring cleanup" }),
-    total: new Intl.NumberFormat("en-US", { style: "currency", currency: company.currency || "USD", currencyDisplay: "narrowSymbol" }).format(1250),
+    total: formatter("en", { currency: company.currency }).moneyCents(1250),
     address: "12 Oak Street",
     status: key === "close_quotes" ? "Awaiting response" : key === "win_back" ? "Lost" : "Active",
-    last_visit: new Date(`${lastVisit}T12:00:00Z`).toLocaleDateString(dateTag(company.country), { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }),
+    last_visit: formatter("en", { country: company.country }).date(`${lastVisit}T12:00:00Z`, { month: "long", timeZone: "UTC" }),
   };
   return sendTest(c, { to: body.to, subject: body.subject, body: body.body, vars, marketing: campaign.marketing, button: linkButton(key) });
 });
 
 /** Draft a campaign with AI from a short goal: its email, or with `channel: "sms"` its text. */
 marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
-  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly"), channel: z.enum(["email", "sms"]).default("email") }));
+  const body = await readJson(c, z.object({ goal: z.string().trim().min(5).max(600), tone: z.enum(["friendly", "professional", "urgent"]).default("friendly"), channel: z.enum(["email", "sms"]).default("email"), language: z.enum(["en", "es"]).optional() }));
+  // English whenever the switch is off, whatever was sent.
+  const inSpanish = translator(body.language).locale === "es";
+  const SPANISH = " Write it in Spanish, as a US business writes to its clients: plain Latin American Spanish, with usted. Keep the placeholders exactly as written, in English, with their double braces, and keep the JSON keys in English.";
   await countAiAsk(c.env, c.var.companyId, c.var.userId);
   const company = must(await c.var.db.from("companies").select("name, trade_preset").eq("id", c.var.companyId).maybeSingle());
   if (body.channel === "sms") {
@@ -321,7 +338,8 @@ marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketin
         "No emoji, no curly quotes, no hashtags, no ALL CAPS and no placeholders other than {{client.first_name}}, {{company.phone}} and {{link}}. " +
         "{{link}} is the client's own page, where they can ask for work; use it at most once. " +
         "Don't add the business's name at the start or how to opt out at the end: both are added when it's sent. " +
-        'Reply with JSON only: {"text": "..."}.',
+        'Reply with JSON only: {"text": "..."}.' +
+        (inSpanish ? SPANISH : ""),
       prompt: `Business: ${company.name} (${company.trade_preset.replace(/_/g, " ")}).\nTone: ${body.tone}.\nGoal of this text: ${body.goal}`,
       effort: "low",
       maxTokens: 600,
@@ -341,7 +359,8 @@ marketing.post("/campaigns/draft", requireUser, requireCompany(OFFICE, "marketin
       "You write short marketing emails for local service businesses (lawn care, paving, roofing and similar). " +
       "Write plainly, like the owner would, with no hype, no emoji and no placeholders other than {{client.first_name}}, {{company.name}}, {{company.phone}} and {{link}}. " +
       "{{link}} is the client's own page, where they can ask for work: put it alone on its own line, just before the sign-off, and it becomes a Request work button. " +
-      'Reply with JSON only: {"subject": "...", "body": "..."}. The body is plain text with blank lines between short paragraphs and ends with a clear next step, then the sign-off.',
+      'Reply with JSON only: {"subject": "...", "body": "..."}. The body is plain text with blank lines between short paragraphs and ends with a clear next step, then the sign-off.' +
+      (inSpanish ? SPANISH : ""),
     prompt: `Business: ${company.name} (${company.trade_preset.replace(/_/g, " ")}).\nTone: ${body.tone}.\nGoal of this email: ${body.goal}`,
     effort: "low",
     maxTokens: 1200,

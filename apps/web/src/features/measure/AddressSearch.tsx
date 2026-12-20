@@ -17,6 +17,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { googlePlace, googlePlacesKey, googleSuggest } from "./googlePlaces";
+import { t } from "@/lib/i18n";
 
 /** An address in a property's own boxes (a US state as its two letters), for a form to fill in. */
 export interface AddressParts { line1: string; city: string; region: string; postal_code: string }
@@ -38,7 +39,7 @@ interface Suggestions { clients: ClientSuggestion[]; places: PlaceSuggestion[]; 
 type Item = { key: string; group: string; icon: IconName; title: string; sub: string | null; pick: () => void };
 
 export function AddressSearch({
-  disabled, busy, near, onSubmit, onPickClient, onPickPlace, onPickAddress, onEdit, initial = "", placeholder = "Search a client or an address, US or worldwide", label = "Search a client or an address", google: googleAllowed = true, required, maxLength = 300,
+  disabled, busy, near, onSubmit, onPickClient, onPickPlace, onPickAddress, onEdit, initial = "", placeholder = t("Search a client or an address, US or worldwide"), label = t("Search a client or an address"), google: googleAllowed = true, required, maxLength = 300,
 }: {
   disabled: boolean;
   /** An exact lookup is running. */
@@ -156,7 +157,7 @@ export function AddressSearch({
   const items: Item[] = [
     ...(data?.clients ?? []).map((s) => ({
       key: `c-${s.property_id}`,
-      group: "Your clients",
+      group: t("Your clients"),
       icon: "user" as IconName,
       title: s.label,
       sub: [s.client, s.detail].filter(Boolean).join(" · ") || null,
@@ -164,7 +165,7 @@ export function AddressSearch({
     })),
     ...(data?.places ?? []).map((s, i) => ({
       key: `p-${i}-${s.label}`,
-      group: "Places",
+      group: t("Places"),
       icon: (s.kind === "place" ? "map" : "pin") as IconName,
       title: s.label,
       sub: s.detail,
@@ -172,7 +173,7 @@ export function AddressSearch({
     })),
     ...fromGoogle.map((s) => ({
       key: `g-${s.placeId}`,
-      group: "From Google Maps",
+      group: t("From Google Maps"),
       icon: (s.kind === "place" ? "map" : "pin") as IconName,
       title: s.label,
       sub: s.detail,
@@ -216,17 +217,19 @@ export function AddressSearch({
     return () => document.removeEventListener("pointerdown", away);
   }, [showList]);
 
-  const enter = onSubmit ? " Press Enter to look up the full address." : "";
   let lastGroup = "";
   const field = (
     <div
       className="input-group address-search"
       ref={box}
       // Moving on to another box (Tab, or the next field) closes the list too, so it doesn't sit over
-      // the rest of the form; a click elsewhere is the pointerdown above. Not when nothing else takes
-      // the focus: Safari doesn't focus a suggestion as it's clicked, and that pick has to land.
+      // the rest of the form; a click elsewhere is the pointerdown above. Not when the focus goes to
+      // nothing else, or to what this box sits in: Safari doesn't focus a suggestion as it's tapped or
+      // clicked, it focuses the nearest thing around it that takes focus (a dialog), and closing the
+      // list then would take the suggestion away before the tap lands on it.
       onBlur={(e) => {
-        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();
+        const to = e.relatedTarget;
+        if (to && !e.currentTarget.contains(to) && !to.contains(e.currentTarget)) close();
       }}
     >
       <span className="addon">{busy || locating || (fetching && showList) ? <span className="spinner" style={{ width: 14, height: 14 }} /> : <Icon name="search" size={14} />}</span>
@@ -257,7 +260,7 @@ export function AddressSearch({
         onKeyDown={onKeyDown}
       />
       {showList && (
-        <div className="address-suggest" id={`${id}-list`} role="listbox" aria-label="Suggestions">
+        <div className="address-suggest" id={`${id}-list`} role="listbox" aria-label={t("Suggestions")}>
           {items.map((item, i) => {
             const header = item.group !== lastGroup ? <div className="palette-group" role="presentation">{item.group}</div> : null;
             lastGroup = item.group;
@@ -284,15 +287,17 @@ export function AddressSearch({
           })}
           <div className="address-suggest-foot muted small">
             {term.length < 3 || (fetching && !items.length)
-              ? "Looking…"
-              : (googleDown ? "Google's suggestions aren't working right now. " : "") +
-                (suggest.isError && !fromGoogle.length
-                  ? `Suggestions aren't available right now.${enter}`
-                  : !items.length
-                    ? onSubmit ? "No suggestions yet. Type the full address and press Enter to look it up exactly." : "No suggestions yet. Type the full address."
-                    : freePlaces && data?.places_unavailable
-                      ? `Place suggestions aren't available right now.${enter}`
-                      : onSubmit ? "Not listed? Type the full address and press Enter." : "Not listed? Type the full address.")}
+              ? t("Looking…")
+              : <>
+                  {googleDown && <>{t("Google's suggestions aren't working right now.")}{" "}</>}
+                  {suggest.isError && !fromGoogle.length
+                    ? onSubmit ? t("Suggestions aren't available right now. Press Enter to look up the full address.") : t("Suggestions aren't available right now.")
+                    : !items.length
+                      ? onSubmit ? t("No suggestions yet. Type the full address and press Enter to look it up exactly.") : t("No suggestions yet. Type the full address.")
+                      : freePlaces && data?.places_unavailable
+                        ? onSubmit ? t("Place suggestions aren't available right now. Press Enter to look up the full address.") : t("Place suggestions aren't available right now.")
+                        : onSubmit ? t("Not listed? Type the full address and press Enter.") : t("Not listed? Type the full address.")}
+                </>}
           </div>
         </div>
       )}

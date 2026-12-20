@@ -1,0 +1,314 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the campaign starters through the engine, in English > send the email of each as it has always read 1`] = `
+{
+  "close_quotes": [
+    {
+      "subject": "Following up on your quote from Acme Lawn",
+      "text": "Hi Ana,
+
+Just checking whether you had any questions about quote #12 ($1,234.50). You can review and approve it here:
+
+<link>
+
+Thanks,
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141
+
+Unsubscribe: <link>",
+    },
+  ],
+  "reengage": [
+    {
+      "subject": "It's been a while, Ana",
+      "text": "Hi Ana,
+
+It's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online:
+
+<link>
+
+Or just reply to this email and we'll get you on the schedule.
+
+Thanks,
+Acme Lawn
+555-0100
+
+Acme Lawn · 1 Main St, Radford, VA, 24141
+
+Unsubscribe: <link>",
+    },
+  ],
+  "win_back": [
+    {
+      "subject": "Still thinking about Spring mulch?",
+      "text": "Hi Ana,
+
+A while ago we sent you a quote for Spring mulch. If the timing wasn't right, or you'd like us to take another look at the price or the work, you can ask us for a fresh quote online:
+
+<link>
+
+Or just reply to this email and we'll take another look.
+
+Thanks,
+Acme Lawn
+555-0100
+
+Acme Lawn · 1 Main St, Radford, VA, 24141
+
+Unsubscribe: <link>",
+    },
+  ],
+}
+`;
+
+exports[`the starter rules' emails and texts, as they go > send the English every business has had 1`] = `
+{
+  "invoice_overdue/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Reminder: invoice #34 from Acme Lawn is past due",
+        "text": "Hi Ana,
+
+This is a friendly reminder that invoice #34 has a balance of $650.25. You can view and pay it here:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6Imludm9pY2UiLCJpZCI6IjAwMDAwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDBkMiIsIm93biI6MSwiYXQiOjE3OTMxMTMyMDAwMDAsImV4cCI6MTgwMDg4OTIwMH0.ouI5hoLNbSs0vRUwKrHCPTFAl_ydy4gqX6Ig9WwpCsg
+
+Thank you,
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "on_my_way/send_sms": {
+    "done": "Texted +15405550100",
+    "email": [],
+    "sms": [
+      "Hi Ana, this is Acme Lawn. Our crew is on the way to 12 Oak St, Radford, VA now and should arrive in about 20 minutes.
+
+Reply STOP to opt out.",
+    ],
+  },
+  "quote_followup/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Following up on your quote from Acme Lawn",
+        "text": "Hi Ana,
+
+Just checking whether you had any questions about quote #12 ($1,234.50). You can review and approve it here:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6InF1b3RlIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwZDEiLCJvd24iOjEsImF0IjoxNzkzMTEzMjAwMDAwLCJleHAiOjE3OTgyOTcyMDB9.rK4Y1wC4oYmMqIzkkTJAQ2xD8vCWAqa-wKMUAJUhXlU
+
+Thanks,
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "reengage_past_clients/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "It's been a while, Ana",
+        "text": "Hi Ana,
+
+It's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6ImNsaWVudCIsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGExIiwib3duIjoxLCJhdCI6MTc5MzExMzIwMDAwMCwiZXhwIjoxODAzNDgxMjAwfQ.dPD2T72SPYA4JllCgmU0kOEiCQIM50CV8z3UI0MojiU
+
+Or just reply to this email and we'll get you on the schedule.
+
+Thanks,
+Acme Lawn
+555-0100
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "request_received/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Acme Lawn got your request",
+        "text": "Hi Ana,
+
+Thanks for reaching out. We got your request and will be in touch soon about the next step.
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "snow_completed/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Acme Lawn has cleared 12 Oak St, Radford, VA",
+        "text": "Hi Ana,
+
+Acme Lawn has finished snow service at 12 Oak St, Radford, VA.
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "snow_scheduled/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Snow is on the way: Acme Lawn is scheduled for Thursday, October 29",
+        "text": "Hi Ana,
+
+Snow is in the forecast, and Acme Lawn is scheduled to take care of 12 Oak St, Radford, VA on Thursday, October 29.
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "visit_cancelled/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Your visit with Acme Lawn on Wednesday, October 28 is cancelled",
+        "text": "Hi Ana,
+
+Your Fall cleanup visit on Wednesday, October 28 at 2:30 PM is cancelled.
+
+Questions, or want another time? Reply to this email or call 555-0100.
+
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "visit_cancelled/send_sms": {
+    "done": "Texted +15405550100",
+    "email": [],
+    "sms": [
+      "Hi Ana, this is Acme Lawn. Your Fall cleanup visit on Wednesday, October 28 at 2:30 PM is cancelled.
+
+Reply STOP to opt out.",
+    ],
+  },
+  "visit_reminder/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Reminder: Acme Lawn is coming Thursday, October 29",
+        "text": "Hi Ana,
+
+This is a reminder that Acme Lawn is scheduled to visit 12 Oak St, Radford, VA on Thursday, October 29 at 9:00 AM.
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "visit_rescheduled/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Your visit with Acme Lawn has moved to Thursday, October 29",
+        "text": "Hi Ana,
+
+Your Fall cleanup visit has moved. It was Wednesday, October 28 at 2:30 PM and is now Thursday, October 29 at 9:00 AM.
+
+If that doesn't suit you, you can ask for another time here:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6ImNsaWVudCIsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGExIiwib3duIjoxLCJhdCI6MTc5MzExMzIwMDAwMCwiZXhwIjoxODAzNDgxMjAwfQ.dPD2T72SPYA4JllCgmU0kOEiCQIM50CV8z3UI0MojiU
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "visit_rescheduled/send_sms": {
+    "done": "Texted +15405550100",
+    "email": [],
+    "sms": [
+      "Hi Ana, this is Acme Lawn. Your Fall cleanup visit has moved from Wednesday, October 28 at 2:30 PM to Thursday, October 29 at 9:00 AM.
+
+Reply STOP to opt out.",
+    ],
+  },
+  "visit_scheduled/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Your visit with Acme Lawn is booked for Thursday, October 29",
+        "text": "Hi Ana,
+
+Your Fall cleanup visit is booked for Thursday, October 29 at 9:00 AM.
+
+You can see your visits, and ask to move one, here:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6ImNsaWVudCIsImlkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGExIiwib3duIjoxLCJhdCI6MTc5MzExMzIwMDAwMCwiZXhwIjoxODAzNDgxMjAwfQ.dPD2T72SPYA4JllCgmU0kOEiCQIM50CV8z3UI0MojiU
+
+Questions? Reply to this email or call 555-0100.
+
+Acme Lawn
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+  "visit_scheduled/send_sms": {
+    "done": "Texted +15405550100",
+    "email": [],
+    "sms": [
+      "Hi Ana, this is Acme Lawn. Your Fall cleanup visit is booked for Thursday, October 29 at 9:00 AM.
+
+Reply STOP to opt out.",
+    ],
+  },
+  "win_back_lost_quotes/send_email": {
+    "done": "Emailed ana@example.com",
+    "email": [
+      {
+        "subject": "Still thinking about Spring mulch?",
+        "text": "Hi Ana,
+
+A while ago we sent you a quote for Spring mulch. If the timing wasn't right, or you'd like us to take another look at the price or the work, you can ask us for a fresh quote online:
+
+https://ops.example.com/hub/eyJjIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMGMxIiwidCI6InF1b3RlIiwiaWQiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwZDEiLCJvd24iOjEsImF0IjoxNzkzMTEzMjAwMDAwLCJleHAiOjE3OTgyOTcyMDB9.rK4Y1wC4oYmMqIzkkTJAQ2xD8vCWAqa-wKMUAJUhXlU
+
+Or just reply to this email and we'll take another look.
+
+Thanks,
+Acme Lawn
+555-0100
+
+Acme Lawn · 1 Main St, Radford, VA, 24141",
+      },
+    ],
+    "sms": [],
+  },
+}
+`;

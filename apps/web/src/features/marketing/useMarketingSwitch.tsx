@@ -13,6 +13,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { api, supabase, unwrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { waitingWords } from "./automatedForm";
+import { t } from "@/lib/i18n";
 
 /** How many win-back emails are waiting, and whether quotes are followed up, or nulls when that can't be read. */
 async function automatedNow(companyId: string): Promise<{ winBacks: number | null; followUp: boolean | null }> {
@@ -30,26 +31,26 @@ async function automatedNow(companyId: string): Promise<{ winBacks: number | nul
 /** What uninstalling stops and what keeps going, as two short lists. */
 export function UninstallSummary({ winBacks, followUp }: { winBacks: number | null; followUp: boolean | null }) {
   const keeps = [
-    "Review, referral and campaign links already sent",
-    "Promo codes on quotes and online booking",
-    "Referral credits clients have earned, or earn later from links already shared, on their invoices",
-    "Photo links already sent to Facebook, Instagram and Google, until they expire",
-    followUp ? "Following up on sent quotes, which isn't marketing" : followUp === null ? "Following up on sent quotes, while its rule in Automations is on" : null,
+    t("Review, referral and campaign links already sent"),
+    t("Promo codes on quotes and online booking"),
+    t("Referral credits clients have earned, or earn later from links already shared, on their invoices"),
+    t("Photo links already sent to Facebook, Instagram and Google, until they expire"),
+    followUp ? t("Following up on sent quotes, which isn't marketing") : followUp === null ? t("Following up on sent quotes, while its rule in Automations is on") : null,
   ].filter(Boolean) as string[];
   return (
     <div className="stack-sm">
-      <p style={{ margin: 0 }}>Marketing leaves the sidebar for everyone, and every automatic message it sends to clients stops:</p>
+      <p style={{ margin: 0 }}>{t("Marketing leaves the sidebar for everyone, and every automatic message it sends to clients stops:")}</p>
       <ul className="app-steps">
-        <li>Review asks and their reminders. Reminders that were due aren't sent later.</li>
-        <li>Referral asks</li>
-        <li>Campaigns: scheduled ones go back to drafts, and one that's sending stops where it is</li>
-        <li>Automated campaigns. {waitingWords(winBacks)}</li>
-        <li>Bringing in Google reviews, and replying to them</li>
-        <li>Social posts: scheduled ones go back to drafts, and one that's posting stops before its next network</li>
+        <li>{t("Review asks and their reminders. Reminders that were due aren't sent later.")}</li>
+        <li>{t("Referral asks")}</li>
+        <li>{t("Campaigns: scheduled ones go back to drafts, and one that's sending stops where it is")}</li>
+        <li>{t("Automated campaigns.")} {waitingWords(winBacks)}</li>
+        <li>{t("Bringing in Google reviews, and replying to them")}</li>
+        <li>{t("Social posts: scheduled ones go back to drafts, and one that's posting stops before its next network")}</li>
       </ul>
-      <p style={{ margin: 0 }}>These keep working:</p>
+      <p style={{ margin: 0 }}>{t("These keep working:")}</p>
       <ul className="app-steps">{keeps.map((k) => <li key={k}>{k}</li>)}</ul>
-      <p style={{ margin: 0 }}>Your campaigns, promo codes, review requests, referrals, Google reviews and social posts are kept, and come back if you install it again.</p>
+      <p style={{ margin: 0 }}>{t("Your campaigns, promo codes, review requests, referrals, Google reviews and social posts are kept, and come back if you install it again.")}</p>
     </div>
   );
 }
@@ -66,11 +67,11 @@ export function useMarketingSwitch() {
       return res;
     },
     // Installing shows on the page itself (its ring, then Uninstall).
-    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : "Marketing uninstalled") },
+    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : t("Marketing uninstalled")) },
   });
   const turnOff = async () => {
     const now = await automatedNow(session.company.id);
-    const ok = await confirm({ title: "Uninstall Marketing?", body: <UninstallSummary {...now} />, confirmLabel: "Uninstall", danger: true });
+    const ok = await confirm({ title: t("Uninstall Marketing?"), body: <UninstallSummary {...now} />, confirmLabel: t("Uninstall"), danger: true });
     if (ok) toggle.mutate(false);
   };
   return { toggle, turnOff };

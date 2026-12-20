@@ -14,6 +14,7 @@ import { formatNumber } from "@/lib/format";
 import { shortDate, type Bucket } from "../finance/range";
 import { bucketUnit, niceTicks, type Delta } from "./metricsData";
 import s from "./Metrics.module.css";
+import { t } from "@/lib/i18n";
 
 /* ------------------------------------------------------------------ Figures */
 
@@ -26,8 +27,8 @@ export function Change({ delta, after }: { delta: Delta | null; after?: ReactNod
   return (
     <span className={s.change} data-tone={tone}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ARROWS[delta.dir]} /></svg>
-      <span className="sr-only">{delta.dir === "up" ? "Up " : delta.dir === "down" ? "Down " : ""}</span>
-      {delta.text}
+      <span className="sr-only">{delta.dir === "up" ? t("Up ") : delta.dir === "down" ? t("Down ") : ""}</span>
+      {delta.dir === "same" ? t("same") : delta.text}
       {after && <span className={s.changeAfter}> {after}</span>}
     </span>
   );
@@ -89,7 +90,7 @@ export function Columns({ buckets, series, values, format, tick = format, label,
   const { top, ticks } = niceTicks(Math.max(0, ...totals), whole);
   const words = axisWords(buckets);
   const sums = series.map((_, j) => values.reduce((a, v) => a + (v[j] ?? 0), 0));
-  const said = `${label}: ${series.map((x, j) => `${x.label} ${format(sums[j]!)}`).join(", ")} in all`;
+  const said = t("{label}: {parts} in all", { label, parts: series.map((x, j) => `${x.label} ${format(sums[j]!)}`).join(", ") });
   const n = buckets.length;
   return (
     <figure className={cx(s.cols, short && s.colsShort)} role="img" aria-label={said} style={{ "--n": n, "--gap": n > 40 ? "2px" : n > 16 ? "4px" : "10px" } as CSSProperties}>
@@ -99,7 +100,7 @@ export function Columns({ buckets, series, values, format, tick = format, label,
       <div className={s.colsPlot} aria-hidden="true">
         {ticks.slice(1).map((t) => <i key={t} className={s.colsLine} style={{ bottom: `${(t / top) * 100}%` }} />)}
         {buckets.map((b, i) => (
-          <span key={b.key} className={s.col} title={`${b.title}: ${series.map((x, j) => `${x.label} ${format(values[i]?.[j] ?? 0)}`).join(", ")}`}>
+          <span key={b.key} className={s.col} title={t("{title}: {parts}", { title: b.title, parts: series.map((x, j) => `${x.label} ${format(values[i]?.[j] ?? 0)}`).join(", ") })}>
             {series.map((x, j) => {
               const v = values[i]?.[j] ?? 0;
               return v > 0 ? <i key={x.key} data-hatched={x.hatched || undefined} style={{ height: `${(v / top) * 100}%`, background: x.hatched ? undefined : x.color }} /> : null;
@@ -128,9 +129,9 @@ export function Split({ label, parts, height = 14 }: { label: string; parts: Par
   const drawn = parts.filter((p) => p.value > 0);
   if (!drawn.length) return null;
   return (
-    <div className={s.split} role="img" aria-label={`${label}: ${parts.map((p) => `${partWords(p)} ${p.shown ?? formatNumber(p.value)}`).join(", ")}`} style={{ height }}>
+    <div className={s.split} role="img" aria-label={t("{label}: {parts}", { label, parts: parts.map((p) => `${partWords(p)} ${p.shown ?? formatNumber(p.value)}`).join(", ") })} style={{ height }}>
       {drawn.map((p) => (
-        <i key={p.key} data-hatched={p.hatched || undefined} style={{ flexGrow: p.value, background: p.hatched ? undefined : p.color }} title={`${partWords(p)}: ${p.shown ?? formatNumber(p.value)}`} />
+        <i key={p.key} data-hatched={p.hatched || undefined} style={{ flexGrow: p.value, background: p.hatched ? undefined : p.color }} title={t("{label}: {value}", { label: partWords(p), value: p.shown ?? formatNumber(p.value) })} />
       ))}
     </div>
   );
@@ -203,7 +204,7 @@ export function Ring({ share, label }: { share: number | null; label: string }) 
   const around = 2 * Math.PI * r;
   const low = share !== null && share < 0.9;
   return (
-    <span className={s.ring} role="img" aria-label={share === null ? `${label}: no timed arrivals` : `${label}: ${Math.round(share * 100)}%`}>
+    <span className={s.ring} role="img" aria-label={share === null ? t("{label}: no timed arrivals", { label }) : t("{label}: {share}%", { label, share: Math.round(share * 100) })}>
       <svg viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r={r} fill="none" stroke="var(--fill-3)" strokeWidth="5" />
         {share !== null && share > 0 && <circle cx="22" cy="22" r={r} fill="none" stroke={low ? "var(--mk-review)" : "var(--job)"} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(around * share).toFixed(1)} ${around.toFixed(1)}`} />}
@@ -242,7 +243,7 @@ export interface Col<T> {
  * the order shown. On a phone it leaves out the columns marked `phone: false` (still in the download),
  * and scrolls across if what's left is still too wide.
  */
-export function Table<T>({ rows, cols, rowKey, initialSort, limit = 10, filename, note, legend, total, label, csv, empty = "Nothing in these dates" }: { rows: T[]; cols: Col<T>[]; rowKey: (row: T) => string; initialSort?: { key: string; desc: boolean }; limit?: number; filename: string; note?: ReactNode; legend?: ReactNode; total?: ReactNode[]; label: string; /** The download's own columns, when it should match another (a scorecard's, as emailed). */ csv?: { columns: Array<{ key: string; label: string }>; row: (row: T) => Record<string, string | number> }; empty?: string }) {
+export function Table<T>({ rows, cols, rowKey, initialSort, limit = 10, filename, note, legend, total, label, csv, empty = t("Nothing in these dates") }: { rows: T[]; cols: Col<T>[]; rowKey: (row: T) => string; initialSort?: { key: string; desc: boolean }; limit?: number; filename: string; note?: ReactNode; legend?: ReactNode; total?: ReactNode[]; label: string; /** The download's own columns, when it should match another (a scorecard's, as emailed). */ csv?: { columns: Array<{ key: string; label: string }>; row: (row: T) => Record<string, string | number> }; empty?: string }) {
   const shownCols = cols.filter((c) => !c.csvOnly);
   const [sort, setSort] = useState(initialSort ?? { key: shownCols[0]!.key, desc: false });
   const [all, setAll] = useState(false);
@@ -299,10 +300,10 @@ export function Table<T>({ rows, cols, rowKey, initialSort, limit = 10, filename
       <div className={s.foot}>
         {note && <span>{note}</span>}
         {sorted.length > limit && (
-          <button type="button" className={s.footLink} onClick={() => setAll(!all)} aria-expanded={all}>{all ? "Show fewer" : `Show all ${formatNumber(sorted.length)}`}</button>
+          <button type="button" className={s.footLink} onClick={() => setAll(!all)} aria-expanded={all}>{all ? t("Show fewer") : t("Show all {count}", { count: formatNumber(sorted.length) })}</button>
         )}
         <span className={s.gap} />
-        <button type="button" className={s.footButton} onClick={download}><Icon name="download" size={15} />Download</button>
+        <button type="button" className={s.footButton} onClick={download}><Icon name="download" size={15} />{t("Download")}</button>
       </div>
     </>
   );

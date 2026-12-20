@@ -8,6 +8,7 @@ import { sourceMark, SourceMark } from "../marketing/SourceMark";
 import { memberName, type TeamMember } from "../finance/shared";
 import type { Who } from "./Parts";
 import s from "./Metrics.module.css";
+import { t } from "@/lib/i18n";
 
 /** A team member as the list sends them: the role and photo come too. */
 export type Member = TeamMember & { role?: Role; profile: (TeamMember["profile"] & { avatar_url?: string | null }) | null };
@@ -22,7 +23,7 @@ export function personOf(members: readonly Member[], id: string): Person {
     name: memberName(m),
     color: m?.profile?.color ?? null,
     photo: m?.profile?.avatar_url ?? null,
-    role: m ? (m.sub ? m.sub.name : m.role ? (ROLE_LABELS[m.role] ?? null) : null) : null,
+    role: m ? (m.sub ? m.sub.name : m.role && ROLE_LABELS[m.role] ? t(ROLE_LABELS[m.role]!) : null) : null,
   };
 }
 
@@ -55,8 +56,17 @@ export function sourceColorList(names: readonly string[]): string[] {
   });
 }
 
+/** The fixed part of a generated lead source in the reader's language; a source the business typed stays exactly as typed. */
+export function leadSourceText(name: string): string {
+  if (name === "Not recorded") return t("Not recorded");
+  if (name === "Website form") return t("Website form");
+  if (name.startsWith("Website form · ")) return t("Website form · {source}", { source: name.slice("Website form · ".length) });
+  return name;
+}
+
 /** A lead source's mark: the network's real logo, or a plain icon on a quiet tile; a website form keeps the globe. */
 export function SourceName({ name }: { name: string }) {
+  // i18n-ignore: canonical generated English lead-source names, translated for display by leadSourceText
   const markName = name.startsWith("Website form") ? "Website form" : name;
   const mark = sourceMark(markName);
   return (
@@ -64,7 +74,7 @@ export function SourceName({ name }: { name: string }) {
       <span className={s.mark} data-icon={mark && "icon" in mark ? "" : undefined} aria-hidden="true">
         {mark && <SourceMark name={markName} size={mark && "icon" in mark ? 14 : 20} />}
       </span>
-      <span>{name}</span>
+      <span>{leadSourceText(name)}</span>
     </>
   );
 }

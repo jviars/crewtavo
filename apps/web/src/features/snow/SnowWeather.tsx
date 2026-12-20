@@ -11,7 +11,7 @@
  * the business chose, and the popup credits it. The weather pictures are Meteocons
  * (assets/weather/README.md).
  */
-import { WEATHER_SOURCE_LABELS, type PlaceWeather, type Sky } from "@crewtavo/core/weather";
+import { type PlaceWeather, type Sky } from "@crewtavo/core/weather";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -28,6 +28,7 @@ import { shopPlace } from "@/lib/maps";
 import { useSession } from "@/lib/session";
 import { customer, inches, located, type Site } from "./snowData";
 import styles from "./SnowWeather.module.css";
+import { msg, T, t } from "@/lib/i18n";
 
 export type Weather = PlaceWeather & { tomorrow: string; snow_by_tomorrow_in: number | null };
 type Hour = PlaceWeather["hours"][number];
@@ -37,15 +38,15 @@ const STILL = import.meta.glob<string>("../../assets/weather/static/*.svg", { ea
 
 /** Each sky in words, its picture by day and (where the night has its own) by night, and which backdrop it gets. */
 export const SKY: Record<Sky, { label: string; art: string; night?: string; backdrop: keyof typeof BACKDROPS }> = {
-  clear: { label: "Clear", art: "clear-day", night: "clear-night", backdrop: "clear" },
-  partly_cloudy: { label: "Partly cloudy", art: "partly-cloudy-day", night: "partly-cloudy-night", backdrop: "clear" },
-  cloudy: { label: "Cloudy", art: "overcast", backdrop: "cloudy" },
-  fog: { label: "Fog", art: "fog", backdrop: "fog" },
-  drizzle: { label: "Drizzle", art: "drizzle", backdrop: "rain" },
-  rain: { label: "Rain", art: "rain", backdrop: "rain" },
-  freezing_rain: { label: "Freezing rain", art: "sleet", backdrop: "snow" },
-  snow: { label: "Snow", art: "snow", backdrop: "snow" },
-  storm: { label: "Thunderstorms", art: "thunderstorms", backdrop: "storm" },
+  clear: { label: msg("Clear", "sky"), art: "clear-day", night: "clear-night", backdrop: "clear" },
+  partly_cloudy: { label: msg("Partly cloudy"), art: "partly-cloudy-day", night: "partly-cloudy-night", backdrop: "clear" },
+  cloudy: { label: msg("Cloudy"), art: "overcast", backdrop: "cloudy" },
+  fog: { label: msg("Fog"), art: "fog", backdrop: "fog" },
+  drizzle: { label: msg("Drizzle"), art: "drizzle", backdrop: "rain" },
+  rain: { label: msg("Rain"), art: "rain", backdrop: "rain" },
+  freezing_rain: { label: msg("Freezing rain"), art: "sleet", backdrop: "snow" },
+  snow: { label: msg("Snow"), art: "snow", backdrop: "snow" },
+  storm: { label: msg("Thunderstorms"), art: "thunderstorms", backdrop: "storm" },
 };
 /**
  * The sky's colors by day and by night: top, bottom, and a glow in one corner that gives it some
@@ -63,15 +64,21 @@ export const BACKDROPS = {
 const COLD = "#6db6ff";
 const FREEZING = "#eaf2fa";
 const WARM = "#ffb54a";
-const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+const COMPASS = [msg("north", "wind"), msg("northeast", "wind"), msg("east", "wind"), msg("southeast", "wind"), msg("south", "wind"), msg("southwest", "wind"), msg("west", "wind"), msg("northwest", "wind")];
+const windDirection = (degrees: number) => t(COMPASS[Math.round(degrees / 45) % 8]);
 
-const skyLabel = (sky: Sky, night = false) => (sky === "clear" && !night ? "Sunny" : SKY[sky].label);
+const skyLabel = (sky: Sky, night = false) => (sky === "clear" && !night ? t("Sunny") : t(SKY[sky].label));
 const deg = (n: number | null) => (n == null ? "—" : `${Math.round(n)}°`);
 const mph = (n: number | null) => (n == null ? "—" : `${Math.round(n)} mph`);
 const hourOf = (time: string) => Number(time.slice(11, 13));
 export const hourLabel = (time: string) => clockText(hourOf(time));
 const dayLabel = (date: string) => new Date(`${date.slice(0, 10)}T12:00:00`).toLocaleDateString(dateLocale(), { weekday: "short" });
 export const when = (h: Hour) => `${dayLabel(h.time)} ${hourLabel(h.time)}`;
+/** The same time as words a sentence can place its own article and preposition around: Spanish reads "martes a las 7 p.m." after "del" or "el", so its weekday is written out. */
+export const whenInSentence = (h: Hour) => {
+  const day = t.locale === "en" ? dayLabel(h.time) : new Date(`${h.time.slice(0, 10)}T12:00:00`).toLocaleDateString("es-US", { weekday: "long" });
+  return t("{day} {time}", { day, time: hourLabel(h.time), context: "snow" });
+};
 const sum = (numbers: number[]) => numbers.reduce((total, n) => total + n, 0);
 /** The one with the most of something, or undefined for none. */
 const most = <T,>(rows: T[], of: (row: T) => number | null) => rows.reduce<T | undefined>((best, row) => ((of(row) ?? -Infinity) > (best ? of(best) ?? -Infinity : -Infinity) ? row : best), undefined);
@@ -100,6 +107,8 @@ function Card({ icon, title, children, className }: { icon: IconName; title: str
 
 /** Where the forecasts come from, by source, for the credit under the sky. */
 export const SOURCE_LINKS = { open_meteo: "https://open-meteo.com/", open_meteo_commercial: "https://open-meteo.com/", nws: "https://www.weather.gov/" } as const;
+/** A forecast source's name in the reader's language; English keeps the shared label exactly. */
+export const weatherSourceLabel = (source: keyof typeof SOURCE_LINKS) => (source === "nws" ? t("US National Weather Service") : source === "open_meteo" ? t("Open-Meteo (non-commercial)") : t("Open-Meteo (commercial)"));
 
 /** In place of a job: the business's own shop (Settings → Company). */
 export const SHOP = "shop";
@@ -127,11 +136,11 @@ export function WeatherDialog({ sites, place, onPick, onClose }: { sites: Site[]
   const w = weather.data;
   const backdrop = w ? BACKDROPS[SKY[w.now.sky].backdrop][w.now.night ? "night" : "day"] : null;
   return (
-    <Dialog open onClose={onClose} title="Weather" size="xl" focusField={false} className={styles.dialog}>
+    <Dialog open onClose={onClose} title={t("Weather")} size="xl" focusField={false} className={styles.dialog}>
       <div className={styles.body}>
         {places.length + (shop ? 1 : 0) > 1 && <PlacePicker shop={Boolean(shop)} places={places} at={at} onPick={onPick} />}
         {!at ? (
-          <p className="muted">The weather is shown at your shop, once its address is in Settings → Company, and at a snow customer's property, once its address is on the map.</p>
+          <p className="muted">{t("The weather is shown at your shop, once its address is in Settings → Company, and at a snow customer's property, once its address is on the map.")}</p>
         ) : weather.error && !w ? (
           <ErrorState error={weather.error} onRetry={() => weather.refetch()} />
         ) : !w || !backdrop ? (
@@ -140,7 +149,7 @@ export function WeatherDialog({ sites, place, onPick, onClose }: { sites: Site[]
           <>
             {/* Keyed by the place, so picking another plays the arrival again. */}
             <div key={at} className={styles.sky} style={{ "--sky-top": backdrop[0], "--sky-bottom": backdrop[1], "--sky-glow": backdrop[2] } as CSSProperties}>
-              <Now w={w} name={site ? customer(site) : "Your shop"} address={addressLine(site ? site.job.property : { line1: shop?.line1, city: shop?.city })} />
+              <Now w={w} name={site ? customer(site) : t("Your shop")} address={addressLine(site ? site.job.property : { line1: shop?.line1, city: shop?.city })} />
               <SnowComing w={w} trigger={site ? Number(site.trigger_in) : null} jobId={site?.job_id} />
               <div className={styles.columns}>
                 <div className={styles.stack}>
@@ -152,7 +161,7 @@ export function WeatherDialog({ sites, place, onPick, onClose }: { sites: Site[]
               <Tiles w={w} />
             </div>
             <p className="muted small" style={{ textAlign: "center", margin: 0 }}>
-              Forecast by <a href={SOURCE_LINKS[w.source]} target="_blank" rel="noreferrer">{WEATHER_SOURCE_LABELS[w.source]}</a>, checked again every 15 minutes while this is open. Weather pictures by <a href="https://meteocons.com/" target="_blank" rel="noreferrer">Meteocons</a>.
+              <T text="Forecast by <source>{name}</source>, checked again every 15 minutes while this is open. Weather pictures by <icons>Meteocons</icons>." source={(inner) => <a href={SOURCE_LINKS[w.source]} target="_blank" rel="noreferrer">{inner}</a>} name={weatherSourceLabel(w.source)} icons={(inner) => <a href="https://meteocons.com/" target="_blank" rel="noreferrer">{inner}</a>} />
             </p>
           </>
         )}
@@ -168,23 +177,24 @@ export function WeatherDialog({ sites, place, onPick, onClose }: { sites: Site[]
 function PlacePicker({ shop, places, at, onPick }: { shop: boolean; places: Site[]; at: string | null; onPick: (place: string) => void }) {
   const [query, setQuery] = useState("");
   const site = places.find((s) => s.job_id === at);
-  const current = site ? customer(site) : "Your shop";
+  const shopName = t("Your shop");
+  const current = site ? customer(site) : shopName;
   const q = query.trim().toLowerCase();
   const found = places.filter((s) => !q || `${customer(s)} ${s.job.property?.city ?? ""}`.toLowerCase().includes(q));
   const many = places.length > 8;
   const items: MenuEntry[] = [
-    ...(shop && (!q || "your shop".includes(q)) ? [{ label: "Your shop", icon: "home" as const, checked: at === SHOP, onSelect: () => onPick(SHOP) }, ...(found.length ? [{ separator: true as const }] : [])] : []),
+    ...(shop && (!q || shopName.toLowerCase().includes(q)) ? [{ label: shopName, icon: "home" as const, checked: at === SHOP, onSelect: () => onPick(SHOP) }, ...(found.length ? [{ separator: true as const }] : [])] : []),
     ...found.map((s) => ({ label: customer(s), description: s.job.property?.city ?? undefined, icon: "pin" as const, checked: s.job_id === at, onSelect: () => onPick(s.job_id) })),
   ];
   return (
     <Menu
       items={items}
-      label={`Whose weather: ${current}`}
-      title="Whose weather"
+      label={t("Whose weather: {place}", { place: current })}
+      title={t("Whose weather")}
       align="start"
       triggerClassName={`btn btn-ghost ${styles.picker}`}
       trigger={<><Icon name={site ? "pin" : "home"} size={16} /><span>{current}</span><Icon name="chevronDown" size={14} /></>}
-      search={many ? { value: query, onChange: setQuery, placeholder: "Find a customer" } : undefined}
+      search={many ? { value: query, onChange: setQuery, placeholder: t("Find a customer") } : undefined}
     />
   );
 }
@@ -192,6 +202,9 @@ function PlacePicker({ shop, places, at, onPick }: { shop: boolean; places: Site
 /** What it's doing now, large. */
 function Now({ w, name, address }: { w: Weather; name: string; address: string }) {
   const today = w.days[0];
+  const highLow = today
+    ? t("H:{high}  L:{low}  ·  Feels like {feels}", { high: deg(today.temp_max_f), low: deg(today.temp_min_f), feels: deg(w.now.feels_f) })
+    : t("Feels like {feels}", { feels: deg(w.now.feels_f) });
   return (
     <div className={styles.hero}>
       <div className={styles.place}>{name}</div>
@@ -201,7 +214,7 @@ function Now({ w, name, address }: { w: Weather; name: string; address: string }
         <span className={styles.temp}>{deg(w.now.temp_f)}</span>
       </div>
       <div className={styles.condition}>{skyLabel(w.now.sky, w.now.night)}</div>
-      <div className={styles.highLow}>{today ? `H:${deg(today.temp_max_f)}  L:${deg(today.temp_min_f)}  ·  ` : ""}Feels like {deg(w.now.feels_f)}</div>
+      <div className={styles.highLow}>{highLow}</div>
     </div>
   );
 }
@@ -218,22 +231,22 @@ function SnowComing({ w, trigger, jobId }: { w: Weather; trigger: number | null;
   return (
     <section className={`${styles.glass} ${styles.snow}`}>
       <div>
-        <div className={styles.kicker}><Icon name="snow" size={14} />Snow by tomorrow night</div>
+        <div className={styles.kicker}><Icon name="snow" size={14} />{t("Snow by tomorrow night")}</div>
         <div className={styles.amount}>{coming == null ? "—" : inches(coming)}</div>
-        <div className={styles.note}>6pm today through {formatDay(`${w.tomorrow}T12:00:00`)}</div>
+        <div className={styles.note}>{t("6pm today through {day}", { day: formatDay(`${w.tomorrow}T12:00:00`) })}</div>
         {(today >= 0.05 || Boolean(w.now.snow_depth_in)) && (
-          <div className={styles.note}>{[today >= 0.05 && `Today's snow: ${inches(today)}`, w.now.snow_depth_in ? `about ${inches(w.now.snow_depth_in)} on the ground now` : null].filter(Boolean).join(" · ")}</div>
+          <div className={styles.note}>{[today >= 0.05 && t("Today's snow: {depth}", { depth: inches(today) }), w.now.snow_depth_in ? t("about {depth} on the ground now", { depth: inches(w.now.snow_depth_in) }) : null].filter(Boolean).join(" · ")}</div>
         )}
       </div>
       {trigger != null && (
       <div>
-        <div className={styles.gauge} role="img" aria-label={coming == null ? "No forecast" : `${inches(coming)} forecast against a trigger of ${inches(trigger)}`}>
+        <div className={styles.gauge} role="img" aria-label={coming == null ? t("No forecast") : t("{forecast} forecast against a trigger of {trigger}", { forecast: inches(coming), trigger: inches(trigger) })}>
           {coming != null && coming > 0 && <span className={styles.gaugeFill} data-reached={reached || undefined} style={{ width: `${Math.min(100, (coming / full) * 100)}%` }} />}
           <span className={styles.gaugeMark} style={{ left: `${(trigger / full) * 100}%` }} />
         </div>
         <div className={styles.gaugeText}>
-          <span className={styles.verdict}>{coming == null ? "No forecast right now" : reached ? "Reaches the trigger: the crew is told" : `${inches(trigger - coming)} under the trigger`}</span>
-          <span>Trigger {inches(trigger)} · <Link to={`/snow?edit=${jobId}`} replace>Change</Link></span>
+          <span className={styles.verdict}>{coming == null ? t("No forecast right now") : reached ? t("Reaches the trigger: the crew is told") : t("{short} under the trigger", { short: inches(trigger - coming) })}</span>
+          <span><T text="Trigger {depth} · <link>Change</link>" depth={inches(trigger)} link={(inner) => <Link to={`/snow?edit=${jobId}`} replace>{inner}</Link>} /></span>
         </div>
       </div>
       )}
@@ -245,21 +258,30 @@ function SnowComing({ w, trigger, jobId }: { w: Weather; trigger: number | null;
 export function snowStory(hours: Hour[]): string {
   const snowy = hours.filter((h) => h.snow_in > 0);
   const hardest = most(snowy, (h) => h.snow_in);
-  if (!snowy.length || !hardest) return "No snow in the next 48 hours.";
-  return `${snowy[0] === hours[0] ? "Snow is falling now" : `Snow starts around ${when(snowy[0]!)}`}, heaviest around ${when(hardest)} at ${inches(hardest.snow_in)} an hour. About ${inches(sum(snowy.map((h) => h.snow_in)))} by ${when(snowy[snowy.length - 1]!)}.`;
+  if (!snowy.length || !hardest) return t("No snow in the next 48 hours.");
+  return snowy[0] === hours[0]
+    ? t("Snow is falling now, heaviest around {heaviest} at {rate} an hour. About {total} by {end}.", { heaviest: whenInSentence(hardest), rate: inches(hardest.snow_in), total: inches(sum(snowy.map((h) => h.snow_in))), end: whenInSentence(snowy[snowy.length - 1]!) })
+    : t("Snow starts around {start}, heaviest around {heaviest} at {rate} an hour. About {total} by {end}.", { start: whenInSentence(snowy[0]!), heaviest: whenInSentence(hardest), rate: inches(hardest.snow_in), total: inches(sum(snowy.map((h) => h.snow_in))), end: whenInSentence(snowy[snowy.length - 1]!) });
 }
 
 /** The next 48 hours in a row to scroll through: the sky, the snow that hour and the temperature. */
 function Hours({ w }: { w: Weather }) {
   return (
-    <Card icon="clock" title="Hourly forecast">
+    <Card icon="clock" title={t("Hourly forecast")}>
       <p className={styles.summary}>{snowStory(w.hours)}</p>
       <div className={styles.hours} role="list">
         {w.hours.map((h, i) => {
           const falling = h.snow_in >= 0.05 ? inches(h.snow_in) : "";
+          const label = falling
+            ? i === 0
+              ? t("Now: {temp}, {sky}, {falling} of snow", { temp: deg(h.temp_f), sky: skyLabel(h.sky, h.night), falling })
+              : t("{time}: {temp}, {sky}, {falling} of snow", { time: when(h), temp: deg(h.temp_f), sky: skyLabel(h.sky, h.night), falling })
+            : i === 0
+              ? t("Now: {temp}, {sky}", { temp: deg(h.temp_f), sky: skyLabel(h.sky, h.night) })
+              : t("{time}: {temp}, {sky}", { time: when(h), temp: deg(h.temp_f), sky: skyLabel(h.sky, h.night) });
           return (
-            <div key={h.time} role="listitem" className={styles.hour} data-new-day={(i > 0 && hourOf(h.time) === 0) || undefined} aria-label={`${i === 0 ? "Now" : when(h)}: ${deg(h.temp_f)}, ${skyLabel(h.sky, h.night)}${falling ? `, ${falling} of snow` : ""}`}>
-              <span className={styles.when}>{i === 0 ? "Now" : hourOf(h.time) === 0 ? dayLabel(h.time) : hourLabel(h.time)}</span>
+            <div key={h.time} role="listitem" className={styles.hour} data-new-day={(i > 0 && hourOf(h.time) === 0) || undefined} aria-label={label}>
+              <span className={styles.when}>{i === 0 ? t("Now") : hourOf(h.time) === 0 ? dayLabel(h.time) : hourLabel(h.time)}</span>
               <SkyArt sky={h.sky} night={h.night} size={36} />
               <span className={styles.falling}>{falling}</span>
               <span className={styles.hourTemp}>{deg(h.temp_f)}</span>
@@ -276,24 +298,30 @@ function PilingUp({ w, trigger }: { w: Weather; trigger: number | null }) {
   let total = 0;
   const data = w.hours.map((h, i) => {
     total += h.snow_in;
-    return { at: i === 0 ? "Now" : when(h), total: Math.round(total * 100) / 100 };
+    return { at: i === 0 ? t("Now") : when(h), words: i === 0 ? t("Now") : whenInSentence(h), now: i === 0, total: Math.round(total * 100) / 100 };
   });
   const crossed = trigger == null ? undefined : data.find((d) => d.total >= trigger);
   const top = Math.ceil(Math.max(total, trigger ?? 0) * 1.2 * 2) / 2;
   if (total <= 0) return null;
   return (
-    <Card icon="snow" title="Snow piling up">
+    <Card icon="snow" title={t("Snow piling up")}>
       <p className={styles.summary}>
-        {trigger == null ? `From now, ${inches(total)} in 48 hours.` : crossed ? `From now, it passes the ${inches(trigger)} trigger ${crossed.at === "Now" ? "right away" : `around ${crossed.at}`} and reaches ${inches(total)} in 48 hours.` : `From now, ${inches(total)} in 48 hours: under the ${inches(trigger)} trigger.`}
+        {trigger == null
+          ? t("From now, {total} in 48 hours.", { total: inches(total) })
+          : crossed
+            ? crossed.now
+              ? t("From now, it passes the {trigger} trigger right away and reaches {total} in 48 hours.", { trigger: inches(trigger), total: inches(total) })
+              : t("From now, it passes the {trigger} trigger around {time} and reaches {total} in 48 hours.", { trigger: inches(trigger), time: crossed.words, total: inches(total) })
+            : t("From now, {total} in 48 hours: under the {trigger} trigger.", { total: inches(total), trigger: inches(trigger) })}
       </p>
       <div className={styles.chart}>
-        <ChartContainer config={{ total: { label: "Snow since now", color: "#fff" } }} label={`Snow adding up over the next 48 hours${trigger == null ? "" : ", against the trigger"}`} height={190}>
+        <ChartContainer config={{ total: { label: t("Snow since now"), color: "#fff" } }} label={trigger == null ? t("Snow adding up over the next 48 hours") : t("Snow adding up over the next 48 hours, against the trigger")} height={190}>
           <AreaChart data={data} margin={{ top: 14, right: 0, bottom: 0, left: 4 }}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="at" tickLine={false} axisLine={false} tickMargin={8} interval="preserveStartEnd" minTickGap={28} />
-            <YAxis orientation="right" width={48} tickLine={false} axisLine={false} tickMargin={8} tickCount={4} domain={[0, top]} tickFormatter={(n: number) => `${n} in`} />
+            <YAxis orientation="right" width={48} tickLine={false} axisLine={false} tickMargin={8} tickCount={4} domain={[0, top]} tickFormatter={(n: number) => (t.locale === "en" ? `${n} in` : inches(n))} />
             <ChartTooltip cursor={{ stroke: "rgba(255, 255, 255, 0.5)" }} isAnimationActive={false} content={<ChartTooltipContent labelKey="at" format={inches} indicator="line" />} />
-            {trigger != null && <ReferenceLine y={trigger} stroke="#ffcf70" strokeWidth={2} strokeDasharray="5 5" label={{ value: `Trigger ${inches(trigger)}`, position: "insideBottomLeft", fill: "rgba(255, 255, 255, 0.9)", fontSize: 11, fontWeight: 700 }} />}
+            {trigger != null && <ReferenceLine y={trigger} stroke="#ffcf70" strokeWidth={2} strokeDasharray="5 5" label={{ value: t("Trigger {depth}", { depth: inches(trigger) }), position: "insideBottomLeft", fill: "rgba(255, 255, 255, 0.9)", fontSize: 11, fontWeight: 700 }} />}
             <Area type="monotone" dataKey="total" stroke="var(--color-total)" strokeWidth={2} fill="var(--color-total)" fillOpacity={0.14} dot={false} activeDot={{ r: 4, stroke: "rgba(8, 15, 30, 0.6)", strokeWidth: 2 }} {...CHART_MOTION} />
           </AreaChart>
         </ChartContainer>
@@ -309,11 +337,11 @@ function Days({ w }: { w: Weather }) {
   const at = (temp: number) => (hi > lo ? Math.min(100, Math.max(0, ((temp - lo) / (hi - lo)) * 100)) : 50);
   const colors = lo >= 32 ? `linear-gradient(90deg, ${FREEZING}, ${WARM})` : hi <= 32 ? `linear-gradient(90deg, ${COLD}, ${FREEZING})` : `linear-gradient(90deg, ${COLD}, ${FREEZING} ${at(32)}%, ${WARM})`;
   return (
-    <Card icon="calendar" title={`${w.days.length}-day forecast`}>
+    <Card icon="calendar" title={t("{count}-day forecast", { count: w.days.length })}>
       <div role="list">
         {w.days.map((d, i) => (
           <div key={d.date} role="listitem" className={styles.day}>
-            <span>{i === 0 ? "Today" : dayLabel(d.date)}</span>
+            <span>{i === 0 ? t("Today") : dayLabel(d.date)}</span>
             <SkyArt sky={d.sky} size={32} label={skyLabel(d.sky)} />
             <span className={styles.daySnow}>{d.snow_in > 0 ? inches(d.snow_in) : ""}</span>
             <span className={styles.low}>{deg(d.temp_min_f)}</span>
@@ -341,29 +369,35 @@ function Tiles({ w }: { w: Weather }) {
   const chill = w.now.feels_f != null && w.now.temp_f != null ? w.now.feels_f - w.now.temp_f : 0;
   return (
     <div className={styles.tiles}>
-      <Card icon="wind" title="Wind" className={styles.tile}>
+      <Card icon="wind" title={t("Wind")} className={styles.tile}>
         <div className={styles.windRow}>
           <div className={styles.tileValue}>{mph(w.now.wind_mph)}</div>
           {from != null && (
-            <div className={styles.compass} role="img" aria-label={`From the ${COMPASS[Math.round(from / 45) % 8]}`}>
+            <div className={styles.compass} role="img" aria-label={t("From the {direction}", { direction: windDirection(from) })}>
               {/* The arrow points the way the wind is going. */}
               <span className={styles.needle} style={{ transform: `rotate(${(from + 180) % 360}deg)` }}><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l6 18-6-4.5L6 20z" fill="currentColor" /></svg></span>
             </div>
           )}
         </div>
-        <div className={styles.tileNote}>{from != null ? `From the ${COMPASS[Math.round(from / 45) % 8]}. ` : ""}{gust?.gust_mph != null ? `Gusts to ${mph(gust.gust_mph)} around ${hourLabel(gust.time)}.` : ""}</div>
+        <div className={styles.tileNote}>{from != null && gust?.gust_mph != null
+          ? t("From the {direction}. Gusts to {speed} around {time}.", { direction: windDirection(from), speed: mph(gust.gust_mph), time: hourLabel(gust.time) })
+          : from != null
+            ? t("From the {direction}.", { direction: windDirection(from) })
+            : gust?.gust_mph != null
+              ? t("Gusts to {speed} around {time}.", { speed: mph(gust.gust_mph), time: hourLabel(gust.time) })
+              : ""}</div>
       </Card>
-      <Card icon="thermometer" title="Feels like" className={styles.tile}>
+      <Card icon="thermometer" title={t("Feels like")} className={styles.tile}>
         <div className={styles.tileValue}>{deg(w.now.feels_f)}</div>
-        <div className={styles.tileNote}>{chill <= -3 ? "The wind makes it feel colder." : chill >= 3 ? "It feels warmer than it is." : "About what the thermometer says."}</div>
+        <div className={styles.tileNote}>{chill <= -3 ? t("The wind makes it feel colder.") : chill >= 3 ? t("It feels warmer than it is.") : t("About what the thermometer says.")}</div>
       </Card>
-      <Card icon="snow" title="Freezing" className={styles.tile}>
-        <div className={styles.tileValue}>{freezing} {freezing === 1 ? "hour" : "hours"}</div>
-        <div className={styles.tileNote}>Of the next {day.length}, at or below 32°.{coldest ? ` Coldest ${deg(coldest.temp_f)} around ${hourLabel(coldest.time)}.` : ""}</div>
+      <Card icon="snow" title={t("Freezing")} className={styles.tile}>
+        <div className={styles.tileValue}>{t.plural(freezing, { one: "{count} hour", other: "{count} hours" })}</div>
+        <div className={styles.tileNote}>{[t("Of the next {count}, at or below 32°.", { count: day.length }), coldest ? t("Coldest {temp} around {time}.", { temp: deg(coldest.temp_f), time: hourLabel(coldest.time) }) : null].filter(Boolean).join(" ")}</div>
       </Card>
-      <Card icon="cloudSnow" title={`${w.days.length}-day snow`} className={styles.tile}>
+      <Card icon="cloudSnow" title={t("{count}-day snow", { count: w.days.length })} className={styles.tile}>
         <div className={styles.tileValue}>{inches(total)}</div>
-        <div className={styles.tileNote}>{biggest && biggest.snow_in > 0 ? `Most on ${formatDay(`${biggest.date}T12:00:00`)}: ${inches(biggest.snow_in)}.` : "None expected."}</div>
+        <div className={styles.tileNote}>{biggest && biggest.snow_in > 0 ? t("Most on {day}: {depth}.", { day: formatDay(`${biggest.date}T12:00:00`), depth: inches(biggest.snow_in) }) : t("None expected.")}</div>
       </Card>
     </div>
   );

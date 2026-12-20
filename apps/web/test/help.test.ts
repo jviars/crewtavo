@@ -10,6 +10,7 @@ describe("docsPage", () => {
     expect(docsPage("/", "")).toBe("getting-started/home-screen");
     expect(docsPage("/invoices/8c1d", "")).toBe("billing/invoices");
     expect(docsPage("/settings", "?tab=roles")).toBe("team/roles-and-permissions");
+    expect(docsPage("/settings", "?tab=team")).toBe("getting-started/invite-your-team");
   });
   it("sends a sub to their own guide, and has none for a screen without a page", () => {
     expect(docsPage("/field/paperwork", "", true)).toBe("field/subcontractor-guide");

@@ -7,6 +7,7 @@
  */
 import type { IncomingMessage } from "node:http";
 import type { WebsiteCms, WebsiteSite } from "@crewtavo/core/website";
+import { msg } from "@crewtavo/core/i18n";
 import { asJson, HttpError } from "../lib/http";
 import { NameNotFoundError, PrivateAddressError, privateHost, publicGet, readLimited, TooLargeError } from "../lib/publicHttp";
 import type { Db } from "../lib/supabase";
@@ -22,8 +23,8 @@ export class WebsiteError extends Error {
 
 const MAX_PAGE = 2 * 1024 * 1024;
 const MAX_CONFIG = 512 * 1024;
-const UNREACHABLE = "Couldn't reach your website. Check the address, or try again in a few minutes.";
-const PRIVATE = "That address points inside a private network. Type your website's public address.";
+const UNREACHABLE = msg("Couldn't reach your website. Check the address, or try again in a few minutes.");
+const PRIVATE = msg("That address points inside a private network. Type your website's public address.");
 
 /** An address as typed (greenlawn.com, www.greenlawn.com/admin, https://greenlawn.com/cms/) as the editor's page. */
 export function normalizeAddress(input: string): URL {
@@ -34,11 +35,11 @@ export function normalizeAddress(input: string): URL {
   try {
     url = new URL(text);
   } catch {
-    throw new WebsiteError("That doesn't look like a website address. Type it like greenlawn.com.");
+    throw new WebsiteError(msg("That doesn't look like a website address. Type it like greenlawn.com."));
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") throw new WebsiteError("Type your website's address, like greenlawn.com.");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new WebsiteError(msg("Type your website's address, like greenlawn.com."));
   if (privateHost(url)) throw new WebsiteError(PRIVATE);
-  if (!url.hostname.includes(".") && !url.hostname.startsWith("[")) throw new WebsiteError("Type your website's whole address, like greenlawn.com.");
+  if (!url.hostname.includes(".") && !url.hostname.startsWith("[")) throw new WebsiteError(msg("Type your website's whole address, like greenlawn.com."));
   // Crewtavo is on https://, so the editor has to be too: browsers don't show an http:// page inside it.
   url.protocol = "https:";
   url.username = "";
@@ -147,7 +148,7 @@ function reachError(error: unknown, url: URL): WebsiteError {
   if (error instanceof WebsiteError) return error;
   if (error instanceof PrivateAddressError) return new WebsiteError(PRIVATE);
   if (error instanceof NameNotFoundError) return new WebsiteError(`Couldn't find ${url.hostname}. Check the spelling of your website's address.`);
-  if (error instanceof TooLargeError) return new WebsiteError("That page is too big to be your website's editor. Check the address.");
+  if (error instanceof TooLargeError) return new WebsiteError(msg("That page is too big to be your website's editor. Check the address."));
   return new WebsiteError(UNREACHABLE);
 }
 
@@ -156,7 +157,7 @@ async function fetchPage(start: URL, accept: string): Promise<{ response: Incomi
   let url = start;
   for (let hop = 0; hop < 5; hop++) {
     if (privateHost(url)) throw new WebsiteError(PRIVATE);
-    if (url.protocol !== "https:") throw new WebsiteError("Your website's editor isn't on a secure (https://) address, so it can't open inside Crewtavo.");
+    if (url.protocol !== "https:") throw new WebsiteError(msg("Your website's editor isn't on a secure (https://) address, so it can't open inside Crewtavo."));
     let response: IncomingMessage;
     try {
       response = await publicGet(url, { Accept: accept, "Accept-Encoding": "gzip, br", "User-Agent": "Crewtavo website check" }, AbortSignal.timeout(15_000));
@@ -172,7 +173,7 @@ async function fetchPage(start: URL, accept: string): Promise<{ response: Incomi
     }
     return { response, url };
   }
-  throw new WebsiteError("Your website's address redirected too many times.");
+  throw new WebsiteError(msg("Your website's address redirected too many times."));
 }
 
 /** The editor's config, when it can be read: its backend, repository and branch. */
@@ -231,8 +232,8 @@ export async function checkSite(address: string, appOrigin: string, options: { a
 /** Keep the editor in the company's settings (null takes it out), next to what's already there. */
 export async function saveWebsite(admin: Db, companyId: string, site: WebsiteSite | null): Promise<void> {
   const { data, error: readError } = await admin.from("companies").select("settings").eq("id", companyId).maybeSingle();
-  if (readError) throw new HttpError(500, "Couldn't save that. Try again.");
+  if (readError) throw new HttpError(500, msg("Couldn't save that. Try again."));
   const { website: _old, ...settings } = (data?.settings ?? {}) as Record<string, unknown>;
   const { error } = await admin.from("companies").update({ settings: asJson(site ? { ...settings, website: site } : settings) }).eq("id", companyId);
-  if (error) throw new HttpError(500, "Couldn't save that. Try again.");
+  if (error) throw new HttpError(500, msg("Couldn't save that. Try again."));
 }

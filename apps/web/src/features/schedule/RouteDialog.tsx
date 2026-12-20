@@ -4,6 +4,7 @@
  * move stops up and down to set the order by hand, then save it to the calendar, with Undo. The
  * API plans it (apps/api/src/services/routes.ts); nothing changes until Save.
  */
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,8 @@ import { api } from "@/lib/api";
 import { englishDateLocale, formatTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { T, t } from "@/lib/i18n";
+import { visitTitleText } from "@/lib/visitText";
 
 interface RouteStopRow {
   id: string;
@@ -72,7 +75,7 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
   const p = preview.data;
 
   const undo = useMutation({
-    meta: { success: "Route put back", tone: "job" },
+    meta: { success: t("Route put back"), tone: "job" },
     mutationFn: (previous: Previous) => api.post("/schedule/route/undo", { date, crew_id: crew, visits: previous }),
     onSettled: () => refresh(),
   });
@@ -84,12 +87,12 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
     mutationFn: async () => {
       // Saved while a new order is still being planned: wait for that plan, so the order saved is the one shown next.
       const plan = preview.isFetching ? (await preview.refetch({ cancelRefetch: false })).data : p;
-      if (!plan) throw new Error("The route didn't load. Try again.");
+      if (!plan) throw new Error(t("The route didn't load. Try again."));
       return api.post<{ saved: number; previous: Previous }>("/schedule/route", { date, crew_id: crew, order: plan.stops.map((s) => s.id), by_hand: order !== null });
     },
     onSuccess: (r) => {
       refresh();
-      toast.success(r.saved ? `Route saved: ${r.saved} ${r.saved === 1 ? "visit" : "visits"} changed` : "Route saved: no visits changed", { tone: "job", ...(r.saved > 0 && { action: { label: "Undo", onClick: () => undo.mutate(r.previous) } }) });
+      toast.success(r.saved ? t.plural(r.saved, { one: "Route saved: {count} visit changed", other: "Route saved: {count} visits changed" }) : t("Route saved: no visits changed"), { tone: "job", ...(r.saved > 0 && { action: { label: t("Undo"), onClick: () => undo.mutate(r.previous) } }) });
       onClose();
     },
   });
@@ -104,11 +107,11 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
     setOrder(ids);
   };
 
-  const timeOf = (s: RouteStopRow) => (s.starts_at ? formatTime(s.starts_at, tz) : p?.times ? "After midnight" : "Anytime");
+  const timeOf = (s: RouteStopRow) => (s.starts_at ? formatTime(s.starts_at, tz) : p?.times ? t("After midnight") : t("Anytime"));
   const saved = p && !p.changes && p.organized_at;
 
   return (
-    <Dialog open onClose={onClose} title={`Route · ${crewName}`} description={day(date)} size="lg">
+    <Dialog open onClose={onClose} title={t("Route · {crew}", { crew: crewName })} description={day(date)} size="lg">
       <div className="dialog-body">
         {preview.error && !p && <ErrorState error={preview.error} onRetry={() => preview.refetch()} />}
         {preview.isPending && <><Skeleton height={170} radius={12} /><Skeleton width="70%" /><Skeleton width="50%" /></>}
@@ -119,15 +122,15 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
                 <>
                   <span>
                     <Icon name="navigation" size={15} />
-                    <span>About <strong>{p.miles_after} miles</strong> of driving{p.miles_before > p.miles_after + 0.05 && <> (now {p.miles_before})</>}</span>
+                    <span>{p.miles_before > p.miles_after + 0.05 ? <T text="About <strong>{miles} miles</strong> of driving (now {before})" strong={(s) => <strong>{s}</strong>} miles={p.miles_after} before={p.miles_before} /> : <T text="About <strong>{miles} miles</strong> of driving" strong={(s) => <strong>{s}</strong>} miles={p.miles_after} />}</span>
                   </span>
-                  {p.times && p.finish && <span className={p.late_finish ? "route-late" : undefined}><Icon name="clock" size={15} /><span>Done around <strong>{p.finish}</strong></span></span>}
-                  <span className="pill" data-tone={saved ? "good" : undefined}>{saved ? "This is the saved route." : order ? "Your order" : "Shortest order"}</span>
+                  {p.times && p.finish && <span className={p.late_finish ? "route-late" : undefined}><Icon name="clock" size={15} /><span><T text="Done around <strong>{time}</strong>" strong={(s) => <strong>{s}</strong>} time={p.finish} /></span></span>}
+                  <span className="pill" data-tone={saved ? "good" : undefined}>{saved ? t("This is the saved route.") : order ? t("Your order") : t("Shortest order")}</span>
                 </>
               ) : (
-                <span>No open stops on this day.</span>
+                <span>{t("No open stops on this day.")}</span>
               )}
-              {preview.isFetching && <span className="spinner" aria-label="Updating" />}
+              {preview.isFetching && <span className="spinner" aria-label={t("Updating")} />}
             </div>
 
             {p.stops.some((s) => s.located) && <RouteSketch shop={p.shop} back={p.return_to_shop} stops={p.stops} />}
@@ -135,17 +138,17 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
             {p.warnings.length > 0 && (
               <div className="callout callout-warning">
                 <Icon name="alert" size={16} />
-                <div className="grow">{p.warnings.map((w) => <div key={w}>{w}</div>)}</div>
+                <div className="grow">{p.warnings.map((w) => <div key={w}>{translateError(t.locale, w)}</div>)}</div>
               </div>
             )}
-            {!p.times && <p className="route-note">Stops are numbered and left as anytime that day, as Settings → Schedule says. Fixed times stay.</p>}
+            {!p.times && <p className="route-note">{t("Stops are numbered and left as anytime that day, as Settings → Schedule says. Fixed times stay.")}</p>}
 
-            <ol className="route-list" aria-label="Stops in order">
+            <ol className="route-list" aria-label={t("Stops in order")}>
               {p.started.map((s) => (
                 <li key={s.id} className="route-stop" data-started>
                   <span className="route-num"><Icon name="check" size={12} bold /></span>
                   <span style={{ minWidth: 0 }}>
-                    <strong>{s.title}</strong>
+                    <strong>{visitTitleText(s.title)}</strong>
                     <span className="route-sub">{statusText("visit", s.status)}{s.address ? ` · ${s.address}` : ""}</span>
                   </span>
                   <span />
@@ -154,36 +157,36 @@ export function RouteDialog({ date, crewId, crewName, onClose }: { date: string;
               {p.stops.map((s, i) => (
                 <li key={s.id} className="route-stop" data-fixed={s.fixed || undefined} data-late={s.late || undefined}>
                   {(s.drive_min ?? 0) > 0 && (
-                    <span className="route-drive"><Icon name="truck" size={13} />{s.drive_min} min drive · {s.drive_miles} mi</span>
+                    <span className="route-drive"><Icon name="truck" size={13} />{t("{min} min drive · {miles} mi", { min: s.drive_min, miles: s.drive_miles })}</span>
                   )}
                   <span className="route-num">{s.order}</span>
                   <span style={{ minWidth: 0 }}>
-                    <strong>{timeOf(s)}</strong> · {s.title}
+                    <strong>{timeOf(s)}</strong> · {visitTitleText(s.title)}
                     <span className="route-sub">
-                      {[s.client, s.address].filter(Boolean).join(" · ") || "No address"}
-                      {s.fixed && " · fixed time"}
-                      {s.located === false && " · no map location"}
-                      {s.was_starts_at && s.starts_at !== s.was_starts_at && !s.fixed && <> · was {formatTime(s.was_starts_at, tz)}</>}
+                      {[s.client, s.address].filter(Boolean).join(" · ") || t("No address")}
+                      {s.fixed && t(" · fixed time")}
+                      {s.located === false && t(" · no map location")}
+                      {s.was_starts_at && s.starts_at !== s.was_starts_at && !s.fixed && t(" · was {time}", { time: formatTime(s.was_starts_at, tz) })}
                     </span>
                   </span>
                   <span className="route-moves">
-                    <Button size="sm" variant="ghost" icon="chevronUp" aria-label={`Move ${s.title} earlier`} disabled={i === 0} onClick={() => move(i, -1)} />
-                    <Button size="sm" variant="ghost" icon="chevronDown" aria-label={`Move ${s.title} later`} disabled={i === p.stops.length - 1} onClick={() => move(i, 1)} />
+                    <Button size="sm" variant="ghost" icon="chevronUp" aria-label={t("Move {title} earlier", { title: visitTitleText(s.title) })} disabled={i === 0} onClick={() => move(i, -1)} />
+                    <Button size="sm" variant="ghost" icon="chevronDown" aria-label={t("Move {title} later", { title: visitTitleText(s.title) })} disabled={i === p.stops.length - 1} onClick={() => move(i, 1)} />
                   </span>
                 </li>
               ))}
             </ol>
             <p className="route-note">
-              Times count each visit's length and the drive between stops ({p.return_to_shop ? "starting and ending at the shop" : "starting at the shop"}). Use the arrows to set the order by hand.
+              {p.return_to_shop ? t("Times count each visit's length and the drive between stops (starting and ending at the shop). Use the arrows to set the order by hand.") : t("Times count each visit's length and the drive between stops (starting at the shop). Use the arrows to set the order by hand.")}
             </p>
           </>
         )}
         <FormError error={save.error} />
         <div className="form-actions">
-          {order && <Button variant="ghost" icon="refresh" onClick={() => setOrder(null)}>Use shortest route</Button>}
+          {order && <Button variant="ghost" icon="refresh" onClick={() => setOrder(null)}>{t("Use shortest route")}</Button>}
           <span className="spacer" />
-          <Button onClick={onClose}>{canSave ? "Cancel" : "Close"}</Button>
-          {canSave && <Button variant="primary" icon="navigation" loading={save.isPending} onClick={() => save.mutate()}>Save route</Button>}
+          <Button onClick={onClose}>{canSave ? t("Cancel") : t("Close")}</Button>
+          {canSave && <Button variant="primary" icon="navigation" loading={save.isPending} onClick={() => save.mutate()}>{t("Save route")}</Button>}
         </div>
       </div>
     </Dialog>
@@ -207,18 +210,18 @@ function RouteSketch({ shop, back, stops }: { shop: { lat: number; lng: number }
   const at = (q: { lat: number; lng: number }) => [offX + (q.lng * Math.cos(lat0) - minX) * scale, offY + (-q.lat - minY) * scale] as const;
   const line = (list: Array<{ lat: number; lng: number }>) => list.map((q, i) => `${i ? "L" : "M"}${at(q).join(" ")}`).join(" ");
   return (
-    <svg className="route-sketch" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Map sketch of ${located.length} stops`}>
+    <svg className="route-sketch" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t.plural(located.length, { one: "Map sketch of {count} stop", other: "Map sketch of {count} stops" })}>
       <path d={line([...(shop ? [shop] : []), ...located])} />
       {shop && back && located.length > 0 && <path data-back d={line([located.at(-1)!, shop])} />}
       {shop && (() => {
         const [x, y] = at(shop);
-        return <rect x={x - 6} y={y - 6} width={12} height={12} rx={2}><title>Shop</title></rect>;
+        return <rect x={x - 6} y={y - 6} width={12} height={12} rx={2}><title>{t("Shop")}</title></rect>;
       })()}
       {located.map((s) => {
         const [x, y] = at(s);
         return (
           <g key={s.id}>
-            <circle cx={x} cy={y} r={9}><title>{s.title}</title></circle>
+            <circle cx={x} cy={y} r={9}><title>{visitTitleText(s.title)}</title></circle>
             <text x={x} y={y}>{s.order}</text>
           </g>
         );

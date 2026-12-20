@@ -8,16 +8,18 @@
  * it all once). A payment page nobody finishes runs out, and the time with it. Card numbers are only
  * ever typed on Stripe's page.
  */
-import { bookingPrice, bookingProblem, BOOK_ONLINE_MAX, repeatWords, type BookableItem, type BookedLine, type DepositKind, type DepositRule } from "@crewtavo/core/bookOnline";
+import { bookingPrice, bookingProblem, BOOK_ONLINE_MAX, type BookableItem, type BookedLine, type DepositKind, type DepositRule } from "@crewtavo/core/bookOnline";
 import { minimumCharge as businessMinimum } from "@crewtavo/core/billing";
 import { clientAnswers } from "@crewtavo/core/forms";
 import { taxName } from "@crewtavo/core/money";
 import { servicePictureSrc } from "@crewtavo/core/presets";
 import { localDate } from "@crewtavo/core/time";
+import { formatter } from "@crewtavo/core/format";
+import { translator, type Translate } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { bookingCheckout, bookingCheckoutPaid, expireBookingCheckout, stripeAccess } from "../integrations/stripe";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { asJson, dbError, HttpError } from "../lib/http";
+import { asJson, dbError, HttpError, savedLocale } from "../lib/http";
 import { emailReady, smsReady } from "../lib/notify";
 import type { Db } from "../lib/supabase";
 import { centsCurrency, minimumCharge as stripeMinimum } from "./stripe";
@@ -129,7 +131,7 @@ export async function bookingMenu(env: Env, admin: Db, company: PricedCompany, f
 }
 
 /** An amount in the business's currency. */
-const money = (amount: number, currency: string) => new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).format(amount);
+const money = (amount: number, currency: string, t?: Translate) => formatter(t?.locale ?? "en", { currency }).moneyCents(amount);
 
 /** The form's answers in words, for the job's instructions: "Gate code: 1234". */
 const answersText = (questions: unknown, answers: unknown) =>
@@ -211,12 +213,14 @@ interface Confirmed {
 }
 
 /** What the client is told was paid, and what's to come: "Deposit paid: $20.00. Then $45.00 a visit, every week." */
-export function pricedWords(b: Pick<FormBookingRow, "deposit" | "total" | "per_visit" | "every_weeks" | "currency">) {
+export function pricedWords(b: Pick<FormBookingRow, "deposit" | "total" | "per_visit" | "every_weeks" | "currency">, t: Translate = translator("en")) {
   const currency = b.currency || "USD";
-  const repeat = repeatWords(b.every_weeks);
+  const weeks = b.every_weeks;
+  // "every week" / "every 2 weeks", as the client's language says it.
+  const repeat = weeks ? (weeks === 1 ? t("every week") : t("every {count} weeks", { count: weeks })) : null;
   return [
-    Number(b.deposit) > 0 ? `Deposit paid: ${money(Number(b.deposit), currency)}.` : `Total: ${money(Number(b.total), currency)}.`,
-    repeat && b.per_visit !== null ? `Then ${money(Number(b.per_visit), currency)} a visit, ${repeat.toLowerCase()}.` : null,
+    Number(b.deposit) > 0 ? t("Deposit paid: {amount}.", { amount: money(Number(b.deposit), currency, t) }) : t("Total: {amount}.", { amount: money(Number(b.total), currency, t) }),
+    repeat && b.per_visit !== null ? t("Then {amount} a visit, {repeat}.", { amount: money(Number(b.per_visit), currency, t), repeat }) : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -260,7 +264,7 @@ export async function finishFormBooking(
     env, admin,
     {
       companyId: booking.company_id, clientId: made.client_id, requestId: made.request_id, visitId: made.visit_id, title: booking.title, startsAt: made.starts_at,
-      booked: made.booked, text: Boolean(booking.phone), details: pricedWords(booking), typed: options.typed,
+      booked: made.booked, text: Boolean(booking.phone), details: (t) => pricedWords(booking, t), typed: options.typed,
     },
     baseUrl,
   );
@@ -405,6 +409,6 @@ export async function bookingSummary(env: Env, admin: Db, company: PricedCompany
     emailed: booked && Boolean(booking.email) && canEmail,
     texted: booked && Boolean(booking.phone) && canText,
     // Without the address: this page opens from its link, so it says nothing of who booked or where.
-    ...(booked && booking.visit_id && { calendar: bookingCalendar(company, { id: booking.visit_id, title: booking.title, starts_at: booking.starts_at, ends_at: booking.ends_at }, null) }),
+    ...(booked && booking.visit_id && { calendar: bookingCalendar(company, { id: booking.visit_id, title: booking.title, starts_at: booking.starts_at, ends_at: booking.ends_at }, null, savedLocale((company.settings as Record<string, unknown> | null)?.locale)) }),
   };
 }

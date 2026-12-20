@@ -21,11 +21,12 @@ import { GuideContents, useCurrentSection } from "@/features/kb/GuideContents";
 import { brandStyle, ClientHeader } from "@/features/public/ClientKit";
 import { formatDate, setCountry } from "@/lib/format";
 import { hasContent, isAppPath, sanitizeHtml, withSections } from "@/lib/html";
+import { clientLocale, t, T, type Locale, useClientLocale } from "@/lib/i18n";
 import { publicFetch } from "@/lib/publicApi";
 import s from "@/features/kb/kb.module.css";
 
 /** `country`: where the business works, for its dates (left out by servers from before). */
-interface Brand { name: string; phone: string | null; website: string | null; logo: string | null; color: string | null; privacy_url?: string | null; country?: string | null }
+interface Brand { name: string; phone: string | null; website: string | null; logo: string | null; color: string | null; privacy_url?: string | null; country?: string | null; locale?: Locale | null }
 interface Locked { locked: true; company: Brand }
 interface Open {
   locked: false;
@@ -112,6 +113,7 @@ export function SharedGuidePage() {
     refetchOnReconnect: false,
     queryFn: () => publicFetch<Shared>(`/public/guides/${token}`, { key: reader?.key ?? null }),
   });
+  useClientLocale(view.data ? clientLocale(view.data.company.locale, null) : undefined);
   // Once it can't be had (taken down, a new link), what was read before isn't left on the screen.
   const d = view.error ? undefined : view.data;
   const gone = !real || (view.error as { status?: number } | null)?.status === 404;
@@ -119,7 +121,7 @@ export function SharedGuidePage() {
   // No session here: the guide's date is written the business's way from the page itself.
   if (d) setCountry({ country: d.company.country });
   useEffect(() => {
-    document.title = guide ? `${guide.title} · ${guide.company.name}` : d ? d.company.name : "Guide";
+    document.title = guide ? `${guide.title} · ${guide.company.name}` : d ? d.company.name : t("Guide");
   }, [d, guide]);
   // For whoever was sent it, never for search engines (the server says so too: server.ts).
   useEffect(() => {
@@ -146,9 +148,9 @@ export function SharedGuidePage() {
         {(!real || view.error) && (
           <div className={cx(s.sharedSheet, s.sharedGone)}>
             <span className={s.doneIcon}><Icon name="book" size={20} /></span>
-            <h1>This guide isn't available</h1>
-            <p>{gone ? "The link may have changed, or the guide was taken down. Ask whoever sent it for a new link." : (view.error as Error).message}</p>
-            {!gone && <Button loading={view.isFetching} onClick={() => view.refetch()}>Try again</Button>}
+            <h1>{t("This guide isn't available")}</h1>
+            <p>{gone ? t("The link may have changed, or the guide was taken down. Ask whoever sent it for a new link.") : (view.error as Error).message}</p>
+            {!gone && <Button loading={view.isFetching} onClick={() => view.refetch()}>{t("Try again")}</Button>}
           </div>
         )}
         {d?.locked && <CodeGate token={token} company={d.company} was={reader} onReader={let_in} />}
@@ -178,26 +180,26 @@ function Guide({ guide, onNotMe }: { guide: Open; onNotMe: () => void }) {
       <main className={s.sharedSheet}>
         {guide.category && <span className={s.sharedKicker}>{guide.category}</span>}
         <h1 className={s.sharedTitle}>{guide.title}</h1>
-        {guide.revised_at && <p className={s.guideMeta}>Updated {formatDate(guide.revised_at)}</p>}
+        {guide.revised_at && <p className={s.guideMeta}>{t("Updated {date}", { date: formatDate(guide.revised_at) })}</p>}
         {guide.cover && !coverBroken && <span className={cx("guide-cover sop-cover", s.cover)}><img src={guide.cover} alt="" decoding="async" onError={() => setCoverBroken(true)} /></span>}
         {sections.length > 0 && (
           <details ref={contents} className={cx("sop-toc-inline no-print", s.sharedTocInline)}>
-            <summary>On this page<span className={s.tocCount}> · {sections.length} sections</span></summary>
+            <summary>{t("On this page")}<span className={s.tocCount}> · {t.plural(sections.length, { one: "{count} section", other: "{count} sections" })}</span></summary>
             <GuideContents sections={sections} current={current} onPick={() => contents.current?.removeAttribute("open")} />
           </details>
         )}
         <article className={cx("prose sop-body", s.article)} aria-label={guide.title}>
-          {body.empty ? <p className="muted">This guide is empty.</p> : <div dangerouslySetInnerHTML={{ __html: body.html }} />}
+          {body.empty ? <p className="muted">{t("This guide is empty.")}</p> : <div dangerouslySetInnerHTML={{ __html: body.html }} />}
         </article>
         {guide.email && (
           <p className={cx(s.sharedWho, "no-print")}>
-            Shared with {guide.email}. <button type="button" className="link-btn" onClick={onNotMe}>Not you?</button>
+            {t("Shared with {email}.", { email: guide.email })} <button type="button" className="link-btn" onClick={onNotMe}>{t("Not you?")}</button>
           </p>
         )}
       </main>
       {sections.length > 0 && (
-        <nav className={cx(s.sharedRail, "no-print")} aria-label="On this page">
-          <h2 className={s.railHead}>On this page</h2>
+        <nav className={cx(s.sharedRail, "no-print")} aria-label={t("On this page")}>
+          <h2 className={s.railHead}>{t("On this page")}</h2>
           <GuideContents sections={sections} current={current} />
         </nav>
       )}
@@ -240,34 +242,34 @@ function CodeGate({ token, company, was, onReader }: { token: string; company: B
     <section className={cx(s.sharedSheet, s.gate)} aria-labelledby="guide-gate">
       <span className={s.gateIcon} aria-hidden="true"><Icon name={asked ? "mail" : "lock"} size={20} /></span>
       <div className={s.gateWords}>
-        <h1 id="guide-gate">{asked ? "Check your email" : `${company.name} shared a guide with you`}</h1>
+        <h1 id="guide-gate">{asked ? t("Check your email", { context: "client" }) : t("{company} shared a guide with you", { company: company.name })}</h1>
         <p role="status">
           {asked
-            ? <>If <strong>{asked.email}</strong> is an address this guide was shared with, a 6-digit code is on its way there. It can take a minute, and may land in spam.</>
-            : "It's for certain people. Enter the email address it was sent to, and we'll send a code there to check it's you."}
+            ? <T text="If <strong>{email}</strong> is an address this guide was shared with, a 6-digit code is on its way there. It can take a minute, and may land in spam." strong={(inner) => <strong>{inner}</strong>} email={asked.email} />
+            : t("It's for certain people. Enter the email address it was sent to, and we'll send a code there to check it's you.")}
         </p>
       </div>
       {asked ? (
         <form className={s.gateForm} onSubmit={submitCode}>
           <div className={s.gateField}>
-            <label htmlFor={codeId}>The 6-digit code from the email</label>
+            <label htmlFor={codeId}>{t("The 6-digit code from the email")}</label>
             <CodeField id={codeId} length={6} value={code} onChange={(next) => { setCode(next); check.reset(); }} autoFocus />
           </div>
           <FormError error={check.error ?? ask.error} />
-          <Button type="submit" variant="primary" size="lg" className={s.brandButton} loading={check.isPending} disabled={code.replace(/\D/g, "").length < 6}>Open the guide</Button>
+          <Button type="submit" variant="primary" size="lg" className={s.brandButton} loading={check.isPending} disabled={code.replace(/\D/g, "").length < 6}>{t("Open the guide")}</Button>
           <div className={s.gateLinks}>
-            <button type="button" className="link-btn" disabled={ask.isPending} onClick={() => ask.mutate(asked.email)}>{ask.isPending ? "Sending…" : "Send another code"}</button>
-            <button type="button" className="link-btn" onClick={() => { setAsked(null); ask.reset(); check.reset(); }}>Use a different address</button>
+            <button type="button" className="link-btn" disabled={ask.isPending} onClick={() => ask.mutate(asked.email)}>{ask.isPending ? t("Sending…") : t("Send another code")}</button>
+            <button type="button" className="link-btn" onClick={() => { setAsked(null); ask.reset(); check.reset(); }}>{t("Use a different address")}</button>
           </div>
         </form>
       ) : (
         <form className={s.gateForm} onSubmit={submitEmail}>
           <label className={s.gateField}>
-            <span>Your email address</span>
+            <span>{t("Your email address")}</span>
             <input className="input" type="email" inputMode="email" autoComplete="email" spellCheck={false} required placeholder="you@example.com" value={email} onChange={(e) => { setEmail(e.target.value); ask.reset(); }} />
           </label>
           <FormError error={ask.error} />
-          <Button type="submit" variant="primary" size="lg" icon="mail" className={s.brandButton} loading={ask.isPending} disabled={!email.trim()}>Send me a code</Button>
+          <Button type="submit" variant="primary" size="lg" icon="mail" className={s.brandButton} loading={ask.isPending} disabled={!email.trim()}>{t("Send me a code")}</Button>
         </form>
       )}
     </section>

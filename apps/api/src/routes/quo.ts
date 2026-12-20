@@ -46,6 +46,7 @@ import { adminClient, type Db } from "../lib/supabase";
 import { IntegrationError, loadSecret, saveSecret } from "../integrations/tokens";
 import { handleQuoEvent, type QuoEvent } from "../services/quo";
 import { beginQuoImport, importFromQuo, importing, importRunning } from "../services/quoImport";
+import { msg } from "@crewtavo/core/i18n";
 
 export const quo = new Hono<AppEnv>();
 
@@ -235,7 +236,7 @@ async function stateFor(c: Context<AppEnv>, admin: Db): Promise<QuoState> {
 /** The key kept for the company, for a change that doesn't paste a new one. */
 async function keptKey(c: Context<AppEnv>): Promise<string> {
   const secret = await loadSecret(c.env, adminClient(c.env), c.var.companyId, "quo").catch(() => null);
-  if (!secret?.api_key) throw new HttpError(400, "Paste your Quo API key.");
+  if (!secret?.api_key) throw new HttpError(400, msg("Paste your Quo API key."));
   return secret.api_key;
 }
 
@@ -295,7 +296,7 @@ quo.post("/apps/quo/numbers", requireUser, requireCompany(ADMINS, "apps"), async
   const key = body.api_key || (await keptKey(c));
   try {
     const numbers = await quoNumbers(c.env, key);
-    if (!numbers.length) throw new HttpError(400, "There are no numbers in this Quo workspace yet. Add one in Quo first.");
+    if (!numbers.length) throw new HttpError(400, msg("There are no numbers in this Quo workspace yet. Add one in Quo first."));
     return c.json({ numbers });
   } catch (error) {
     throw asProblem(error);
@@ -309,7 +310,7 @@ quo.put("/apps/quo/account", requireUser, requireCompany(ADMINS, "apps"), async 
   const oldSecret = await keptSecret(c, admin);
   const oldKey = oldSecret?.api_key ?? null;
   const key = body.api_key || (before && before.status !== "disconnected" ? oldKey : null);
-  if (!key) throw new HttpError(400, "Paste your Quo API key.");
+  if (!key) throw new HttpError(400, msg("Paste your Quo API key."));
   let numbers;
   try {
     numbers = await quoNumbers(c.env, key);
@@ -317,12 +318,12 @@ quo.put("/apps/quo/account", requireUser, requireCompany(ADMINS, "apps"), async 
     throw asProblem(error);
   }
   const number = numbers.find((n) => n.id === body.phone_number_id);
-  if (!number) throw new HttpError(400, "That number isn't in this Quo workspace anymore. Pick it again.");
+  if (!number) throw new HttpError(400, msg("That number isn't in this Quo workspace anymore. Pick it again."));
   const was = before && before.status !== "disconnected" ? before.settings : null;
   const sameKey = Boolean(oldKey) && oldKey === key;
   // An import goes on with the number and key it started with: they change once it's done.
   if (was && (importRunning(was.import) || importing(c.var.companyId)) && (!sameKey || was.phone_number_id !== number.id)) {
-    throw new HttpError(409, "Past texts and calls are still coming in. Change the number or key once they're in.");
+    throw new HttpError(409, msg("Past texts and calls are still coming in. Change the number or key once they're in."));
   }
   // A new key may be another workspace's: the webhook made with the old one goes (with the old key,
   // or the new one when it's the same workspace), and a new one is made.
@@ -363,7 +364,7 @@ quo.put("/apps/quo/account", requireUser, requireCompany(ADMINS, "apps"), async 
 /** Connected companies only: the kept key and settings. */
 async function connected(c: Context<AppEnv>, admin: Db): Promise<{ key: string; settings: QuoSettings }> {
   const row = await readSettings(admin, c.var.companyId);
-  if (!row || row.status === "disconnected" || !row.settings.phone_number_id) throw new HttpError(409, "Connect Quo first.");
+  if (!row || row.status === "disconnected" || !row.settings.phone_number_id) throw new HttpError(409, msg("Connect Quo first."));
   return { key: await keptKey(c), settings: row.settings };
 }
 
@@ -379,7 +380,7 @@ quo.post("/apps/quo/webhook", requireUser, requireCompany(ADMINS, "apps"), async
 quo.post("/apps/quo/test", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const admin = adminClient(c.env);
   const { key, settings } = await connected(c, admin);
-  if (!settings.webhook_id) throw new HttpError(409, "Set up the webhook first.");
+  if (!settings.webhook_id) throw new HttpError(409, msg("Set up the webhook first."));
   try {
     await testQuoWebhook(c.env, key, settings.webhook_id);
   } catch (error) {
@@ -403,7 +404,7 @@ quo.post("/apps/quo/import", requireUser, requireCompany(ADMINS, "apps"), async 
   const body = await readJson(c, z.object({ since: isoDate.nullable().default(null) }));
   const admin = adminClient(c.env);
   const { settings } = await connected(c, admin);
-  if (importRunning(settings.import) || importing(c.var.companyId)) throw new HttpError(409, "Past texts and calls are already coming in.");
+  if (importRunning(settings.import) || importing(c.var.companyId)) throw new HttpError(409, msg("Past texts and calls are already coming in."));
   const state = await beginQuoImport(admin, c.var.companyId, body.since);
   runInBackground(c, importFromQuo(c.env, admin, c.var.companyId, state));
   return c.json({ status: "running" }, 202);

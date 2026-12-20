@@ -14,6 +14,7 @@ import { shortDate } from "../finance/range";
 import { periodTotals, useWebStats } from "../marketing/website";
 import { ChangeLine } from "./ChangeLine";
 import styles from "./Home.module.css";
+import { msg, t } from "@/lib/i18n";
 
 const WHOLE = (n: number) => formatNumber(n);
 
@@ -31,23 +32,23 @@ export function WebsiteSection() {
   });
   const anyone = series.some((d) => d.now > 0 || d.before > 0);
   return (
-    <Section title="Website visitors" count="This week" action={<Link to="/marketing?tab=website">Marketing</Link>}>
+    <Section title={t("Website visitors")} count={t("This week")} action={<Link to="/marketing?tab=website">{t("Marketing")}</Link>}>
       <div className={styles.panel}>
         <div className={styles.figure}><AnimatedNumber value={now.visitors} className={styles.big} /></div>
-        <ChangeLine now={now.visitors} before={before.visitors} compared="the 7 days before" same="Same as last week" vs="last week" />
+        <ChangeLine now={now.visitors} before={before.visitors} compared={msg("the 7 days before")} same={t("Same as last week")} vs={t("last week")} />
         {anyone && (
           <div className={styles.spark}>
             <LazySparkline
               data={series}
               height={56}
               format={WHOLE}
-              config={{ now: { label: "This week", color: "var(--green)" }, before: { label: "Week before", color: "var(--text-4)", dashed: true } }}
+              config={{ now: { label: t("This week"), color: "var(--green)" }, before: { label: t("Week before"), color: "var(--text-4)", dashed: true } }}
             />
-            <div className="spark-legend" aria-hidden="true"><span><i />This week</span><span><i className="dashed" />Week before</span></div>
+            <div className="spark-legend" aria-hidden="true"><span><i />{t("This week")}</span><span><i className="dashed" />{t("Week before")}</span></div>
           </div>
         )}
         <dl className={styles.lines}>
-          <div><dt>Booking requests from your website</dt><dd>{formatNumber(now.requests)}</dd></div>
+          <div><dt>{t("Booking requests from your website")}</dt><dd>{formatNumber(now.requests)}</dd></div>
         </dl>
       </div>
     </Section>

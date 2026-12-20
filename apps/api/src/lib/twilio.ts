@@ -17,6 +17,7 @@ import { serviceUrl, type Env } from "../env";
 import { decryptJson } from "./crypto";
 import { reportError } from "./monitoring";
 import { adminClient, type Db } from "./supabase";
+import { msg } from "@crewtavo/core/i18n";
 
 /** Non-secret, in integrations.settings. */
 export interface TwilioSettings {
@@ -184,14 +185,14 @@ const SID = /^AC[0-9a-fA-F]{32}$/;
 export async function checkTwilio(env: Pick<Env, "LOOKALYKE_URL">, input: { account_sid: string; auth_token: string; from_number: string; country?: string | null }, fetcher: FetchLike = fetch): Promise<TwilioCheck> {
   const sid = input.account_sid.trim();
   const token = input.auth_token.trim();
-  if (!SID.test(sid)) throw new TwilioProblem("That doesn't look like an Account SID. It starts with AC and is 34 characters long, on your Twilio console's first page.");
+  if (!SID.test(sid)) throw new TwilioProblem(msg("That doesn't look like an Account SID. It starts with AC and is 34 characters long, on your Twilio console's first page."));
   const from = phoneE164(internationalPhone(input.from_number, input.country));
   if (!from) throw new TwilioProblem(`Enter your Twilio number in full, with its area code, like ${phoneExample(input.country) ?? "(540) 555-0100"}.`);
   const read = async (path: string) => {
     const res = await fetcher(`${api(env)}/Accounts/${sid}${path}`, { headers: auth(sid, token), signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
-    if (!res) throw new TwilioProblem("Couldn't reach Twilio to check these. Try again in a minute.");
+    if (!res) throw new TwilioProblem(msg("Couldn't reach Twilio to check these. Try again in a minute."));
     if (res.status === 401 || res.status === 403 || res.status === 404) {
-      throw new TwilioProblem("Twilio didn't accept that Account SID and Auth Token. Copy both again from your Twilio console's first page (click the eye to show the token).");
+      throw new TwilioProblem(msg("Twilio didn't accept that Account SID and Auth Token. Copy both again from your Twilio console's first page (click the eye to show the token)."));
     }
     if (!res.ok) throw new TwilioProblem(`Twilio couldn't check these right now (error ${res.status}). Try again in a minute.`);
     return (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -201,7 +202,7 @@ export async function checkTwilio(env: Pick<Env, "LOOKALYKE_URL">, input: { acco
   const numbers = await read(`/IncomingPhoneNumbers.json?PhoneNumber=${encodeURIComponent(from)}`);
   const number = (Array.isArray(numbers.incoming_phone_numbers) ? numbers.incoming_phone_numbers : [])[0] as { sid?: string; sms_url?: string; capabilities?: { sms?: boolean } } | undefined;
   if (!number?.sid) throw new TwilioProblem(`${input.from_number.trim()} isn't a number in this Twilio account. Copy it from Phone Numbers → Active numbers in Twilio.`);
-  if (number.capabilities?.sms === false) throw new TwilioProblem("That Twilio number can't send texts. Pick one with SMS in Phone Numbers → Active numbers, or buy one that has it.");
+  if (number.capabilities?.sms === false) throw new TwilioProblem(msg("That Twilio number can't send texts. Pick one with SMS in Phone Numbers → Active numbers, or buy one that has it."));
   return { name: typeof account.friendly_name === "string" ? account.friendly_name : "Twilio account", from_number: from, phone_sid: number.sid, sms_url: number.sms_url ?? "", trial: account.type === "Trial" };
 }
 
@@ -213,8 +214,8 @@ export async function setSmsWebhook(env: Pick<Env, "LOOKALYKE_URL">, account: Pi
     body: new URLSearchParams({ SmsUrl: url, SmsMethod: "POST" }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null);
-  if (!res) throw new TwilioProblem("Couldn't reach Twilio to set that. Try again in a minute.");
-  if (res.status === 401 || res.status === 403) throw new TwilioProblem("Twilio didn't accept the Auth Token anymore. Connect your Twilio account again, then try this.");
+  if (!res) throw new TwilioProblem(msg("Couldn't reach Twilio to set that. Try again in a minute."));
+  if (res.status === 401 || res.status === 403) throw new TwilioProblem(msg("Twilio didn't accept the Auth Token anymore. Connect your Twilio account again, then try this."));
   if (!res.ok) throw new TwilioProblem(`Twilio couldn't change the number's settings (error ${res.status}). Set it yourself in Twilio, with the address above.`);
 }
 

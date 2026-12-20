@@ -17,6 +17,7 @@ import { firstName, type EstimateQuote } from "../estimate";
 import type { RoofProjectExtras } from "./data";
 import { QuotePrint, useQuotePrint } from "./QuotePrint";
 import styles from "./flow.module.css";
+import { T, t } from "@/lib/i18n";
 
 /**
  * The quote as its template document, with what the project page knows about it. Once signed, it's
@@ -47,9 +48,10 @@ export function useEstimateDocument(quote: EstimateQuote, extras: RoofProjectExt
 function signedBy(approval: ReturnType<typeof readApproval>): string {
   const customer = approval?.method !== "manual" && approval?.signature ? firstName(approval.name) : "";
   const rep = approval?.company ? firstName(approval.company.name) : "";
-  const names = [customer, rep].filter(Boolean).map((n) => `${n}'s`);
-  if (!names.length) return approval?.method === "manual" ? "Marked approved in the office, so the signature lines are blank" : "On your letterhead";
-  return `On your letterhead, with ${names.join(" and ")} ${names.length === 1 ? "signature" : "signatures"}`;
+  if (customer && rep) return t("On your letterhead, with {customer}'s and {rep}'s signatures", { customer, rep });
+  if (customer) return t("On your letterhead, with {customer}'s signature", { customer });
+  if (rep) return t("On your letterhead, with {rep}'s signature", { rep });
+  return approval?.method === "manual" ? t("Marked approved in the office, so the signature lines are blank") : t("On your letterhead");
 }
 
 export function SignedEstimate({ quote, extras }: { quote: EstimateQuote; extras: RoofProjectExtras }) {
@@ -63,7 +65,7 @@ export function SignedEstimate({ quote, extras }: { quote: EstimateQuote; extras
 
   return (
     <section className={styles.panel} aria-labelledby={id}>
-      <h3 id={id} className={styles.subhead}>The signed estimate</h3>
+      <h3 id={id} className={styles.subhead}>{t("The signed estimate")}</h3>
       <div className={styles.doc}>
         {/* The little first page opens the whole document with a click; Open beside it does the same for keyboards and screen readers. */}
         <div className={styles.thumb} onClick={() => setOpen(true)} aria-hidden="true">
@@ -74,23 +76,23 @@ export function SignedEstimate({ quote, extras }: { quote: EstimateQuote; extras
             <p>{signedBy(approval)}</p>
             {companyLineBlank && (
               <p>
-                The line for {company.name} is still blank. <Link to={`/quotes/${quote.id}`}>Sign it on the quote</Link>.
+                <T text="The line for {company} is still blank. <link>Sign it on the quote</link>." company={company.name} link={(inner) => <Link to={`/quotes/${quote.id}`}>{inner}</Link>} />
               </p>
             )}
           </div>
           <div className={styles.actions}>
-            <Button icon="eye" onClick={() => setOpen(true)}>Open</Button>
-            <Button icon="printer" onClick={printer.print}>Print or save PDF</Button>
+            <Button icon="eye" onClick={() => setOpen(true)}>{t("Open")}</Button>
+            <Button icon="printer" onClick={printer.print}>{t("Print or save PDF")}</Button>
           </div>
         </div>
       </div>
       {open && (
-        <Dialog open onClose={() => setOpen(false)} title={quote.number ? `Estimate #${quote.number}` : "The signed estimate"} description={signedBy(approval)} size="xl">
+        <Dialog open onClose={() => setOpen(false)} title={quote.number ? t("Estimate #{number}", { number: quote.number }) : t("The signed estimate")} description={signedBy(approval)} size="xl">
           <div className="dialog-body">
             <DocumentSheet className={styles.docSheet} template={doc.template} company={doc.company} data={doc.data} />
             <div className="form-actions">
-              <Button icon="printer" onClick={printer.print}>Print or save PDF</Button>
-              <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+              <Button icon="printer" onClick={printer.print}>{t("Print or save PDF")}</Button>
+              <Button variant="primary" onClick={() => setOpen(false)}>{t("Done")}</Button>
             </div>
           </div>
         </Dialog>

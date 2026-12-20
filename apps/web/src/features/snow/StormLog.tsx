@@ -18,11 +18,13 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
 import { addressLine, formatDate, formatDay, formatMoney, todayIn } from "@/lib/format";
+import { errorMessage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
 import { inches } from "./snowData";
 import { workText } from "./storm";
 import styles from "./snow.module.css";
 import { NumberInput } from "@/components/ui/NumberInput";
+import { t } from "@/lib/i18n";
 
 const FIELDS =
   "job_id, snow_date, kind, forecast_in, actual_in, actual_by, pushes, job:jobs!inner(number, title, client:clients(display_name), property:properties(line1, city), financials:job_financials(contract_total)), visits:snow_visits(visit:visits(id, title, status, invoice_id))";
@@ -61,8 +63,8 @@ export function StormLog() {
   const all = storms.data ?? [];
   if (!all.length) {
     return (
-      <EmptyState icon="snow" title="No storms logged this season">
-        A storm goes in the log when a snow customer's people are told about it, or when you schedule it. What fell is filled in the day after.
+      <EmptyState icon="snow" title={t("No storms logged this season")}>
+        {t("A storm goes in the log when a snow customer's people are told about it, or when you schedule it. What fell is filled in the day after.")}
       </EmptyState>
     );
   }
@@ -76,26 +78,26 @@ export function StormLog() {
   const days = [...new Set(all.map((e) => e.snow_date))].map((date) => ({ date, storms: all.filter((e) => e.snow_date === date) }));
   return (
     <>
-      <StatStrip label="This season">
-        <Stat label="Storm days this season" value={days.length} note={`Since ${formatDate(since)}`} />
-        <Stat label="Customers with a storm" value={customers.length} note={`${all.length} ${all.length === 1 ? "storm" : "storms"} between them`} />
-        <Stat label="Visits done" value={customers.reduce((n, c) => n + c.visits, 0)} note="Plow and salt" />
-        <Stat label="Billed for them" value={formatMoney(customers.reduce((n, c) => n + c.billed, 0))} note="Before tax, for the visits done" />
+      <StatStrip label={t("This season")}>
+        <Stat label={t("Storm days this season")} value={days.length} note={t("Since {date}", { date: formatDate(since) })} />
+        <Stat label={t("Customers with a storm")} value={customers.length} note={t.plural(all.length, { one: "{count} storm between them", other: "{count} storms between them" })} />
+        <Stat label={t("Visits done", { context: "snow" })} value={customers.reduce((n, c) => n + c.visits, 0)} note={t("Plow and salt")} />
+        <Stat label={t("Billed for them")} value={formatMoney(customers.reduce((n, c) => n + c.billed, 0))} note={t("Before tax, for the visits done")} />
       </StatStrip>
 
       <div className={styles.listHead}>
-        <div className={styles.listTitle}><h2>This season by customer</h2></div>
+        <div className={styles.listTitle}><h2>{t("This season by customer")}</h2></div>
       </div>
       <div className={cx("card", styles.byCustomer)}>
         <table className="table table-stack">
-          <thead><tr><th>Customer</th><th className="num">Storms</th><th className="num">Snow</th><th className="num">Visits done</th><th className="num">Billed</th></tr></thead>
+          <thead><tr><th>{t("Customer")}</th><th className="num">{t("Storms")}</th><th className="num">{t("Snow")}</th><th className="num">{t("Visits done", { context: "snow" })}</th><th className="num">{t("Billed")}</th></tr></thead>
           <tbody>
             {customers.map((c) => (
               <tr key={c.first.job_id}>
                 <td><Link className="cell-link" to={`/jobs/${c.first.job_id}`}>{name(c.first)}</Link><div className="muted small">{addressLine(c.first.job.property) || c.first.job.title}</div></td>
-                <td className="num tabular">{c.storms} <span className="muted small">{c.storms === 1 ? "storm" : "storms"}</span></td>
-                <td className="num tabular">{inches(c.snow)} <span className="muted small">total</span></td>
-                <td className="num tabular">{c.visits} <span className="muted small">{c.visits === 1 ? "visit" : "visits"}</span></td>
+                <td className="num tabular">{c.storms} <span className="muted small">{t.plural(c.storms, { one: "storm", other: "storms" })}</span></td>
+                <td className="num tabular">{inches(c.snow)} <span className="muted small">{t("total")}</span></td>
+                <td className="num tabular">{c.visits} <span className="muted small">{c.visits === 1 ? t("visit", { context: "snow" }) : t("visits", { context: "snow" })}</span></td>
                 <td className="num tabular strong">{formatMoney(c.billed)}</td>
               </tr>
             ))}
@@ -105,11 +107,11 @@ export function StormLog() {
 
       <div className={styles.listHead}>
         <div className={styles.listTitle}>
-          <h2>Storms</h2>
-          <span>What fell sets a storm's price, until its visit is invoiced. Where that's an estimate, enter what you measured first.</span>
+          <h2>{t("Storms")}</h2>
+          <span>{t("What fell sets a storm's price, until its visit is invoiced. Where that's an estimate, enter what you measured first.")}</span>
         </div>
       </div>
-      <InboxList label="Storms this season" inset className={styles.rows} foot={<ListFoot>{all.length} {all.length === 1 ? "storm" : "storms"}</ListFoot>}>
+      <InboxList label={t("Storms this season")} inset className={styles.rows} foot={<ListFoot>{t.plural(all.length, { one: "{count} storm", other: "{count} storms" })}</ListFoot>}>
         {days.map(({ date, storms: those }) => {
           const total = those.reduce((n, e) => n + billed(e), 0);
           return (
@@ -128,10 +130,10 @@ function StormRow({ storm: e }: { storm: Storm }) {
   const queryClient = useQueryClient();
   const [fell, setFell] = useState(e.actual_in == null ? "" : String(e.actual_in));
   const save = useMutation({
-    meta: { success: "What fell is saved" },
+    meta: { success: t("What fell is saved") },
     mutationFn: async () => {
       const amount = fell.trim() === "" ? null : Number(fell);
-      if (amount != null && !(amount >= 0 && amount <= 100)) throw new Error("What fell is 0 to 100 inches.");
+      if (amount != null && !(amount >= 0 && amount <= 100)) throw new Error(t("What fell is 0 to 100 inches."));
       unwrap(await supabase().from("snow_events").update({ actual_in: amount }).eq("job_id", e.job_id).eq("snow_date", e.snow_date));
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["snow", company.id, "log"] }),
@@ -153,24 +155,24 @@ function StormRow({ storm: e }: { storm: Storm }) {
         <span className={styles.fell}>
           <span className="input-group">
             <NumberInput
-              className="input" inputMode="decimal" min={0} max={100} step={0.1} value={fell} placeholder="—" aria-label={`What fell at ${name(e)} on ${formatDate(e.snow_date)}, in inches`}
+              className="input" inputMode="decimal" min={0} max={100} step={0.1} value={fell} placeholder="—" aria-label={t("What fell at {customer} on {date}, in inches", { customer: name(e), date: formatDate(e.snow_date) })}
               onChange={(ev) => setFell(ev.target.value)} onBlur={() => changed && save.mutate()} onKeyDown={(ev) => ev.key === "Enter" && changed && save.mutate()}
             />
-            <span className="addon addon-right addon-unit">in</span>
+            <span className="addon addon-right addon-unit">{t("in", { context: "snow" })}</span>
           </span>
-          fell
+          {t("fell", { context: "snow" })}
         </span>,
         // On a phone the field says it on its own; the aside says when the price is an estimate.
-        save.error ? <span className={styles.fellError}>{save.error.message}</span> : <span className={styles.wideOnly}>{e.actual_in == null ? "Not known yet" : e.actual_by ? "As the office wrote it" : "The forecast's estimate"}</span>,
-        e.forecast_in != null && <span className={styles.wideOnly}>{inches(Number(e.forecast_in))} was forecast</span>,
+        save.error ? <span className={styles.fellError}>{errorMessage(save.error)}</span> : <span className={styles.wideOnly}>{e.actual_in == null ? t("Not known yet") : e.actual_by ? t("As the office wrote it") : t("The forecast's estimate")}</span>,
+        e.forecast_in != null && <span className={styles.wideOnly}>{t("{depth} was forecast", { depth: inches(Number(e.forecast_in)) })}</span>,
         // On a phone the work is said here, so the name has the first line.
         <span className={styles.phoneOnly}>{work}</span>,
         <span className="meta-break">
-          {visits.length ? `${finished.length} of ${visits.length} done` : "Not scheduled"}
+          {visits.length ? t("{done} of {total} done", { done: finished.length, total: visits.length, context: "snow" }) : t("Not scheduled")}
           {visits.map((v, i) => (
             <span key={v.id} className={styles.reportLink}>
-              <Link to={`/snow/report/${v.id}`}>{visits.length > 1 ? `Report ${i + 1}` : "Service report"}</Link>
-              {v.status !== "completed" && <span> · not done yet</span>}
+              <Link to={`/snow/report/${v.id}`}>{visits.length > 1 ? t("Report {number}", { number: i + 1 }) : t("Service report")}</Link>
+              {v.status !== "completed" && <span> · {t("not done yet")}</span>}
             </span>
           ))}
         </span>,
@@ -179,7 +181,7 @@ function StormRow({ storm: e }: { storm: Storm }) {
         finished.length > 0 && (
           <>
             <span className="il-money">{formatMoney(billed(e))}</span>
-            {estimated ? <span className="il-sub" data-tone="warning">Priced on an estimate</span> : finished.every((v) => v.invoice_id) ? <StatusPill label="Invoiced" tone="good" /> : <StatusPill label="To invoice" tone="pending" />}
+            {estimated ? <span className="il-sub" data-tone="warning">{t("Priced on an estimate")}</span> : finished.every((v) => v.invoice_id) ? <StatusPill label={t("Invoiced")} tone="good" /> : <StatusPill label={t("To invoice")} tone="pending" />}
           </>
         )
       }

@@ -20,7 +20,7 @@
  */
 import type { Tables } from "@crewtavo/core";
 import { marketingOn } from "@crewtavo/core/marketing";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import { reviewsFreshSince } from "@crewtavo/core/reviews";
 import {
   brandColor,
@@ -84,6 +84,7 @@ import { adminClient, type Db } from "../lib/supabase";
 import { complete, type Asker } from "./ai";
 import { LOGO_MAX_BYTES, logoOf, pngSize } from "./logo";
 import { storageWritesPaused } from "./storageBucket";
+import { msg } from "@crewtavo/core/i18n";
 
 type Post = Tables<"social_posts">;
 type NetworkRow = Tables<"social_post_networks">;
@@ -103,12 +104,12 @@ const STEPS_FRESH_HOURS = 20;
 /** Instagram's container is checked this often, for up to a minute. */
 export const timing = { pollMs: 5_000, waitMs: 60_000 };
 
-export const MARKETING_OFF_POSTS = "Marketing is off, so nothing posts. An owner or admin can install it again in Apps.";
-export const SIGNIN_LOST = "Sign-in expired. Reconnect Facebook & Instagram in Apps.";
+export const MARKETING_OFF_POSTS = msg("Marketing is off, so nothing posts. An owner or admin can install it again in Apps.");
+export const SIGNIN_LOST = msg("Sign-in expired. Reconnect Facebook & Instagram in Apps.");
 export const MAY_HAVE_POSTED = "It may have posted. Check before posting it again.";
 const APP_URL_PRIVATE = "Crewtavo's address isn't public, so Meta and Google can't fetch the photos.";
 /** Said before a post of pictures is scheduled, rather than when it fails. */
-export const PRIVATE_ADDRESS_POSTS = "Crewtavo's address isn't public, so Meta and Google can't fetch the pictures. Save it as a draft, or use Share elsewhere.";
+export const PRIVATE_ADDRESS_POSTS = msg("Crewtavo's address isn't public, so Meta and Google can't fetch the pictures. Save it as a draft, or use Share elsewhere.");
 
 const minutesFromNow = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
 
@@ -900,7 +901,7 @@ export async function checkMetaAccess(env: Env, admin: Db): Promise<{ checked: n
       }
       if (expires && expires * 1000 < Date.now() + 7 * 86_400_000) {
         const { data: company } = await admin.from("companies").select("country").eq("id", row.company_id).maybeSingle();
-        const by = new Date(expires * 1000).toLocaleDateString(dateTag(company?.country), { month: "short", day: "numeric" });
+        const by = formatter("en", { country: company?.country }).date(new Date(expires * 1000), { year: undefined });
         const told = await admin.rpc("note_meta_access", { p_company: row.company_id, p_kind: "expiring", p_title: `Reconnect Facebook & Instagram by ${by} so posts keep going`, p_body: "Meta asks for a new sign-in every few months. Reconnect it in Apps." });
         if (told.data) out.expiring++;
       }
@@ -1024,7 +1025,7 @@ export async function checkPost(s: PostScope, body: PostBody) {
     for (const id of ids) {
       const fact = facts.find((f) => f.id === id);
       if (!fact) throw new HttpError(400, "One of the photos isn't here anymore.");
-      if (fact.problem) throw new HttpError(400, CANT_SHARE[fact.problem as CantShare] ?? "One of the photos can't be posted.");
+      if (fact.problem) throw new HttpError(400, CANT_SHARE[fact.problem as CantShare] ?? msg("One of the photos can't be posted."));
       if (!fact.shareable) throw new HttpError(400, "One of the photos isn't marked OK to share.");
     }
     clients = facts.map((f) => f.client_id);
@@ -1050,7 +1051,7 @@ export async function checkPost(s: PostScope, body: PostBody) {
     const [meta, google] = await Promise.all([metaConnection(s.env, admin, s.companyId), googleConnection(admin, s.companyId)]);
     for (const network of networks) {
       const ready = network === "facebook" ? meta.facebook : network === "instagram" ? meta.instagram : google.ready;
-      if (!ready) throw new HttpError(409, network === "google" ? "Google Business Profile isn't ready to post to. See Where it posts." : network === "instagram" ? "Instagram isn't connected. See Where it posts." : "Facebook isn't connected. See Where it posts.");
+      if (!ready) throw new HttpError(409, network === "google" ? msg("Google Business Profile isn't ready to post to. See Where it posts.") : network === "instagram" ? msg("Instagram isn't connected. See Where it posts.") : msg("Facebook isn't connected. See Where it posts."));
       const missing = network === "google" ? [] : metaMissing(meta.row?.settings, network);
       if (missing.length) throw new HttpError(409, missingPermissionWords(network, missing));
     }

@@ -13,10 +13,10 @@ import { materializeJob, recurringJob } from "../tasks";
 /** A client's plan on their Hub home: what's included, used and left this term, and when it renews or ends. */
 export interface HubMembership {
   id: string;
-  plan: string;
+  plan: string | null;
   description: string | null;
   /** Each included item and how many a term includes. */
-  included: Array<{ name: string; count: number }>;
+  included: Array<{ name: string | null; count: number }>;
   /** Visits included this term, done, and left (never below zero). */
   visits: { included: number; used: number; left: number };
   next_visit: string | null;
@@ -26,7 +26,7 @@ export interface HubMembership {
   renews: boolean;
   /** Members' percent off other work, and the items with a member price of their own (only with the money). */
   discount_percent: number | null;
-  member_prices: Array<{ name: string; price: number }>;
+  member_prices: Array<{ name: string | null; price: number }>;
   /** What it costs and how it's billed (only with the money: an office copy without it leaves these out). */
   price: number | null;
   billing: "monthly" | "term" | null;
@@ -67,16 +67,16 @@ export async function hubMemberships(admin: Db, companyId: string, clientId: str
     const done = Number(used?.used ?? 0);
     return {
       id: m.id,
-      plan: plan?.name ?? "Your plan",
+      plan: plan?.name ?? null,
       description: plan?.description?.trim() || null,
-      included: items.filter((i) => i.included > 0).map((i) => ({ name: i.service?.name ?? "Service", count: i.included })),
+      included: items.filter((i) => i.included > 0).map((i) => ({ name: i.service?.name ?? null, count: i.included })),
       visits: { included, used: done, left: Math.max(0, included - done) },
       next_visit: used?.next_visit ?? null,
       term_starts_on: m.term_starts_on,
       term_ends_on: m.term_ends_on,
       renews: m.renews,
       discount_percent: money && plan?.discount_percent != null ? Number(plan.discount_percent) : null,
-      member_prices: money ? items.filter((i) => i.member_price != null).map((i) => ({ name: i.service?.name ?? "Service", price: Number(i.member_price) })) : [],
+      member_prices: money ? items.filter((i) => i.member_price != null).map((i) => ({ name: i.service?.name ?? null, price: Number(i.member_price) })) : [],
       price: money ? Number(m.price) : null,
       billing: money ? (m.billing as "monthly" | "term") : null,
       can_cancel: Boolean(plan?.client_can_cancel) && m.renews,

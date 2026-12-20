@@ -1,6 +1,7 @@
 /** Figures for the trends on Home (this month against last) and Invoices (now against 30 days ago). Pure functions, so they're unit tested. */
 import { addDays, localDate } from "@crewtavo/core/time";
 import { dateLocale } from "./format";
+import { t } from "./i18n";
 
 export interface TrendPayment {
   amount: number | string;
@@ -41,7 +42,7 @@ export function monthToDate(payments: TrendPayment[], today: string, tz: string)
   return now.map((_, i) => {
     a += now[i];
     b += before[i];
-    return { label: `By ${shortDay(`${today.slice(0, 8)}${String(i + 1).padStart(2, "0")}`)}`, now: i < todayN ? a : null, before: b };
+    return { label: t("By {day}", { day: shortDay(`${today.slice(0, 8)}${String(i + 1).padStart(2, "0")}`) }), now: i < todayN ? a : null, before: b };
   });
 }
 
@@ -71,7 +72,7 @@ export function receivablesTrend({ invoices, payments, today, tz, weeks = 12 }: 
     }
     const from = addDays(day, -30);
     const collected = paid.filter((p) => p.day > from && p.day <= day).reduce((s, p) => s + p.amount, 0);
-    out.push({ label: k === 0 ? "Today" : shortDay(day), owed: round(owed), pastDue: round(pastDue), collected: round(collected) });
+    out.push({ label: k === 0 ? t("Today") : shortDay(day), owed: round(owed), pastDue: round(pastDue), collected: round(collected) });
   }
   return out;
 }

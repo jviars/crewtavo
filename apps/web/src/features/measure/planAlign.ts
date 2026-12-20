@@ -7,6 +7,7 @@
  * Plan pixels run right (u) and down (v); Mercator x runs east and y south, so the two turn the
  * same way and a placement is a complex number: point = origin + scale * pixel.
  */
+import { browserOrSpanish, t } from "@/lib/i18n";
 
 export type LngLat = [number, number];
 /** Top left, top right, bottom right, bottom left: the order MapLibre's image sources use. */
@@ -89,8 +90,8 @@ export function lineUp(pixels: [[number, number], [number, number]], spots: [Lng
   const dx = x2 - x1;
   const dy = y2 - y1;
   const plan = du * du + dv * dv;
-  if (plan < 3600) throw new LineUpError("The two spots on the plan are too close together. Pick spots far apart, like opposite corners of the lot.");
-  if (dx * dx + dy * dy === 0) throw new LineUpError("The two spots on the map are the same. Tap the second spot where it is on the aerial.");
+  if (plan < 3600) throw new LineUpError(t("The two spots on the plan are too close together. Pick spots far apart, like opposite corners of the lot."));
+  if (dx * dx + dy * dy === 0) throw new LineUpError(t("The two spots on the map are the same. Tap the second spot where it is on the aerial."));
   // c = (z2 - z1) / (w2 - w1), with z = x + iy and w = u + iv.
   const a = (dx * du + dy * dv) / plan;
   const b = (dy * du - dx * dv) / plan;
@@ -110,7 +111,7 @@ export function feetPerInch(p: Placement, lat: number, pxPerInch: number): numbe
 /** "1 in = 30 ft", the way plans write it. */
 export function scaleLabel(ftPerInch: number): string {
   const n = ftPerInch >= 10 ? Math.round(ftPerInch) : Math.round(ftPerInch * 10) / 10;
-  return `1 in = ${n.toLocaleString()} ft`;
+  return t("1 in = {feet} ft", { feet: n.toLocaleString(browserOrSpanish()) });
 }
 
 /** How far the plan is turned from north-up, in degrees clockwise. */

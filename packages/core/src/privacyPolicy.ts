@@ -8,13 +8,15 @@
  * shows in the footer of those pages once set.
  */
 
+import { msg } from "./i18n";
+
 // The platform's URL (browsers, Node): core is built without DOM types.
 declare const URL: new (input: string) => { href: string; protocol: string; hostname: string };
 
 /** As long as a link can be. */
 export const PRIVACY_URL_MAX = 500;
 /** What the link is called in a page's footer. */
-export const PRIVACY_LINK_LABEL = "Privacy policy";
+export const PRIVACY_LINK_LABEL = msg("Privacy policy");
 
 /** A web address to link to: http or https, with a host, nothing else. Null when it isn't one. */
 function webAddress(value: unknown): string | null {

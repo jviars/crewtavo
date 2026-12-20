@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
 import styles from "./Marketing.module.css";
 
@@ -23,13 +24,13 @@ export const renderSample = (text: string, vars: Record<string, string>) => text
 
 export function SubjectField({ value, onChange, placeholder, disabled }: { value: string; onChange: (subject: string) => void; placeholder?: string; disabled?: boolean }) {
   return (
-    <Field label="Subject line">
+    <Field label={t("Subject line")}>
       <input className="input" value={value} maxLength={200} disabled={disabled} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
     </Field>
   );
 }
 
-export function MessageField({ value, onChange, tokens, hint, disabled, label = "Message", maxLength = 20000, minHeight = 240, error }: {
+export function MessageField({ value, onChange, tokens, hint, disabled, label, maxLength = 20000, minHeight = 240, error }: {
   value: string; onChange: (body: string) => void; tokens: Token[]; hint?: ReactNode; disabled?: boolean; label?: string; maxLength?: number; minHeight?: number; error?: string | null;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -45,13 +46,13 @@ export function MessageField({ value, onChange, tokens, hint, disabled, label = 
   };
   return (
     <>
-      <Field label={label} hint={hint} error={error}>
+      <Field label={label ?? t("Message")} hint={hint} error={error}>
         <textarea ref={ref} className="textarea" style={{ minHeight }} value={value} maxLength={maxLength} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
       </Field>
       {!disabled && (
         <div className="token-list">
-          {tokens.map((t) => (
-            <button key={t.token} type="button" className="token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`{{${t.token}}}`)}>{t.label}</button>
+          {tokens.map((tok) => (
+            <button key={tok.token} type="button" className="token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(`{{${tok.token}}}`)}>{t(tok.label)}</button>
           ))}
         </div>
       )}
@@ -73,7 +74,7 @@ export function previewParagraphs(body: string, vars: Record<string, string>, li
     .map((p) => {
       const text = renderSample(p, vars).trim();
       if (LINK_TOKEN.test(p.trim())) return { text, button: linkLabel };
-      if (/^https?:\/\/\S+$/.test(text)) return { text, button: "Open" };
+      if (/^https?:\/\/\S+$/.test(text)) return { text, button: t("Open", { context: "email-button" }) };
       return { text: renderSample(p, vars) };
     });
 }
@@ -86,23 +87,23 @@ export function companyAddressLine(address: { line1?: string; line2?: string; ci
 
 /** The line under the email, as the server writes it: the company's name and address, then Unsubscribe for marketing. */
 export const previewFooter = (companyName: string, address: string | null | undefined, unsubscribe: boolean) =>
-  [companyName, address || null, unsubscribe ? "Unsubscribe" : null].filter(Boolean).join(" · ");
+  [companyName, address || null, unsubscribe ? t("Unsubscribe") : null].filter(Boolean).join(" · ");
 
 /** `heading={false}` where a section above already names it (a campaign's page has a Preview section). */
 export function EmailPreview({ companyName, address, subject, body, vars, unsubscribe, linkLabel, heading = true }: { companyName: string; address?: string | null; subject: string; body: string; vars: Record<string, string>; unsubscribe: boolean; linkLabel: string; heading?: boolean }) {
-  const paragraphs = previewParagraphs(body, vars, linkLabel);
+  const paragraphs = previewParagraphs(body, vars, t(linkLabel));
   return (
     <div className="stack-sm">
-      {heading && <span className={styles.label}>Preview</span>}
+      {heading && <span className={styles.label}>{t("Preview")}</span>}
       <div className="email-preview">
         {/* The sheet stays white in dark mode too, as the email does: its words keep their own dark colours (features.css). */}
         <div className="sheet-inner">
-          <div className="email-subject small" style={{ marginBottom: 6 }}>Subject: <strong>{renderSample(subject, vars) || "No subject"}</strong></div>
+          <div className="email-subject small" style={{ marginBottom: 6 }}>{t("Subject:")} <strong>{renderSample(subject, vars) || t("No subject")}</strong></div>
           <div style={{ fontWeight: 700, marginBottom: 12 }}>{companyName}</div>
           {paragraphs.length ? (
             paragraphs.map((p, i) => (p.button ? <p key={i} className="email-button-row"><span className="email-button" title={p.text}>{p.button}</span></p> : <p key={i} className="email-paragraph">{p.text}</p>))
           ) : (
-            <span className="email-placeholder">Your message appears here.</span>
+            <span className="email-placeholder">{t("Your message appears here.")}</span>
           )}
         </div>
         <div className="email-foot">{previewFooter(companyName, address, unsubscribe)}</div>
@@ -122,18 +123,18 @@ export function TestEmailDialog({ path, body, defaultTo, onClose, onSent }: { pa
     mutationFn: () => api.post<{ to: string }>(path, { ...body, to: to.trim() }),
     onSuccess: (r) => {
       if (onSent) onSent(r.to);
-      else toast.success(`Test sent to ${r.to}`);
+      else toast.success(t("Test sent to {to}", { to: r.to }));
       onClose();
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Send a test" size="sm">
+    <Dialog open onClose={onClose} title={t("Send a test")} size="sm">
       <form onSubmit={(e) => { e.preventDefault(); test.mutate(); }}>
-        <Field label="Send to"><input className="input" type="email" value={to} onChange={(e) => setTo(e.target.value)} required /></Field>
+        <Field label={t("Send to")}><input className="input" type="email" value={to} onChange={(e) => setTo(e.target.value)} required /></Field>
         <FormError error={test.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="mail" loading={test.isPending}>Send test</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="mail" loading={test.isPending}>{t("Send test")}</Button>
         </div>
       </form>
     </Dialog>

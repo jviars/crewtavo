@@ -15,7 +15,7 @@ begin
   update public.quotes set option_id = new.id where id = new.quote_id and option_id is null returning * into q;
   if found and q.priced_on_site_at is not null and q.status in ('draft', 'sent', 'changes_requested') then
     update public.quote_line_items set option_id = new.id
-     where quote_id = q.id and option_id is null and name = 'Price adjustment' and service_id is null and formula is null;
+     where quote_id = q.id and option_id is null and kind = 'site_adjustment';
     if q.promo_code_id is null and q.discount_amount > 0 then
       v_discount := least(q.discount_amount, greatest(q.subtotal, 0));
       select coalesce(sum(round(quantity * unit_price, 2)) filter (where unit_price > 0), 0),
@@ -24,8 +24,8 @@ begin
         into v_base, v_base_taxable, v_sort
         from public.quote_line_items where quote_id = q.id and selected;
       v_taxed := case when v_base > 0 then round(v_discount * v_base_taxable / v_base, 2) else v_discount end;
-      insert into public.quote_line_items (company_id, quote_id, option_id, name, quantity, unit, unit_price, taxable, sort)
-      select q.company_id, q.id, new.id, 'Price adjustment', 1, 'ea', -a.amount, a.taxable, v_sort + a.n
+      insert into public.quote_line_items (company_id, quote_id, option_id, name, quantity, unit, unit_price, taxable, sort, kind)
+      select q.company_id, q.id, new.id, 'Price adjustment', 1, 'ea', -a.amount, a.taxable, v_sort + a.n, 'site_adjustment'
         from (values (v_taxed, true, 0), (v_discount - v_taxed, false, 1)) a(amount, taxable, n)
        where a.amount > 0;
       update public.quotes set discount_amount = 0 where id = q.id;

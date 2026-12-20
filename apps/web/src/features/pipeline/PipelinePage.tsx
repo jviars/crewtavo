@@ -20,7 +20,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LazyMotion, MotionConfig, domMax, m } from "motion/react";
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { InboxGroup, InboxList, InboxRow, ListFoot, MetaLine, RowAge, shortAge, type GroupTone } from "@/components/ui/InboxList";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
@@ -35,9 +34,11 @@ import { copyText } from "@/lib/clipboard";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast, type ToastTone } from "@/lib/toast";
+import { undoable } from "@/lib/undo";
 import { ALREADY_ANSWERED, listPrice, withOptionLines } from "../quotes/options";
 import { optionsNote } from "../quotes/QuotesPage";
 import { SendDialog } from "../quotes/SendDialog";
+import { msg, T, t } from "@/lib/i18n";
 
 interface Card {
   kind: "request" | "quote";
@@ -59,7 +60,7 @@ interface Card {
 }
 type ColumnKey = "new" | "assess" | "draft" | "sent" | "won";
 
-const PICK_ON_QUOTE = "Open the quote to pick the option they chose.";
+const PICK_ON_QUOTE = msg("Open the quote to pick the option they chose.");
 
 /**
  * Why a card dropped on a column can't move there from the board, or null when it can: a quote that
@@ -75,31 +76,31 @@ export function moveRefusal(card: Pick<Card, "kind" | "options">, to: ColumnKey 
  * what someone must act on first. `empty` is what the phone says when the stage has nothing in it.
  */
 const COLUMNS: Array<{ key: ColumnKey; label: string; statuses: string[]; kind: Card["kind"]; empty: string; groups?: Array<{ status: string; label: string; tone?: GroupTone; icon?: IconName }> }> = [
-  { key: "new", label: "New requests", statuses: ["new"], kind: "request", empty: "No new requests" },
+  { key: "new", label: msg("New requests"), statuses: ["new"], kind: "request", empty: msg("No new requests") },
   {
     key: "assess",
-    label: "Assessments",
+    label: msg("Assessments"),
     statuses: ["assessment_scheduled", "assessment_complete"],
     kind: "request",
-    empty: "No assessments booked",
+    empty: msg("No assessments booked"),
     groups: [
-      { status: "assessment_complete", label: "Assessed: ready to quote", tone: "good", icon: "check" },
+      { status: "assessment_complete", label: msg("Assessed: ready to quote"), tone: "good", icon: "check" },
       { status: "assessment_scheduled", label: statusText("request", "assessment_scheduled") },
     ],
   },
-  { key: "draft", label: "Drafting quote", statuses: ["draft"], kind: "quote", empty: "No quotes being drafted" },
+  { key: "draft", label: msg("Drafting quote"), statuses: ["draft"], kind: "quote", empty: msg("No quotes being drafted") },
   {
     key: "sent",
-    label: "Awaiting response",
+    label: msg("Awaiting response"),
     statuses: ["sent", "changes_requested"],
     kind: "quote",
-    empty: "No quotes waiting on a client",
+    empty: msg("No quotes waiting on a client"),
     groups: [
       { status: "changes_requested", label: statusText("quote", "changes_requested"), tone: "warning", icon: "alert" },
-      { status: "sent", label: "Sent" },
+      { status: "sent", label: msg("Sent") },
     ],
   },
-  { key: "won", label: "Approved", statuses: ["approved"], kind: "quote", empty: "No approved quotes" },
+  { key: "won", label: msg("Approved"), statuses: ["approved"], kind: "quote", empty: msg("No approved quotes") },
 ];
 
 const DAY = 86_400_000;
@@ -112,8 +113,7 @@ const ageTone = (iso: string) => {
 const cardLink = (c: Card) => `/${c.kind === "quote" ? "quotes" : "requests"}/${c.id}`;
 /** Who it's for, or the record's own title when it has no client. */
 const cardName = (c: Card) => c.client || c.title;
-const money = (c: Card) => (c.value == null ? null : c.from ? `From ${formatMoney(c.value)}` : formatMoney(c.value));
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const money = (c: Card) => (c.value == null ? null : c.from ? t("From {amount}", { amount: formatMoney(c.value) }) : formatMoney(c.value));
 const waiting = (status: string) => status === "sent" || status === "changes_requested";
 
 /** The same card in whichever column it's in, so Motion can carry it from one to the other. */
@@ -164,31 +164,26 @@ export function PipelinePage() {
   };
   const move = useMutation({
     mutationFn: async ({ card, to }: { card: Card; to: ColumnKey | "lost" }): Promise<{ message: string; open?: string; refused?: boolean; tone?: ToastTone }> => {
-      if (to === "lost") {
-        if (card.kind === "quote") unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: "Marked lost from the pipeline" }).eq("id", card.id));
-        else unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id));
-        return { message: card.kind === "quote" ? `Quote #${card.number} marked lost` : "Request archived", tone: card.kind };
-      }
       if (card.kind === "request" && to === "draft") {
         const quote = await api.post<{ id: string }>(`/requests/${card.id}/quote`);
-        return { message: "Quote started", open: `/quotes/${quote.id}`, tone: "quote" };
+        return { message: t("Quote started"), open: `/quotes/${quote.id}`, tone: "quote" };
       }
       if (card.kind === "quote" && to === "won") {
         // The quote page's own approval, loaded only once a quote is dropped here.
         const { boardApproval } = await import("../quotes/QuotePage");
         const approval = await boardApproval(queryClient, card.id, { companyId: company.id, name: profile.full_name || "Office", trade: company.trade_preset });
-        if (!approval) return { message: PICK_ON_QUOTE, refused: true, open: `/quotes/${card.id}` };
+        if (!approval) return { message: t(PICK_ON_QUOTE), refused: true, open: `/quotes/${card.id}` };
         // Only while it's still waiting: a client who signed meanwhile keeps their own approval.
         const saved = unwrap(
           await supabase().from("quotes").update({ status: "approved", approved_at: new Date().toISOString(), approval: approval as unknown as Json }).eq("id", card.id).in("status", ["sent", "changes_requested"]).select("id"),
         );
-        if (!saved.length) return { message: ALREADY_ANSWERED, refused: true, open: `/quotes/${card.id}` };
-        return { message: `Quote #${card.number} marked approved`, tone: "quote" };
+        if (!saved.length) return { message: t(ALREADY_ANSWERED), refused: true, open: `/quotes/${card.id}` };
+        return { message: t("Quote #{number} marked approved", { number: card.number }), tone: "quote" };
       }
-      throw new Error("That move isn't possible.");
+      throw new Error(t("That move isn't possible."));
     },
     onSuccess: (r) => {
-      const action = r.open ? { action: { label: "Open", onClick: () => navigate(r.open!) } } : undefined;
+      const action = r.open ? { action: { label: t("Open"), onClick: () => navigate(r.open!) } } : undefined;
       if (r.refused) toast.error(r.message, action);
       else toast.success(r.message, { ...action, tone: r.tone });
       refresh();
@@ -205,10 +200,35 @@ export function PipelinePage() {
   const moveTo = async (card: Card, to: ColumnKey | "lost") => {
     if (!allowed(card, to)) return;
     const refusal = moveRefusal(card, to);
-    if (refusal) return void toast.error(refusal, { action: { label: "Open", onClick: () => navigate(`/quotes/${card.id}`) } });
+    if (refusal) return void toast.error(t(refusal), { action: { label: t("Open"), onClick: () => navigate(`/quotes/${card.id}`) } });
     if (card.kind === "quote" && card.status === "draft" && to === "sent") return setSending(card);
-    if (to === "lost" && !(await confirm({ title: card.kind === "quote" ? `Mark quote #${card.number} lost?` : "Archive this request?", body: card.kind === "quote" ? "You can reopen it later from the quote." : "It leaves the pipeline. You can reopen it from the request.", confirmLabel: card.kind === "quote" ? "Mark lost" : "Archive", danger: true }))) return;
+    if (to === "lost") return markLost(card);
     move.mutate({ card, to });
+  };
+  /**
+   * Lost (a quote) or archived (a request) without asking: either can be reopened, so the card leaves
+   * the board at once with Undo, and it's saved once the toast goes. Only while it's still where the
+   * card showed it: a client who approved or answered in those seconds keeps their answer.
+   */
+  const markLost = (card: Card) => {
+    const gone = cardKey(card);
+    type Board = NonNullable<typeof data.data>;
+    undoable({
+      title: card.kind === "quote" ? t("Quote #{number} marked lost", { number: card.number }) : t("Request archived"),
+      tone: card.kind,
+      hide: () => {
+        void queryClient.cancelQueries({ queryKey: key });
+        queryClient.setQueryData<Board>(key, (d) => (d ? { ...d, cards: d.cards.filter((c) => cardKey(c) !== gone) } : d));
+      },
+      restore: () => queryClient.setQueryData<Board>(key, (d) => (d && !d.cards.some((c) => cardKey(c) === gone) ? { ...d, cards: [...d.cards, card] } : d)),
+      commit: async () => {
+        const saved = card.kind === "quote"
+          ? unwrap(await supabase().from("quotes").update({ status: "lost", lost_reason: t("Marked lost from the pipeline") }).eq("id", card.id).eq("status", card.status).select("id"))
+          : unwrap(await supabase().from("requests").update({ status: "archived" }).eq("id", card.id).eq("status", card.status).select("id"));
+        if (!saved.length && card.kind === "quote" && waiting(card.status)) toast.error(t(ALREADY_ANSWERED), { action: { label: t("Open"), onClick: () => navigate(`/quotes/${card.id}`) } });
+        refresh();
+      },
+    });
   };
   const drop = (to: ColumnKey | "lost") => {
     const card = dragging;
@@ -237,23 +257,24 @@ export function PipelinePage() {
   const actions = (c: Card): MenuEntry[] => {
     const quote = c.kind === "quote";
     return [
-      { label: quote ? "Open quote" : "Open request", icon: "arrowUpRight", kbd: "↵", onSelect: () => navigate(cardLink(c)) },
-      { label: "Start a quote", icon: "quote", kbd: "Q", hidden: quote, onSelect: () => void moveTo(c, "draft") },
-      { label: "Send quote", icon: "send", kbd: "S", hidden: !(quote && c.status === "draft"), onSelect: () => void moveTo(c, "sent") },
+      { label: quote ? t("Open quote") : t("Open request"), icon: "arrowUpRight", kbd: "↵", onSelect: () => navigate(cardLink(c)) },
+      { label: t("Start a quote"), icon: "quote", kbd: "Q", hidden: quote, onSelect: () => void moveTo(c, "draft") },
+      { label: t("Send quote"), icon: "send", kbd: "S", hidden: !(quote && c.status === "draft"), onSelect: () => void moveTo(c, "sent") },
       c.options > 0
-        ? { label: "Mark approved", icon: "check", kbd: "A", description: "Pick their option on the quote", hidden: !(quote && waiting(c.status)), onSelect: () => navigate(`/quotes/${c.id}`) }
-        : { label: "Mark approved", icon: "check", kbd: "A", hidden: !(quote && waiting(c.status)), onSelect: () => void moveTo(c, "won") },
+        ? { label: t("Mark approved"), icon: "check", kbd: "A", description: t("Pick their option on the quote"), hidden: !(quote && waiting(c.status)), onSelect: () => navigate(`/quotes/${c.id}`) }
+        : { label: t("Mark approved"), icon: "check", kbd: "A", hidden: !(quote && waiting(c.status)), onSelect: () => void moveTo(c, "won") },
       { separator: true },
-      { label: "Copy link", icon: "link", onSelect: () => void copyText(new URL(cardLink(c), window.location.origin).href, "Link copied") },
+      { label: t("Copy link"), icon: "link", onSelect: () => void copyText(new URL(cardLink(c), window.location.origin).href, t("Link copied")) },
       { separator: true },
-      { label: quote ? "Mark lost" : "Archive request", icon: quote ? "x" : "archive", danger: true, onSelect: () => void moveTo(c, "lost") },
+      // Not red: either can be reopened, and Undo follows.
+      { label: quote ? t("Mark lost") : t("Archive request"), icon: quote ? "x" : "archive", onSelect: () => void moveTo(c, "lost") },
     ];
   };
 
   const cards = data.data?.cards ?? [];
   const lanes = COLUMNS.map((col) => {
     const items = cards.filter((c) => c.kind === col.kind && col.statuses.includes(c.status)).sort((a, b) => a.updated.localeCompare(b.updated));
-    return { ...col, items, total: items.reduce((s, c) => s + (c.value ?? 0), 0) };
+    return { ...col, label: t(col.label), empty: t(col.empty), items, total: items.reduce((s, c) => s + (c.value ?? 0), 0) };
   });
   // The cards on the board when it last drew: one new to it (a quote just started) fades in, while one
   // that only changed column glides there. Nothing fades in the first time the board draws.
@@ -277,9 +298,9 @@ export function PipelinePage() {
 
   return (
     <BoardMotion>
-      <BackLink to="/quotes">Quotes</BackLink>
+      <BackLink to="/quotes">{t("Quotes")}</BackLink>
       {/* The hint shows while the board loads too, so the page doesn't shift when it arrives; not over an empty pipeline. */}
-      <PageHeader title="Sales board" lede={data.isPending || cards.length > 0 ? <span className="pipe-hint">Drag a card to its next stage, or use its menu.</span> : undefined} />
+      <PageHeader title={t("Sales board")} lede={data.isPending || cards.length > 0 ? <span className="pipe-hint">{t("Drag a card to its next stage, or use its menu.")}</span> : undefined} />
       {data.error ? (
         <ErrorState error={data.error} onRetry={() => data.refetch()} />
       ) : data.isPending ? (
@@ -299,20 +320,20 @@ export function PipelinePage() {
         <>
           {/* Not a row of $0s over an empty pipeline with nothing won or lost lately. */}
           {(cards.length > 0 || winRate !== null) && (
-            <StatStrip label="Sales totals" className="pipe-stats">
-              <Stat label="Open quotes" value={formatMoney(openValue)} note={[quoteCount > 0 && plural(quoteCount, "quote", "quotes"), cards.length > quoteCount && plural(cards.length - quoteCount, "request", "requests")].filter(Boolean).join(" · ") || undefined} />
-              <Stat label="Won" value={formatMoney(data.data.won.value)} note={`${plural(data.data.won.count, "job", "jobs")} · last 30 days`} />
-              <Stat label="Lost" value={formatMoney(data.data.lost.value)} note={`${plural(data.data.lost.count, "quote", "quotes")} · last 30 days`} />
-              {winRate !== null && <Stat label="Win rate" value={`${winRate}%`} note="Last 30 days" />}
+            <StatStrip label={t("Sales totals")} className="pipe-stats">
+              <Stat label={t("Open quotes", { context: "noun" })} value={formatMoney(openValue)} note={[quoteCount > 0 && t.plural(quoteCount, { one: "{count} quote", other: "{count} quotes" }), cards.length > quoteCount && t.plural(cards.length - quoteCount, { one: "{count} request", other: "{count} requests" })].filter(Boolean).join(" · ") || undefined} />
+              <Stat label={t("Won")} value={formatMoney(data.data.won.value)} note={t.plural(data.data.won.count, { one: "{count} job · last 30 days", other: "{count} jobs · last 30 days" })} />
+              <Stat label={t("Lost")} value={formatMoney(data.data.lost.value)} note={t.plural(data.data.lost.count, { one: "{count} quote · last 30 days", other: "{count} quotes · last 30 days" })} />
+              {winRate !== null && <Stat label={t("Win rate")} value={`${winRate}%`} note={t("Last 30 days")} />}
             </StatStrip>
           )}
 
           {cards.length === 0 ? (
-            <EmptyState icon="pipeline" title="Nothing in the pipeline yet">New requests and open quotes show up here as they come in.</EmptyState>
+            <EmptyState icon="pipeline" title={t("Nothing in the pipeline yet")}>{t("New requests and open quotes show up here as they come in.")}</EmptyState>
           ) : (
             <>
               {/* The board scrolls sideways, so Motion measures its scroll too. */}
-              <m.div className="board" role="group" aria-label="Sales board" layoutScroll>
+              <m.div className="board" role="group" aria-label={t("Sales board")} layoutScroll>
                 {lanes.map((lane) => (
                   <Lane key={lane.key} label={lane.label} count={lane.items.length} total={lane.total} zone={zone(lane.key)}>
                     {lane.items.map((c) => {
@@ -339,7 +360,7 @@ export function PipelinePage() {
               </m.div>
 
               <div className="pipe-phone">
-                <Toolbar filters={<FilterTabs label="Stage" value={stage} onChange={pickStage} options={lanes.map((l) => ({ value: l.key, label: l.label, count: l.items.length || undefined }))} />} />
+                <Toolbar filters={<FilterTabs label={t("Stage")} value={stage} onChange={pickStage} options={lanes.map((l) => ({ value: l.key, label: l.label, count: l.items.length || undefined }))} />} />
               </div>
               {shown.items.length === 0 ? (
                 <div className="pipe-phone"><EmptyState inline title={shown.empty} /></div>
@@ -347,7 +368,7 @@ export function PipelinePage() {
                 <InboxList
                   className="pipe-phone"
                   label={shown.label}
-                  foot={<ListFoot end={shown.total > 0 ? <><b>{formatMoney(shown.total)}</b> total</> : undefined}>{shown.kind === "quote" ? plural(shown.items.length, "quote", "quotes") : plural(shown.items.length, "request", "requests")}</ListFoot>}
+                  foot={<ListFoot end={shown.total > 0 ? <T text="<b>{amount}</b> total" b={(s) => <b>{s}</b>} amount={formatMoney(shown.total)} /> : undefined}>{shown.kind === "quote" ? t.plural(shown.items.length, { one: "{count} quote", other: "{count} quotes" }) : t.plural(shown.items.length, { one: "{count} request", other: "{count} requests" })}</ListFoot>}
                 >
                   {shown.groups ? (
                     shown.groups.map((g) => {
@@ -356,7 +377,7 @@ export function PipelinePage() {
                       // A quote group's quiet sum on the right, as the quotes list has it.
                       const sum = rows.reduce((s, c) => s + (c.value ?? 0), 0);
                       return (
-                        <InboxGroup key={g.status} label={g.label} count={rows.length} tone={g.tone} icon={g.icon} end={sum > 0 ? formatMoney(sum) : undefined}>
+                        <InboxGroup key={g.status} label={t(g.label)} count={rows.length} tone={g.tone} icon={g.icon} end={sum > 0 ? formatMoney(sum) : undefined}>
                           {rows.map((c) => <PhoneRow key={c.id} card={c} />)}
                         </InboxGroup>
                       );
@@ -373,7 +394,7 @@ export function PipelinePage() {
       {dragging && (
         <div className="board-lost" {...zone("lost")}>
           <Icon name={dragging.kind === "quote" ? "x" : "archive"} size={16} />
-          Drop here to mark {dragging.kind === "quote" ? "lost" : "archived"}
+          {dragging.kind === "quote" ? t("Drop here to mark lost") : t("Drop here to mark archived")}
         </div>
       )}
       {sending && <SendDialog kind="quote" id={sending.id} number={sending.number} email={sending.email} phone={sending.phone} onClose={() => setSending(null)} onSent={refresh} />}
@@ -411,7 +432,7 @@ function Lane({ label, count, total, zone, children }: { label: string; count: n
       </div>
       <div className="board-cards">
         {children}
-        {count === 0 && <p className="board-empty">Nothing here</p>}
+        {count === 0 && <p className="board-empty">{t("Nothing here")}</p>}
       </div>
     </section>
   );
@@ -451,12 +472,12 @@ function DealCard({ card: c, showStatus, dragging, actions, onDragStart, onDragE
           className="deal-meta"
           parts={[
             c.options > 0 && optionsNote(c.status, c.options, c.option),
-            <time className="deal-age" dateTime={c.updated} data-tone={tone} title={`Last change ${formatDateTime(c.updated)}`}>{shortAge(c.updated)}</time>,
+            <time className="deal-age" dateTime={c.updated} data-tone={tone} title={t("Last change {date}", { date: formatDateTime(c.updated) })}>{shortAge(c.updated)}</time>,
           ]}
         />
         {value && <span className="deal-money">{value}</span>}
       </div>
-      <Menu items={actions} label={`Actions for ${cardName(c)}${c.number != null ? ` #${c.number}` : ""}`} title={cardName(c)} triggerClassName="deal-more" />
+      <Menu items={actions} label={c.number != null ? t("Actions for {name} #{number}", { name: cardName(c), number: c.number }) : t("Actions for {name}", { name: cardName(c) })} title={cardName(c)} triggerClassName="deal-more" />
     </article>
   );
 }

@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CHANNEL_PRESETS, CHAT_COLORS, channelSlug, type ChannelPreset, type ChatColor } from "@crewtavo/core/chat";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
@@ -22,12 +23,12 @@ import { EmptyState, ErrorState, NoAccess } from "@/components/ui/States";
 import { api } from "@/lib/api";
 import { hasRole, useSession } from "@/lib/session";
 import { chatKeys, chatOn } from "./data";
-import { Avatar, badgeStyle, ChannelIcon, channelLabel, roleColor } from "./ui";
+import { Avatar, badgeStyle, ChannelIcon, channelLabel, channelName, roleColor } from "./ui";
 import { DirectMessagesSwitch } from "./DirectSwitch";
 import s from "./chat.module.css";
 import { Select } from "@/components/ui/Select";
 import { VoiceWordsSetting } from "./VoiceWordsSetting";
-import { t } from "@/lib/i18n";
+import { T, t } from "@/lib/i18n";
 
 interface SettingsChannel {
   id: string;
@@ -71,6 +72,8 @@ interface SettingsData {
   crews: Array<{ id: string; name: string }>;
 }
 
+/** A role as chat settings names it: a built-in one (from the server, in English) in the screen's language, a custom one as it was typed. */
+const roleName = (r: Pick<SettingsRole, "custom" | "label">) => (r.custom ? r.label : t(r.label));
 const keyOf = (r: { role: string | null; role_id: string | null }) => r.role_id ?? r.role ?? "";
 const DEFAULT_SETTING = { color: "default" as ChatColor, show_separately: true, mentionable: true, own_crew_only: false };
 
@@ -86,35 +89,35 @@ export function ChatSettingsPage() {
     enabled: allowed && chatOn(session),
     queryFn: () => api.get<SettingsData>("/chat/settings"),
   });
-  if (!allowed) return <NoAccess title="Chat settings" />;
+  if (!allowed) return <NoAccess title={t("Chat settings")} />;
   if (!chatOn(session)) {
     return (
       <>
-        <BackLink to="/chat">Team chat</BackLink>
-        <PageHeader title="Chat settings" />
-        <EmptyState icon="chat" title="Team chat is off" action={<Link className="btn btn-primary" to="/apps/team_chat">Install it from Apps</Link>}>Install it to set up its channels and roles.</EmptyState>
+        <BackLink to="/chat">{t("Team chat")}</BackLink>
+        <PageHeader title={t("Chat settings")} />
+        <EmptyState icon="chat" title={t("Team chat is off")} action={<Link className="btn btn-primary" to="/apps/team_chat">{t("Install it from Apps")}</Link>}>{t("Install it to set up its channels and roles.")}</EmptyState>
       </>
     );
   }
   return (
     <>
-      <BackLink to="/chat">Team chat</BackLink>
+      <BackLink to="/chat">{t("Team chat")}</BackLink>
       <PageHeader
-        title="Chat settings"
-        lede={<>Who sees each channel goes by role, the same roles as <Link to="/settings?tab=roles">Settings → Roles</Link>. Give someone a different role there.</>}
-        actions={tab === "channels" && data.data ? <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add a channel</Button> : undefined}
+        title={t("Chat settings")}
+        lede={<T text="Who sees each channel goes by role, the same roles as <link>Settings → Roles</link>. Give someone a different role there." link={(inner) => <Link to="/settings?tab=roles">{inner}</Link>} />}
+        actions={tab === "channels" && data.data ? <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>{t("Add a channel")}</Button> : undefined}
       />
       <div className={s.settingsTabs}>
         <FilterTabs
-          label="Chat settings"
+          label={t("Chat settings", { context: "tabs" })}
           value={tab}
           onChange={(next) => setParams(next === "channels" ? { tab: "channels" } : {}, { replace: true })}
-          options={[{ value: "roles", label: "Roles" }, { value: "channels", label: "Channels" }]}
+          options={[{ value: "roles", label: t("Roles") }, { value: "channels", label: t("Channels") }]}
         />
       </div>
       {data.error && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
       {data.isPending && (
-        <Loading label="Loading chat settings" className="stack">
+        <Loading label={t("Loading chat settings")} className="stack">
           <SectionSkeleton rows={3} /><SectionSkeleton rows={5} />
         </Loading>
       )}
@@ -167,7 +170,8 @@ function RolesTab({ data }: { data: SettingsData }) {
   const role = data.roles.find((r) => r.key === selected) ?? data.roles[0];
   const owner = role.key === "owner";
   const base = role.custom ? role.base_role : null;
-  const baseLabel = base ? data.roles.find((r) => r.key === base)?.label ?? base : null;
+  const baseRole = base ? data.roles.find((r) => r.key === base) : undefined;
+  const baseLabel = base ? (baseRole ? roleName(baseRole) : base) : null;
   const setting = draft.settings[role.key] ?? (base ? draft.settings[base] : undefined) ?? DEFAULT_SETTING;
   const ownSetting = Boolean(draft.settings[role.key]);
   const access = (channel: string): { value: Access; inherited: boolean } => {
@@ -192,50 +196,50 @@ function RolesTab({ data }: { data: SettingsData }) {
     }));
   const customised = role.custom && (ownSetting || Object.keys(draft.rules).some((k) => k.endsWith(`|${role.key}`)));
   const channels = data.channels.filter((c) => !c.archived);
-  const sample = role.people[0]?.name ?? "New teammate";
+  const sample = role.people[0]?.name ?? t("New teammate");
   const builtIn = data.roles.filter((r) => !r.custom);
   const custom = data.roles.filter((r) => r.custom);
 
   return (
     <div className={s.rolesLayout}>
-      <nav ref={roleNav} aria-label="Roles" className={s.roleNav}>
-        <span className={s.roleNavLabel}>Built-in roles</span>
+      <nav ref={roleNav} aria-label={t("Roles")} className={s.roleNav}>
+        <span className={s.roleNavLabel}>{t("Built-in roles")}</span>
         {builtIn.map((r) => <RoleButton key={r.key} role={r} color={(draft.settings[r.key] ?? DEFAULT_SETTING).color} on={r.key === role.key} onClick={() => setSelected(r.key)} />)}
-        {custom.length > 0 && <span className={s.roleNavLabel}>Custom roles</span>}
+        {custom.length > 0 && <span className={s.roleNavLabel}>{t("Custom roles")}</span>}
         {custom.map((r) => <RoleButton key={r.key} role={r} color={(draft.settings[r.key] ?? draft.settings[r.base_role] ?? DEFAULT_SETTING).color} on={r.key === role.key} onClick={() => setSelected(r.key)} />)}
-        <Link to="/settings?tab=roles" className={s.roleNavLink}>Add or change roles in Settings</Link>
+        <Link to="/settings?tab=roles" className={s.roleNavLink}>{t("Add or change roles in Settings")}</Link>
       </nav>
 
       <div className={s.roleMain}>
         <div className={s.roleHead}>
           <span className={s.roleHeadDot} style={{ background: roleColor(setting.color) }} aria-hidden="true" />
           <div className="grow" style={{ minWidth: 200 }}>
-            <h2 className={s.roleTitle}>{role.label}</h2>
-            <span className="muted small">{role.custom ? `Custom role, at the ${baseLabel} level` : owner ? "Can see and do everything in chat" : "Built-in role"}{role.description ? ` · ${role.description}` : ""}</span>
+            <h2 className={s.roleTitle}>{roleName(role)}</h2>
+            <span className="muted small">{role.custom ? t("Custom role, at the {level} level", { level: baseLabel }) : owner ? t("Can see and do everything in chat") : t("Built-in role")}{role.description ? ` · ${role.description}` : ""}</span>
           </div>
           <span className="row" style={{ gap: 0 }}>
             {role.people.slice(0, 5).map((p, i) => (
               <span key={p.id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--page)" }}><Avatar name={p.name} color={p.color} photo={p.photo} size={30} /></span>
             ))}
-            <span className="muted small" style={{ marginLeft: 10 }}>{role.people.length ? `${role.people.length} ${role.people.length === 1 ? "person" : "people"}` : "Nobody has this role yet"}</span>
+            <span className="muted small" style={{ marginLeft: 10 }}>{role.people.length ? t.plural(role.people.length, { one: "{count} person", other: "{count} people" }) : t("Nobody has this role yet")}</span>
           </span>
         </div>
 
         {customised && (
           <div className="callout callout-info">
             <Icon name="info" size={16} />
-            <div className="grow"><span>This role has its own chat rules.</span><span style={{ display: "block", fontWeight: 400 }}>Without them it follows {baseLabel}.</span></div>
-            <Button size="sm" onClick={followBase}>Follow {baseLabel}</Button>
+            <div className="grow"><span>{t("This role has its own chat rules.")}</span><span style={{ display: "block", fontWeight: 400 }}>{t("Without them it follows {name}.", { name: baseLabel })}</span></div>
+            <Button size="sm" onClick={followBase}>{t("Follow {name}", { name: baseLabel })}</Button>
           </div>
         )}
 
-        <Section title="How it looks in chat" flush>
+        <Section title={t("How it looks in chat")} flush>
           <div className="stack-sm">
-            <strong className={s.fieldLabel}>Name color</strong>
-            <span className="muted small">Names and @mentions for this role use this color.</span>
+            <strong className={s.fieldLabel}>{t("Name color")}</strong>
+            <span className="muted small">{t("Names and @mentions for this role use this color.")}</span>
             <div className={s.swatches}>
               {CHAT_COLORS.map((c) => (
-                <button key={c.key} type="button" className="icon-btn" style={{ borderRadius: "50%" }} aria-label={c.label} aria-pressed={setting.color === c.key} title={c.label} onClick={() => setSetting({ color: c.key })}>
+                <button key={c.key} type="button" className="icon-btn" style={{ borderRadius: "50%" }} aria-label={t(c.label)} aria-pressed={setting.color === c.key} title={t(c.label)} onClick={() => setSetting({ color: c.key })}>
                   <span style={{ width: 28, height: 28, borderRadius: "50%", display: "grid", placeItems: "center", background: roleColor(c.key), color: "var(--page)", boxShadow: setting.color === c.key ? "0 0 0 2px var(--surface), 0 0 0 4px var(--ink)" : "inset 0 0 0 1px rgba(0,0,0,.08)" }}>
                     {setting.color === c.key && <Icon name="check" size={14} bold />}
                   </span>
@@ -247,27 +251,27 @@ function RolesTab({ data }: { data: SettingsData }) {
               <div className={s.msgMain}>
                 <div className={s.msgHead}>
                   <span className={s.name} style={{ color: roleColor(setting.color), cursor: "default" }}>{sample}</span>
-                  <span className={s.role}>{role.label}</span>
-                  <span className={s.time}>Today at 6:52 AM</span>
+                  <span className={s.role}>{roleName(role)}</span>
+                  <span className={s.time}>{t("Today at 6:52 AM")}</span>
                 </div>
-                <p className={s.body}>Truck 3 is loaded. <span className={s.mention} data-role="" style={badgeStyle(setting.color)}>@{role.label}</span> bring water, it's a hot one.</p>
+                <p className={s.body}><T text="Truck 3 is loaded. <mention>@{role}</mention> bring water, it's a hot one." mention={(inner) => <span className={s.mention} data-role="" style={badgeStyle(setting.color)}>{inner}</span>} role={roleName(role)} /></p>
               </div>
             </div>
           </div>
           <div className={s.switches}>
-          <SwitchRow label="Show separately in the member list" hint={`People with this role get their own group, like "${role.label} · ${role.people.length}".`} checked={setting.show_separately} onChange={(v) => setSetting({ show_separately: v })} />
-          <SwitchRow label="Anyone can @mention this role" hint={`Typing @${role.label} notifies everyone who has it. When this is off, only owners, admins, the office and a channel's managers can.`} checked={setting.mentionable} onChange={(v) => setSetting({ mentionable: v })} />
-          {!owner && <SwitchRow label="Crew channels: their own crew only" hint="Someone on North crew sees North's channel but not the other crews'. Crews are set in Settings → Crews." checked={setting.own_crew_only} onChange={(v) => setSetting({ own_crew_only: v })} />}
+          <SwitchRow label={t("Show separately in the member list")} hint={t("People with this role get their own group, like \"{role} · {count}\".", { role: roleName(role), count: role.people.length })} checked={setting.show_separately} onChange={(v) => setSetting({ show_separately: v })} />
+          <SwitchRow label={t("Anyone can @mention this role")} hint={t("Typing @{role} notifies everyone who has it. When this is off, only owners, admins, the office and a channel's managers can.", { role: roleName(role) })} checked={setting.mentionable} onChange={(v) => setSetting({ mentionable: v })} />
+          {!owner && <SwitchRow label={t("Crew channels: their own crew only")} hint={t("Someone on North crew sees North's channel but not the other crews'. Crews are set in Settings → Crews.")} checked={setting.own_crew_only} onChange={(v) => setSetting({ own_crew_only: v })} />}
           </div>
         </Section>
 
-        <Section title="Channel access" flush>
-          <p className="muted small" style={{ margin: "0 0 4px" }}>Manage lets someone pin messages, change the topic and remove other people's messages.</p>
-          {owner && <div className="callout callout-info" style={{ margin: "8px 0 0" }}><Icon name="lock" size={16} /><div className="grow"><span>Owners can see and do everything. This can't be changed.</span></div></div>}
+        <Section title={t("Channel access")} flush>
+          <p className="muted small" style={{ margin: "0 0 4px" }}>{t("Manage lets someone pin messages, change the topic and remove other people's messages.")}</p>
+          {owner && <div className="callout callout-info" style={{ margin: "8px 0 0" }}><Icon name="lock" size={16} /><div className="grow"><span>{t("Owners can see and do everything. This can't be changed.")}</span></div></div>}
           <div className="card table-scroll" style={{ overflowX: "auto" }}>
             <table className="table" style={{ minWidth: 520 }}>
               <thead>
-                <tr><th scope="col">Channel</th><th scope="col" style={{ textAlign: "center" }}>Can see</th><th scope="col" style={{ textAlign: "center" }}>Can post</th><th scope="col" style={{ textAlign: "center" }}>Can manage</th></tr>
+                <tr><th scope="col">{t("Channel")}</th><th scope="col" style={{ textAlign: "center" }}>{t("Can see")}</th><th scope="col" style={{ textAlign: "center" }}>{t("Can post")}</th><th scope="col" style={{ textAlign: "center" }}>{t("Can manage")}</th></tr>
               </thead>
               <tbody>
                 {channels.map((c) => {
@@ -279,10 +283,10 @@ function RolesTab({ data }: { data: SettingsData }) {
                         <span className="row" style={{ gap: 8 }}>
                           <span className={s.hash}><ChannelIcon channel={c} size={14} /></span>
                           <span>
-                            {c.name}
+                            {channelName(c)}
                             {(crew && setting.own_crew_only) || a.inherited ? (
                               <span className="muted small" style={{ display: "block", fontWeight: 400 }}>
-                                {[crew && setting.own_crew_only ? `Only people on ${crew}` : null, a.inherited ? `Same as ${baseLabel}` : null].filter(Boolean).join(" · ")}
+                                {[crew && setting.own_crew_only ? t("Only people on {crew}", { crew }) : null, a.inherited ? t("Same as {role}", { role: baseLabel }) : null].filter(Boolean).join(" · ")}
                               </span>
                             ) : null}
                           </span>
@@ -295,7 +299,7 @@ function RolesTab({ data }: { data: SettingsData }) {
                             checked={a.value[what]}
                             disabled={owner}
                             onChange={(e) => setAccess(c.id, what, e.target.checked)}
-                            aria-label={`${role.label} ${what === "can_see" ? "can see" : what === "can_post" ? "can post in" : "can manage"} ${channelLabel(c)}`}
+                            aria-label={what === "can_see" ? t("{role} can see {channel}", { role: roleName(role), channel: channelLabel(c) }) : what === "can_post" ? t("{role} can post in {channel}", { role: roleName(role), channel: channelLabel(c) }) : t("{role} can manage {channel}", { role: roleName(role), channel: channelLabel(c) })}
                             style={{ cursor: owner ? "not-allowed" : "pointer" }}
                           />
                         </td>
@@ -310,9 +314,9 @@ function RolesTab({ data }: { data: SettingsData }) {
 
         {(dirty || saved) && (
           <div className={s.saveBar} role="status">
-            <strong className="grow" style={{ minWidth: 180 }}>{dirty ? "You have unsaved changes." : "Your changes are saved."}</strong>
-            {dirty && <Button variant="ghost" style={{ color: "var(--on-solid)" }} onClick={() => setDraft(initial)}>Reset</Button>}
-            <Button variant="primary" loading={save.isPending} done={saved} onClick={() => dirty && save.mutate()}>Save changes</Button>
+            <strong className="grow" style={{ minWidth: 180 }}>{dirty ? t("You have unsaved changes.") : t("Your changes are saved.")}</strong>
+            {dirty && <Button variant="ghost" style={{ color: "var(--on-solid)" }} onClick={() => setDraft(initial)}>{t("Reset")}</Button>}
+            <Button variant="primary" loading={save.isPending} done={saved} onClick={() => dirty && save.mutate()}>{t("Save changes")}</Button>
           </div>
         )}
       </div>
@@ -324,7 +328,7 @@ function RoleButton({ role, color, on, onClick }: { role: SettingsRole; color: C
   return (
     <button type="button" className={s.roleButton} aria-current={on || undefined} onClick={onClick}>
       <span className={s.roleDot} style={{ background: roleColor(color) }} aria-hidden="true" />
-      <span className="grow">{role.label}</span>
+      <span className="grow">{roleName(role)}</span>
       <span className={s.roleCount}>{role.people.length}</span>
     </button>
   );
@@ -392,34 +396,34 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
 
   return (
     <div className="stack">
-      <p className={s.channelsNote}>Who can see each channel is on the Roles tab.</p>
+      <p className={s.channelsNote}>{t("Who can see each channel is on the Roles tab.")}</p>
       <Section title={t("Direct messages")}>
         <DirectMessagesSwitch />
       </Section>
       {categories.map((cat) => {
         const list = active.filter((c) => c.category === cat).sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
         return (
-          <Section key={cat} title={cat} count={list.length}>
+          <Section key={cat} title={starterWords(cat, t)} count={list.length}>
             <RelatedList>
               {list.map((c) => (
                 <RelatedRow
                   key={c.id}
                   lead={<span className="rel-icon"><ChannelIcon channel={c} size={15} /></span>}
-                  title={c.name}
-                  sub={[c.topic || "No topic", c.crew_id ? `${data.crews.find((x) => x.id === c.crew_id)?.name ?? "a crew"}'s channel` : null]}
+                  title={channelName(c)}
+                  sub={[c.topic ? starterWords(c.topic, t) : t("No topic"), c.crew_id ? (data.crews.find((x) => x.id === c.crew_id)?.name ? t("{crew}'s channel", { crew: data.crews.find((x) => x.id === c.crew_id)!.name }) : t("a crew's channel")) : null]}
                   actions={
                     <Menu
-                      label={`Actions for ${c.name}`}
-                      title={c.name}
+                      label={t("Actions for {name}", { name: channelName(c) })}
+                      title={channelName(c)}
                       align="end"
                       items={[
-                        { label: "Edit", icon: "edit", kbd: "E", onSelect: () => setEditing(c) },
-                        { label: "Move", icon: "sort", items: [
-                          { label: "Move up", icon: "chevronUp", onSelect: () => move(c, -1) },
-                          { label: "Move down", icon: "chevronDown", onSelect: () => move(c, 1) },
+                        { label: t("Edit"), icon: "edit", kbd: "E", onSelect: () => setEditing(c) },
+                        { label: t("Move", { context: "channel" }), icon: "sort", items: [
+                          { label: t("Move up"), icon: "chevronUp", onSelect: () => move(c, -1) },
+                          { label: t("Move down"), icon: "chevronDown", onSelect: () => move(c, 1) },
                         ] },
                         { separator: true },
-                        { label: "Archive", icon: "archive", onSelect: () => update.mutate({ id: c.id, archived: true }) },
+                        { label: t("Archive"), icon: "archive", onSelect: () => update.mutate({ id: c.id, archived: true }) },
                       ]}
                     />
                   }
@@ -430,21 +434,21 @@ function ChannelsTab({ data, adding, onAdding: setAdding }: { data: SettingsData
         );
       })}
       {archived.length > 0 && (
-        <Section title="Archived" count={archived.length}>
-          <p className="muted small" style={{ margin: "0 0 4px" }}>Read-only, and only owners, admins and the channel's managers see them.</p>
+        <Section title={t("Archived")} count={archived.length}>
+          <p className="muted small" style={{ margin: "0 0 4px" }}>{t("Read-only, and only owners, admins and the channel's managers see them.")}</p>
           <RelatedList>
             {archived.map((c) => (
               <RelatedRow
                 key={c.id}
                 lead={<span className="rel-icon"><ChannelIcon channel={c} size={15} /></span>}
-                title={c.name}
-                actions={<Button size="sm" icon="restore" loading={update.isPending && update.variables?.id === c.id} onClick={() => update.mutate({ id: c.id, archived: false })}>Restore</Button>}
+                title={channelName(c)}
+                actions={<Button size="sm" icon="restore" loading={update.isPending && update.variables?.id === c.id} onClick={() => update.mutate({ id: c.id, archived: false })}>{t("Restore")}</Button>}
               />
             ))}
           </RelatedList>
         </Section>
       )}
-      {data.channels.length === 0 && <EmptyState inline title="No channels yet" action={<Button onClick={() => setAdding(true)}>Add a channel</Button>} />}
+      {data.channels.length === 0 && <EmptyState inline title={t("No channels yet")} action={<Button onClick={() => setAdding(true)}>{t("Add a channel")}</Button>} />}
       <AddChannel open={adding} onClose={() => setAdding(false)} crews={data.crews} categories={categories} onAdded={refresh} />
       <EditChannel channel={editing} onClose={() => setEditing(null)} categories={categories} onSaved={refresh} />
     </div>
@@ -467,7 +471,7 @@ function AddChannel({ open, onClose, crews, categories, onAdded }: { open: boole
     }
   }, [open, crews]);
   const add = useMutation({
-    meta: { inline: true, success: "Channel added" },
+    meta: { inline: true, success: t("Channel added") },
     mutationFn: () => api.post("/chat/settings/channels", { name, preset, category: category || undefined, topic: topic || undefined, crew_id: preset === "crew" ? crew || null : null }),
     onSuccess: () => {
       onAdded();
@@ -479,43 +483,43 @@ function AddChannel({ open, onClose, crews, categories, onAdded }: { open: boole
     if (name.trim()) add.mutate();
   };
   return (
-    <Dialog open={open} onClose={onClose} title="Add a channel">
+    <Dialog open={open} onClose={onClose} title={t("Add a channel")}>
       <form className="dialog-body stack" onSubmit={submit}>
-        <Field label="Name" hint={preset !== "announcement" && name.trim() ? `It'll be #${channelSlug(name)}` : undefined}>
-          <input className="input" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} placeholder={preset === "announcement" ? "Announcements" : "equipment"} required autoFocus />
+        <Field label={t("Name")} hint={preset !== "announcement" && name.trim() ? t("It'll be #{slug}", { slug: channelSlug(name) }) : undefined}>
+          <input className="input" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} placeholder={preset === "announcement" ? t("Announcements") : t("equipment")} required autoFocus />
         </Field>
         <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend className="strong" style={{ marginBottom: 6 }}>Who it's for</legend>
+          <legend className="strong" style={{ marginBottom: 6 }}>{t("Who it's for")}</legend>
           {CHANNEL_PRESETS.map((p) => (
             <label key={p.key} className={`card-row choice-row${preset === p.key ? " picked" : ""}`} style={{ cursor: "pointer" }}>
               <input type="radio" name="preset" checked={preset === p.key} onChange={() => setPreset(p.key)} />
-              <span className="grow"><strong style={{ display: "block" }}>{p.label}</strong><span className="muted small">{p.hint}</span></span>
+              <span className="grow"><strong style={{ display: "block" }}>{t(p.label)}</strong><span className="muted small">{t(p.hint)}</span></span>
             </label>
           ))}
         </fieldset>
         {preset === "crew" && (
-          <Field label="Crew">
+          <Field label={t("Crew")}>
             {crews.length ? (
               <Select className="select" value={crew} onChange={(e) => setCrew(e.target.value)}>
                 {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             ) : (
-              <span className="muted small">No crews yet. Add them in <Link to="/settings?tab=crews">Settings → Crews</Link>; each new crew gets its own channel.</span>
+              <span className="muted small"><T text="No crews yet. Add them in <link>Settings → Crews</link>; each new crew gets its own channel." link={(inner) => <Link to="/settings?tab=crews">{inner}</Link>} /></span>
             )}
           </Field>
         )}
-        <Field label="Category" optional hint="Channels are grouped by category in the list.">
-          <input className="input" list="chat-categories" value={category} maxLength={40} onChange={(e) => setCategory(e.target.value)} placeholder={preset === "crew" ? "Crews" : preset === "office" ? "Office" : "Company"} />
+        <Field label={t("Category")} optional hint={t("Channels are grouped by category in the list.")}>
+          <input className="input" list="chat-categories" value={category} maxLength={40} onChange={(e) => setCategory(e.target.value)} placeholder={preset === "crew" ? t("Crews") : preset === "office" ? t("Office") : t("Company")} />
           <datalist id="chat-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </Field>
-        <Field label="Topic" optional>
-          <input className="input" value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} placeholder="What it's for" />
+        <Field label={t("Topic")} optional>
+          <input className="input" value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} placeholder={t("What it's for")} />
         </Field>
         <FormError error={add.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={add.isPending} disabled={preset === "crew" && !crew}>Add channel</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={add.isPending} disabled={preset === "crew" && !crew}>{t("Add channel")}</Button>
         </div>
       </form>
     </Dialog>
@@ -534,7 +538,7 @@ function EditChannel({ channel, onClose, categories, onSaved }: { channel: Setti
     }
   }, [channel]);
   const save = useMutation({
-    meta: { inline: true, success: "Channel saved" },
+    meta: { inline: true, success: t("Channel saved") },
     mutationFn: () => api.patch(`/chat/settings/channels/${channel!.id}`, { name, category: category.trim() || channel!.category, topic: topic.trim() || null }),
     onSuccess: () => {
       onSaved();
@@ -544,22 +548,22 @@ function EditChannel({ channel, onClose, categories, onSaved }: { channel: Setti
   if (!channel) return null;
   const text = channel.kind !== "announcement";
   return (
-    <Dialog open onClose={onClose} title={`Edit ${channelLabel(channel)}`} size="sm">
+    <Dialog open onClose={onClose} title={t("Edit {name}", { name: channelLabel(channel) })} size="sm">
       <form className="dialog-body stack" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Name" hint={text && name.trim() && channelSlug(name) !== name ? `It'll be #${channelSlug(name)}` : undefined}>
+        <Field label={t("Name")} hint={text && name.trim() && channelSlug(name) !== name ? t("It'll be #{slug}", { slug: channelSlug(name) }) : undefined}>
           <input className="input" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Category">
+        <Field label={t("Category")}>
           <input className="input" list="chat-categories-edit" value={category} maxLength={40} onChange={(e) => setCategory(e.target.value)} />
           <datalist id="chat-categories-edit">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </Field>
-        <Field label="Topic" optional>
+        <Field label={t("Topic")} optional>
           <textarea className="textarea" rows={3} value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} />
         </Field>
         <FormError error={save.error} />
         <div className="form-actions">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

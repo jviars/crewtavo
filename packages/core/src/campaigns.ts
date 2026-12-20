@@ -13,6 +13,7 @@
  * reads both kinds (supabase/migrations/20261031000200_automated_campaigns.sql).
  */
 import { greetingName, renderTemplate, type Action, type Condition } from "./automations";
+import { msg, t, t as currentText, translator, type Translate } from "./i18n";
 import { addStopLine, sameConditions, smsSegments } from "./marketing";
 import { localDate } from "./time";
 
@@ -55,27 +56,28 @@ export interface AutomatedCampaign {
   daysIn: "condition" | "delay";
   conditions: (days: number) => Condition[];
   /** The rule's name and description for N days: the card replaces only these, or the starter's own. */
-  ruleName: (days: number) => string;
-  ruleDescription: (days: number) => string;
+  ruleName: (days: number, tr?: Translate) => string;
+  ruleDescription: (days: number, tr?: Translate) => string;
   starter: StarterRule;
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
-
 /** The re-engage choices, stored as days: 1, 2, 3, 6, 9 and 12 months, 18 months and 2 years. */
 export const INACTIVE_CHOICES: ReadonlyArray<{ days: number; label: string }> = [
-  { days: 30, label: "1 month" },
-  { days: 60, label: "2 months" },
-  { days: 90, label: "3 months" },
-  { days: 182, label: "6 months" },
-  { days: 273, label: "9 months" },
-  { days: 365, label: "1 year" },
-  { days: 547, label: "18 months" },
-  { days: 730, label: "2 years" },
+  { days: 30, label: msg("1 month") },
+  { days: 60, label: msg("2 months") },
+  { days: 90, label: msg("3 months") },
+  { days: 182, label: msg("6 months") },
+  { days: 273, label: msg("9 months") },
+  { days: 365, label: msg("1 year") },
+  { days: 547, label: msg("18 months") },
+  { days: 730, label: msg("2 years") },
 ];
 
 /** "1 year", "3 months", "200 days" (a value set in Automations). */
-export const inactiveLabel = (days: number) => INACTIVE_CHOICES.find((c) => c.days === days)?.label ?? plural(days, "day");
+export const inactiveLabel = (days: number, tr: Translate = currentText) => {
+  const choice = INACTIVE_CHOICES.find((c) => c.days === days)?.label;
+  return choice ? tr(choice) : tr.plural(days, { one: "{count} day", other: "{count} days" });
+};
 
 const sinceVisit = (days: number): Condition[] => [{ field: "days_since_visit", op: "gte", value: days }];
 const stillLost: Condition[] = [{ field: "status", op: "equals", value: "lost" }];
@@ -85,27 +87,31 @@ export const AUTOMATED_CAMPAIGNS: Record<AutomatedKey, AutomatedCampaign> = {
   reengage: {
     key: "reengage",
     templateKey: "reengage_past_clients",
-    name: "Re-engage past clients",
+    name: msg("Re-engage past clients"),
     trigger: "client.inactive",
     marketing: true,
     days: { min: 30, max: 730, default: INACTIVE_DEFAULT_DAYS },
     daysIn: "condition",
     conditions: sinceVisit,
-    ruleName: () => "Re-engage past clients",
-    ruleDescription: (days) => `Emails clients ${inactiveLabel(days).replace(/^1 /, "a ")} after their last visit, once each time they go quiet.`,
+    ruleName: () => t("Re-engage past clients"),
+    ruleDescription: (days, tr: Translate = currentText) => {
+      const label = inactiveLabel(days, tr);
+      const howLong = label === inactiveLabel(days, translator("en")) ? label.replace(/^1 /, "a ") : label;
+      return tr("Emails clients {howLong} after their last visit, once each time they go quiet.", { howLong });
+    },
     starter: {
       template_key: "reengage_past_clients",
-      name: "Re-engage past clients",
-      description: "Emails clients a year after their last visit, once each time they go quiet.",
+      name: msg("Re-engage past clients"),
+      description: msg("Emails clients a year after their last visit, once each time they go quiet."),
       trigger: "client.inactive",
       delay_minutes: 0,
       conditions: sinceVisit(INACTIVE_DEFAULT_DAYS),
       actions: [
         {
           type: "send_email",
-          subject: "It's been a while, {{client.first_name}}",
+          subject: msg("It's been a while, {{client.first_name}}"),
           // The phone goes under the name, so a business without one leaves no "or call ." gap.
-          body: "Hi {{client.first_name}},\n\nIt's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online:\n\n{{link}}\n\nOr just reply to this email and we'll get you on the schedule.\n\nThanks,\n{{company.name}}\n{{company.phone}}",
+          body: msg("Hi {{client.first_name}},\n\nIt's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online:\n\n{{link}}\n\nOr just reply to this email and we'll get you on the schedule.\n\nThanks,\n{{company.name}}\n{{company.phone}}"),
         },
       ],
       enabled: false,
@@ -114,26 +120,26 @@ export const AUTOMATED_CAMPAIGNS: Record<AutomatedKey, AutomatedCampaign> = {
   win_back: {
     key: "win_back",
     templateKey: "win_back_lost_quotes",
-    name: "Win back lost quotes",
+    name: msg("Win back lost quotes"),
     trigger: "quote.lost",
     marketing: true,
     days: { min: 1, max: 180, default: 30 },
     daysIn: "delay",
     conditions: () => stillLost,
-    ruleName: () => "Win back lost quotes",
-    ruleDescription: (days) => `Emails the client ${plural(days, "day")} after a quote is marked lost, if it still is.`,
+    ruleName: () => t("Win back lost quotes"),
+    ruleDescription: (days, tr: Translate = currentText) => tr("Emails the client {days} after a quote is marked lost, if it still is.", { days: tr.plural(days, { one: "{count} day", other: "{count} days" }) }),
     starter: {
       template_key: "win_back_lost_quotes",
-      name: "Win back lost quotes",
-      description: "Emails the client 30 days after a quote is marked lost, if it still is.",
+      name: msg("Win back lost quotes"),
+      description: msg("Emails the client 30 days after a quote is marked lost, if it still is."),
       trigger: "quote.lost",
       delay_minutes: 43200,
       conditions: stillLost,
       actions: [
         {
           type: "send_email",
-          subject: "Still thinking about {{title}}?",
-          body: "Hi {{client.first_name}},\n\nA while ago we sent you a quote for {{title}}. If the timing wasn't right, or you'd like us to take another look at the price or the work, you can ask us for a fresh quote online:\n\n{{link}}\n\nOr just reply to this email and we'll take another look.\n\nThanks,\n{{company.name}}\n{{company.phone}}",
+          subject: msg("Still thinking about {{title}}?"),
+          body: msg("Hi {{client.first_name}},\n\nA while ago we sent you a quote for {{title}}. If the timing wasn't right, or you'd like us to take another look at the price or the work, you can ask us for a fresh quote online:\n\n{{link}}\n\nOr just reply to this email and we'll take another look.\n\nThanks,\n{{company.name}}\n{{company.phone}}"),
         },
       ],
       enabled: false,
@@ -142,27 +148,27 @@ export const AUTOMATED_CAMPAIGNS: Record<AutomatedKey, AutomatedCampaign> = {
   close_quotes: {
     key: "close_quotes",
     templateKey: "quote_followup",
-    name: "Close pending quotes",
+    name: msg("Close pending quotes"),
     trigger: "quote.sent",
     marketing: false,
     days: { min: 1, max: 30, default: 3 },
     daysIn: "delay",
     conditions: () => stillSent,
-    ruleName: (days) => `Follow up on quotes after ${plural(days, "day")}`,
-    ruleDescription: (days) => `Emails the client if they haven't answered a quote ${plural(days, "day")} after you send it.`,
+    ruleName: (days, tr: Translate = currentText) => tr("Follow up on quotes after {days}", { days: tr.plural(days, { one: "{count} day", other: "{count} days" }) }),
+    ruleDescription: (days, tr: Translate = currentText) => tr("Emails the client if they haven't answered a quote {days} after you send it.", { days: tr.plural(days, { one: "{count} day", other: "{count} days" }) }),
     // As every business has had it since 20261017000200_automations.sql.
     starter: {
       template_key: "quote_followup",
-      name: "Follow up on quotes after 3 days",
-      description: "Emails the client if they haven't answered a quote three days after you send it.",
+      name: msg("Follow up on quotes after 3 days"),
+      description: msg("Emails the client if they haven't answered a quote three days after you send it."),
       trigger: "quote.sent",
       delay_minutes: 4320,
       conditions: stillSent,
       actions: [
         {
           type: "send_email",
-          subject: "Following up on your quote from {{company.name}}",
-          body: "Hi {{client.first_name}},\n\nJust checking whether you had any questions about quote #{{number}} ({{total}}). You can review and approve it here:\n\n{{link}}\n\nThanks,\n{{company.name}}",
+          subject: msg("Following up on your quote from {{company.name}}"),
+          body: msg("Hi {{client.first_name}},\n\nJust checking whether you had any questions about quote #{{number}} ({{total}}). You can review and approve it here:\n\n{{link}}\n\nThanks,\n{{company.name}}"),
         },
       ],
       enabled: true,
@@ -206,7 +212,7 @@ export function daysSinceVisit(last: Date, now: Date, timeZone: string): number 
 /** Why `days` doesn't fit the campaign, or null. */
 export function automatedDaysError(key: AutomatedKey, days: number): string | null {
   const { min, max } = AUTOMATED_CAMPAIGNS[key].days;
-  return Number.isInteger(days) && days >= min && days <= max ? null : `Pick from ${min} to ${max} days.`;
+  return Number.isInteger(days) && days >= min && days <= max ? null : t("Pick from {min} to {max} days.", { min, max });
 }
 
 export interface AutomatedRuleRow {
@@ -255,12 +261,16 @@ export function readAutomatedRule(rule: AutomatedRuleRow | null | undefined, key
 }
 
 /** A name or description the starter rule or the card wrote, for any N: the card replaces only these. */
-function written(text: string | null | undefined, starter: string, generate: (days: number) => string, key: AutomatedKey): boolean {
+function written(text: string | null | undefined, starter: string, generate: (days: number, tr?: Translate) => string, key: AutomatedKey): boolean {
   const clean = (text ?? "").trim();
-  if (!clean || clean === starter) return true;
+  if (!clean) return true;
   const { min, max } = AUTOMATED_CAMPAIGNS[key].days;
-  for (let days = min; days <= max; days++) if (generate(days) === clean) return true;
-  return false;
+  const known = new Set<string>();
+  for (const tr of [translator("en"), currentText]) {
+    known.add(tr(starter));
+    for (let days = min; days <= max; days++) known.add(generate(days, tr));
+  }
+  return known.has(clean);
 }
 
 /**
@@ -275,11 +285,14 @@ export function automatedRuleUpdate(rule: AutomatedRuleRow | null | undefined, k
   const days = form.days ?? current?.days ?? campaign.days.default;
   const subject = form.subject ?? current?.subject ?? (campaign.starter.actions[0] as { subject: string }).subject;
   const body = form.body ?? current?.body ?? (campaign.starter.actions[0] as { body: string }).body;
+  // A Spanish version written in Automations stays: the card edits the English only.
+  const was = Array.isArray(rule?.actions) ? (rule.actions as Action[])[0] : undefined;
+  const es = was?.type === "send_email" && was.es ? { es: was.es } : {};
   const change = {
     trigger: campaign.trigger,
     conditions: campaign.conditions(days),
     delay_minutes: campaign.daysIn === "delay" ? days * 1440 : 0,
-    actions: [{ type: "send_email", subject, body }] as Action[],
+    actions: [{ type: "send_email", subject, body, ...es }] as Action[],
     ...(form.enabled === undefined ? {} : { enabled: form.enabled }),
   };
   if (!rule) {
@@ -325,8 +338,8 @@ export const hasTrackableLink = (text: string) => /\{\{\s*link\s*\}\}/i.test(tex
  * (a campaign's link, where a client can ask for work) is "Request work"; a quote's page is "View
  * online" (lib/email.ts). The preview draws the same button.
  */
-export const HUB_HOME_BUTTON = "Request work";
-export const HUB_PAGE_BUTTON = "View online";
+export const HUB_HOME_BUTTON = msg("Request work");
+export const HUB_PAGE_BUTTON = msg("View online");
 export const linkButton = (key: AutomatedKey | "one_off") => (key === "close_quotes" ? HUB_PAGE_BUTTON : HUB_HOME_BUTTON);
 
 const SIGN_OFF = /^(thanks|thank you|many thanks|best|all the best|cheers|sincerely|regards|kind regards|warm regards|warmly|talk soon|see you|—|-)/i;
@@ -378,9 +391,9 @@ export const campaignRates = (r: Pick<CampaignResults, "sent" | "opened" | "clic
 
 /** "120 sent · 46% opened · 9% clicked", or "Nothing sent yet". */
 export function resultsLine(r: Pick<CampaignResults, "sent" | "opened" | "clicked"> | null | undefined): string {
-  if (!r?.sent) return "Nothing sent yet";
+  if (!r?.sent) return t("Nothing sent yet");
   const rates = campaignRates(r);
-  return `${r.sent.toLocaleString("en-US")} sent · ${rates.opened}% opened · ${rates.clicked}% clicked`;
+  return t("{sent} sent · {opened}% opened · {clicked}% clicked", { sent: r.sent.toLocaleString("en-US"), opened: rates.opened, clicked: rates.clicked });
 }
 
 /** The per-recipient view loads this many at a time. */
@@ -401,7 +414,7 @@ export interface AutomatedState {
 }
 
 /** "1 booking", "3 bookings". */
-export const bookingWords = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "booking" : "bookings"}`;
+export const bookingWords = (n: number) => t.plural(n, { one: "{count} booking", other: "{count} bookings" }, { count: n.toLocaleString("en-US") });
 
 /** How many days a backlog of re-engage emails takes to go out, 100 a day. */
 export const backlogDays = (count: number) => Math.ceil(Math.max(0, count) / REENGAGE_DAILY_CAP);
@@ -409,20 +422,21 @@ export const backlogDays = (count: number) => Math.ceil(Math.max(0, count) / REE
 /** When a backlog goes out: "within a day" (100 or fewer), "100 a day over the next 6 days", "100 a day over about 3 weeks". */
 export function backlogWords(count: number): string {
   const days = backlogDays(count);
-  if (days <= 1) return "within a day";
-  return `${REENGAGE_DAILY_CAP} a day over ${days < 14 ? `the next ${days} days` : `about ${Math.ceil(days / 7)} weeks`}`;
+  if (days <= 1) return t("within a day");
+  if (days < 14) return t("{cap} a day over the next {days} days", { cap: REENGAGE_DAILY_CAP, days });
+  return t("{cap} a day over about {weeks} weeks", { cap: REENGAGE_DAILY_CAP, weeks: Math.ceil(days / 7) });
 }
 
 /** "43 past clients qualify now", "1 past client qualifies now". */
-export const qualifyWords = (count: number) => `${count.toLocaleString("en-US")} past ${count === 1 ? "client qualifies" : "clients qualify"} now`;
+export const qualifyWords = (count: number) => t.plural(count, { one: "{count} past client qualifies now", other: "{count} past clients qualify now" }, { count: count.toLocaleString("en-US") });
 
 /** Why a win-back email isn't sent after all: the client came back another way. Null when it goes. */
 export function winBackSkip(since: { approvedSince?: boolean; activeJob?: boolean; jobSince?: boolean; newerQuote?: boolean; requestSince?: boolean }): string | null {
-  if (since.approvedSince) return "They approved another quote since";
-  if (since.activeJob) return "They have an active job";
-  if (since.jobSince) return "They have a newer job";
-  if (since.newerQuote) return "They have a newer quote";
-  if (since.requestSince) return "They sent a request since";
+  if (since.approvedSince) return t("They approved another quote since");
+  if (since.activeJob) return t("They have an active job");
+  if (since.jobSince) return t("They have a newer job");
+  if (since.newerQuote) return t("They have a newer quote");
+  if (since.requestSince) return t("They sent a request since");
   return null;
 }
 
@@ -475,10 +489,10 @@ export type RecurringChoice = "any" | "has" | "ending" | "none";
 
 /** One choice for recurring work, so no pick matches nobody. */
 export const RECURRING_CHOICES: ReadonlyArray<{ value: RecurringChoice; label: string }> = [
-  { value: "any", label: "Any" },
-  { value: "has", label: "Has an active recurring job" },
-  { value: "ending", label: "Recurring job ends in the next 30 days" },
-  { value: "none", label: "No active recurring job" },
+  { value: "any", label: msg("Any") },
+  { value: "has", label: msg("Has an active recurring job") },
+  { value: "ending", label: msg("Recurring job ends in the next 30 days") },
+  { value: "none", label: msg("No active recurring job") },
 ];
 
 export function recurringChoice(audience: CampaignAudience | null | undefined): RecurringChoice {
@@ -518,11 +532,11 @@ export const textLinkSample = (baseUrl: string) => textCampaignLink(baseUrl, "Ab
  * from (unless the text says it already), and "Reply STOP to opt out." at the end, as every text
  * that promotes something does (core addStopLine).
  */
-export function campaignText(text: string, companyName: string): string {
+export function campaignText(text: string, companyName: string, stopLine?: string): string {
   const body = text.replace(/\r\n?/g, "\n").trim();
   const name = companyName.trim();
   const named = !name || body.toLowerCase().includes(name.toLowerCase());
-  return addStopLine(named ? body : `${name}: ${body}`);
+  return addStopLine(named ? body : `${name}: ${body}`, stopLine);
 }
 
 /** The merge fields a campaign's text fills in for one client, as its email's are. */
@@ -535,15 +549,15 @@ export function textCampaignVars(name: string | null | undefined, company: { nam
 }
 
 /** One client's text, as it goes. */
-export const renderCampaignText = (template: string, name: string | null | undefined, company: { name: string; phone?: string | null }, link: string) =>
-  campaignText(renderTemplate(template, textCampaignVars(name, company, link)), company.name);
+export const renderCampaignText = (template: string, name: string | null | undefined, company: { name: string; phone?: string | null }, link: string, stopLine?: string) =>
+  campaignText(renderTemplate(template, textCampaignVars(name, company, link)), company.name, stopLine);
 
 /** Where a text's writing can go wrong, said before it's sent. */
 export function textProblems(template: string): string[] {
   const text = template.trim();
   const problems: string[] = [];
-  if (text.length < 5) problems.push("Write the text.");
-  if (/\{\{\s*(?!client\.first_name|client\.name|company\.name|company\.phone|link)[^}]*\}\}/i.test(text)) problems.push("The text has a merge field texts don't fill in.");
+  if (text.length < 5) problems.push(t("Write the text."));
+  if (/\{\{\s*(?!client\.first_name|client\.name|company\.name|company\.phone|link)[^}]*\}\}/i.test(text)) problems.push(t("The text has a merge field texts don't fill in."));
   return problems;
 }
 
@@ -575,17 +589,18 @@ export const plainSmsText = (text: string) =>
 /** "40 texted · 38 delivered · 5 replies", or nothing when no text went. */
 export function textResultsLine(r: Pick<CampaignResults, "texted" | "delivered" | "replies"> | null | undefined): string {
   if (!r?.texted) return "";
-  const replies = r.replies ? ` · ${r.replies.toLocaleString("en-US")} ${r.replies === 1 ? "reply" : "replies"}` : "";
-  return `${r.texted.toLocaleString("en-US")} texted · ${(r.delivered ?? 0).toLocaleString("en-US")} delivered${replies}`;
+  const base = t("{texted} texted · {delivered} delivered", { texted: r.texted.toLocaleString("en-US"), delivered: (r.delivered ?? 0).toLocaleString("en-US") });
+  if (!r.replies) return base;
+  return t("{base} · {replies}", { base, replies: t.plural(r.replies, { one: "{count} reply", other: "{count} replies" }, { count: r.replies.toLocaleString("en-US") }) });
 }
 
 /** How a client agreed in writing to marketing texts (clients.marketing_texts_how), as the office records it. */
 export const MARKETING_TEXTS_HOWS = ["signed", "email", "text", "form", "other"] as const;
 export type MarketingTextsHow = (typeof MARKETING_TEXTS_HOWS)[number];
 export const MARKETING_TEXTS_HOW_LABELS: Record<MarketingTextsHow, string> = {
-  signed: "A signed agreement",
-  email: "By email",
-  text: "By text",
-  form: "On a form",
-  other: "Another way",
+  signed: msg("A signed agreement"),
+  email: msg("By email"),
+  text: msg("By text"),
+  form: msg("On a form"),
+  other: msg("Another way"),
 };

@@ -25,6 +25,7 @@ import { noAssistants } from "../lib/noAssistants";
 import { adminClient, type Db } from "../lib/supabase";
 import { autopayAvailable, autopayOffered } from "../services/autopay";
 import { peopleOnVisits } from "../services/visitPeople";
+import { msg } from "@crewtavo/core/i18n";
 
 export const fieldPay = new Hono<AppEnv>();
 
@@ -218,7 +219,7 @@ fieldPay.post("/visits/:id/get-paid", requireUser, noAssistants, requireCompany(
   }
   if (!(await stripeAccess(c.env, admin, companyId))) throw new HttpError(409, "Card payments aren't set up. The office connects Stripe on the Apps page. You can still record cash or a check.");
   const invoice = await billed(c, admin, visit, { stripe: true });
-  if (Number(invoice.balance_due) <= 0) throw new HttpError(409, `Invoice #${invoice.number} is already paid.`);
+  if (Number(invoice.balance_due) <= 0) throw new HttpError(409, c.var.t(msg("Invoice #{number} is already paid."), { number: invoice.number }));
   const link = await clientLink(c.env, appUrl(c), { c: companyId, t: "invoice", id: invoice.id, via: "office", site: 1 }, days);
   return c.json({ link, expires_at: codeExpiry(), invoice: summary(invoice) });
 });

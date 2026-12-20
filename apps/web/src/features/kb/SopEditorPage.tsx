@@ -29,6 +29,7 @@ import { ApiError, api, supabase, unwrap } from "@/lib/api";
 import { coverPicture, uploadFile } from "@/lib/files";
 import { formatDate } from "@/lib/format";
 import { hasContent, htmlToText } from "@/lib/html";
+import { msg, t, T } from "@/lib/i18n";
 import { can, hasRole, useSession } from "@/lib/session";
 import { useCompanyRoles } from "../settings/roles";
 import { guideFinder } from "./finder";
@@ -59,7 +60,7 @@ async function loadGuide(id: string) {
 }
 
 // How often a guide is looked over (sop_pages.review_months), with "" for not on a schedule.
-const REVIEW_EVERY: Array<[string, string]> = [["", "Not on a schedule"], ["3", "Every 3 months"], ["6", "Every 6 months"], ["12", "Every year"], ["24", "Every 2 years"]];
+const REVIEW_EVERY: Array<[string, string]> = [["", msg("Not on a schedule")], ["3", msg("Every 3 months")], ["6", msg("Every 6 months")], ["12", msg("Every year")], ["24", msg("Every 2 years")]];
 
 // Required reading is for the team below admin; a sub never reads guides.
 const ROLES = STAFF.filter((r) => r !== "owner" && r !== "admin");
@@ -94,14 +95,14 @@ const keepPanel = (shown: boolean) => {
     // Private browsing: it's only remembered until the page goes.
   }
 };
-const SAVE_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘S" : "Ctrl S";
+const SAVE_KEY = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘S" : "Ctrl S"; // i18n-ignore: the name of a key
 
 /** A quiz question with something typed in it (one that's all blank is dropped). */
 const written = (q: QuizDraft) => Boolean(q.question.trim() || q.options.some((o) => o.trim()));
 const FINISHED: QuizDraft = { question: "-", options: ["-", "-"], answer: 0 };
 
 /** "Jordan Price", "Jordan Price and Marco Ruiz", "Jordan Price, Marco Ruiz and 2 more". */
-const someNames = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
+const someNames = (names: string[]) => (names.length <= 2 ? (names.length === 2 ? t("{first} and {second}", { first: names[0], second: names[1] }) : (names[0] ?? "")) : t("{names} and {count} more", { names: names.slice(0, 2).join(", "), count: names.length - 2 }));
 
 export function SopEditorPage() {
   const { pageId } = useParams();
@@ -119,16 +120,16 @@ export function SopEditorPage() {
     gcTime: 0,
     queryFn: () => loadGuide(source!),
   });
-  useDocumentTitle(pageId ? "Edit guide" : "New guide");
+  useDocumentTitle(pageId ? t("Edit guide") : t("New guide"));
 
-  if (!editor) return <><BackLink to="/kb">Knowledge base</BackLink><EmptyState icon="lock" title="You don't have permission to edit this">Writing guides takes “Write and edit guides” in Settings › Roles.</EmptyState></>;
+  if (!editor) return <><BackLink to="/kb">{t("Knowledge base")}</BackLink><EmptyState icon="lock" title={t("You don't have permission to edit this")}>{t("Writing guides takes “Write and edit guides” in Settings › Roles.")}</EmptyState></>;
   if (source && existing.isPending) return <EditorSkeleton />;
-  if (source && (existing.error || !existing.data)) return <PageError error={existing.error ?? new ApiError("This guide doesn't exist, or it was deleted.", 404)} onRetry={existing.error ? () => existing.refetch() : undefined} back={<BackLink to="/kb">Knowledge base</BackLink>} />;
+  if (source && (existing.error || !existing.data)) return <PageError error={existing.error ?? new ApiError(t("This guide doesn't exist, or it was deleted."), 404)} onRetry={existing.error ? () => existing.refetch() : undefined} back={<BackLink to="/kb">{t("Knowledge base")}</BackLink>} />;
   const e = existing.data;
   const blank: Draft = { title: params.get("title") ?? "", category_id: params.get("category") ?? "", status: "published", required: false, audience: [], audience_roles: [], tags: [], html: template?.html ?? "", cover_path: null, review_months: "", owner_id: "", quiz: [] };
   const initial: Draft = e
     ? {
-        title: copyOf ? `${e.title} (copy)` : e.title,
+        title: copyOf ? t("{title} (copy)", { title: e.title }) : e.title,
         category_id: e.category_id ?? "",
         // A copy starts as a draft, without the cover photo (each guide's is its own file).
         status: copyOf ? "draft" : (e.status as Draft["status"]),
@@ -152,7 +153,7 @@ function EditorSkeleton() {
   return (
     <div className={s.editor}>
       <div className={s.bar}><Skeleton width={120} height={14} /><span className={s.grow} /><Skeleton width={64} height={32} radius={8} /></div>
-      <Loading label="Loading the guide" className={s.main}>
+      <Loading label={t("Loading the guide")} className={s.main}>
         <div className="rte" data-layout="page">
           <div className="rte-top"><div className="rte-toolbar"><Skeleton width={320} height={14} /></div></div>
           <div className="rte-paper">
@@ -185,7 +186,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
     accept: PICTURE_ACCEPT,
     add: async (file) => {
       const picture = await guidePicture(file);
-      if (!picture) throw new Error("Crewtavo can't open that picture here. Try a JPEG or PNG.");
+      if (!picture) throw new Error(t("Crewtavo can't open that picture here. Try a JPEG or PNG."));
       return { path: await uploadFile(company.id, "kb", picture.file), width: picture.width, height: picture.height };
     },
     link: (path) => queryClient.fetchQuery(photoQuery(path)),
@@ -214,7 +215,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
     const find = guideFinder(pages, categories);
     return (term: string): LinkTarget[] => find(term).map((id) => {
       const p = byId.get(id)!;
-      return { title: p.title, href: `/kb/${p.id}`, detail: p.status === "draft" ? "Draft" : names.get(p.category_id ?? "") };
+      return { title: p.title, href: `/kb/${p.id}`, detail: p.status === "draft" ? t("Draft") : names.get(p.category_id ?? "") };
     });
   }, [index.data, categories, pageId]);
   const knownTags = useMemo(() => [...new Set((index.data?.pages ?? []).flatMap((p) => p.tags))].sort((a, b) => a.localeCompare(b)), [index.data]);
@@ -244,17 +245,17 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   });
 
   const save = useMutation({
-    meta: { inline: true, success: () => (pageId ? "Guide saved" : draft.status === "draft" ? "Draft saved" : "Guide published") },
+    meta: { inline: true, success: () => (pageId ? t("Guide saved") : draft.status === "draft" ? t("Draft saved") : t("Guide published")) },
     mutationFn: async () => {
       const title = draft.title.trim();
       if (!title) {
         titleRef.current?.focus();
-        throw new Error("Give the guide a title.");
+        throw new Error(t("Give the guide a title."));
       }
-      if (uploading) throw new Error("Wait for the pictures to finish adding, then save.");
-      if (draft.required && draft.status === "published" && !hasContent(draft.html)) throw new Error("Add some content before making this required reading.");
+      if (uploading) throw new Error(t("Wait for the pictures to finish adding, then save."));
+      if (draft.required && draft.status === "published" && !hasContent(draft.html)) throw new Error(t("Add some content before making this required reading."));
       const quiz = cleanQuiz(draft.quiz);
-      if ("problem" in quiz) throw new Error(`Quiz: ${quiz.problem}`);
+      if ("problem" in quiz) throw new Error(t("Quiz: {problem}", { problem: quiz.problem }));
       // Saved apart from the guide (only the office reads the answers); none: no quiz.
       const saveQuiz = async (id: string) =>
         unwrap(quiz.questions.length
@@ -286,7 +287,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
         if (pageId) await saveQuiz(pageId);
         // Don't overwrite someone else's save made while this was open.
         const rows = unwrap(await supabase().from("sop_pages").update(row).eq("id", known.id).eq("updated_at", known.updated_at).select("id, updated_at"));
-        if (!rows.length) throw new Error("Someone else saved this guide while you were editing. Copy your changes, reload the page, and apply them again.");
+        if (!rows.length) throw new Error(t("Someone else saved this guide while you were editing. Copy your changes, reload the page, and apply them again."));
         if (!pageId) {
           created.current = rows[0];
           await saveQuiz(known.id);
@@ -310,7 +311,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !leaving.current && dirty && !save.isSuccess && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    void confirm({ title: "Leave without saving?", body: "Your changes to this guide will be lost.", confirmLabel: "Leave", danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+    void confirm({ title: t("Leave without saving?"), body: t("Your changes to this guide will be lost."), confirmLabel: t("Leave"), danger: true }).then((ok) => (ok ? blocker.proceed() : blocker.reset()));
   }, [blocker]);
   useEffect(() => {
     const onUnload = (ev: BeforeUnloadEvent) => {
@@ -375,15 +376,17 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   const note = pageId && loaded && dirty
     ? contentChanged
       ? {
-          lines: [`Saves as revision ${loaded.revision + 1}`, nextReaders.length ? `${nextReaders.length} ${nextReaders.length === 1 ? "person reads" : "people read"} it again` : null],
-          title: `Saving makes revision ${loaded.revision + 1}.${nextReaders.length ? ` The ${nextReaders.length === 1 ? "person" : `${nextReaders.length} people`} it's for will have to read it${quizCount ? " and pass the quiz" : ""} again.` : ""}`,
+          lines: [t("Saves as revision {number}", { number: loaded.revision + 1 }), nextReaders.length ? t.plural(nextReaders.length, { one: "{count} person reads it again", other: "{count} people read it again" }) : null],
+          title: `${t("Saving makes revision {number}.", { number: loaded.revision + 1 })}${nextReaders.length ? ` ${quizCount
+            ? t.plural(nextReaders.length, { one: "The person it's for will have to read it and pass the quiz again.", other: "The {count} people it's for will have to read it and pass the quiz again." })
+            : t.plural(nextReaders.length, { one: "The person it's for will have to read it again.", other: "The {count} people it's for will have to read it again." })}` : ""}`,
         }
-      : { lines: ["Settings only", "No new revision"], title: "Category, tags, visibility, required reading, review and quiz save with the guide and don't start a new revision." }
+      : { lines: [t("Settings only"), t("No new revision")], title: t("Category, tags, visibility, required reading, review and quiz save with the guide and don't start a new revision.") }
     : null;
   const by = loaded ? nameOf(loaded.updated_by) : null;
-  const lastSaved = loaded ? `Revision ${loaded.revision}, saved ${formatDate(loaded.revised_at)}${by ? ` by ${by}` : ""}` : null;
+  const lastSaved = loaded ? (by ? t("Revision {number}, saved {date} by {name}", { number: loaded.revision, date: formatDate(loaded.revised_at), name: by }) : t("Revision {number}, saved {date}", { number: loaded.revision, date: formatDate(loaded.revised_at) })) : null;
   const backTo = pageId ? `/kb/${pageId}` : "/kb";
-  const backLabel = pageId ? "Back to guide" : "Knowledge base";
+  const backLabel = pageId ? t("Back to guide") : t("Knowledge base");
 
   // What it was reviewed and when it's next due; a change to its words counts as a review.
   const reviewMonths = Number(draft.review_months) || 0;
@@ -391,8 +394,8 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   const lastDue = reviewedAt ? reviewDueAt({ review_months: Number(initial.review_months), reviewed_at: reviewedAt }) : null;
   const restarts = !reviewedAt || contentChanged;
   const nextDue = reviewMonths ? reviewDueAt({ review_months: reviewMonths, reviewed_at: restarts ? new Date().toISOString() : reviewedAt }) : null;
-  const categoryName = categories.find((c) => c.id === draft.category_id)?.name ?? "Uncategorized";
-  const reviewerName = draft.owner_id ? (reviewers.find((m) => m.user_id === draft.owner_id)?.profile?.full_name ?? (team.data ? "Someone no longer on the team" : "…")) : "Anyone who edits guides";
+  const categoryName = categories.find((c) => c.id === draft.category_id)?.name ?? t("Uncategorized");
+  const reviewerName = draft.owner_id ? (reviewers.find((m) => m.user_id === draft.owner_id)?.profile?.full_name ?? (team.data ? t("Someone no longer on the team") : "…")) : t("Anyone who edits guides");
   const readIds = new Set((reads.data ?? []).map((r) => r.user_id));
   const stillToRead = savedReaders.filter((m) => !readIds.has(m.user_id));
   const visId = useId();
@@ -400,27 +403,27 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   const settings: ReactNode = (
     <>
       <section className={s.psec} aria-labelledby={`${visId}-status`}>
-        <div className={s.psh}><h2 id={`${visId}-status`}>Status</h2></div>
+        <div className={s.psh}><h2 id={`${visId}-status`}>{t("Status")}</h2></div>
         <div className={s.prow}>
-          <span className={s.k} id={`${visId}-vis`}>Visibility</span>
+          <span className={s.k} id={`${visId}-vis`}>{t("Visibility")}</span>
           <div className={cx("segmented", s.segSm)} role="group" aria-labelledby={`${visId}-vis`}>
-            <button type="button" aria-pressed={draft.status === "published"} onClick={() => set("status", "published")}>Published</button>
-            <button type="button" aria-pressed={draft.status === "draft"} onClick={() => set("status", "draft")}>Draft</button>
+            <button type="button" aria-pressed={draft.status === "published"} onClick={() => set("status", "published")}>{t("Published")}</button>
+            <button type="button" aria-pressed={draft.status === "draft"} onClick={() => set("status", "draft")}>{t("Draft")}</button>
           </div>
         </div>
       </section>
 
       <section className={s.psec} aria-labelledby={`${visId}-organize`}>
-        <div className={s.psh}><h2 id={`${visId}-organize`}>Organize</h2></div>
+        <div className={s.psh}><h2 id={`${visId}-organize`}>{t("Organize")}</h2></div>
         <div className={s.prow}>
-          <span className={s.k}>Category</span>
+          <span className={s.k}>{t("Category")}</span>
           <Menu
-            label={`Category: ${categoryName}`}
-            title="Category"
+            label={t("Category: {name}", { name: categoryName })}
+            title={t("Category")}
             align="start"
             triggerClassName={s.pv}
             trigger={<><Icon name="folder" size={15} /><span className={s.pvText}>{categoryName}</span><span className={s.chev}><Icon name="chevronDown" size={14} /></span></>}
-            search={categories.length > 8 ? { value: categorySearch, onChange: setCategorySearch, placeholder: "Find a category" } : undefined}
+            search={categories.length > 8 ? { value: categorySearch, onChange: setCategorySearch, placeholder: t("Find a category") } : undefined}
             // Each with the color its card has in the knowledge base, as a guide's row menu shows them (Move to category); Uncategorized last.
             items={[
               ...categories
@@ -428,29 +431,29 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
                 .filter(({ c }) => c.name.toLowerCase().includes(categorySearch.trim().toLowerCase()))
                 .map(({ c, look }) => ({ label: c.name, lead: <span className={k.swatch} style={{ background: look?.color }} />, checked: draft.category_id === c.id, onSelect: () => set("category_id", c.id) })),
               { separator: true, hidden: Boolean(categorySearch.trim()) },
-              { label: "Uncategorized", lead: <span className={cx(k.swatch, k.swatchNone)} />, checked: !draft.category_id, hidden: Boolean(categorySearch.trim()), onSelect: () => set("category_id", "") },
+              { label: t("Uncategorized"), lead: <span className={cx(k.swatch, k.swatchNone)} />, checked: !draft.category_id, hidden: Boolean(categorySearch.trim()), onSelect: () => set("category_id", "") },
             ]}
           />
         </div>
         <div className={cx(s.prow, s.prowTop)}>
-          <span className={s.k}>Tags</span>
+          <span className={s.k}>{t("Tags")}</span>
           <div className={cx(s.v, s.tags)}><TagInput value={draft.tags} onChange={(tags) => set("tags", tags)} suggestions={knownTags} /></div>
         </div>
       </section>
 
       <section className={s.psec} aria-labelledby={`${visId}-reading`}>
-        <div className={s.psh}><h2 id={`${visId}-reading`}>Reading</h2></div>
+        <div className={s.psh}><h2 id={`${visId}-reading`}>{t("Reading")}</h2></div>
         <label className={s.swrow}>
-          <span>Required reading</span>
+          <span>{t("Required reading")}</span>
           <input type="checkbox" className="switch" checked={draft.required} onChange={(ev) => set("required", ev.target.checked)} />
         </label>
         {draft.required && (
           <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-            <legend className="sr-only">Who has to read it</legend>
+            <legend className="sr-only">{t("Who has to read it")}</legend>
             {(roles.data?.length ?? 0) > 0 && (
               <>
-                <div className={s.sub} aria-hidden="true">Team roles</div>
-                <div className={s.chips} role="group" aria-label="Team roles">
+                <div className={s.sub} aria-hidden="true">{t("Team roles")}</div>
+                <div className={s.chips} role="group" aria-label={t("Team roles")}>
                   {roles.data!.map((r) => (
                     <button key={r.id} type="button" className={s.chip} aria-pressed={audienceRoles.includes(r.id)} onClick={() => toggle("audience_roles", r.id)}>
                       {audienceRoles.includes(r.id) && <Icon name="check" size={12} bold />}
@@ -460,33 +463,41 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
                 </div>
               </>
             )}
-            <div className={s.sub} aria-hidden="true">Access levels</div>
-            <div className={s.chips} role="group" aria-label="Access levels">
+            <div className={s.sub} aria-hidden="true">{t("Access levels")}</div>
+            <div className={s.chips} role="group" aria-label={t("Access levels")}>
               {ROLES.map((r) => (
                 <button key={r} type="button" className={s.chip} aria-pressed={draft.audience.includes(r)} onClick={() => toggle("audience", r)}>
                   {draft.audience.includes(r) && <Icon name="check" size={12} bold />}
-                  {ROLE_LABELS[r]}
+                  {t(ROLE_LABELS[r])}
                 </button>
               ))}
             </div>
-            <p className={s.hint}>{draft.audience.length || audienceRoles.length ? "Anyone with one of these has to read it." : "None selected means everyone."}</p>
+            <p className={s.hint}>{draft.audience.length || audienceRoles.length ? t("Anyone with one of these has to read it.") : t("None selected means everyone.")}</p>
           </fieldset>
         )}
       </section>
 
       {pageId && loaded && savedReaders.length > 0 && reads.data && (
         <section className={s.psec} aria-labelledby={`${visId}-receipts`}>
-          <div className={s.psh}><h2 id={`${visId}-receipts`}>Read receipts</h2></div>
-          <div className={s.readst}><b>{savedReaders.length - stillToRead.length} of {savedReaders.length}</b> {savedReaders.length === 1 ? "has" : "have"} read revision {loaded.revision}</div>
+          <div className={s.psh}><h2 id={`${visId}-receipts`}>{t("Read receipts")}</h2></div>
+          <div className={s.readst}>
+            <T
+              text={savedReaders.length === 1 ? "<count>{done} of {total}</count> has read revision {revision}" : "<count>{done} of {total}</count> have read revision {revision}"}
+              count={(inner) => <b>{inner}</b>}
+              done={savedReaders.length - stillToRead.length}
+              total={savedReaders.length}
+              revision={loaded.revision}
+            />
+          </div>
           <div className={s.meter} aria-hidden="true"><span style={{ width: `${Math.round(((savedReaders.length - stillToRead.length) / savedReaders.length) * 100)}%` }} /></div>
           <div className={s.still}>
             {stillToRead.length ? (
               <>
-                <span className="il-people" aria-hidden="true">{stillToRead.slice(0, 3).map((m) => <RowPerson key={m.user_id} name={m.profile?.full_name ?? "Team member"} />)}</span>
-                <span>{someNames(stillToRead.map((m) => m.profile?.full_name ?? "Team member"))} still to read</span>
+                <span className="il-people" aria-hidden="true">{stillToRead.slice(0, 3).map((m) => <RowPerson key={m.user_id} name={m.profile?.full_name ?? t("Team member")} />)}</span>
+                <span>{t("{names} still to read", { names: someNames(stillToRead.map((m) => m.profile?.full_name ?? t("Team member"))) })}</span>
               </>
             ) : (
-              <><Icon name="check" size={14} /><span>Everyone has read it</span></>
+              <><Icon name="check" size={14} /><span>{t("Everyone has read it")}</span></>
             )}
           </div>
         </section>
@@ -494,44 +505,44 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
 
       {(jobOf.length > 0 || trainedBy.length > jobOf.length) && (
         <section className={s.psec} aria-labelledby={`${visId}-training`}>
-          <div className={s.psh}><h2 id={`${visId}-training`}>Training</h2></div>
-          {jobOf.length > 0 && <div className={s.prow}><span className={s.k}>Job description of</span><span className={s.v}>{jobOf.map((r) => r.name).join(", ")}</span></div>}
-          {trainedBy.length > jobOf.length && <div className={s.prow}><span className={s.k}>Training for</span><span className={s.v}>{trainedBy.filter((r) => !jobOf.includes(r)).map((r) => r.name).join(", ")}</span></div>}
-          <p className={s.hint}><Link to="/settings?tab=roles">Set in Settings › Roles</Link></p>
+          <div className={s.psh}><h2 id={`${visId}-training`}>{t("Training")}</h2></div>
+          {jobOf.length > 0 && <div className={s.prow}><span className={s.k}>{t("Job description of")}</span><span className={s.v}>{jobOf.map((r) => r.name).join(", ")}</span></div>}
+          {trainedBy.length > jobOf.length && <div className={s.prow}><span className={s.k}>{t("Training for")}</span><span className={s.v}>{trainedBy.filter((r) => !jobOf.includes(r)).map((r) => r.name).join(", ")}</span></div>}
+          <p className={s.hint}><Link to="/settings?tab=roles">{t("Set in Settings › Roles")}</Link></p>
         </section>
       )}
 
       <section className={s.psec} aria-labelledby={`${visId}-review`}>
-        <div className={s.psh}><h2 id={`${visId}-review`}>Review</h2></div>
+        <div className={s.psh}><h2 id={`${visId}-review`}>{t("Review", { context: "guide" })}</h2></div>
         {reviewedAt && lastDue && (
           <div className={s.prow}>
-            <span className={s.k}>Status</span>
-            <span className={s.v}>{lastDue <= new Date() ? <StatusPill tone="warning" label={`Review due ${formatDate(lastDue)}`} /> : <StatusPill tone="good" label={`Reviewed ${formatDate(reviewedAt)}`} />}</span>
+            <span className={s.k}>{t("Status")}</span>
+            <span className={s.v}>{lastDue <= new Date() ? <StatusPill tone="warning" label={t("Review due {date}", { date: formatDate(lastDue) })} /> : <StatusPill tone="good" label={t("Reviewed {date}", { date: formatDate(reviewedAt) })} />}</span>
           </div>
         )}
         <div className={s.prow}>
-          <span className={s.k}>Schedule</span>
+          <span className={s.k}>{t("Schedule", { context: "review" })}</span>
           <Menu
-            label={`Review schedule: ${REVIEW_EVERY.find(([v]) => v === draft.review_months)?.[1] ?? "Not on a schedule"}`}
-            title="Review schedule"
+            label={t("Review schedule: {schedule}", { schedule: t(REVIEW_EVERY.find(([v]) => v === draft.review_months)?.[1] ?? msg("Not on a schedule")) })}
+            title={t("Review schedule")}
             align="start"
             triggerClassName={s.pv}
-            trigger={<><Icon name="refresh" size={15} /><span className={s.pvText}>{draft.review_months ? REVIEW_EVERY.find(([v]) => v === draft.review_months)?.[1] : "None"}</span><span className={s.chev}><Icon name="chevronDown" size={14} /></span></>}
-            items={REVIEW_EVERY.map(([v, l]) => ({ label: l, checked: draft.review_months === v, onSelect: () => set("review_months", v) }))}
+            trigger={<><Icon name="refresh" size={15} /><span className={s.pvText}>{draft.review_months ? t(REVIEW_EVERY.find(([v]) => v === draft.review_months)?.[1] ?? "") : t("None")}</span><span className={s.chev}><Icon name="chevronDown" size={14} /></span></>}
+            items={REVIEW_EVERY.map(([v, l]) => ({ label: t(l), checked: draft.review_months === v, onSelect: () => set("review_months", v) }))}
           />
         </div>
         {reviewMonths > 0 && (
           <div className={s.prow}>
-            <span className={s.k}>Reviewed by</span>
+            <span className={s.k}>{t("Reviewed by")}</span>
             <Menu
-              label={`Reviewed by: ${reviewerName}`}
-              title="Reviewed by"
+              label={t("Reviewed by: {name}", { name: reviewerName })}
+              title={t("Reviewed by")}
               align="start"
               triggerClassName={s.pv}
-              trigger={<>{draft.owner_id ? <RowPerson name={reviewerName} /> : <Icon name="users" size={15} />}<span className={s.pvText}>{draft.owner_id ? reviewerName : "Any editor"}</span><span className={s.chev}><Icon name="chevronDown" size={14} /></span></>}
+              trigger={<>{draft.owner_id ? <RowPerson name={reviewerName} /> : <Icon name="users" size={15} />}<span className={s.pvText}>{draft.owner_id ? reviewerName : t("Any editor")}</span><span className={s.chev}><Icon name="chevronDown" size={14} /></span></>}
               items={[
-                { label: "Anyone who edits guides", icon: "users", checked: !draft.owner_id, onSelect: () => set("owner_id", "") },
-                ...reviewers.map((m) => ({ label: m.profile?.full_name ?? "Team member", lead: <RowPerson name={m.profile?.full_name ?? "Team member"} />, checked: draft.owner_id === m.user_id, onSelect: () => set("owner_id", m.user_id) })),
+                { label: t("Anyone who edits guides"), icon: "users", checked: !draft.owner_id, onSelect: () => set("owner_id", "") },
+                ...reviewers.map((m) => ({ label: m.profile?.full_name ?? t("Team member"), lead: <RowPerson name={m.profile?.full_name ?? t("Team member")} />, checked: draft.owner_id === m.user_id, onSelect: () => set("owner_id", m.user_id) })),
               ]}
             />
           </div>
@@ -539,44 +550,44 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
         <p className={s.hint}>
           {nextDue
             ? restarts
-              ? `Saving counts as a review. The next one is due ${formatDate(nextDue)}.`
-              : `The next one is due ${formatDate(nextDue)}. Saving a change to its words counts as a review.`
-            : "Put it on a schedule to get a reminder to check it's still right."}
+              ? t("Saving counts as a review. The next one is due {date}.", { date: formatDate(nextDue) })
+              : t("The next one is due {date}. Saving a change to its words counts as a review.", { date: formatDate(nextDue) })
+            : t("Put it on a schedule to get a reminder to check it's still right.")}
         </p>
       </section>
 
       <section className={s.psec} aria-labelledby={`${visId}-quiz`}>
         <div className={s.psh}>
-          <h2 id={`${visId}-quiz`}>Quiz</h2>
-          <button type="button" className={s.pact} onClick={() => { if (!quizCount) set("quiz", [{ question: "", options: ["", ""], answer: null }]); setQuizOpen(true); }}>{quizCount ? "Edit quiz" : "Add a quiz"}</button>
+          <h2 id={`${visId}-quiz`}>{t("Quiz")}</h2>
+          <button type="button" className={s.pact} onClick={() => { if (!quizCount) set("quiz", [{ question: "", options: ["", ""], answer: null }]); setQuizOpen(true); }}>{quizCount ? t("Edit quiz") : t("Add a quiz")}</button>
         </div>
         {quizCount > 0 ? (
           <>
-            <div className={s.qline}><Icon name="help" size={15} />{quizCount} {quizCount === 1 ? "question" : "questions"}</div>
+            <div className={s.qline}><Icon name="help" size={15} />{t.plural(quizCount, { one: "{count} question", other: "{count} questions" })}</div>
             {quizProblem && <p className={cx(s.hint, s.warn)}>{quizProblem}</p>}
           </>
         ) : (
-          <p className={s.hint} style={{ marginTop: 0 }}>Questions people answer before they can confirm they've read it.</p>
+          <p className={s.hint} style={{ marginTop: 0 }}>{t("Questions people answer before they can confirm they've read it.")}</p>
         )}
       </section>
 
       {pageId && sharer && shared.data && (
         <section className={s.psec} aria-labelledby={`${visId}-sharing`}>
-          <div className={s.psh}><h2 id={`${visId}-sharing`}>Sharing</h2></div>
+          <div className={s.psh}><h2 id={`${visId}-sharing`}>{t("Sharing")}</h2></div>
           <div className={s.qline}>
             <Icon name={shared.data.anyone ? "globe" : "lock"} size={15} />
-            {shared.data.anyone ? ACCESS_LABELS.anyone : shared.data.people ? ACCESS_LABELS.restricted : "Only your team"}
+            {shared.data.anyone ? t(ACCESS_LABELS.anyone) : shared.data.people ? t(ACCESS_LABELS.restricted) : t("Only your team")}
           </div>
           <p className={s.hint} style={{ marginTop: 0 }}>
-            {shared.data.people ? `Shared with ${shared.data.people} ${shared.data.people === 1 ? "person" : "people"} outside the team` : shared.data.anyone ? "Nobody added by email yet" : "Not shared outside the team"}
+            {shared.data.people ? t.plural(shared.data.people, { one: "Shared with {count} person outside the team", other: "Shared with {count} people outside the team" }) : shared.data.anyone ? t("Nobody added by email yet") : t("Not shared outside the team")}
           </p>
-          <Button size="sm" icon="link" className={s.shareBtn} onClick={() => setSharing(true)}>Share with a link</Button>
-          <p className={s.hint}>Sharing changes apply right away.</p>
+          <Button size="sm" icon="link" className={s.shareBtn} onClick={() => setSharing(true)}>{t("Share with a link")}</Button>
+          <p className={s.hint}>{t("Sharing changes apply right away.")}</p>
         </section>
       )}
 
       {pageId && (
-        <p className={s.pfoot}><Icon name="info" size={15} /><span>Category, tags, visibility, required reading, review and quiz save with the guide and don't start a new revision.</span></p>
+        <p className={s.pfoot}><Icon name="info" size={15} /><span>{t("Category, tags, visibility, required reading, review and quiz save with the guide and don't start a new revision.")}</span></p>
       )}
     </>
   );
@@ -590,7 +601,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
   return (
     <>
       <form className={s.editor} onSubmit={submit}>
-        <h1 className="sr-only">{pageId ? `Edit guide: ${initial.title}` : "New guide"}</h1>
+        <h1 className="sr-only">{pageId ? t("Edit guide: {title}", { title: initial.title }) : t("New guide")}</h1>
         <div className={s.bar}>
           <Link to={backTo} className={cx("btn btn-sm btn-ghost", s.back)} aria-label={backLabel}>
             <Icon name="arrowLeft" size={16} />
@@ -599,16 +610,16 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
           <span className={s.vr} aria-hidden="true" />
           <span className={s.state} role="status">
             {uploading ? (
-              <><Spinner size={12} /><span className={s.stateText}>Adding pictures…</span></>
+              <><Spinner size={12} /><span className={s.stateText}>{t("Adding pictures…")}</span></>
             ) : dirty ? (
               <>
                 <span className={s.dot} aria-hidden="true" />
-                <span className={s.stateText}>{pageId ? "Unsaved changes" : "Not saved yet"}{lastSaved && <span className={s.dim}> · {lastSaved}</span>}</span>
+                <span className={s.stateText}>{pageId ? t("Unsaved changes") : t("Not saved yet")}{lastSaved && <span className={s.dim}> · {lastSaved}</span>}</span>
               </>
             ) : (
               <span className={s.stateText}>
-                <span className={s.long}>{lastSaved ?? "New guide"}</span>
-                <span className={s.short} aria-hidden="true">{loaded ? `Revision ${loaded.revision}` : "New guide"}</span>
+                <span className={s.long}>{lastSaved ?? t("New guide")}</span>
+                <span className={s.short} aria-hidden="true">{loaded ? t("Revision {number}", { number: loaded.revision }) : t("New guide")}</span>
               </span>
             )}
           </span>
@@ -618,19 +629,19 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
               {note.lines.map((line, i) => line && <span key={i} className={i ? s.dim : undefined}>{line}</span>)}
             </span>
           )}
-          <Button size="sm" variant="ghost" className={s.cancel} onClick={() => navigate(backTo)}>Cancel</Button>
+          <Button size="sm" variant="ghost" className={s.cancel} onClick={() => navigate(backTo)}>{t("Cancel")}</Button>
           <Button type="submit" size="sm" variant="primary" className={s.save} loading={save.isPending} disabled={!dirty && Boolean(pageId)} aria-keyshortcuts="Meta+S Control+S">
-            {pageId ? "Save" : draft.status === "draft" ? "Save draft" : "Publish"}
+            {pageId ? t("Save") : draft.status === "draft" ? t("Save draft") : t("Publish")}
             <kbd className={cx("kbd", s.saveKbd)} aria-hidden="true">{SAVE_KEY}</kbd>
           </Button>
           <span className={s.vr} aria-hidden="true" />
           <button
             type="button"
             className={s.panelBtn}
-            aria-label="Guide settings"
+            aria-label={t("Guide settings")}
             aria-pressed={wide ? panelShown : undefined}
             aria-haspopup={wide ? undefined : "dialog"}
-            title={wide ? (panelShown ? "Hide guide settings" : "Show guide settings") : "Guide settings"}
+            title={wide ? (panelShown ? t("Hide guide settings") : t("Show guide settings")) : t("Guide settings")}
             onClick={flipSettings}
           >
             <Icon name="settings" size={16} />
@@ -653,7 +664,7 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
                   />
                   <textarea
                     ref={titleRef}
-                    className={s.title}
+                    className={cx(s.title, "own-size")}
                     rows={1}
                     value={draft.title}
                     onChange={(ev) => { set("title", ev.target.value.replace(/\s*\n\s*/g, " ")); save.reset(); }}
@@ -663,17 +674,17 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
                       ev.preventDefault();
                       page.current?.querySelector<HTMLElement>(".ProseMirror")?.focus();
                     }}
-                    placeholder={`Guide title, ${titleHint ?? "e.g. Sealcoat application"}`}
+                    placeholder={t("Guide title, {hint}", { hint: titleHint ?? t("e.g. Sealcoat application") })}
                     maxLength={200}
-                    aria-label="Title"
+                    aria-label={t("Title")}
                     aria-invalid={touched && !draft.title.trim()}
                     autoFocus={!pageId}
                   />
                 </>
               }
               initialHtml={initial.html}
-              label="Guide content"
-              placeholder="Write the steps. Type “/” to add a heading, steps, a checklist, a callout or a picture, or paste or drop a picture in."
+              label={t("Guide content")}
+              placeholder={t("Write the steps. Type “/” to add a heading, steps, a checklist, a callout or a picture, or paste or drop a picture in.")}
               minHeight={360}
               findLinks={findLinks}
               pictures={pictures}
@@ -685,9 +696,9 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
             />
           </div>
           {settingsInline && (
-            <aside className={s.panel} aria-label="Guide settings">
+            <aside className={s.panel} aria-label={t("Guide settings")}>
               <div className={s.panelIn}>
-                <div className={s.phead}>Guide settings</div>
+                <div className={s.phead}>{t("Guide settings")}</div>
                 {settings}
               </div>
             </aside>
@@ -695,16 +706,16 @@ function Editor({ pageId, initial, loaded, categories, titleHint }: { pageId: st
         </div>
       </form>
       {!wide && (
-        <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Guide settings" focusField={false}>
+        <Dialog open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t("Guide settings")} focusField={false}>
           <div className={cx("dialog-body", s.sheet)}>{settings}</div>
-          <div className="form-actions"><span className="spacer" /><Button variant="primary" onClick={() => setSettingsOpen(false)}>Done</Button></div>
+          <div className="form-actions"><span className="spacer" /><Button variant="primary" onClick={() => setSettingsOpen(false)}>{t("Done")}</Button></div>
         </Dialog>
       )}
-      <Dialog open={quizOpen} onClose={closeQuiz} title="Quiz" description="Questions people answer before they can confirm they've read it. Good for safety guides that are required reading." focusField={false}>
+      <Dialog open={quizOpen} onClose={closeQuiz} title={t("Quiz")} description={t("Questions people answer before they can confirm they've read it. Good for safety guides that are required reading.")} focusField={false}>
         <div className="dialog-body"><QuizEditor value={draft.quiz} onChange={(quiz) => { set("quiz", quiz); save.reset(); }} /></div>
         <div className="form-actions">
-          <span className={s.footNote} data-tone={quizProblem ? "warning" : undefined} role="status">{quizProblem ?? "Saves with the guide."}</span>
-          <Button variant="primary" onClick={closeQuiz}>Done</Button>
+          <span className={s.footNote} data-tone={quizProblem ? "warning" : undefined} role="status">{quizProblem ?? t("Saves with the guide.")}</span>
+          <Button variant="primary" onClick={closeQuiz}>{t("Done")}</Button>
         </div>
       </Dialog>
       {sharing && pageId && <ShareGuideDialog pageId={pageId} title={initial.title} onClose={() => setSharing(false)} />}
@@ -724,7 +735,7 @@ function CoverField({ path, preview, onChange }: { path: string | null; preview:
     setOpening(true);
     const jpeg = await coverPicture(file);
     setOpening(false);
-    if (!jpeg) return setError("Crewtavo can't open that picture here. Try a JPEG or PNG.");
+    if (!jpeg) return setError(t("Crewtavo can't open that picture here. Try a JPEG or PNG."));
     onChange({ file: new File([jpeg], "cover.jpg", { type: "image/jpeg" }), url: URL.createObjectURL(jpeg) });
   };
   const drop = {
@@ -740,15 +751,15 @@ function CoverField({ path, preview, onChange }: { path: string | null; preview:
           <div className={s.coverActs}>
             <button type="button" className={s.coverBtn} disabled={opening} onClick={() => input.current?.click()}>
               {opening ? <Spinner size={12} /> : <Icon name="image" size={14} />}
-              {opening ? "Opening the photo…" : "Change photo"}
+              {opening ? t("Opening the photo…") : t("Change photo")}
             </button>
-            <button type="button" className={s.coverBtn} aria-label="Remove the cover photo" disabled={opening} onClick={() => { setError(null); onChange(null); }}>Remove</button>
+            <button type="button" className={s.coverBtn} aria-label={t("Remove the cover photo")} disabled={opening} onClick={() => { setError(null); onChange(null); }}>{t("Remove")}</button>
           </div>
         </div>
       ) : (
-        <button type="button" className={s.addCover} data-over={over || undefined} disabled={opening} title="Shows on the guide's card in the knowledge base and across the top of the guide." onClick={() => input.current?.click()} {...drop}>
+        <button type="button" className={s.addCover} data-over={over || undefined} disabled={opening} title={t("Shows on the guide's card in the knowledge base and across the top of the guide.")} onClick={() => input.current?.click()} {...drop}>
           {opening ? <Spinner size={14} /> : <Icon name="image" size={16} />}
-          {opening ? "Opening the photo…" : "Add a cover photo"}
+          {opening ? t("Opening the photo…") : t("Add a cover photo")}
         </button>
       )}
       {error && <p className={s.coverError} role="alert">{error}</p>}

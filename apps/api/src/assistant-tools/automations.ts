@@ -39,8 +39,9 @@ const condition = z.object({
 const roleGroup = z.enum(Object.keys(ROLE_GROUP_LABELS) as [string, ...string[]]);
 const action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("notify"), roles: z.array(roleGroup).max(7).optional(), user_ids: z.array(z.uuid()).max(50).optional(), title: z.string().max(200), body: z.string().max(2000).optional() }),
-  z.object({ type: z.literal("send_email"), subject: z.string().max(200), body: z.string().max(10_000) }),
-  z.object({ type: z.literal("send_sms"), body: z.string().max(640) }),
+  // `es` is the same message in Spanish, for clients who read it: kept as it is when a rule is saved again.
+  z.object({ type: z.literal("send_email"), subject: z.string().max(200), body: z.string().max(10_000), es: z.object({ subject: z.string().max(200), body: z.string().max(10_000) }).optional() }),
+  z.object({ type: z.literal("send_sms"), body: z.string().max(640), es: z.object({ body: z.string().max(640) }).optional() }),
   z.object({ type: z.literal("add_tag"), tag: z.string().max(60) }),
   z.object({ type: z.literal("remove_tag"), tag: z.string().max(60) }),
   z.object({ type: z.literal("add_note"), body: z.string().max(4000) }),

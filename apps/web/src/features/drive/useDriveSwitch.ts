@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { confirm } from "@/components/ui/Confirm";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 export function useDriveSwitch() {
   const session = useSession();
@@ -22,13 +23,13 @@ export function useDriveSwitch() {
     },
     // Installing shows on the page itself (its ring, then Uninstall), and so do errors: on Railway,
     // what to do when Drive's bucket couldn't be made.
-    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : "Drive uninstalled"), inline: true },
+    meta: { success: (res: { enabled: boolean }) => (res.enabled ? null : t("Drive uninstalled")), inline: true },
   });
   const turnOff = async () => {
     const ok = await confirm({
-      title: "Uninstall Drive?",
-      body: "Drive leaves the sidebar for everyone. Your files stay on their clients and jobs, and your company folders come back if you install Drive again.",
-      confirmLabel: "Uninstall",
+      title: t("Uninstall Drive?"),
+      body: t("Drive leaves the sidebar for everyone. Your files stay on their clients and jobs, and your company folders come back if you install Drive again."),
+      confirmLabel: t("Uninstall"),
       danger: true,
     });
     if (ok) toggle.mutate(false);

@@ -28,6 +28,7 @@ import { formatRate, quantityWords } from "./pay";
 import { refreshPay, startPay, useSuggestion, type JobPay } from "./payData";
 import type { Sub } from "./subsData";
 import styles from "./Subs.module.css";
+import { t } from "@/lib/i18n";
 
 interface OpenJob { id: string; number: number | null; title: string; client: { display_name: string | null } | null }
 interface JobVisitRow { id: string; title: string | null; status: string; scheduled_on: string | null }
@@ -78,7 +79,7 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
       // With a price from their rates the offer goes out from here; without one, the price is filled in on the job.
       if (pay.lines.length && Number(pay.total) > 0) setSending(pay);
       else {
-        toast.success("Pay added to the job as a draft", { description: "Add what you'll pay them, then send the offer from Sub and crew pay." });
+        toast.success(t("Pay added to the job as a draft"), { description: t("Add what you'll pay them, then send the offer from Sub and crew pay.") });
         navigate(`/jobs/${jobId}`);
       }
     },
@@ -89,41 +90,41 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
   }
 
   return (
-    <Dialog open onClose={onClose} title={`Offer a job to ${sub.name}`} size="lg" description="Filled in from their rates. It's added to the job as their pay, then you choose when they answer by and send it.">
+    <Dialog open onClose={onClose} title={t("Offer a job to {name}", { name: sub.name })} size="lg" description={t("Filled in from their rates. It's added to the job as their pay, then you choose when they answer by and send it.")}>
       <div className="dialog-body">
-        <Field label="Job" error={tried && !jobId ? "Choose the job to offer them." : null} hint={jobs.data && !jobs.data.length ? undefined : "Active jobs, newest first."}>
+        <Field label={t("Job")} error={tried && !jobId ? t("Choose the job to offer them.") : null} hint={jobs.data && !jobs.data.length ? undefined : t("Active jobs, newest first.")}>
           {jobs.isPending ? (
             <Skeleton height="var(--control)" radius={8} />
           ) : jobs.error ? (
             <ErrorState compact error={jobs.error} onRetry={() => jobs.refetch()} />
           ) : (
             <Select className="select" value={jobId} onChange={(e) => { setJobId(e.target.value); setCovered(null); }}>
-              <option value="">Choose a job</option>
+              <option value="">{t("Choose a job")}</option>
               {(jobs.data ?? []).map((j) => <option key={j.id} value={j.id}>{jobLabel(j)}</option>)}
             </Select>
           )}
         </Field>
-        {jobs.data && !jobs.data.length && <p className={styles.hint}>No active jobs right now. Offer them work from a job's page once there is one.</p>}
+        {jobs.data && !jobs.data.length && <p className={styles.hint}>{t("No active jobs right now. Offer them work from a job's page once there is one.")}</p>}
 
         {existing ? (
           <div className="callout callout-info">
             <Icon name="info" size={16} />
-            <div className="grow">They already have pay on this job. Open the job to change it or send it.</div>
-            <Link className="btn btn-sm" to={`/jobs/${jobId}`}>Open the job</Link>
+            <div className="grow">{t("They already have pay on this job. Open the job to change it or send it.")}</div>
+            <Link className="btn btn-sm" to={`/jobs/${jobId}`}>{t("Open the job")}</Link>
           </div>
         ) : jobId ? (
           <>
-            <div className={styles.offerGroup} role="group" aria-label="Visits it covers">
+            <div className={styles.offerGroup} role="group" aria-label={t("Visits it covers")}>
               <div className={styles.offerLabel}>
-                <span>Visits it covers</span>
-                {visits.data && visits.data.length > 0 && <span>{visits.data.filter((v) => chosen.includes(v.id)).length} of {visits.data.length}</span>}
+                <span>{t("Visits it covers")}</span>
+                {visits.data && visits.data.length > 0 && <span>{t("{picked} of {total}", { picked: visits.data.filter((v) => chosen.includes(v.id)).length, total: visits.data.length })}</span>}
               </div>
               {visits.isPending ? (
                 <Skeleton width="60%" />
               ) : visits.error ? (
                 <ErrorState compact error={visits.error} onRetry={() => visits.refetch()} />
               ) : !visits.data.length ? (
-                <p className={styles.hint}>This job has no visits yet. They won't be put on any until it does.</p>
+                <p className={styles.hint}>{t("This job has no visits yet. They won't be put on any until it does.")}</p>
               ) : (
                 <div className={styles.offerVisits}>
                   {visits.data.map((v) => (
@@ -131,7 +132,7 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
                       <input type="checkbox" checked={chosen.includes(v.id)} onChange={(e) => setCovered(e.target.checked ? [...chosen, v.id] : chosen.filter((x) => x !== v.id))} />
                       <span>
                         {v.title || job?.title}
-                        <small className={styles.offerSmall}>{v.scheduled_on ? formatDate(v.scheduled_on) : "Not scheduled"} · {statusText("visit", v.status)}</small>
+                        <small className={styles.offerSmall}>{v.scheduled_on ? formatDate(v.scheduled_on) : t("Not scheduled")} · {statusText("visit", v.status)}</small>
                       </span>
                     </label>
                   ))}
@@ -139,13 +140,13 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
               )}
             </div>
             <div className={styles.offerGroup}>
-              <div className={styles.offerLabel}><span>What their rates come to</span></div>
+              <div className={styles.offerLabel}><span>{t("What their rates come to")}</span></div>
               {suggestion.isPending ? (
                 <Skeleton width="55%" />
               ) : suggestion.error ? (
                 <ErrorState compact error={suggestion.error} onRetry={() => suggestion.refetch()} />
               ) : !suggestion.data?.lines.length ? (
-                <p className={styles.hint}>None of their rates fit this job, so it starts with no price: you'll add it on the job before sending.</p>
+                <p className={styles.hint}>{t("None of their rates fit this job, so it starts with no price: you'll add it on the job before sending.")}</p>
               ) : (
                 <ul className={styles.offerLines} role="list">
                   {suggestion.data.lines.map((l) => (
@@ -154,7 +155,7 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
                       <b>{formatMoneyCents(l.amount)}</b>
                     </li>
                   ))}
-                  <li className={styles.offerTotal}><span>Total</span><b>{formatMoneyCents(suggestion.data.total)}</b></li>
+                  <li className={styles.offerTotal}><span>{t("Total")}</span><b>{formatMoneyCents(suggestion.data.total)}</b></li>
                 </ul>
               )}
             </div>
@@ -162,9 +163,9 @@ export function OfferJobDialog({ sub, pays, paperwork, onClose }: {
         ) : null}
         <FormError error={start.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button variant="primary" icon="send" disabled={Boolean(existing)} loading={start.isPending} onClick={() => (jobId ? start.mutate() : setTried(true))}>
-            {jobId && suggestion.data && !suggestion.data.lines.length ? "Add to the job" : "Next: send the offer"}
+            {jobId && suggestion.data && !suggestion.data.lines.length ? t("Add to the job") : t("Next: send the offer")}
           </Button>
         </div>
       </div>

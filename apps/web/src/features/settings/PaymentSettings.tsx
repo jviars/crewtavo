@@ -23,8 +23,9 @@ import { api } from "@/lib/api";
 import { currencySymbol } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import p from "./Prefs.module.css";
-import { SaveBar, Suffix, SwitchRow, unsavedCount } from "./SettingsKit";
+import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
 import { StripeCards } from "./StripeCards";
+import { msg, T, t } from "@/lib/i18n";
 
 /** GET /autopay/status (autopayStatus in apps/api/src/services/autopay.ts). */
 export interface AutopayStatus {
@@ -58,9 +59,9 @@ export function useAutopayStatus(enabled = true) {
 }
 
 const TIMINGS: Array<{ value: AutopayTiming; label: string }> = [
-  { value: "now", label: "Right away" },
-  { value: "end_of_day", label: "At the end of the day" },
-  { value: "days", label: "Days after" },
+  { value: "now", label: msg("Right away") },
+  { value: "end_of_day", label: msg("At the end of the day") },
+  { value: "days", label: msg("Days after") },
 ];
 
 /** The form as typed: amounts and days stay text until they're saved. */
@@ -101,17 +102,17 @@ export function bankLimit(typed: string): number | null {
  */
 export function autopayBody(f: PaymentForm) {
   const terms = f.terms.trim();
-  if (!terms || terms.length > AUTOPAY_TERMS_MAX) throw new Error("Write the terms clients agree to.");
+  if (!terms || terms.length > AUTOPAY_TERMS_MAX) throw new Error(t("Write the terms clients agree to."));
   let days: number | null = null;
   if (f.timing === "days") {
     days = Number(f.days);
-    if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error("Choose 1 to 14 days.");
+    if (!Number.isInteger(days) || days < 1 || days > 14) throw new Error(t("Choose 1 to 14 days."));
   }
   let max: number | null = null;
   if (f.max.trim()) {
     max = Math.round(Number(f.max) * 100) / 100;
-    if (!(max > 0)) throw new Error("The most to charge without asking has to be more than $0.");
-    if (max > 1_000_000) throw new Error("The most to charge without asking can be up to $1,000,000.");
+    if (!(max > 0)) throw new Error(t("The most to charge without asking has to be more than $0."));
+    if (max > 1_000_000) throw new Error(t("The most to charge without asking can be up to $1,000,000."));
   }
   return { enabled: f.enabled, terms, timing: f.timing, days, max_amount: max, receipts: f.receipts, jobs_default: f.jobs_default, card_required: f.card_required };
 }
@@ -139,7 +140,7 @@ export function PaymentSettings() {
   });
 
   const saved = useJustDone(save);
-  if (status.isPending || !f) return status.error ? <ErrorState error={status.error} onRetry={() => status.refetch()} /> : <Loading label="Loading payment settings"><div className="settings-body"><SectionSkeleton rows={3} /><SectionSkeleton rows={5} /></div></Loading>;
+  if (status.isPending || !f) return status.error ? <ErrorState error={status.error} onRetry={() => status.refetch()} /> : <Loading label={t("Loading payment settings")}><div className="settings-body"><SectionSkeleton rows={3} /><SectionSkeleton rows={5} /></div></Loading>;
   const s = status.data!;
   const set = <K extends keyof PaymentForm>(key: K, value: PaymentForm[K]) => {
     setF({ ...f, [key]: value });
@@ -155,42 +156,42 @@ export function PaymentSettings() {
 
   return (
     <>
-      <Section level={3} title="What autopay needs">
+      <Section level={3} title={t("What autopay needs")}>
         <p className="set-note">
-          Clients save a card or bank account once, from their client page, and agree to your terms. Each finished visit is then billed and charged to it, with a receipt. A charge that fails goes out with the Pay link, as invoices do now.
+          {t("Clients save a card or bank account once, from their client page, and agree to your terms. Each finished visit is then billed and charged to it, with a receipt. A charge that fails goes out with the Pay link, as invoices do now.")}
         </p>
         <ul className={p.checks} role="list">
-          <Check ok={s.own} title="Your own Stripe account">
+          <Check ok={s.own} title={t("Your own Stripe account")}>
             {s.own ? (
-              <>Connected{s.livemode ? "" : ", in test mode"}. <Link to="/apps/stripe">Manage it on the Apps page</Link></>
+              <>{s.livemode ? t("Connected.") : t("Connected, in test mode.")} <Link to="/apps/stripe">{t("Manage it on the Apps page")}</Link></>
             ) : (
-              <Link to="/apps/stripe">Connect your own Stripe account on the Apps page to use autopay.</Link>
+              <Link to="/apps/stripe">{t("Connect your own Stripe account on the Apps page to use autopay.")}</Link>
             )}
           </Check>
-          <Check ok={s.can_autopay} title="A key that can save cards">
-            {s.can_autopay ? `It can save cards and charge them${s.can_refund ? ", and make refunds" : ""}.` : s.own ? <Link to="/apps/stripe">Update your Stripe key to turn on autopay</Link> : "Comes with your own Stripe account."}
-            {s.own && !s.webhook_current && <span className={p.danger}>Stripe isn't sending Crewtavo every update it needs. Connect the key again on the Apps page.</span>}
+          <Check ok={s.can_autopay} title={t("A key that can save cards")}>
+            {s.can_autopay ? (s.can_refund ? t("It can save cards and charge them, and make refunds.") : t("It can save cards and charge them.")) : s.own ? <Link to="/apps/stripe">{t("Update your Stripe key to turn on autopay")}</Link> : t("Comes with your own Stripe account.")}
+            {s.own && !s.webhook_current && <span className={p.danger}>{t("Stripe isn't sending Crewtavo every update it needs. Connect the key again on the Apps page.")}</span>}
           </Check>
-          <Check ok={null} title="Stripe's own emails off">In Stripe, turn off emails about failed payments and receipts, so clients don't get two.</Check>
+          <Check ok={null} title={t("Stripe's own emails off")}>{t("In Stripe, turn off emails about failed payments and receipts, so clients don't get two.")}</Check>
         </ul>
       </Section>
 
       <form className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Section level={3} title="Autopay">
+        <Section level={3} title={t("Autopay")}>
           {f.enabled && !s.can_autopay && (
             <div className={`callout callout-warning ${p.lead}`}>
               <Icon name="alert" size={16} />
               <div className="grow">
-                Your Stripe key can't charge saved cards anymore, so invoices go out with the Pay link. <Link to="/apps/stripe">Update it on the Apps page</Link>, or turn autopay off here.
+                <T text="Your Stripe key can't charge saved cards anymore, so invoices go out with the Pay link. <update>Update it on the Apps page</update>, or turn autopay off here." update={(s) => <Link to="/apps/stripe">{s}</Link>} />
               </div>
             </div>
           )}
           <div className="set-rows">
             <SwitchRow
-              label="Charge clients' saved cards when the work is done"
+              label={t("Charge clients' saved cards when the work is done")}
               hint={cantTurnOn
-                ? s.own ? "Update your Stripe key on the Apps page to turn on autopay." : "Connect your own Stripe account on the Apps page to use autopay."
-                : "Only clients who saved a card and agreed are charged, and only for jobs with autopay on. You can turn it off for one client or one job."}
+                ? s.own ? t("Update your Stripe key on the Apps page to turn on autopay.") : t("Connect your own Stripe account on the Apps page to use autopay.")
+                : t("Only clients who saved a card and agreed are charged, and only for jobs with autopay on. You can turn it off for one client or one job.")}
               checked={f.enabled}
               disabled={cantTurnOn}
               onChange={(on) => set("enabled", on)}
@@ -198,54 +199,54 @@ export function PaymentSettings() {
           </div>
           <div className={p.after}>
             <Field
-              label="Terms clients agree to"
-              hint={`Shown on their client page with when you charge, above the box they tick. Clients who already agreed keep the words they agreed to.${autopayCoversMonthly(f.terms) ? "" : " Monthly plans are charged without asking you only when the terms mention a monthly plan."}`}
+              label={t("Terms clients agree to")}
+              hint={[t("Shown on their client page with when you charge, above the box they tick. Clients who already agreed keep the words they agreed to."), autopayCoversMonthly(f.terms) ? null : t("Monthly plans are charged without asking you only when the terms mention a monthly plan.")].filter(Boolean).join(" ")}
             >
               <textarea className="textarea" rows={4} value={f.terms} maxLength={AUTOPAY_TERMS_MAX} required onChange={(e) => set("terms", e.target.value)} />
             </Field>
             {f.terms.trim() !== starter && (
-              <Button size="sm" variant="ghost" icon="undo" style={{ justifySelf: "start" }} onClick={() => set("terms", starter)}>Use the suggested wording</Button>
+              <Button size="sm" variant="ghost" icon="undo" style={{ justifySelf: "start" }} onClick={() => set("terms", starter)}>{t("Use the suggested wording")}</Button>
             )}
             {/* The last paragraph of what clients agree to: written from the limit below, not typed. */}
             <p className="set-note">
-              After your terms and when you charge, clients also read: "{autopayBankText({ max_amount: bankLimit(f.max) }, company.currency)}" A client who saves a bank account agrees to that. Changing the limit changes it, for clients who agree from then on.
+              {t("After your terms and when you charge, clients also read: \"{text}\" A client who saves a bank account agrees to that. Changing the limit changes it, for clients who agree from then on.", { text: autopayBankText({ max_amount: bankLimit(f.max) }, company.currency) })}
             </p>
           </div>
         </Section>
 
-        <Section level={3} title="When to charge">
+        <Section level={3} title={t("When to charge")}>
           <div className="set-grid">
-            <Field label="When to charge" hint={`Clients read: "We charge ${autopayTimingText({ timing: f.timing, days })}."${f.timing === "now" ? "" : " The wait lets you catch a visit marked done by mistake."}`}>
+            <Field label={t("When to charge")} hint={[t("Clients read: \"We charge {when}.\"", { when: autopayTimingText({ timing: f.timing, days }, t) }), f.timing === "now" ? null : t("The wait lets you catch a visit marked done by mistake.")].filter(Boolean).join(" ")}>
               <select className="select" value={f.timing} onChange={(e) => set("timing", e.target.value as AutopayTiming)}>
-                {TIMINGS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {TIMINGS.map((o) => <option key={o.value} value={o.value}>{t(o.label)}</option>)}
               </select>
             </Field>
             {f.timing === "days" && (
-              <Field label={<>Days after each visit<span className="sr-only"> (days)</span></>}>
-                <Suffix unit="days"><input className="input" type="number" inputMode="numeric" min={1} max={14} step={1} required value={f.days} onChange={(e) => set("days", e.target.value)} /></Suffix>
+              <Field label={<>{t("Days after each visit")}<span className="sr-only"> {t("(days)")}</span></>}>
+                <Suffix unit={t("days", { context: "unit" })}><input className="input" type="number" inputMode="numeric" min={1} max={14} step={1} required value={f.days} onChange={(e) => set("days", e.target.value)} /></Suffix>
               </Field>
             )}
-            <Field label="Most to charge without asking" optional className={f.timing === "days" ? "set-full" : undefined} hint={`Over this, a card's charge waits for your OK. Leave it blank for no limit. ${f.max.trim() ? AUTOPAY_BANK_NOTE : AUTOPAY_NO_LIMIT_NOTE}`}>
+            <Field label={t("Most to charge without asking")} optional className={f.timing === "days" ? "set-full" : undefined} hint={`${t("Over this, a card's charge waits for your OK. Leave it blank for no limit.")} ${t(f.max.trim() ? AUTOPAY_BANK_NOTE : AUTOPAY_NO_LIMIT_NOTE)}`}>
               <span className="input-group">
                 <span className="addon">{currencySymbol()}</span>
-                <DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={f.max} onChange={(e) => set("max", e.target.value.replace(/[^0-9.]/g, ""))} placeholder="No limit" />
+                <DecimalInput className="input" style={{ paddingLeft: 22 }} inputMode="decimal" value={f.max} onChange={(e) => set("max", e.target.value.replace(/[^0-9.]/g, ""))} placeholder={t("No limit")} />
               </span>
             </Field>
           </div>
         </Section>
 
-        <Section level={3} title="Cards and receipts">
+        <Section level={3} title={t("Cards and receipts")}>
           <div className="set-rows">
             <SwitchRow
-              label="Require a card on file"
-              hint="Quotes ask for a card when they're signed, and clients' pages say it's required. Clients gets a Card not set up list, and jobs show who hasn't set one up."
+              label={t("Require a card on file")}
+              hint={t("Quotes ask for a card when they're signed, and clients' pages say it's required. Clients gets a Card not set up list, and jobs show who hasn't set one up.")}
               checked={f.card_required}
               onChange={(on) => set("card_required", on)}
             />
-            <SwitchRow label="Email a receipt after each charge" hint="With a link to change their card or turn autopay off." checked={f.receipts} onChange={(on) => set("receipts", on)} />
+            <SwitchRow label={t("Email a receipt after each charge")} hint={t("With a link to change their card or turn autopay off.")} checked={f.receipts} onChange={(on) => set("receipts", on)} />
             <SwitchRow
-              label="Turn on autopay for new recurring jobs of clients on autopay"
-              hint="And for their recurring jobs billed per visit when they agree. Each job's page has its own switch."
+              label={t("Turn on autopay for new recurring jobs of clients on autopay")}
+              hint={t("And for their recurring jobs billed per visit when they agree. Each job's page has its own switch.")}
               checked={f.jobs_default}
               onChange={(on) => set("jobs_default", on)}
             />
@@ -253,21 +254,21 @@ export function PaymentSettings() {
         </Section>
 
         <FormError error={save.error} />
-        <SaveBar note={unsaved ? (unsaved === 1 ? "1 unsaved change" : `${unsaved} unsaved changes`) : null}>
-          <Button type="submit" variant="primary" loading={save.isPending} done={saved}>Save payment settings</Button>
+        <SaveBar note={unsavedNote(unsaved)}>
+          <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save payment settings")}</Button>
           <FormChecks />
         </SaveBar>
       </form>
 
       {/* Read only: the tip switch is Settings → Company's, and the Pay screen, the receipt and the server all follow it. */}
-      <Section level={3} title="Tips" action={<Link to="/settings?tab=company">Change in Company</Link>}>
+      <Section level={3} title={t("Tips", { context: "gratuity" })} action={<Link to="/settings?tab=company">{t("Change in Company")}</Link>}>
         <div className={p.status}>
           <p className="set-note">
             {s.tips
-              ? `Clients choose a tip before they pay, and from the receipt after an automatic charge. ${TIPS_LAW_NOTE}`
-              : "Clients aren't offered a tip when they pay or on the receipt, and no tip is charged to a saved card."}
+              ? `${t("Clients choose a tip before they pay, and from the receipt after an automatic charge.")} ${t(TIPS_LAW_NOTE)}`
+              : t("Clients aren't offered a tip when they pay or on the receipt, and no tip is charged to a saved card.")}
           </p>
-          <StatusPill label={s.tips ? "Tips are on" : "Tips are off"} tone={s.tips ? "good" : "muted"} />
+          <StatusPill label={s.tips ? t("Tips are on") : t("Tips are off")} tone={s.tips ? "good" : "muted"} />
         </div>
       </Section>
 
@@ -281,7 +282,7 @@ function Check({ ok, title, children }: { ok: boolean | null; title: string; chi
   return (
     <li className={p.check}>
       <span className={p.checkMark} data-state={ok ? "done" : ok === false ? "todo" : "info"}>
-        <Icon name={ok ? "check" : ok === false ? "x" : "info"} size={14} bold label={ok ? "Done" : ok === false ? "Not yet" : "In Stripe"} />
+        <Icon name={ok ? "check" : ok === false ? "x" : "info"} size={14} bold label={ok ? t("Done") : ok === false ? t("Not yet") : t("In Stripe")} />
       </span>
       <span className={p.rowText}>
         {title}

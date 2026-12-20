@@ -10,6 +10,7 @@
  */
 import { LETTERHEAD_MAX_PIXELS, type LetterheadPicture } from "@crewtavo/core/documents";
 import { api } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { base64Of } from "@/lib/files";
 import { loadPdfJs } from "@/lib/pdf";
 
@@ -300,7 +301,7 @@ export async function readLetterhead(file: File): Promise<LetterheadPage | null>
 }
 
 function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make a picture of the letterhead."))), "image/png"));
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t("Couldn't make a picture of the letterhead.")))), "image/png"));
 }
 
 /** One band of the page, its whole width, as a PNG, made smaller until the API takes it. */
@@ -320,7 +321,7 @@ async function cutBand(page: LetterheadPage, top: number, bottom: number): Promi
     out.width = out.height = 0; // hand the memory back
     if (png.size <= MAX_BYTES) return { png, ...size };
   }
-  throw new Error("That letterhead is too detailed to use. Try a simpler PDF or picture of it.");
+  throw new Error(t("That letterhead is too detailed to use. Try a simpler PDF or picture of it."));
 }
 
 async function upload(band: { png: Blob } | null): Promise<LetterheadPicture | null> {
@@ -336,7 +337,7 @@ export async function saveLetterhead(page: LetterheadPage, bands: LetterheadBand
     cutBand(page, 0, Math.min(bands.headerEnd, height)),
     cutBand(page, Math.max(bands.footerStart, 0), height),
   ]);
-  if (!header && !footer) throw new Error("Move the lines to take in your letterhead's top, its bottom, or both.");
+  if (!header && !footer) throw new Error(t("Move the lines to take in your letterhead's top, its bottom, or both."));
   const [h, f] = await Promise.all([upload(header), upload(footer)]);
   return { header: h, footer: f };
 }

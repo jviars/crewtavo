@@ -4,6 +4,7 @@
  */
 import NumberFlow, { type Format } from "@number-flow/react";
 import { moneyCurrency } from "@/lib/format";
+import { intlLocale } from "@/lib/i18n";
 
 export const MONEY: Format = { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 };
 /** Dollars and cents, for totals on quotes, invoices and job costs. */
@@ -22,8 +23,8 @@ export function AnimatedNumber({ value, format: given = COUNT, className }: { va
   return (
     <span className={className}>
       {/* The digits live in a shadow root that assistive tech and find-in-page don't reliably read. */}
-      <NumberFlow aria-hidden="true" value={value} format={format} locales="en-US" transformTiming={MOVE} spinTiming={MOVE} opacityTiming={FADE} />
-      <span className="sr-only">{new Intl.NumberFormat("en-US", format).format(value)}</span>
+      <NumberFlow aria-hidden="true" value={value} format={format} locales={intlLocale()} transformTiming={MOVE} spinTiming={MOVE} opacityTiming={FADE} />
+      <span className="sr-only">{new Intl.NumberFormat(intlLocale(), format).format(value)}</span>
     </span>
   );
 }

@@ -12,6 +12,7 @@
  */
 import { minimumCharge } from "./billing";
 import { lineTotal, quoteTotals, toCents, type Amount } from "./money";
+import { t } from "./i18n";
 
 /** The most items a client books at once. */
 export const BOOK_ONLINE_MAX = 12;
@@ -87,15 +88,15 @@ export function measuredUnit(unit: string | null | undefined): string | null {
 /** "Every week", "Every 2 weeks"; null for one visit. */
 export function repeatWords(weeks: number | null | undefined): string | null {
   if (!weeks) return null;
-  return weeks === 1 ? "Every week" : `Every ${weeks} weeks`;
+  return weeks === 1 ? t("Every week") : t("Every {count} weeks", { count: weeks });
 }
 
 /** Why what was picked can't be booked together, or null when it can. */
 export function bookingProblem(picked: readonly BookableItem[]): string | null {
-  if (!picked.length) return "Pick what you'd like done.";
-  if (picked.length > BOOK_ONLINE_MAX) return `Pick up to ${BOOK_ONLINE_MAX} services.`;
+  if (!picked.length) return t("Pick what you'd like done.");
+  if (picked.length > BOOK_ONLINE_MAX) return t("Pick up to {count} services.", { count: BOOK_ONLINE_MAX });
   const repeats = new Set(picked.map((p) => p.every_weeks).filter((w): w is number => Boolean(w)));
-  if (repeats.size > 1) return "Pick services that repeat on the same schedule. Book the others separately.";
+  if (repeats.size > 1) return t("Pick services that repeat on the same schedule. Book the others separately.");
   return null;
 }
 
@@ -160,6 +161,7 @@ export function bookingPrice(
   const named = every ? lines.filter((l) => l.every_weeks) : lines.filter((l) => !l.every_job);
   return {
     lines,
+    // i18n-ignore: stored on the job as its title; titles stay in the business's words.
     title: (named.map((l) => l.name).join(", ") || "Booking").slice(0, 200),
     every_weeks: every,
     minimum: first.minimum,

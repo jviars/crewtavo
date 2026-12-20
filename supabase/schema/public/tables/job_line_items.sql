@@ -22,8 +22,10 @@ CREATE TABLE public.job_line_items (
     parts jsonb,
     list_price numeric(12,2),
     member_priced boolean DEFAULT false NOT NULL,
+    kind text,
     CONSTRAINT job_line_items_discount_billing_check CHECK ((discount_billing = ANY (ARRAY['once'::text, 'every_visit'::text]))),
     CONSTRAINT job_line_items_discount_check CHECK ((((discount_billing IS NULL) = (discount_key IS NULL)) AND ((discount_billing IS NULL) OR ((unit_price < (0)::numeric) AND (quantity > (0)::numeric))))),
+    CONSTRAINT job_line_items_kind_check CHECK (((kind IS NULL) OR (kind = 'change_order_discount'::text))),
     CONSTRAINT job_line_items_list_price_check CHECK (((list_price IS NULL) OR (list_price >= (0)::numeric))),
     CONSTRAINT job_line_items_parts_check CHECK (((parts IS NULL) OR ((jsonb_typeof(parts) = 'array'::text) AND (pg_column_size(parts) <= 20000)))),
     CONSTRAINT job_line_items_unit_labor_cost_check CHECK ((unit_labor_cost >= (0)::numeric))
@@ -40,6 +42,8 @@ COMMENT ON COLUMN public.job_line_items.added_in_field_at IS 'When the crew adde
 COMMENT ON COLUMN public.job_line_items.parts IS 'Its quote line''s parts, taken as the line went on the job. Weather rules, checklists and job costs go by them.';
 
 COMMENT ON COLUMN public.job_line_items.list_price IS 'A line sold for less (a member price): its regular price, shown struck through. Only shown; the amount is quantity × unit_price.';
+
+COMMENT ON COLUMN public.job_line_items.kind IS 'change_order_discount: the discount a change order carried onto the job. Null for ordinary lines; the printed name can change without changing what the line is.';
 
 ALTER TABLE ONLY public.job_line_items
     ADD CONSTRAINT job_line_items_pkey PRIMARY KEY (id);

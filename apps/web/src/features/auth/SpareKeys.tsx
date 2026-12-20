@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { escapeHtml } from "@/lib/html";
 import { KEY_FILE_NAME, keyFileText } from "@/lib/keyFile";
 import styles from "./auth.module.css";
+import { t } from "@/lib/i18n";
 
 /** Prints just the keys, from a hidden frame, so the rest of the page stays out of it. */
 export function printKeys(keys: string[], email: string) {
@@ -17,14 +18,19 @@ export function printKeys(keys: string[], email: string) {
   Object.assign(frame.style, { position: "fixed", width: "0", height: "0", border: "0" });
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
+  // The three button names are bold, as they are on the sign-in page; everything else is escaped.
+  const bold = (text: string) => `\u0001${text}\u0002`;
+  const how = escapeHtml(t("Forgot your password? On the Crewtavo sign-in page, choose {forgot}, then {owner}, then {type}, and type your email and one of these keys. Each key works once.", {
+    forgot: bold(t("Forgot password")), owner: bold(t("I'm the owner: use my key file")), type: bold(t("No file? Type a key")),
+  })).replace(/\u0001/g, "<b>").replace(/\u0002/g, "</b>");
   doc.open();
   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Crewtavo spare keys</title>
 <style>body{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#111;padding:40px;max-width:560px}
 h1{font-size:22px;margin:0 0 4px}p{line-height:1.5}ol{columns:2;font:600 20px/2.1 ui-monospace,Menlo,Consolas,monospace;padding-left:28px}.muted{color:#555;font-size:13px}</style></head>
-<body><h1>Crewtavo spare keys</h1><div class="muted">${escapeHtml(email)} · ${escapeHtml(window.location.origin)} · made ${escapeHtml(new Date().toLocaleDateString())}</div>
+<body><h1>${escapeHtml(t("Crewtavo spare keys"))}</h1><div class="muted">${escapeHtml(email)} · ${escapeHtml(window.location.origin)} · ${escapeHtml(t("made {date}", { date: new Date().toLocaleDateString() }))}</div>
 <ol>${keys.map((k) => `<li>${escapeHtml(k)}</li>`).join("")}</ol>
-<p>Forgot your password? On the Crewtavo sign-in page, choose <b>Forgot password</b>, then <b>I'm the owner: use my key file</b>, then <b>No file? Type a key</b>, and type your email and one of these keys. Each key works once.</p>
-<p class="muted">Keep this somewhere safe. Anyone with a key and your email can get into your account.</p></body></html>`);
+<p>${how}</p>
+<p class="muted">${escapeHtml(t("Keep this somewhere safe. Anyone with a key and your email can get into your account."))}</p></body></html>`);
   doc.close();
   frame.contentWindow!.focus();
   frame.contentWindow!.print();
@@ -41,7 +47,7 @@ export async function shareKeyFile(keys: string[], email: string): Promise<boole
   const file = new File([text], KEY_FILE_NAME, { type: "text/plain" });
   if (!navigator.canShare?.({ files: [file] })) return false;
   try {
-    await navigator.share({ files: [file], title: "Crewtavo key file" });
+    await navigator.share({ files: [file], title: t("Crewtavo key file") });
     return true;
   } catch {
     return false;
@@ -71,31 +77,30 @@ export function SpareKeysSheet({ keys, email, doneLabel, onDone, busy = false, b
   const sheet = (
     <div className={styles.keySheet}>
       <p className={styles.sub} style={{ margin: 0 }}>
-        This is your key file. If you ever forget your password, you'll upload it on the sign-in page to get back in.
-        Save it somewhere you won't lose it, like your phone's Files app or Google Drive. You won't see it again.
+        {t("This is your key file. If you ever forget your password, you'll upload it on the sign-in page to get back in. Save it somewhere you won't lose it, like your phone's Files app or Google Drive. You won't see it again.")}
       </p>
       <div className={styles.keyFile}>
         <span className={styles.keyIcon} aria-hidden="true"><Icon name="lock" size={20} /></span>
         <span className="grow" style={{ minWidth: 0 }}>
           <span className={styles.keyName}>{KEY_FILE_NAME}</span>
-          <span className={styles.hint}>{keys.length} keys, each works once</span>
+          <span className={styles.hint}>{t.plural(keys.length, { one: "{count} key, it works once", other: "{count} keys, each works once" })}</span>
         </span>
-        <Button variant={kept ? "secondary" : "primary"} icon="download" onClick={() => { downloadKeyFile(keys, email); setKept(true); }}>Download</Button>
+        <Button variant={kept ? "secondary" : "primary"} icon="download" onClick={() => { downloadKeyFile(keys, email); setKept(true); }}>{t("Download")}</Button>
       </div>
       <details className={styles.fold}>
-        <summary>Rather keep it on paper? See the keys</summary>
+        <summary>{t("Rather keep it on paper? See the keys")}</summary>
         {/* Each key on one line (a key split across lines is easy to copy wrong); two columns when they fit. */}
-        <ol className={styles.keys} aria-label="Spare keys">
+        <ol className={styles.keys} aria-label={t("Spare keys")}>
           {keys.map((key) => <li key={key}>{key}</li>)}
         </ol>
-        <div className={styles.foldActs}><Button size="sm" icon="printer" onClick={() => { printKeys(keys, email); setKept(true); }}>Print the keys</Button></div>
+        <div className={styles.foldActs}><Button size="sm" icon="printer" onClick={() => { printKeys(keys, email); setKept(true); }}>{t("Print the keys")}</Button></div>
       </details>
       <p className={styles.note}>
-        Each key in the file works once, so the file gets you in up to {keys.length} times. It only works while Crewtavo can't email you; once your email is connected, Forgot password sends you a link instead. Anyone who has the file can get into your account, so don't share it.
+        {t.plural(keys.length, { one: "The key in the file works once, so the file gets you in one time. It only works while Crewtavo can't email you; once your email is connected, Forgot password sends you a link instead. Anyone who has the file can get into your account, so don't share it.", other: "Each key in the file works once, so the file gets you in up to {count} times. It only works while Crewtavo can't email you; once your email is connected, Forgot password sends you a link instead. Anyone who has the file can get into your account, so don't share it." })}
       </p>
       <label className={styles.saved} data-off={!kept || undefined}>
         <input type="checkbox" checked={saved} disabled={!kept} onChange={(e) => setSaved(e.target.checked)} />
-        <span>{kept ? "I saved my key file somewhere safe" : "Download the key file (or print the keys) first"}</span>
+        <span>{kept ? t("I saved my key file somewhere safe") : t("Download the key file (or print the keys) first")}</span>
       </label>
       {!bar && done}
     </div>

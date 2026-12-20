@@ -9,6 +9,14 @@ import { defineConfig, devices } from "@playwright/test";
 const CI = Boolean(process.env.CI);
 const WEB = process.env.CREWTAVO_WEB_URL ?? "http://localhost:4173";
 const API = process.env.CREWTAVO_API_URL ?? "http://localhost:8787";
+// The Spanish runs (e2e/*.es.spec.ts) have servers of their own, so the English runs are untouched: an API
+// started with CREWTAVO_TEST_SPANISH=1 and a web build in mode spanish-test (see apps/web/src/testSpanish.ts).
+// Neither switch exists in a real build. CREWTAVO_SKIP_SPANISH=1 doesn't start them (for English-only runs).
+const ES_API_PORT = process.env.CREWTAVO_ES_API_PORT ?? "8788";
+const ES_WEB_PORT = process.env.CREWTAVO_ES_WEB_PORT ?? "4174";
+const ES_API = `http://localhost:${ES_API_PORT}`;
+const ES_WEB = `http://localhost:${ES_WEB_PORT}`;
+const SKIP_SPANISH = process.env.CREWTAVO_SKIP_SPANISH === "1";
 
 export default defineConfig({
   testDir: "e2e",
@@ -31,7 +39,9 @@ export default defineConfig({
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, dependencies: ["setup"], testIgnore: /auth\.setup\.ts/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } }, dependencies: ["setup"], testIgnore: [/auth\.setup\.ts/, /\.es\.spec\.ts$/] },
+    // Spanish: its own people (made by the tests), no sign-in setup, the Spanish servers below.
+    { name: "spanish", use: { ...devices["Desktop Chrome"], locale: "es-US", baseURL: ES_WEB }, testMatch: /\.es\.spec\.ts$/ },
   ],
   webServer: [
     {
@@ -51,5 +61,27 @@ export default defineConfig({
       timeout: 180_000,
       env: { CREWTAVO_API_URL: API },
     },
+    ...(SKIP_SPANISH
+      ? []
+      : [
+          {
+            // The same API as above (same database), with Spanish on, and no scheduler so two don't run the background tasks.
+            command: "npm run dev:api",
+            url: `${ES_API}/api/health`,
+            reuseExistingServer: true,
+            timeout: 120_000,
+            stdout: "ignore" as const,
+            env: { CREWTAVO_TEST_SPANISH: "1", CREWTAVO_SCHEDULER: "off", CREWTAVO_DEV_API_PORT: ES_API_PORT, CREWTAVO_DEV_OUT: "dist/dev-es" },
+          },
+          {
+            // A production build in mode spanish-test, served on its own port against the Spanish API.
+            command: `npx vite build --mode spanish-test --outDir dist-spanish-test --logLevel warn && npx vite preview --outDir dist-spanish-test --port ${ES_WEB_PORT} --strictPort`,
+            cwd: "apps/web",
+            url: ES_WEB,
+            reuseExistingServer: !CI,
+            timeout: 180_000,
+            env: { CREWTAVO_API_URL: ES_API },
+          },
+        ]),
   ],
 });

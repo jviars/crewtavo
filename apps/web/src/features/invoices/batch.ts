@@ -4,6 +4,7 @@
  * happened to each job comes back in one list, however many groups it took.
  */
 import { errorMessage } from "@/lib/errors";
+import { t } from "@/lib/i18n";
 
 /** The most jobs one call takes. */
 export const BATCH_CHUNK = 50;
@@ -20,7 +21,7 @@ export interface BatchResult {
 }
 
 /** Said for each job of a group whose request failed: the server may have made some of their invoices before it did. */
-export const groupFailed = (reason: string) => `${reason.replace(/[.\s]+$/, "")}. That group didn't finish, so look in Drafts before invoicing these again.`;
+export const groupFailed = (reason: string) => t("{reason}. That group didn't finish, so look in Drafts before invoicing these again.", { reason: reason.replace(/[.\s]+$/, "") });
 
 /**
  * Sends the picked jobs BATCH_CHUNK at a time and puts each group's results together, in the order
@@ -60,14 +61,15 @@ const MAX_NUMBERS = 5;
 export function failureText(failed: ReadonlyArray<Pick<BatchResult, "number" | "error">>): string {
   const byReason = new Map<string, string[]>();
   for (const f of failed) {
-    const reason = (f.error ?? "Not invoiced").replace(/[.\s]+$/, "");
+    const reason = (f.error ?? t("Not invoiced")).replace(/[.\s]+$/, "");
     byReason.set(reason, [...(byReason.get(reason) ?? []), `#${f.number ?? "?"}`]);
   }
   return [...byReason]
     .map(([reason, numbers]) => {
       const shown = numbers.slice(0, MAX_NUMBERS).join(", ");
       const more = numbers.length - MAX_NUMBERS;
-      return `${numbers.length === 1 ? "Job" : "Jobs"} ${shown}${more > 0 ? ` and ${more} more` : ""}: ${reason}.`;
+      if (more > 0) return t("Jobs {numbers} and {more} more: {reason}.", { numbers: shown, more, reason });
+      return numbers.length === 1 ? t("Job {numbers}: {reason}.", { numbers: shown, reason }) : t("Jobs {numbers}: {reason}.", { numbers: shown, reason });
     })
     .join(" ");
 }

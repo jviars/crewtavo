@@ -27,6 +27,7 @@ import { useSession } from "@/lib/session";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
 import styles from "./Presence.module.css";
 import { Select } from "@/components/ui/Select";
+import { t } from "@/lib/i18n";
 
 interface Pick {
   attachment_id: string;
@@ -141,17 +142,17 @@ export function ShowcaseDialog({ jobId, visitId = null, showcaseId = null, onClo
     onSuccess: refresh,
   });
   const publish = useMutation({
-    meta: { inline: true, success: "Showcase published. Its link is ready to share." },
+    meta: { inline: true, success: t("Showcase published. Its link is ready to share.") },
     mutationFn: async () => {
       const unshared = picks.filter((p) => !(photos.data ?? []).find((x) => x.id === p.attachment_id)?.shareable).length;
-      if (unshared && !(await confirm({ title: "Show photos not marked OK to share?", body: `${unsharedQuestion(unshared, picks.length)} Publishing marks them OK to share, as you.`, confirmLabel: "Publish anyway" }))) return null;
+      if (unshared && !(await confirm({ title: t("Show photos not marked OK to share?"), body: t("{question} Publishing marks them OK to share, as you.", { question: unsharedQuestion(unshared, picks.length) }), confirmLabel: t("Publish anyway") }))) return null;
       const showcase = await save.mutateAsync();
       return api.post<{ url: string }>(`/showcases/${showcase}/publish`, { confirm_unshared: unshared > 0 });
     },
     onSuccess: refresh,
   });
   const unpublish = useMutation({
-    meta: { inline: true, success: "Unpublished. The link says it isn't available now." },
+    meta: { inline: true, success: t("Unpublished. The link says it isn't available now.") },
     mutationFn: () => api.post(`/showcases/${id}/unpublish`),
     onSuccess: refresh,
   });
@@ -167,7 +168,7 @@ export function ShowcaseDialog({ jobId, visitId = null, showcaseId = null, onClo
 
   const token = existing.data?.token;
   return (
-    <Dialog open onClose={onClose} title={showcaseId ? "Showcase" : "Make a showcase"} description={job.data ? job.data.title : undefined} size="lg">
+    <Dialog open onClose={onClose} title={showcaseId ? t("Showcase") : t("Make a showcase")} description={job.data ? job.data.title : undefined} size="lg">
       {(showcaseId && !loaded) || photos.isPending ? (
         <div className="stack"><Skeleton height={28} /><div className="thumbs">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={96} radius={8} />)}</div></div>
       ) : photos.error || existing.error ? (
@@ -178,26 +179,26 @@ export function ShowcaseDialog({ jobId, visitId = null, showcaseId = null, onClo
             <div className="callout callout-good">
               <Icon name="globe" size={16} />
               <div className="grow stack-sm">
-                <strong>Published</strong>
+                <strong>{t("Published")}</strong>
                 <span className={styles.linkText}>{showcaseLink(token)}</span>
                 <div className={styles.inline}>
-                  <Button size="sm" icon="copy" onClick={() => copyText(showcaseLink(token), "Link copied")}>Copy link</Button>
-                  <a className="btn btn-sm" href={showcaseLink(token)} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open</a>
-                  <Button size="sm" icon="share" onClick={() => navigate(socialPostPath({ title, description, token }, picks.map((p) => p.attachment_id)))}>Post to Facebook or Instagram</Button>
+                  <Button size="sm" icon="copy" onClick={() => copyText(showcaseLink(token), t("Link copied"))}>{t("Copy link")}</Button>
+                  <a className="btn btn-sm" href={showcaseLink(token)} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Open")}</a>
+                  <Button size="sm" icon="share" onClick={() => navigate(socialPostPath({ title, description, token }, picks.map((p) => p.attachment_id)))}>{t("Post to Facebook or Instagram")}</Button>
                 </div>
-                <span className={styles.fine}>Unpublish it to change what it shows.</span>
+                <span className={styles.fine}>{t("Unpublish it to change what it shows.")}</span>
               </div>
             </div>
           )}
-          {opted && <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{CLIENT_OPT_OUT} Their photos can't go on a showcase.</div></div>}
+          {opted && <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{t(CLIENT_OPT_OUT)} {t("Their photos can't go on a showcase.")}</div></div>}
 
           <section className={styles.dialogPart} aria-labelledby="showcase-photos">
             <div className={styles.dialogHead}>
-              <h3 id="showcase-photos" className={styles.dialogLabel}>Photos{picks.length > 0 && <span className={styles.dialogCount}>{picks.length} picked</span>}</h3>
-              {visitId && <label className="checkbox"><input type="checkbox" checked={!onlyVisit} onChange={(e) => setOnlyVisit(!e.target.checked)} />Show all of the job's photos</label>}
+              <h3 id="showcase-photos" className={styles.dialogLabel}>{t("Photos")}{picks.length > 0 && <span className={styles.dialogCount}>{t("{count} picked", { count: picks.length })}</span>}</h3>
+              {visitId && <label className="checkbox"><input type="checkbox" checked={!onlyVisit} onChange={(e) => setOnlyVisit(!e.target.checked)} />{t("Show all of the job's photos")}</label>}
             </div>
             {!shown.length ? (
-              <EmptyState inline icon="image" title="No photos yet">{onlyVisit ? "This visit has no photos. Show all of the job's photos, or add some first." : "Add photos to the job or its visits first."}</EmptyState>
+              <EmptyState inline icon="image" title={t("No photos yet")}>{onlyVisit ? t("This visit has no photos. Show all of the job's photos, or add some first.") : t("Add photos to the job or its visits first.")}</EmptyState>
             ) : (
               <div className="thumbs" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))" }}>
                 {shown.map((p) => {
@@ -207,19 +208,19 @@ export function ShowcaseDialog({ jobId, visitId = null, showcaseId = null, onClo
                     <div key={p.id} className={styles.thumbCell}>
                       <div className="thumb">
                         {p.url ? <img src={(pick && !pick.use_marked ? p.originalUrl : p.url) ?? ""} alt="" loading="lazy" /> : <Skeleton height={130} radius={8} />}
-                        <button type="button" className="thumb-pick" aria-pressed={Boolean(pick)} disabled={published || blocked || (!pick && picks.length >= MAX_SHOWCASE_PHOTOS)} aria-label={`Photo from ${formatDate(p.visit_on ?? p.created_at)}`} onClick={() => toggle(p)}>
+                        <button type="button" className="thumb-pick" aria-pressed={Boolean(pick)} disabled={published || blocked || (!pick && picks.length >= MAX_SHOWCASE_PHOTOS)} aria-label={t("Photo from {when}", { when: formatDate(p.visit_on ?? p.created_at) })} onClick={() => toggle(p)}>
                           <span className="thumb-pick-badge"><Icon name="check" size={13} bold /></span>
                         </button>
                       </div>
                       {pick ? (
                         <>
-                          <Select className={cx("select", styles.roleSelect)} value={pick.role} disabled={published} onChange={(e) => setPick(p.id, { role: e.target.value as ShowcaseRole })} aria-label="Before or after">
+                          <Select className={cx("select", styles.roleSelect)} value={pick.role} disabled={published} onChange={(e) => setPick(p.id, { role: e.target.value as ShowcaseRole })} aria-label={t("Before or after")}>
                             {SHOWCASE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                           </Select>
-                          {p.marked_path && <label className={cx("checkbox", styles.thumbCheck)}><input type="checkbox" checked={pick.use_marked} disabled={published} onChange={(e) => setPick(p.id, { use_marked: e.target.checked })} />Drawn-on copy</label>}
+                          {p.marked_path && <label className={cx("checkbox", styles.thumbCheck)}><input type="checkbox" checked={pick.use_marked} disabled={published} onChange={(e) => setPick(p.id, { use_marked: e.target.checked })} />{t("Drawn-on copy")}</label>}
                         </>
                       ) : (
-                        <span className={styles.thumbNote}>{p.cant_share === "format" ? "Not a JPEG or PNG" : p.shareable ? "OK to share" : p.marked_path ? "Drawn on" : " "}</span>
+                        <span className={styles.thumbNote}>{p.cant_share === "format" ? t("Not a JPEG or PNG") : p.shareable ? t("OK to share") : p.marked_path ? t("Drawn on") : " "}</span>
                       )}
                     </div>
                   );
@@ -228,34 +229,34 @@ export function ShowcaseDialog({ jobId, visitId = null, showcaseId = null, onClo
             )}
           </section>
 
-          <Field label="Title">
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} disabled={published} placeholder="Driveway resealed and restriped" />
+          <Field label={t("Title")}>
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} disabled={published} placeholder={t("Driveway resealed and restriped")} />
           </Field>
-          <Field label="What you did" optional hint="Two or three lines: the problem, the work and how it turned out. Leave out the client's name and street.">
+          <Field label={t("What you did")} optional hint={t("Two or three lines: the problem, the work and how it turned out. Leave out the client's name and street.")}>
             <textarea className="textarea" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} disabled={published} style={{ minHeight: 110 }} />
           </Field>
           {session.config.features.ai && !published && (
             <div className="stack-sm">
-              <div><Button size="sm" variant="ghost" icon="sparkle" loading={draft.isPending} onClick={() => draft.mutate()}>Write it with AI</Button><FormError error={draft.error} /></div>
+              <div><Button size="sm" variant="ghost" icon="sparkle" loading={draft.isPending} onClick={() => draft.mutate()}>{t("Write it with AI")}</Button><FormError error={draft.error} /></div>
               <UsingChatGptPlan />
               {/* The words above came from AI: said to whoever publishes them. */}
-              {aiWrote && <span className="muted small" role="status">Written by AI from the job's services. It can be wrong: check it says what you did before you publish.</span>}
+              {aiWrote && <span className="muted small" role="status">{t("Written by AI from the job's services. It can be wrong: check it says what you did before you publish.")}</span>}
             </div>
           )}
           <label className="checkbox">
             <input type="checkbox" checked={showTown} disabled={published || !town} onChange={(e) => setShowTown(e.target.checked)} />
-            <span>Show the town{town ? ` (${town})` : ""}<span className={styles.checkNote}>{town ? "Never the street or the client's name." : "The job has no property with a town."}</span></span>
+            <span>{town ? t("Show the town ({town})", { town }) : t("Show the town")}<span className={styles.checkNote}>{town ? t("Never the street or the client's name.") : t("The job has no property with a town.")}</span></span>
           </label>
 
           <FormError error={save.error ?? publish.error ?? unpublish.error} />
           <div className="form-actions">
-            <Button onClick={onClose}>Close</Button>
+            <Button onClick={onClose}>{t("Close")}</Button>
             {published ? (
-              <Button variant="danger" loading={unpublish.isPending} onClick={() => unpublish.mutate()}>Unpublish</Button>
+              <Button variant="danger" loading={unpublish.isPending} onClick={() => unpublish.mutate()}>{t("Unpublish")}</Button>
             ) : (
               <>
-                <Button loading={save.isPending && !publish.isPending} disabled={!title.trim()} onClick={() => save.mutate(undefined, { onSuccess: () => onClose() })}>Save draft</Button>
-                <Button type="submit" variant="primary" icon="globe" loading={publish.isPending} disabled={Boolean(problem)} title={problem ?? undefined}>{status === "unpublished" ? "Publish again" : "Publish"}</Button>
+                <Button loading={save.isPending && !publish.isPending} disabled={!title.trim()} onClick={() => save.mutate(undefined, { onSuccess: () => onClose() })}>{t("Save draft")}</Button>
+                <Button type="submit" variant="primary" icon="globe" loading={publish.isPending} disabled={Boolean(problem)} title={problem ?? undefined}>{status === "unpublished" ? t("Publish again") : t("Publish")}</Button>
               </>
             )}
           </div>

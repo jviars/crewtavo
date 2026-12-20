@@ -19,13 +19,14 @@ import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EntityStatus, visitKindText } from "@/components/ui/StatusPill";
-import { dateLocale, formatTime, todayIn } from "@/lib/format";
+import { formatDate, formatTime, todayIn } from "@/lib/format";
 import { visitPlace } from "@/lib/maps";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { CrewEquipmentCard } from "../equipment/CrewEquipmentCard";
 import { TruckStockCard } from "./MyTruckPage";
 import { dayRoute } from "../schedule/dayRoute";
 import { useSchedulingRights } from "../schedule/myCrews";
+import { weatherRisksText } from "../paving/weatherText";
 import { ClockCard } from "./ClockCard";
 import { TripsCard } from "../timesheets/Mileage";
 import { visitContact } from "./contact";
@@ -42,6 +43,7 @@ import { SpanishOffer } from "./SpanishOffer";
 import { featureOn } from "@/components/shell/nav";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { languageChoice, msg, t } from "@/lib/i18n";
 
 type Visit = MyDayVisit;
@@ -110,7 +112,7 @@ export function FieldTodayPage() {
 
   return (
     <div className="field-app m-grouped">
-      <FieldHeader kicker={new Date().toLocaleDateString(dateLocale(), { weekday: "long", month: "long", day: "numeric", timeZone: tz })} title={t("My day")} />
+      <FieldHeader kicker={formatDate(new Date(), { weekday: "long", month: "long", year: undefined, timeZone: tz })} title={t("My day")} />
 
       <OfflineNote />
       {languageChoice() && <SpanishOffer />}
@@ -169,7 +171,7 @@ export function FieldTodayPage() {
               {showDone && (
                 <RelatedList>
                   {done.map((v) => (
-                    <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={<span className="rel-icon" data-tone="good"><Icon name="check" size={15} /></span>} title={v.title} sub={clientName(v)} />
+                    <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={<span className="rel-icon" data-tone="good"><Icon name="check" size={15} /></span>} title={visitTitleText(v.title)} sub={clientName(v)} />
                   ))}
                 </RelatedList>
               )}
@@ -180,7 +182,7 @@ export function FieldTodayPage() {
             <Section title={t("Tomorrow")} count={data.data.tomorrow.length}>
               <RelatedList>
                 {[...data.data.tomorrow].sort(order).map((v) => (
-                  <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={v.starts_at ? time(v.starts_at) : t("Anytime")} title={v.title} sub={where(v)} />
+                  <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={v.starts_at ? time(v.starts_at) : t("Anytime")} title={visitTitleText(v.title)} sub={where(v)} />
                 ))}
               </RelatedList>
             </Section>
@@ -231,10 +233,10 @@ function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visi
           {v.series_total && v.series_total > 1 && <span className="chip">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span>}
         </div>
         <Link to={`/field/visits/${v.id}`} className="day-visit-link">
-          <span className="day-visit-title" id={titleId}>{v.title}</span>
+          <span className="day-visit-title" id={titleId}>{visitTitleText(v.title)}</span>
           {where(v) && <span className="day-visit-where">{where(v)}</span>}
         </Link>
-        {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: v.hold_reason })}</div>}
+        {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
       </div>
       {(quiet.length > 0 || (now && next)) && (
         <div className="day-visit-acts">

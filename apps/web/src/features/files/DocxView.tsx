@@ -11,6 +11,7 @@ import { renderAsync } from "docx-preview";
 import { clamp, ZOOM_STEP } from "./files";
 import { StageError, StageLoading, ZoomControls } from "./ViewerParts";
 import styles from "./files.module.css";
+import { t } from "@/lib/i18n";
 
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 3;
@@ -77,7 +78,7 @@ export default function DocxView({ data, onEscape }: { data: ArrayBuffer; onEsca
       setStatus("ready");
     })().catch((err: unknown) => {
       if (cancelled) return;
-      setError(new Error("This Word document couldn't be shown. It may be damaged, or saved in an older format. Download it to open it."));
+      setError(new Error(t("This Word document couldn't be shown. It may be damaged, or saved in an older format. Download it to open it.")));
       console.warn("docx-preview failed", err);
       setStatus("error");
     });
@@ -135,7 +136,7 @@ export default function DocxView({ data, onEscape }: { data: ArrayBuffer; onEsca
 
   return (
     <div className={styles.pane}>
-      <div className={styles.toolbar} role="toolbar" aria-label="Document">
+      <div className={styles.toolbar} role="toolbar" aria-label={t("Document")}>
         <ZoomControls
           percent={status === "ready" && zoom != null ? zoom * 100 : null}
           onOut={() => zoomBy(1 / ZOOM_STEP)}
@@ -155,7 +156,7 @@ export default function DocxView({ data, onEscape }: { data: ArrayBuffer; onEsca
             ref={frameRef}
             key={attempt}
             className={styles.frame}
-            title="Document preview"
+            title={t("Document preview")}
             sandbox="allow-same-origin"
             srcDoc={FRAME}
             onLoad={() => setFrameReady(true)}

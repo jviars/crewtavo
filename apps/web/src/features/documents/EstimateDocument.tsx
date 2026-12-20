@@ -20,13 +20,14 @@
  * template option) goes in both: the tests check the words and where key things land, not that
  * the two look alike.
  */
-import { companySignatureLabel, documentColor, letterheadSrc, ownLetterhead, printsFullSheet, type LetterheadPicture, type TemplateSettings } from "@crewtavo/core/documents";
+import { documentColor, letterheadSrc, ownLetterhead, printsFullSheet, spanishStarterTerms, type LetterheadPicture, type TemplateSettings } from "@crewtavo/core/documents";
+import { intlLocaleOf, translator, type Translate } from "@crewtavo/core/i18n";
 import { fitReviews, PDF_REVIEW_CHARS } from "@crewtavo/core/reviews";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { companyCountry, formatMoneyCents } from "@/lib/format";
 import { contractBlocks, type ContractBlock } from "@/lib/html";
-import { initials, inkOn, licenseLine, longDate, quantityLabel, readableOnWhite, shortDate, taxLine, taxNumberLine, websiteLabel } from "./build";
+import { documentTierWord, initials, inkOn, licenseLine, longDate, quantityLabel, readableOnWhite, shortDate, taxLine, taxNumberLine, websiteLabel } from "./build";
 import styles from "./EstimateDocument.module.css";
 import { paginate, type PaperBlock, type PaperLayout } from "./paginate";
 import { openPrintablePdf, printableOnPage } from "./pdfPrint";
@@ -35,6 +36,7 @@ import type { DocumentCompany, DocumentData, DocumentLayout, DocumentLine, Docum
 
 export { PAGE_HEIGHT, PAGE_WIDTH } from "./paper";
 
+// i18n-ignore font names, for the machine, not words anyone reads
 export const CLASSIC_FONT = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(" ");
@@ -125,23 +127,26 @@ const LINE_COLS = (
   </colgroup>
 );
 
-const LINE_HEAD = (
+/** The lines table's head, in the document's language. The amount column is money ("Importe"), not a count. */
+const lineHead = (t: Translate) => (
   <tr>
-    <th scope="col">Description</th>
-    <th scope="col" className={styles.num}>Qty</th>
-    <th scope="col" className={styles.num}>Price</th>
-    <th scope="col" className={styles.num}>Amount</th>
+    <th scope="col">{t("Description")}</th>
+    <th scope="col" className={styles.num}>{t("Qty")}</th>
+    <th scope="col" className={styles.num}>{t("Price")}</th>
+    <th scope="col" className={styles.num}>{t("Amount", { context: "document" })}</th>
   </tr>
 );
 
 /**
  * The pages of a document, taken apart. `level` is the document's own heading level (its title,
  * "Estimate"); "Terms and conditions" and the sections above the signatures are a level under it,
- * the sections on the terms pages two.
+ * the sections on the terms pages two. Its fixed words are written in the document's own language
+ * (data.locale): the client's copy in theirs, the office's in English.
  */
 function paperOf(template: TemplateSettings, company: DocumentCompany, data: DocumentData, level = 2): Paper {
+  const t = translator(data.locale);
   const estimate = data.kind === "estimate";
-  const kind = estimate ? "Estimate" : "Invoice";
+  const kind = estimate ? t("Estimate") : t("Invoice");
   const color = documentColor(template, company.settings);
   const own = ownLetterhead(template);
   const fullSheet = printsFullSheet(own);
@@ -158,7 +163,7 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
   const tables: Record<string, PieceTable> = {};
   const add = (piece: Piece) => pieces.push(piece);
 
-  add({ key: "parties", node: <Parties data={data} level={level} />, space: 0 });
+  add({ key: "parties", node: <Parties data={data} level={level} t={t} />, space: 0 });
   if (data.title || (data.facts?.length ?? 0) > 0) {
     add({
       key: "strip",
@@ -173,17 +178,18 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
   }
   // Still deciding between options: side by side. Screens leave them off the copy being signed (its strip says which).
   const options = estimate && (data.options?.length ?? 0) >= 2 ? data.options! : [];
-  if (options.length) add({ key: "options", node: <Options options={options} />, space: GAP });
+  if (options.length) add({ key: "options", node: <Options options={options} t={t} />, space: GAP });
 
-  tables.lines = { className: styles.lines, cols: LINE_COLS, head: LINE_HEAD, headKey: "lines-head" };
-  add({ key: "lines-head", node: LINE_HEAD, table: "lines", head: true, space: GAP, keepWithNext: true });
-  data.lines.forEach((line, i) => add({ key: `line-${i}`, node: <LineRow line={line} />, part: (cut) => <LineRow line={line} cut={cut} />, table: "lines", space: 0, whole: true }));
+  const head = lineHead(t);
+  tables.lines = { className: styles.lines, cols: LINE_COLS, head, headKey: "lines-head" };
+  add({ key: "lines-head", node: head, table: "lines", head: true, space: GAP, keepWithNext: true });
+  data.lines.forEach((line, i) => add({ key: `line-${i}`, node: <LineRow line={line} t={t} />, part: (cut) => <LineRow line={line} cut={cut} t={t} />, table: "lines", space: 0, whole: true }));
   if (!data.lines.length) {
     add({
       key: "line-none",
       node: (
         <tr>
-          <td colSpan={4} className={styles.empty}>Nothing on it yet.</td>
+          <td colSpan={4} className={styles.empty}>{t("Nothing on it yet.")}</td>
         </tr>
       ),
       table: "lines",
@@ -191,11 +197,11 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
     });
   }
 
-  add({ key: "totals", node: <Totals data={data} company={company} />, space: GAP });
+  add({ key: "totals", node: <Totals data={data} company={company} t={t} />, space: GAP });
 
   paragraphs(data.notes).forEach((text, i) => {
     // The label stays with the note's first line (paper.ts never cuts above it).
-    const label = i === 0 && <div className={styles.eyebrow}>Notes</div>;
+    const label = i === 0 && <div className={styles.eyebrow}>{t("Notes")}</div>;
     add({
       key: `notes-${i}`,
       node: (
@@ -214,9 +220,11 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
     });
   });
   // The business's Google reviews, when it prints them on its quotes: kept whole on a page.
-  if (estimate && data.reviews && (printedReviews(data.reviews).shown.length || data.reviews.count)) add({ key: "reviews", node: <Reviews reviews={data.reviews} />, space: GAP });
-  // The template's own terms, as they've always printed: no title, line breaks kept.
-  paragraphs(template.terms).forEach((text, i) =>
+  if (estimate && data.reviews && (printedReviews(data.reviews).shown.length || data.reviews.count)) add({ key: "reviews", node: <Reviews reviews={data.reviews} t={t} />, space: GAP });
+  // The template's own terms, as they've always printed: no title, line breaks kept. In a Spanish
+  // document, starter terms still exactly as they came print in Spanish; the business's own stay as typed.
+  const termsWords = (t.locale === "es" && spanishStarterTerms(template.terms)) || template.terms;
+  paragraphs(termsWords).forEach((text, i) =>
     add({
       key: `terms-${i}`,
       node: <div className={cx(styles.terms, i === 0 && styles.termsFirst)} data-split="">{text}</div>,
@@ -229,22 +237,22 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
   // Invoices print every section after their notes; estimates put some above the signatures and the rest on the terms pages.
   const terms = estimate ? sections.filter((s) => s.place === "terms") : [];
   sections.forEach((section, n) => {
-    if (!estimate || section.place !== "terms") sectionPieces(section, `s${n}`, level + 1, add, tables);
+    if (!estimate || section.place !== "terms") sectionPieces(section, `s${n}`, level + 1, add, tables, t);
   });
 
   if (estimate && signsAnything(template, data.signatures)) {
     // The sentence and the signatures sit together at the bottom of their page.
-    if (terms.length) add({ key: "accept", node: <p className={styles.accept}>By signing, you agree to this estimate and the terms on the pages that follow.</p>, space: GAP, keepWithNext: true, pinBottom: true });
-    add({ key: "signatures", node: <Signatures template={template} company={company} signatures={data.signatures} />, space: terms.length ? 4 : GAP, pinBottom: !terms.length });
+    if (terms.length) add({ key: "accept", node: <p className={styles.accept}>{t("By signing, you agree to this estimate and the terms on the pages that follow.")}</p>, space: GAP, keepWithNext: true, pinBottom: true });
+    add({ key: "signatures", node: <Signatures template={template} company={company} signatures={data.signatures} t={t} />, space: terms.length ? 4 : GAP, pinBottom: !terms.length });
   }
   if (terms.length) {
-    add({ key: "terms-heading", node: <h2 className={styles.termsHeading} aria-level={level + 1}>Terms and conditions</h2>, space: 0, breakBefore: true, keepWithNext: true });
+    add({ key: "terms-heading", node: <h2 className={styles.termsHeading} aria-level={level + 1}>{t("Terms and conditions")}</h2>, space: 0, breakBefore: true, keepWithNext: true });
     sections.forEach((section, n) => {
-      if (section.place === "terms") sectionPieces(section, `s${n}`, level + 2, add, tables);
+      if (section.place === "terms") sectionPieces(section, `s${n}`, level + 2, add, tables, t);
     });
   }
 
-  const numbers = (page: number, pages: number) => (template.page_numbers ? `Page ${page} of ${pages}` : null);
+  const numbers = (page: number, pages: number) => (template.page_numbers ? t("Page {page} of {pages}", { page, pages }) : null);
   // Each page is named "Page 2 of 3" (EstimateDocument), so its number isn't read again; the running header
   // and the footer repeat on every page, so they're read once: the footer on the last page, the header never.
   const once = (page: number, pages: number) => (page === pages ? undefined : true);
@@ -258,15 +266,14 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
         <LetterheadImage picture={own.header} alt={company.name} />
       </header>
     ) : (
-      <Letterhead template={template} company={company} />
+      <Letterhead template={template} company={company} t={t} />
     ),
     running: (
       <header className={styles.running} aria-hidden="true">
         <span>
-          {company.name} · {kind}
-          {data.number != null ? ` No. ${data.number}` : ""}
+          {data.number != null ? t("{company} · {kind} No. {number}", { company: company.name, kind, number: data.number }) : t("{company} · {kind}", { company: company.name, kind })}
         </span>
-        <span>continued</span>
+        <span>{t("continued")}</span>
       </header>
     ),
     footer: (page, pages) =>
@@ -278,7 +285,7 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
       ) : words || template.page_numbers ? (
         <footer className={styles.footer} aria-hidden={once(page, pages)}>
           <span>{words}</span>
-          {template.page_numbers && <PageNumber text={numbers(page, pages)!} />}
+          {template.page_numbers && <PageNumber text={numbers(page, pages)!} room={t("Page {page} of {pages}", { page: 888, pages: 888 })} />}
         </footer>
       ) : null,
     pieces,
@@ -286,18 +293,16 @@ function paperOf(template: TemplateSettings, company: DocumentCompany, data: Doc
   };
 }
 
-/** The widest "Page 2 of 3" a document could have. */
-const WIDEST_PAGE_NUMBER = "Page 888 of 888";
-
 /**
  * "Page 2 of 3" beside the footer's words, in a box as wide as the widest number could be, so the
  * words wrap the same on every page as they did when the footer was measured (as "Page 1 of 1").
+ * `room` is that widest text, written the same way ("Page 888 of 888", longer in Spanish).
  */
-function PageNumber({ text }: { text: string }) {
+function PageNumber({ text, room }: { text: string; room: string }) {
   return (
     <span className={styles.pageNumber} aria-hidden="true">
       <span>{text}</span>
-      <span className={styles.pageNumberRoom}>{WIDEST_PAGE_NUMBER}</span>
+      <span className={styles.pageNumberRoom}>{room}</span>
     </span>
   );
 }
@@ -308,7 +313,7 @@ type ContractRowBlock = Extract<ContractBlock, { kind: "row" }>;
  * A contract section's title (a heading of `level`), its body a paragraph (list item, row...) at a
  * time, and the box for the customer's initials.
  */
-function sectionPieces(section: DocumentSection, id: string, level: number, add: (piece: Piece) => void, tables: Record<string, PieceTable>) {
+function sectionPieces(section: DocumentSection, id: string, level: number, add: (piece: Piece) => void, tables: Record<string, PieceTable>, t: Translate) {
   const blocks = contractBlocks(section.html);
   const title = section.title.trim();
   const own: Piece[] = [];
@@ -385,7 +390,7 @@ function sectionPieces(section: DocumentSection, id: string, level: number, add:
   if (section.initials) {
     // The initials stay with the end of what they're for.
     if (own.length) own[own.length - 1]!.keepWithNext = true;
-    add({ key: `${id}-initials`, node: <Initials section={section} />, space: own.length ? CLAUSE_GAP : TITLE_GAP });
+    add({ key: `${id}-initials`, node: <Initials section={section} t={t} />, space: own.length ? CLAUSE_GAP : TITLE_GAP });
   }
 }
 
@@ -404,35 +409,34 @@ function ContractRow({ row, cut }: { row: ContractRowBlock; cut?: PaperPart }) {
 const PNG = /^data:image\/png;base64,/;
 
 /** The customer's initials on a section, or the box they go in. */
-function Initials({ section }: { section: DocumentSection }) {
+function Initials({ section, t }: { section: DocumentSection; t: Translate }) {
   const done = section.initialed && PNG.test(section.initialed.image) ? section.initialed : null;
   return (
     <div className={styles.initials}>
       <span>
-        Initials
-        {done?.date ? ` · ${shortDate(done.date, undefined, companyCountry())}` : ""}
+        {done?.date ? t("Initials · {date}", { date: shortDate(done.date, undefined, companyCountry(), t.locale) }) : t("Initials")}
       </span>
-      <span className={styles.initialsBox}>{done && <img className={styles.initialsImage} src={done.image} alt="Initials" />}</span>
+      <span className={styles.initialsBox}>{done && <img className={styles.initialsImage} src={done.image} alt={t("Initials")} />}</span>
     </div>
   );
 }
 
-function Parties({ data, level }: { data: DocumentData; level: number }) {
+function Parties({ data, level, t }: { data: DocumentData; level: number; t: Translate }) {
   const estimate = data.kind === "estimate";
   return (
     <div className={styles.parties}>
       <div>
-        <div className={styles.eyebrow}>{estimate ? "Prepared for" : "Bill to"}</div>
+        <div className={styles.eyebrow}>{estimate ? t("Prepared for") : t("Bill to")}</div>
         <div className={styles.clientName}>{data.client.name || " "}</div>
         {data.client.lines.length > 0 && <div className={styles.clientLines}>{data.client.lines.map((line, i) => <div key={i}>{line}</div>)}</div>}
       </div>
       <div className={styles.heading}>
-        <div className={styles.kind} role="heading" aria-level={level}>{estimate ? "Estimate" : "Invoice"}</div>
+        <div className={styles.kind} role="heading" aria-level={level}>{estimate ? t("Estimate") : t("Invoice")}</div>
         <div className={styles.meta}>
-          {data.number != null && <div>No. {data.number}</div>}
-          {data.date && <div>{longDate(data.date, companyCountry())}</div>}
-          {estimate && data.validUntil && <div>Good until {longDate(data.validUntil, companyCountry())}</div>}
-          {!estimate && data.dueOn && <div>Due {longDate(data.dueOn, companyCountry())}</div>}
+          {data.number != null && <div>{t("No. {number}", { number: data.number })}</div>}
+          {data.date && <div>{longDate(data.date, companyCountry(), t.locale)}</div>}
+          {estimate && data.validUntil && <div>{t("Good until {date}", { date: longDate(data.validUntil, companyCountry(), t.locale) })}</div>}
+          {!estimate && data.dueOn && <div>{t("Due {date}", { date: longDate(data.dueOn, companyCountry(), t.locale), context: "invoice" })}</div>}
         </div>
       </div>
     </div>
@@ -443,7 +447,7 @@ function Parties({ data, level }: { data: DocumentData; level: number }) {
  * A line of the estimate. One too tall for a page (a long scope of work) is cut between the lines
  * of its words (`cut`): the amounts print with its first part, and the parts carried on have none.
  */
-function LineRow({ line, cut }: { line: DocumentLine; cut?: PaperPart }) {
+function LineRow({ line, cut, t }: { line: DocumentLine; cut?: PaperPart; t: Translate }) {
   const [name, description] = cut ? cut.words.map((w, i) => wordsOf(i ? line.description ?? "" : line.name, w)) : [line.name, line.description];
   return (
     <tr data-carried={flag(cut?.carried)} data-carries={flag(cut?.carries)} data-mark={line.mark}>
@@ -459,7 +463,7 @@ function LineRow({ line, cut }: { line: DocumentLine; cut?: PaperPart }) {
         </>
       ) : (
         <>
-          <td className={cx(styles.num, styles.qty, styles.muted)}>{quantityLabel(line.quantity, line.unit)}</td>
+          <td className={cx(styles.num, styles.qty, styles.muted)}>{quantityLabel(line.quantity, line.unit, t.locale)}</td>
           <td className={cx(styles.num, styles.muted)}>
             {line.list_price != null && <s className={styles.wasPrice}>{formatMoneyCents(line.list_price)}</s>}
             {formatMoneyCents(line.unit_price)}
@@ -484,10 +488,10 @@ const OPTION_ART: Record<string, string> = {
  * warranty are cut short at a few lines each, so three options written to the most the packages
  * allow still fit on one page: it moves to the next whole, never cut through a line.
  */
-function Options({ options }: { options: DocumentOption[] }) {
+function Options({ options, t }: { options: DocumentOption[]; t: Translate }) {
   return (
     <div className={styles.options}>
-      <div className={styles.eyebrow}>Your options</div>
+      <div className={styles.eyebrow}>{t("Your options")}</div>
       <div className={styles.optionGrid} style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
         {options.map((o) => (
           <div key={o.id} className={styles.option} data-chosen={o.chosen || undefined}>
@@ -497,7 +501,7 @@ function Options({ options }: { options: DocumentOption[] }) {
               <span className={styles.optionPicture} style={{ background: OPTION_ART[o.style] ?? OPTION_ART.other }} aria-hidden="true" />
             )}
             <div className={styles.optionText}>
-              {o.tier && <span className={styles.tier}>{o.tier}</span>}
+              {o.tier && <span className={styles.tier}>{documentTierWord(o.tier, t)}</span>}
               <strong className={styles.optionName}>{o.name}</strong>
               {o.highlights.length > 0 && (
                 <ul className={styles.optionHighlights}>
@@ -564,10 +568,11 @@ export function documentBlocks(template: TemplateSettings, company: DocumentComp
 export function EstimateDocument({ template, company, data, className, layout, firstPageOnly = false, headingLevel = 2 }: EstimateDocumentProps) {
   const paper = paperOf(template, company, data, headingLevel);
   const pages = fits(layout, paper.pieces) ? layout : [onePage(paper.pieces)];
+  const t = translator(data.locale);
   return (
     <article className={cx(styles.doc, className)} style={paper.vars} data-full-sheet={flag(paper.fullSheet)} aria-label={paper.label}>
       {(firstPageOnly ? pages.slice(0, 1) : pages).map((page, i) => (
-        <section key={i} className={styles.page} data-page={i + 1} role="group" aria-label={`Page ${i + 1} of ${pages.length}`}>
+        <section key={i} className={styles.page} data-page={i + 1} role="group" aria-label={t("Page {page} of {pages}", { page: i + 1, pages: pages.length })}>
           <div className={styles.box}>
             {i === 0 ? paper.letterhead : paper.running}
             <div className={styles.body}>{pageBody(paper, page)}</div>
@@ -676,11 +681,11 @@ function LetterheadImage({ picture, alt }: { picture: LetterheadPicture; alt: st
 }
 
 /** The business's name, logo and details, in the template's header style. */
-function Letterhead({ template, company }: { template: TemplateSettings; company: DocumentCompany }) {
+function Letterhead({ template, company, t }: { template: TemplateSettings; company: DocumentCompany; t: Translate }) {
   const tagline = template.tagline.trim();
-  const license = template.show_license && template.license.trim() ? licenseLine(template.license) : null;
-  const insurer = template.show_insurer && template.insurer.trim() ? `Insured by ${template.insurer.trim()}` : null;
-  const taxId = taxNumberLine(company);
+  const license = template.show_license && template.license.trim() ? licenseLine(template.license, t) : null;
+  const insurer = template.show_insurer && template.insurer.trim() ? t("Insured by {insurer}", { insurer: template.insurer.trim() }) : null;
+  const taxId = taxNumberLine(company, t);
   const website = websiteLabel(company.website);
   const contact = [company.phone, company.email].filter(Boolean).join(" · ");
   const name = (
@@ -755,15 +760,15 @@ function Mark({ company }: { company: DocumentCompany }) {
   );
 }
 
-function Totals({ data, company }: { data: DocumentData; company: DocumentCompany }) {
+function Totals({ data, company, t }: { data: DocumentData; company: DocumentCompany; t: Translate }) {
   const estimate = data.kind === "estimate";
   return (
     <dl className={styles.totals}>
-      <dt>Subtotal</dt>
+      <dt>{t("Subtotal")}</dt>
       <dd>{formatMoneyCents(data.subtotal)}</dd>
       {data.discount > 0 && (
         <>
-          <dt>{data.discountLabel || "Discount"}</dt>
+          <dt>{data.discountLabel || t("Discount")}</dt>
           <dd>−{formatMoneyCents(data.discount)}</dd>
         </>
       )}
@@ -775,31 +780,32 @@ function Totals({ data, company }: { data: DocumentData; company: DocumentCompan
       ))}
       {data.tax > 0 && (
         <>
-          <dt>{taxLine(company, data)}</dt>
+          <dt>{taxLine(company, data, t)}</dt>
           <dd>{formatMoneyCents(data.tax)}</dd>
         </>
       )}
       {data.taxExempt !== undefined && (
         <>
-          <dt>{data.taxExempt ? `Tax exempt · ${data.taxExempt}` : "Tax exempt"}</dt>
+          <dt>{data.taxExempt ? t("Tax exempt · {note}", { note: data.taxExempt }) : t("Tax exempt")}</dt>
           <dd>{formatMoneyCents(0)}</dd>
         </>
       )}
-      <dt className={styles.grand}>{estimate && data.repeats ? "Total per visit" : "Total"}</dt>
+      <dt className={styles.grand}>{estimate && data.repeats ? t("Total per visit") : t("Total")}</dt>
       <dd className={styles.grand}>{formatMoneyCents(data.total)}</dd>
       {estimate && data.repeats && (
         <>
-          <dt>How often</dt>
+          <dt>{t("How often")}</dt>
           <dd>{data.repeats}</dd>
         </>
       )}
       {/* A payment schedule says how all of it is paid, the deposit included. */}
       {estimate && data.schedule?.length ? (
         <>
-          <dt className={styles.scheduleHead}>Payment schedule</dt>
+          <dt className={styles.scheduleHead}>{t("Payment schedule")}</dt>
           <dd className={styles.scheduleHead} />
           {data.schedule.map((p, i) => (
             <Fragment key={i}>
+              {/* Both halves are already whole lines in the document's language; only the colon joins them. */}
               <dt>{p.name}: {p.due}</dt>
               <dd>{formatMoneyCents(p.amount)}</dd>
             </Fragment>
@@ -809,7 +815,7 @@ function Totals({ data, company }: { data: DocumentData; company: DocumentCompan
         estimate &&
         Number(data.deposit) > 0 && (
           <>
-            <dt>Deposit to get on the schedule</dt>
+            <dt>{t("Deposit to get on the schedule")}</dt>
             <dd>{formatMoneyCents(data.deposit)}</dd>
           </>
         )
@@ -820,7 +826,7 @@ function Totals({ data, company }: { data: DocumentData; company: DocumentCompan
         ))}
       {!estimate && data.balanceDue != null && (
         <>
-          <dt className={styles.grand}>Balance due</dt>
+          <dt className={styles.grand}>{t("Balance due")}</dt>
           <dd className={styles.grand}>{formatMoneyCents(data.balanceDue)}</dd>
         </>
       )}
@@ -841,24 +847,25 @@ function printedReviews(reviews: NonNullable<DocumentData["reviews"]>) {
  * "What clients say on Google": the Google rating and count, then each review as it is on Google,
  * with its stars, the reviewer's name and the day.
  */
-function Reviews({ reviews }: { reviews: NonNullable<DocumentData["reviews"]> }) {
+function Reviews({ reviews, t }: { reviews: NonNullable<DocumentData["reviews"]>; t: Translate }) {
   const { link, shown } = printedReviews(reviews);
   return (
     <div className={styles.reviews}>
-      <div className={styles.eyebrow}>What clients say on Google</div>
+      <div className={styles.eyebrow}>{t("What clients say on Google")}</div>
       {reviews.rating !== null && reviews.count ? (
         <div className={styles.reviewsRating}>
-          <span aria-hidden="true">★</span> {reviews.rating.toFixed(1)} on Google · {reviews.count.toLocaleString("en-US")} {reviews.count === 1 ? "review" : "reviews"}
+          <span aria-hidden="true">★</span>{" "}
+          {t.plural(reviews.count, { one: "{rating} on Google · {count} review", other: "{rating} on Google · {count} reviews" }, { rating: reviews.rating.toFixed(1), count: reviews.count.toLocaleString(intlLocaleOf(t.locale)) })}
         </div>
       ) : null}
       {shown.map((r, i) => (
         <figure key={i} className={styles.review}>
           <blockquote>
             {r.text}
-            {r.cut && link && <> <a href={link}>Read it on Google</a></>}
+            {r.cut && link && <> <a href={link}>{t("Read it on Google")}</a></>}
           </blockquote>
           <figcaption>
-            <span aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}</span> {r.name} · {shortDate(r.date, undefined, companyCountry())} · Google review
+            <span aria-label={t("{rating} out of 5 stars", { rating: r.rating })}>{"★".repeat(r.rating)}</span> {t("{name} · {date} · Google review", { name: r.name, date: shortDate(r.date, undefined, companyCountry(), t.locale) })}
           </figcaption>
         </figure>
       ))}
@@ -883,30 +890,45 @@ const signsAnything = (template: TemplateSettings, signatures: DocumentData["sig
  * The signature lines the template asks for. A line someone already signed shows even if the
  * template no longer asks for it: a signature is never left off the copy.
  */
-function Signatures({ template, company, signatures }: { template: TemplateSettings; company: DocumentCompany; signatures: DocumentData["signatures"] }) {
+/**
+ * The signer labels as the document reads them. "Customer" (the template's own default, kept or
+ * empty) and "<business> representative" are the app's words and translate; a label the business
+ * typed is its own and stays as typed.
+ */
+function signerLabels(template: TemplateSettings, company: DocumentCompany, t: Translate): { customer: string; business: string } {
+  const typedCustomer = template.customer_label.trim();
+  const typedCompany = template.company_label.trim();
+  return {
+    customer: !typedCustomer || typedCustomer === "Customer" ? t("Customer") : typedCustomer,
+    business: typedCompany || t("{company} representative", { company: company.name }),
+  };
+}
+
+function Signatures({ template, company, signatures, t }: { template: TemplateSettings; company: DocumentCompany; signatures: DocumentData["signatures"]; t: Translate }) {
   const customer = signatures?.customer ?? null;
   const business = signatures?.company ?? null;
   const showCustomer = template.customer_signs || Boolean(customer?.image);
   const showCompany = template.company_signs || Boolean(business?.image);
   if (!showCustomer && !showCompany) return null;
+  const labels = signerLabels(template, company, t);
   return (
     <div className={styles.signatures}>
-      {showCustomer && <SignatureLine label={template.customer_label.trim() || "Customer"} signature={customer} dates={template.sign_dates} />}
-      {showCompany && <SignatureLine label={companySignatureLabel(template, company.name)} signature={business} dates={template.sign_dates} />}
+      {showCustomer && <SignatureLine label={labels.customer} signature={customer} dates={template.sign_dates} t={t} />}
+      {showCompany && <SignatureLine label={labels.business} signature={business} dates={template.sign_dates} t={t} />}
     </div>
   );
 }
 
-function SignatureLine({ label, signature, dates }: { label: string; signature: DocumentSignature | null; dates: boolean }) {
+function SignatureLine({ label, signature, dates, t }: { label: string; signature: DocumentSignature | null; dates: boolean; t: Translate }) {
   return (
     <div className={styles.sign}>
       <div className={styles.signLine}>
-        {signature?.image && <img className={styles.signImage} src={signature.image} alt={signature.name ? `Signature of ${signature.name}` : "Signature"} />}
-        {dates && signature?.image && signature.date && <span className={styles.signDate}>{shortDate(signature.date, undefined, companyCountry())}</span>}
+        {signature?.image && <img className={styles.signImage} src={signature.image} alt={signature.name ? t("Signature of {name}", { name: signature.name }) : t("Signature")} />}
+        {dates && signature?.image && signature.date && <span className={styles.signDate}>{shortDate(signature.date, undefined, companyCountry(), t.locale)}</span>}
       </div>
       <div className={styles.signUnder}>
         <span>{label}</span>
-        {dates && <span>Date</span>}
+        {dates && <span>{t("Date")}</span>}
       </div>
       {/* Its room is always kept, so typing a name doesn't move the page. */}
       <div className={styles.printed}>{signature?.name ?? ""}</div>
@@ -1181,6 +1203,12 @@ export function PrintableDocument({ template, company, data, className }: Printa
   const [webkit] = useState(isWebKit);
   const fullSheet = printsFullSheet(ownLetterhead(template));
   if (typeof document === "undefined") return null;
+  // i18n-ignore print rules, for the machine, not words anyone reads
+  const printRules = `@page { size: ${pageSizeName(company.paper)}; margin: ${webkit ? WEBKIT_PAGE_MARGIN : fullSheet ? "0" : "0.4in"}; }
+@media print {
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  body > :not(.${styles.printRoot}) { display: none !important; }
+}`;
   return (
     <>
       {createPortal(
@@ -1192,11 +1220,7 @@ export function PrintableDocument({ template, company, data, className }: Printa
           style={webkit ? ({ "--sheet-ratio": WEBKIT_SHEET_RATIO } as CSSProperties) : undefined}
         >
           {/* Only while it's mounted: the business's paper, and nothing else on the printed page. */}
-          <style>{`@page { size: ${pageSizeName(company.paper)}; margin: ${webkit ? WEBKIT_PAGE_MARGIN : fullSheet ? "0" : "0.4in"}; }
-@media print {
-  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
-  body > :not(.${styles.printRoot}) { display: none !important; }
-}`}</style>
+          <style>{printRules}</style>
           <EstimateDocument template={template} company={company} data={data} layout={paper.layout} className={className} />
         </div>,
         document.body,

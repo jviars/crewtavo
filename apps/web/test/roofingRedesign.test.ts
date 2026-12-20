@@ -4,6 +4,7 @@
  * columns (estimate/rows.ts), the line by a new roof estimate's Start, and the iPad's price bar
  * (visit/price.ts). Every figure is worked out from the project; these check the sentences hold.
  */
+import { english } from "@crewtavo/core/i18n";
 import { describe, expect, it } from "vitest";
 import { bandWords, estimateLine, invoicesLine, offerLine, trackNotes, type BandFacts, type TrackFacts } from "../src/features/roofing/flow/page";
 import { PIPE_OF, projectPipeline, rowAmount } from "../src/features/roofing/flow/projects";
@@ -186,7 +187,7 @@ describe("the estimate table's columns", () => {
     expect(lineSource({ name: "Valley flashing", service_id: null, formula: "valley_ft" }, own)).toBe("valleys");
     expect(lineSource({ name: "Ridge vent", service_id: "svc-vent", formula: null }, own)).toBe("package");
     expect(lineSource({ name: "Chimney flashing", service_id: "svc-chimney", formula: null }, own)).toBe("added");
-    expect(SOURCE_WORDS.added).toBe("Added");
+    expect(english(SOURCE_WORDS.added)).toBe("Added");
   });
 
   it("gives a short amount", () => {

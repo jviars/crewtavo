@@ -33,6 +33,7 @@
     "@tiptap/react": "3.32.0",
     "@tiptap/starter-kit": "3.32.0",
     "barcode-detector": "3.2.5",
+    "cobe": "2.2.1",
     "docx-preview": "0.4.1",
     "dompurify": "3.5.1",
     "embla-carousel-react": "8.6.0",

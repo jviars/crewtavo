@@ -24,8 +24,9 @@ import { addDaysIso, addressLine, formatDate, formatDay, formatMoneyCents, today
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { RecurrenceEditor, type Recurrence } from "../jobs/RecurrenceEditor";
-import { clientMembershipsKey, clientMembershipsQuery, dayAfter, includedCount, planPriceWords, plansQuery, type ClientMembership, type Plan } from "./plans";
+import { clientMembershipsKey, clientMembershipsQuery, dayAfter, includedCount, membershipPlanName, planPriceWords, plansQuery, type ClientMembership, type Plan } from "./plans";
 import styles from "./memberships.module.css";
+import { msg, t } from "@/lib/i18n";
 
 interface ClientLike {
   id: string;
@@ -39,14 +40,14 @@ export function MemberChip({ clientId }: { clientId: string }) {
   const active = memberships.data?.filter((m) => m.status === "active") ?? [];
   if (!active.length) return null;
   return (
-    <span className="chip chip-green" title={active.map((m) => m.plan).join(", ")}>
+    <span className="chip chip-green" title={active.map((m) => membershipPlanName(m.plan)).join(", ")}>
       <Icon name="star" size={13} />
-      {active.length === 1 ? `Member · ${active[0]!.plan}` : `Member · ${active.length} plans`}
+      {active.length === 1 ? t("Member · {plan}", { plan: membershipPlanName(active[0]!.plan) }) : t.plural(active.length, { one: "Member · {count} plan", other: "Member · {count} plans" })}
     </span>
   );
 }
 
-const endWords: Record<string, string> = { lapsed: "didn't renew", office: "ended by the office", client: "cancelled from their Client Hub" };
+const endWords: Record<string, string> = { lapsed: msg("didn't renew"), office: msg("ended by the office"), client: msg("cancelled from their Client Hub") };
 
 /**
  * The client page's Membership section. `canManage`: the office with invoices, who add, renew and
@@ -64,34 +65,34 @@ export function MembershipCard({ client, canManage, quoteId }: { client: ClientL
     void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "jobs" || (q.queryKey[0] === "client" && q.queryKey[1] === client.id) });
   };
   const renews = useMutation({
-    meta: { success: (_: unknown, v: { renews: boolean }) => (v.renews ? "It renews at the end of the term" : "It ends with this term") },
+    meta: { success: (_: unknown, v: { renews: boolean }) => (v.renews ? t("It renews at the end of the term") : t("It ends with this term")) },
     mutationFn: ({ id, renews }: { id: string; renews: boolean }) => api.post(`/memberships/${id}/renews`, { renews }),
     onSettled: refresh,
   });
   const end = useMutation({
-    meta: { success: "Plan ended" },
+    meta: { success: t("Plan ended") },
     mutationFn: (id: string) => api.post(`/memberships/${id}/end`),
     onSettled: refresh,
   });
 
   const offered = (plans.data ?? []).filter((p) => !p.archived_at);
   const section = (body: ReactNode) => (
-    <Section title="Membership" action={canManage && offered.length > 0 && <button type="button" onClick={() => setAdding(true)}>Add to a plan</button>}>
+    <Section title={t("Membership")} action={canManage && offered.length > 0 && <button type="button" onClick={() => setAdding(true)}>{t("Add to a plan")}</button>}>
       {body}
       {adding && <EnrollDialog client={client} plans={offered} quoteId={quoteId} onClose={() => setAdding(false)} onDone={refresh} />}
     </Section>
   );
   if (memberships.isPending) return section(<div aria-busy="true" className={styles.loading}><Skeleton width="60%" /><Skeleton width="40%" /></div>);
-  if (memberships.error) return section(<ErrorState compact title="Plans couldn't load" error={memberships.error} onRetry={() => memberships.refetch()} />);
+  if (memberships.error) return section(<ErrorState compact title={t("Plans couldn't load")} error={memberships.error} onRetry={() => memberships.refetch()} />);
   const active = memberships.data.filter((m) => m.status === "active");
   const past = memberships.data.filter((m) => m.status !== "active");
   if (!active.length && !past.length && !(canManage && offered.length)) return null;
 
   const askEnd = async (m: ClientMembership) => {
     const ok = await confirm({
-      title: `End ${m.plan} now?`,
-      body: `${client.display_name} stops being a member today: their plan's visits after today come off the schedule, and it isn't billed again. Invoices already made stay as they are.`,
-      confirmLabel: "End it now",
+      title: t("End {plan} now?", { plan: membershipPlanName(m.plan) }),
+      body: t("{client} stops being a member today: their plan's visits after today come off the schedule, and it isn't billed again. Invoices already made stay as they are.", { client: client.display_name }),
+      confirmLabel: t("End it now"),
       danger: true,
     });
     if (ok) end.mutate(m.id);
@@ -99,28 +100,36 @@ export function MembershipCard({ client, canManage, quoteId }: { client: ClientL
 
   return section(
     <>
-      {active.length === 0 && <p className={styles.none}>Not on a plan.</p>}
+      {active.length === 0 && <p className={styles.none}>{t("Not on a plan.")}</p>}
       {active.map((m) => (
         <div key={m.id} className={styles.plan}>
           <div className={styles.planHead}>
             <div className={styles.planName}>
-              {m.job_id ? <Link to={`/jobs/${m.job_id}`}>{m.plan}</Link> : <strong>{m.plan}</strong>}
+              {m.job_id ? <Link to={`/jobs/${m.job_id}`}>{membershipPlanName(m.plan)}</Link> : <strong>{membershipPlanName(m.plan)}</strong>}
               <span className={styles.planWhen}>
-                {m.renews ? `Renews ${formatDate(dayAfter(m.term_ends_on))}` : `Ends ${formatDate(m.term_ends_on)}${m.client_cancelled_at ? ", cancelled from their Client Hub" : ", won't renew"}`}
-                {canManage ? ` · ${formatMoneyCents(m.price)} ${m.billing === "monthly" ? "a month" : "a term"}` : ""}
+                {(() => {
+                  const renewal = m.renews
+                    ? t("Renews {date}", { date: formatDate(dayAfter(m.term_ends_on)) })
+                    : m.client_cancelled_at
+                      ? t("Ends {date}, cancelled from their Client Hub", { date: formatDate(m.term_ends_on) })
+                      : t("Ends {date}, won't renew", { date: formatDate(m.term_ends_on) });
+                  if (!canManage) return renewal;
+                  const price = m.billing === "monthly" ? t("{price} a month", { price: formatMoneyCents(m.price) }) : t("{price} a term", { price: formatMoneyCents(m.price) });
+                  return t("{renewal} · {price}", { renewal, price });
+                })()}
               </span>
             </div>
             {canManage && (
               <Menu
-                label={`More for ${m.plan}`}
-                title={m.plan}
+                label={t("More for {plan}", { plan: membershipPlanName(m.plan) })}
+                title={membershipPlanName(m.plan)}
                 triggerClassName="btn btn-sm btn-ghost btn-icon"
                 items={[
                   m.renews
-                    ? { label: "Don't renew", icon: "x", onSelect: () => renews.mutate({ id: m.id, renews: false }) }
-                    : { label: "Renew at the end of the term", icon: "refresh", onSelect: () => renews.mutate({ id: m.id, renews: true }) },
+                    ? { label: t("Don't renew"), icon: "x", onSelect: () => renews.mutate({ id: m.id, renews: false }) }
+                    : { label: t("Renew at the end of the term"), icon: "refresh", onSelect: () => renews.mutate({ id: m.id, renews: true }) },
                   { separator: true },
-                  { label: "End it now", icon: "stop", danger: true, onSelect: () => void askEnd(m) },
+                  { label: t("End it now"), icon: "stop", danger: true, onSelect: () => void askEnd(m) },
                 ]}
               />
             )}
@@ -129,9 +138,9 @@ export function MembershipCard({ client, canManage, quoteId }: { client: ClientL
         </div>
       ))}
       {past.length > 0 && (
-        <RelatedList label="Past plans" className={styles.past}>
+        <RelatedList label={t("Past plans")} className={styles.past}>
           {past.map((m) => (
-            <RelatedRow key={m.id} to={m.job_id ? `/jobs/${m.job_id}` : undefined} title={m.plan} sub={[`${formatDate(m.starts_on)} to ${formatDate(m.ended_on ?? m.term_ends_on)}`, endWords[m.end_reason ?? ""]]} />
+            <RelatedRow key={m.id} to={m.job_id ? `/jobs/${m.job_id}` : undefined} title={membershipPlanName(m.plan)} sub={[t("{from} to {to}", { from: formatDate(m.starts_on), to: formatDate(m.ended_on ?? m.term_ends_on) }), endWords[m.end_reason ?? ""] ? t(endWords[m.end_reason ?? ""]!) : null]} />
           ))}
         </RelatedList>
       )}
@@ -142,7 +151,7 @@ export function MembershipCard({ client, canManage, quoteId }: { client: ClientL
 /** Visits done and left this term, as steps when there are a few, and the next one. */
 function Usage({ m }: { m: ClientMembership }) {
   const u = m.usage;
-  if (!u || u.included === 0) return u?.next_visit ? <span className={styles.usageLine}>Next visit {formatDay(`${u.next_visit}T12:00:00`)}</span> : null;
+  if (!u || u.included === 0) return u?.next_visit ? <span className={styles.usageLine}>{t("Next visit {date}", { date: formatDay(`${u.next_visit}T12:00:00`) })}</span> : null;
   const done = Math.min(u.used, u.included);
   const left = Math.max(0, u.included - u.used);
   return (
@@ -151,8 +160,12 @@ function Usage({ m }: { m: ClientMembership }) {
         <ol className={styles.steps} aria-hidden>{Array.from({ length: u.included }, (_, i) => <li key={i} data-done={i < done || undefined} />)}</ol>
       )}
       <span className={styles.usageLine}>
-        {done} of {u.included} visits done{left ? `, ${left} left` : ""}
-        {u.next_visit ? ` · next ${formatDay(`${u.next_visit}T12:00:00`)}` : left > 0 && u.scheduled === 0 ? " · none scheduled" : ""}
+        {(() => {
+          let line = t.plural(u.included, { one: "{done} of {included} visits done", other: "{done} of {included} visits done" }, { done, included: u.included });
+          if (left) line = t("{line}, {left}", { line, context: "membership usage", left: t.plural(left, { one: "{count} left", other: "{count} left" }, { count: left }) });
+          if (u.next_visit) return t("{line} · next {date}", { line, date: formatDay(`${u.next_visit}T12:00:00`) });
+          return left > 0 && u.scheduled === 0 ? t("{line} · none scheduled", { line }) : line;
+        })()}
       </span>
     </div>
   );
@@ -212,10 +225,10 @@ export function EnrollDialog({ client, plans, quoteId, onClose, onDone }: { clie
         ...(schedule ? { rule: rec.rule, active_months: rec.months ?? undefined, visit_start_time: time || undefined, crew_id: crewId || undefined } : {}),
       }),
     onSuccess: (r) => {
-      toast.success(`${client.display_name} joined ${plan?.name ?? "the plan"}`, {
+      toast.success(t("{client} joined {plan}", { client: client.display_name, plan: plan?.name ?? t("the plan", { context: "membership" }) }), {
         description: [
-          r.visits ? `${r.visits} ${r.visits === 1 ? "visit" : "visits"} on the schedule.` : schedule ? null : "No visits scheduled: add them on the plan's job.",
-          r.invoice_id ? "The term's invoice is ready to send." : plan?.billing === "monthly" ? "Billed monthly from the plan's job." : null,
+          r.visits ? t.plural(r.visits, { one: "{count} visit on the schedule.", other: "{count} visits on the schedule." }) : schedule ? null : t("No visits scheduled: add them on the plan's job."),
+          r.invoice_id ? t("The term's invoice is ready to send.") : plan?.billing === "monthly" ? t("Billed monthly from the plan's job.") : null,
         ].filter(Boolean).join(" "),
       });
       onDone();
@@ -224,16 +237,16 @@ export function EnrollDialog({ client, plans, quoteId, onClose, onDone }: { clie
   });
 
   return (
-    <Dialog open onClose={onClose} title={`Add ${client.display_name} to a plan`} size="lg">
+    <Dialog open onClose={onClose} title={t("Add {client} to a plan", { client: client.display_name })} size="lg">
       <form className={styles.form} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className={styles.pair}>
-          <Field label="Plan">
+          <Field label={t("Plan", { context: "membership" })}>
             <Select className="select" value={planId} onChange={(e) => pickPlan(e.target.value)} required>
               {plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {planPriceWords(p.price, p.billing, p.term_months)}</option>)}
             </Select>
           </Field>
           {client.properties.length > 0 && (
-            <Field label="Property">
+            <Field label={t("Property")}>
               <Select className="select" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
                 {client.properties.map((p) => <option key={p.id} value={p.id}>{addressLine(p)}</option>)}
               </Select>
@@ -243,39 +256,42 @@ export function EnrollDialog({ client, plans, quoteId, onClose, onDone }: { clie
         {plan && (
           <p className="set-note">
             {plan.billing === "monthly"
-              ? `Billed ${planPriceWords(plan.price, plan.billing, plan.term_months)} on the plan's job, charged with autopay when ${client.display_name} has it.`
-              : `An invoice for ${planPriceWords(plan.price, plan.billing, plan.term_months)} is made now, ready to send.`}
-            {` The term runs to ${formatDate(termEnd(startsOn, plan.term_months))}, then ${plan.renewal === "auto" ? "renews" : "ends"}.`}
-            {plan.discount_percent ? ` Members get ${plan.discount_percent}% off other work.` : ""}
+              ? t("Billed {price} on the plan's job, charged with autopay when {client} has it.", { price: planPriceWords(plan.price, plan.billing, plan.term_months), client: client.display_name })
+              : t("An invoice for {price} is made now, ready to send.", { price: planPriceWords(plan.price, plan.billing, plan.term_months) })}
+            {" "}
+            {plan.renewal === "auto"
+              ? t("The term runs to {date}, then renews.", { date: formatDate(termEnd(startsOn, plan.term_months)) })
+              : t("The term runs to {date}, then ends.", { date: formatDate(termEnd(startsOn, plan.term_months)) })}
+            {plan.discount_percent ? ` ${t("Members get {percent}% off other work.", { percent: plan.discount_percent })}` : ""}
           </p>
         )}
 
-        <label className="switch-row"><input type="checkbox" className="switch" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />Put its visits on the schedule</label>
+        <label className="switch-row"><input type="checkbox" className="switch" checked={schedule} onChange={(e) => setSchedule(e.target.checked)} />{t("Put its visits on the schedule")}</label>
         {schedule ? (
           <>
-            <RecurrenceEditor value={rec} onChange={setRec} startLabel="Starts" endsWith={plan ? `With the term, ${formatDate(termEnd(startsOn, plan.term_months))}` : undefined} />
+            <RecurrenceEditor value={rec} onChange={setRec} startLabel={t("Starts")} endsWith={plan ? t("With the term, {date}", { date: formatDate(termEnd(startsOn, plan.term_months)) }) : undefined} />
             <div className={styles.pair}>
-              <Field label="Time" optional><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
-              <Field label="Crew" optional>
+              <Field label={t("Time")} optional><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+              <Field label={t("Crew")} optional>
                 <Select className="select" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
-                  <option value="">Not picked yet</option>
+                  <option value="">{t("Not picked yet")}</option>
                   {(crews.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
               </Field>
             </div>
           </>
         ) : (
-          <Field label="Starts">
+          <Field label={t("Starts")}>
             <input className="input" type="date" value={startsOn} min={addDaysIso(today, -31)} onChange={(e) => setRec({ ...rec, starts_on: e.target.value })} required />
           </Field>
         )}
-        {lateDay && <p className="text-danger" role="alert">A plan billed monthly starts on the 1st to the 28th, so each month has its billing day.</p>}
+        {lateDay && <p className="text-danger" role="alert">{t("A plan billed monthly starts on the 1st to the 28th, so each month has its billing day.")}</p>}
 
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="star" loading={save.isPending} disabled={!plan || lateDay}>Add to plan</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="star" loading={save.isPending} disabled={!plan || lateDay}>{t("Add to plan")}</Button>
         </div>
       </form>
     </Dialog>

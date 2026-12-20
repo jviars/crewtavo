@@ -14,6 +14,8 @@ import { ApiError, friendlyDbError } from "@/lib/errors";
 import { everyRow } from "@/lib/paging";
 import { dateIn, formatDate, todayIn, weekStartOf } from "@/lib/format";
 import { can, hasRole, type Session } from "@/lib/session";
+import { andList as coreAndList } from "@crewtavo/core/andList";
+import { t } from "@/lib/i18n";
 
 /** A current, live file as Drive lists it (public.drive_list), with where it is. */
 export interface DriveFile {
@@ -191,9 +193,9 @@ export function flatTree(tree: FolderTree): Array<{ folder: DriveFolder; depth: 
 /** What's wrong with a folder's name, in the words the database would use, or null when it's fine. */
 export function folderNameProblem(name: string): string | null {
   const n = name.trim();
-  if (!n) return "Give the folder a name.";
-  if (n.length > 120) return "Keep the name to 120 characters or fewer.";
-  if (/[/\\]/.test(n)) return "A folder's name can't have / or \\ in it.";
+  if (!n) return t("Give the folder a name.");
+  if (n.length > 120) return t("Keep the name to 120 characters or fewer.");
+  if (/[/\\]/.test(n)) return t("A folder's name can't have / or \\ in it.");
   return null;
 }
 
@@ -217,8 +219,16 @@ export const ICON_FOR: Record<FileIconKind, IconName> = { pdf: "file", image: "f
 
 /** "Version 3 · Rev B · 12 MB · PDF · updated Oct 19, 2026 by Dana Ruiz" (Page-Drive.dc.html: when and who are one part). */
 export function fileMeta(f: Pick<DriveFile, "versions" | "revision" | "size_bytes" | "content_type" | "file_name" | "created_at" | "created_by_name">): string {
-  const when = `${f.versions > 1 ? "updated " : ""}${formatDate(f.created_at)}${f.created_by_name ? ` by ${f.created_by_name}` : ""}`;
-  return [f.versions > 1 && `Version ${f.versions}`, f.revision?.trim(), fileSize(f.size_bytes), fileKind(f), when].filter(Boolean).join(" · ");
+  const date = formatDate(f.created_at);
+  const when =
+    f.versions > 1 && f.created_by_name
+      ? t("updated {date} by {name}", { date, name: f.created_by_name })
+      : f.versions > 1
+        ? t("updated {date}", { date })
+        : f.created_by_name
+          ? t("{date} by {name}", { date, name: f.created_by_name })
+          : date;
+  return [f.versions > 1 && t("Version {count}", { count: f.versions }), f.revision?.trim(), fileSize(f.size_bytes), fileKind(f), when].filter(Boolean).join(" · ");
 }
 
 export type Slot = "job_id" | "quote_id" | "request_id" | "property_id";
@@ -233,16 +243,28 @@ export interface Place {
   path: string | null;
 }
 
-const recordLabel = (noun: string, number: number | null, title: string | null) => [number ? `${noun} #${number}` : noun, title?.trim()].filter(Boolean).join(" · ");
+const recordLabel = (kind: "job" | "quote" | "request", number: number | null, title: string | null) => {
+  const head =
+    number && kind === "job"
+      ? t("Job #{number}", { number })
+      : number && kind === "quote"
+        ? t("Quote #{number}", { number })
+        : kind === "job"
+          ? t("Job")
+          : kind === "quote"
+            ? t("Quote")
+            : t("Request");
+  return [head, title?.trim()].filter(Boolean).join(" · ");
+};
 
 /** Where a file is: its job, quote, request and property, in that order. */
 export function placesOf(f: DriveFile): Place[] {
   const out: Place[] = [];
-  if (f.job_id) out.push({ slot: "job_id", id: f.job_id, label: recordLabel("Job", f.job_number, f.job_title), path: `/jobs/${f.job_id}` });
-  if (f.quote_id) out.push({ slot: "quote_id", id: f.quote_id, label: recordLabel("Quote", f.quote_number, f.quote_title), path: `/quotes/${f.quote_id}` });
-  if (f.request_id) out.push({ slot: "request_id", id: f.request_id, label: recordLabel("Request", null, f.request_title), path: `/requests/${f.request_id}` });
+  if (f.job_id) out.push({ slot: "job_id", id: f.job_id, label: recordLabel("job", f.job_number, f.job_title), path: `/jobs/${f.job_id}` });
+  if (f.quote_id) out.push({ slot: "quote_id", id: f.quote_id, label: recordLabel("quote", f.quote_number, f.quote_title), path: `/quotes/${f.quote_id}` });
+  if (f.request_id) out.push({ slot: "request_id", id: f.request_id, label: recordLabel("request", null, f.request_title), path: `/requests/${f.request_id}` });
   if (f.property_id) {
-    const label = [f.client_name, f.property_label].filter(Boolean).join(" · ") || "A property";
+    const label = [f.client_name, f.property_label].filter(Boolean).join(" · ") || t("A property");
     out.push({ slot: "property_id", id: f.property_id, label, path: f.client_id ? `/clients/${f.client_id}` : null });
   }
   return out;
@@ -296,15 +318,15 @@ export function attachLeaves(places: Place[], patch: Placement): Place[] {
 
 /** A place in a few words, for a sentence: "Job #12", "Quote #5", "the request “Gate code”", "14 Oak St". */
 export function placeName(f: Pick<DriveFile, "job_number" | "quote_number" | "request_title" | "property_label">, p: Place): string {
-  if (p.slot === "job_id") return f.job_number ? `Job #${f.job_number}` : p.label;
-  if (p.slot === "quote_id") return f.quote_number ? `Quote #${f.quote_number}` : p.label;
-  if (p.slot === "request_id") return f.request_title?.trim() ? `the request “${f.request_title.trim()}”` : "its request";
-  return f.property_label?.trim() || "its property";
+  if (p.slot === "job_id") return f.job_number ? t("Job #{number}", { number: f.job_number }) : p.label;
+  if (p.slot === "quote_id") return f.quote_number ? t("Quote #{number}", { number: f.quote_number }) : p.label;
+  if (p.slot === "request_id") return f.request_title?.trim() ? t("the request “{title}”", { title: f.request_title.trim() }) : t("its request");
+  return f.property_label?.trim() || t("its property");
 }
 
 /** "Job #12", "Job #12 and 14 Oak St", "Job #12, Quote #5 and 14 Oak St". */
 export function andList(names: string[]): string {
-  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return coreAndList(names, t);
 }
 
 /**
@@ -316,7 +338,7 @@ export function andList(names: string[]): string {
 export async function placeFile(fileId: string, patchFor: (row: Pick<DriveFile, Slot | "folder_id">) => Placement, current: { crew_visible?: boolean } = {}) {
   const rows = await fileVersions(fileId);
   const now = rows.find((r) => r.id === fileId) ?? rows[0];
-  if (!now) throw new Error("That file isn't here anymore. It may be in the Trash.");
+  if (!now) throw new Error(t("That file isn't here anymore. It may be in the Trash."));
   unwrap(await supabase().from("plan_files").update({ ...patchFor(now), ...current }).eq("id", now.id).select("id").single());
 }
 
@@ -336,16 +358,16 @@ export function groupClientFiles(files: DriveFile[]): PropertyGroup[] {
     const key = f.property_id ?? "none";
     let group = groups.get(key);
     if (!group) {
-      group = { key, propertyId: f.property_id, label: f.property_id ? (f.property_label?.trim() || "A property") : "Not at a property", places: [] };
+      group = { key, propertyId: f.property_id, label: f.property_id ? (f.property_label?.trim() || t("A property")) : t("Not at a property"), places: [] };
       groups.set(key, group);
     }
     const place = f.job_id
-      ? { key: `job:${f.job_id}`, label: recordLabel("Job", f.job_number, f.job_title), path: `/jobs/${f.job_id}` }
+      ? { key: `job:${f.job_id}`, label: recordLabel("job", f.job_number, f.job_title), path: `/jobs/${f.job_id}` }
       : f.quote_id
-        ? { key: `quote:${f.quote_id}`, label: recordLabel("Quote", f.quote_number, f.quote_title), path: `/quotes/${f.quote_id}` }
+        ? { key: `quote:${f.quote_id}`, label: recordLabel("quote", f.quote_number, f.quote_title), path: `/quotes/${f.quote_id}` }
         : f.request_id
-          ? { key: `request:${f.request_id}`, label: recordLabel("Request", null, f.request_title), path: `/requests/${f.request_id}` }
-          : { key: "property", label: "At the property", path: null };
+          ? { key: `request:${f.request_id}`, label: recordLabel("request", null, f.request_title), path: `/requests/${f.request_id}` }
+          : { key: "property", label: t("At the property"), path: null };
     const existing = group.places.find((p) => p.key === place.key);
     if (existing) existing.files.push(f);
     else group.places.push({ ...place, files: [f] });
@@ -369,7 +391,7 @@ export function groupByDay<F extends { created_at: string }>(files: readonly F[]
     const day = dateIn(f.created_at, timeZone);
     groups[day >= today ? "today" : day >= weekStart ? "week" : "earlier"].push(f);
   }
-  return ([["today", "Today"], ["week", "This week"], ["earlier", "Earlier"]] as const).map(([key, label]) => ({ key, label, files: groups[key] })).filter((g) => g.files.length);
+  return ([["today", t("Today")], ["week", t("This week")], ["earlier", t("Earlier")]] as const).map(([key, label]) => ({ key, label, files: groups[key] })).filter((g) => g.files.length);
 }
 
 /** What the viewer needs from a listed file (only current versions are listed). */
@@ -426,10 +448,10 @@ export function versionRefused(error: { message: string; code?: string; details?
  */
 export function companyFilesNote(session: Pick<Session, "role" | "permissions" | "company">, copied: boolean): string {
   // Drive is the office's: a crew member can't open it either way.
-  if (!seesDrive(session)) return copied ? "Where it was is gone, so the office has it in Drive, under Restored files." : "The office has it in Drive, in Company files.";
-  if (featureOn(session.company.settings, "drive")) return copied ? "Where it was is gone, so it's in Drive, under Restored files." : "It's in Drive, in Company files.";
-  const where = copied ? "Where it was is gone, so it's in Company files, under Restored files." : "It's in Company files.";
-  return `${where} ${hasRole(session, "admin") && can(session, "apps") ? "Install Drive from Apps to see it." : "Ask an owner or admin to install Drive to see it."}`;
+  if (!seesDrive(session)) return copied ? t("Where it was is gone, so the office has it in Drive, under Restored files.") : t("The office has it in Drive, in Company files.");
+  if (featureOn(session.company.settings, "drive")) return copied ? t("Where it was is gone, so it's in Drive, under Restored files.") : t("It's in Drive, in Company files.");
+  const where = copied ? t("Where it was is gone, so it's in Company files, under Restored files.") : t("It's in Company files.");
+  return `${where} ${hasRole(session, "admin") && can(session, "apps") ? t("Install Drive from Apps to see it.") : t("Ask an owner or admin to install Drive to see it.")}`;
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -17,6 +17,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { todayIn } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { dayTrip, distanceLabel, odometer, refreshTrips, unitOf, useCrewsOf, useVehicles, type Trip } from "./mileageData";
 import styles from "./Timesheets.module.css";
 
@@ -167,12 +168,12 @@ export function TripDialog({ trip, people, defaultDate, onClose }: { trip: Trip 
               <>
                 <ol className={styles.tripStops} aria-label={t("Stops")}>
                   {route.data.fromShop && <li>{t("Shop")}</li>}
-                  {route.data.stops.map((s) => <li key={s.visit_id}>{s.title}</li>)}
+                  {route.data.stops.map((s) => <li key={s.visit_id}>{visitTitleText(s.title)}</li>)}
                   {route.data.toShop && <li>{t("Shop")}</li>}
                 </ol>
                 <p className="hint">
                   {t("About {distance} by road, from straight lines between the stops. Change it if your odometer says otherwise.", { distance: distanceLabel(route.data.distance, unit) })}
-                  {route.data.missing.length > 0 && ` ${t("Left out, with no address on the map: {stops}.", { stops: route.data.missing.join(", ") })}`}
+                  {route.data.missing.length > 0 && ` ${t("Left out, with no address on the map: {stops}.", { stops: route.data.missing.map((title) => visitTitleText(title)).join(", ") })}`}
                 </p>
               </>
             ) : null}

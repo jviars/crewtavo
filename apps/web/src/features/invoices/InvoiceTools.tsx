@@ -20,7 +20,7 @@ import { EmptyState } from "@/components/ui/States";
 import { statusText } from "@/components/ui/StatusPill";
 import { api, supabase, unwrap } from "@/lib/api";
 import { formatDate, formatMoney, formatMoneyCents, formatNumber, todayIn } from "@/lib/format";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, inMyLanguage } from "@/lib/errors";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { failureText, invoiceInChunks, type BatchResult } from "./batch";
@@ -28,18 +28,17 @@ import { chargeBusy, chargeInChunks, chargeLiveText, chargeOutcomeText, chargeSu
 import { invoiceTotals, readyJobs, type ReadyJob } from "./totals";
 import styles from "./invoices.module.css";
 import { Select } from "@/components/ui/Select";
-
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+import { t } from "@/lib/i18n";
 
 /**
  * A figure's change from an earlier one, as the strip says it after its note: "+8%" in green when it
  * went the better way, red when not ("down" is better for what's past due), "24×" past ten times, and
  * nothing without an earlier figure to compare with.
  */
-export function changeFrom(now: number, before: number, better: "up" | "down" = "up", after = "vs 30 days ago"): { text: string; tone?: "good" | "danger"; after: string } | undefined {
+export function changeFrom(now: number, before: number, better: "up" | "down" = "up", after = t("vs 30 days ago")): { text: string; tone?: "good" | "danger"; after: string } | undefined {
   if (!before) return undefined;
   const change = Math.round(((now - before) / Math.abs(before)) * 100);
-  if (change === 0) return { text: "No change", after };
+  if (change === 0) return { text: t("No change"), after };
   const up = change > 0;
   const text = change >= 900 ? `${formatNumber(Math.round(now / before))}×` : `${up ? "+" : "−"}${formatNumber(Math.abs(change))}%`;
   return { text, tone: up === (better === "up") ? "good" : "danger", after };
@@ -61,17 +60,17 @@ export function InvoiceSummary({ onPick }: { onPick: (filter: "open" | "overdue"
   const s = summary.data;
   if (!s) return <StatsSkeleton count={3} />;
   return (
-    <StatStrip label="Invoice totals" className={styles.summary}>
-      <Stat label={statusText("invoice", "sent")} value={<AnimatedNumber value={s.owed} format={MONEY} />} note={plural(s.owedCount, "invoice")} delta={changeFrom(s.owed, s.before.owed)} onClick={() => onPick("open")} />
+    <StatStrip label={t("Invoice totals")} className={styles.summary}>
+      <Stat label={statusText("invoice", "sent")} value={<AnimatedNumber value={s.owed} format={MONEY} />} note={t.plural(s.owedCount, { one: "{count} invoice", other: "{count} invoices" })} delta={changeFrom(s.owed, s.before.owed)} onClick={() => onPick("open")} />
       <Stat
         label={statusText("invoice", "overdue")}
         value={<AnimatedNumber value={s.late} format={MONEY} />}
         tone={s.lateCount ? "danger" : undefined}
-        note={s.lateCount ? plural(s.lateCount, "invoice") : "Nothing late"}
+        note={s.lateCount ? t.plural(s.lateCount, { one: "{count} invoice", other: "{count} invoices" }) : t("Nothing late")}
         delta={changeFrom(s.late, s.before.pastDue, "down")}
         onClick={() => onPick("overdue")}
       />
-      <Stat label="Collected" value={<AnimatedNumber value={s.collected} format={MONEY} />} note={`${plural(s.payments, "payment")} · past 30 days`} delta={changeFrom(s.collected, s.before.collected, "up", "vs the 30 days before")} onClick={() => onPick("paid")} />
+      <Stat label={t("Collected")} value={<AnimatedNumber value={s.collected} format={MONEY} />} note={t.plural(s.payments, { one: "{count} payment · past 30 days", other: "{count} payments · past 30 days" })} delta={changeFrom(s.collected, s.before.collected, "up", t("vs the 30 days before"))} onClick={() => onPick("paid")} />
     </StatStrip>
   );
 }
@@ -126,24 +125,24 @@ export function InvoiceNudges({ autopay }: { autopay: boolean }) {
   const who = [...new Set(jobs.map((j) => j.client?.display_name ?? j.title))];
   // The same client twice (two invoices) says which is which.
   const name = (c: (typeof failed)[number]) => {
-    const who = c.client?.display_name ?? `Invoice #${c.invoice!.number}`;
+    const who = c.client?.display_name ?? t("Invoice #{number}", { number: c.invoice!.number });
     return failed.filter((o) => o.client?.display_name === c.client?.display_name).length > 1 ? `${who} (#${c.invoice!.number})` : who;
   };
   return (
     <>
-      <RelatedList label="Needs attention">
+      <RelatedList label={t("Needs attention")}>
         {jobs.length > 0 && (
           <RelatedRow
             lead={<span className="rel-icon" data-tone="good"><Icon name="job" size={15} /></span>}
-            title={`${jobs.length} ${jobs.length === 1 ? "job is" : "jobs are"} ready to invoice`}
-            detail={<span className={styles.who}>{`${who.slice(0, 3).join(", ")}${who.length > 3 ? ` and ${who.length - 3} more` : ""}`}</span>}
-            actions={<button type="button" className="link-btn" onClick={() => setBatching(true)}>Invoice them</button>}
+            title={t.plural(jobs.length, { one: "{count} job is ready to invoice", other: "{count} jobs are ready to invoice" })}
+            detail={<span className={styles.who}>{who.length > 3 ? t("{names} and {count} more", { names: who.slice(0, 3).join(", "), count: who.length - 3 }) : who.join(", ")}</span>}
+            actions={<button type="button" className="link-btn" onClick={() => setBatching(true)}>{t("Invoice them")}</button>}
           />
         )}
         {data && data.failedCount > 0 && (
           <RelatedRow
             lead={<span className="rel-icon" data-tone="danger"><Icon name="card" size={15} /></span>}
-            title={`${plural(data.failedCount, "autopay charge")} failed`}
+            title={t.plural(data.failedCount, { one: "{count} autopay charge failed", other: "{count} autopay charges failed" })}
             detail={
               <>
                 {failed.map((c, i) => (
@@ -152,18 +151,18 @@ export function InvoiceNudges({ autopay }: { autopay: boolean }) {
                     <Link to={`/invoices/${c.invoice!.id}`}>{name(c)}</Link>
                   </Fragment>
                 ))}
-                {data.failedCount > failed.length && ` and ${data.failedCount - failed.length} more`}
+                {data.failedCount > failed.length && <> {t("and {count} more", { count: data.failedCount - failed.length })}</>}
               </>
             }
-            actions={failed.length === 1 ? <Link className="link-btn" to={`/invoices/${failed[0]!.invoice!.id}`}>Review</Link> : undefined}
+            actions={failed.length === 1 ? <Link className="link-btn" to={`/invoices/${failed[0]!.invoice!.id}`}>{t("Review")}</Link> : undefined}
           />
         )}
         {data && asking && (
           <RelatedRow
             lead={<span className="rel-icon" data-tone="warning"><Icon name="card" size={15} /></span>}
-            title={data.askingCount === 1 ? "1 charge needs your OK" : `${data.askingCount} charges need your OK`}
-            detail={`${asking.client?.display_name ? `${asking.client.display_name} · ` : ""}Invoice #${asking.invoice!.number}`}
-            actions={<Link className="link-btn" to={`/invoices/${asking.invoice!.id}`}>Review</Link>}
+            title={t.plural(data.askingCount, { one: "{count} charge needs your OK", other: "{count} charges need your OK" })}
+            detail={asking.client?.display_name ? t("{client} · Invoice #{number}", { client: asking.client.display_name, number: asking.invoice!.number }) : t("Invoice #{number}", { number: asking.invoice!.number })}
+            actions={<Link className="link-btn" to={`/invoices/${asking.invoice!.id}`}>{t("Review")}</Link>}
           />
         )}
       </RelatedList>
@@ -194,7 +193,7 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
     mutationFn: async () => {
       // In the list's order, a group at a time (the server takes 50 a call): a group that fails is reported and the rest still go.
       const chosen = jobs.filter((j) => picked.includes(j.id));
-      if (!chosen.length) throw new Error("Pick at least one job to invoice.");
+      if (!chosen.length) throw new Error(t("Pick at least one job to invoice."));
       setProgress({ invoiced: 0, total: chosen.length });
       return invoiceInChunks(
         chosen,
@@ -207,11 +206,11 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
       const failed = results.filter((r) => !r.ok);
       const emailed = made.filter((r) => r.sent).length;
       if (made.length) {
-        toast.success(`${plural(made.length, "invoice")} created${send && emailed ? ` and ${emailed} emailed` : ""}`, { tone: "invoice", description: send ? undefined : "They're drafts until you send them." });
+        toast.success(send && emailed ? t.plural(made.length, { one: "{count} invoice created and {emailed} emailed", other: "{count} invoices created and {emailed} emailed" }, { emailed }) : t.plural(made.length, { one: "{count} invoice created", other: "{count} invoices created" }), { tone: "invoice", description: send ? undefined : t("They're drafts until you send them.") });
       }
-      if (failed.length) toast.error(`${failed.length} couldn't be invoiced`, { description: failureText(failed) });
+      if (failed.length) toast.error(t.plural(failed.length, { one: "{count} couldn't be invoiced", other: "{count} couldn't be invoiced" }), { description: failureText(failed) });
       const unsent = made.filter((r) => send && !r.sent);
-      if (unsent.length) toast.error(`${unsent.length} not emailed`, { description: "No email address on file. They're in Drafts." });
+      if (unsent.length) toast.error(t.plural(unsent.length, { one: "{count} not emailed", other: "{count} not emailed" }), { description: t("No email address on file. They're in Drafts.") });
       onClose();
     },
     // Looked at again however it ends: a group that failed may still have made some.
@@ -224,9 +223,9 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
   });
   const total = jobs.filter((j) => picked.includes(j.id)).reduce((s, j) => s + amountOf(j), 0);
   return (
-    <Dialog open onClose={onClose} title="Invoice finished jobs" description="Each job gets its invoice, less any deposits or progress payments already billed. A monthly job's covers its month." size="lg">
+    <Dialog open onClose={onClose} title={t("Invoice finished jobs")} description={t("Each job gets its invoice, less any deposits or progress payments already billed. A monthly job's covers its month.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); run.mutate(); }}>
-        <ul className={styles.picks} role="list" aria-label="Jobs to invoice">
+        <ul className={styles.picks} role="list" aria-label={t("Jobs to invoice")}>
           {jobs.map((j) => (
             <li key={j.id}>
               <label className={styles.pick}>
@@ -234,12 +233,10 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
                 <span className={styles.pickText}>
                   <span className={styles.pickName}>{j.client?.display_name ?? j.title}</span>
                   <span className={styles.pickSub}>
-                    Job #{j.number} · {j.title}
-                    {j.months ? ` · ${j.months.map((m) => monthText(m)).join(", ")}` : j.billing_mode === "per_visit" ? " · completed visits" : ""}
-                    {send && !j.client?.email ? " · no email on file" : ""}
+                    {[t("Job #{number}", { number: j.number }), j.title, j.months ? j.months.map((m) => monthText(m, t)).join(", ") : j.billing_mode === "per_visit" ? t("completed visits") : "", send && !j.client?.email ? t("no email on file") : ""].filter(Boolean).join(" · ")}
                   </span>
                 </span>
-                <span className={styles.pickEnd}>{amountOf(j) ? formatMoney(amountOf(j)) : <span className={styles.pickNote}>per visit</span>}</span>
+                <span className={styles.pickEnd}>{amountOf(j) ? formatMoney(amountOf(j)) : <span className={styles.pickNote}>{t("per visit")}</span>}</span>
               </label>
             </li>
           ))}
@@ -247,19 +244,19 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
         <div className={styles.switches}>
           <label className="switch-row">
             <input type="checkbox" className="switch" checked={work} onChange={(e) => setWork(e.target.checked)} />
-            Add logged hours and materials
+            {t("Add logged hours and materials")}
           </label>
           {work && rates.data && (rates.data.length ? (
-            <Select className="select input-sm" style={{ width: "auto" }} value={rate?.id ?? ""} onChange={(e) => setRateId(e.target.value)} aria-label="Bill hours at">
-              {rates.data.map((r) => <option key={r.id} value={r.id}>Hours at {r.name} · {formatMoneyCents(Number(r.unit_price))}/{r.unit}</option>)}
+            <Select className="select input-sm" style={{ width: "auto" }} value={rate?.id ?? ""} onChange={(e) => setRateId(e.target.value)} aria-label={t("Bill hours at")}>
+              {rates.data.map((r) => <option key={r.id} value={r.id}>{t("Hours at {name} · {price}/{unit}", { name: r.name, price: formatMoneyCents(Number(r.unit_price)), unit: r.unit })}</option>)}
             </Select>
           ) : (
-            <span className="muted small">To bill hours, add an item sold by the hour (unit hr), like Labor, to your price list.</span>
+            <span className="muted small">{t("To bill hours, add an item sold by the hour (unit hr), like Labor, to your price list.")}</span>
           ))}
           {canEmail && (
             <label className="switch-row">
               <input type="checkbox" className="switch" checked={send} onChange={(e) => setSend(e.target.checked)} />
-              Email each client their invoice now
+              {t("Email each client their invoice now")}
             </label>
           )}
         </div>
@@ -267,11 +264,11 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
         <div className="form-actions">
           <FormChecks />
           <span className="muted small" style={{ marginRight: "auto" }} role={progress ? "status" : undefined}>
-            {progress ? `Invoiced ${progress.invoiced} of ${progress.total}` : total > 0 ? `${formatMoney(total)} before tax` : null}
+            {progress ? t("Invoiced {invoiced} of {total}", { invoiced: progress.invoiced, total: progress.total }) : total > 0 ? t("{amount} before tax", { amount: formatMoney(total) }) : null}
           </span>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" icon={send ? "send" : "invoice"} loading={run.isPending}>
-            {send ? "Create and send" : "Create"} {picked.length} {picked.length === 1 ? "invoice" : "invoices"}
+            {send ? t.plural(picked.length, { one: "Create and send {count} invoice", other: "Create and send {count} invoices" }) : t.plural(picked.length, { one: "Create {count} invoice", other: "Create {count} invoices" })}
           </Button>
         </div>
       </form>
@@ -279,7 +276,7 @@ function BatchDialog({ jobs, onClose }: { jobs: ReadyJob[]; onClose: () => void 
   );
 }
 
-const notSent = (skipped: Array<{ number: number; reason: string }>) => skipped.map((s) => `Invoice #${s.number}: ${s.reason}`).join(". ");
+const notSent = (skipped: Array<{ number: number; reason: string }>) => skipped.map((s) => t("Invoice #{number}: {reason}", { number: s.number, reason: inMyLanguage(s.reason) })).join(". ");
 
 /**
  * Remind the past due, all at once, by email: the action on the Past due group's heading, so it draws
@@ -292,13 +289,13 @@ export function RemindAllButton({ ids }: { ids: string[] }) {
     meta: { inline: true },
     mutationFn: () =>
       toast.promise(api.post<{ sent: number; skipped: Array<{ number: number; reason: string }> }>("/invoices/remind", { invoice_ids: ids }), {
-        loading: { title: `Sending ${plural(ids.length, "reminder")}…`, tone: "invoice" },
-        success: (r) => (r.sent ? { title: `${plural(r.sent, "reminder")} sent`, tone: "invoice" } : r.skipped.length ? { kind: "error", title: `${r.skipped.length} not sent`, description: notSent(r.skipped) } : null),
-        error: (e) => ({ title: "Reminders not sent", description: errorMessage(e) }),
+        loading: { title: t.plural(ids.length, { one: "Sending {count} reminder…", other: "Sending {count} reminders…" }), tone: "invoice" },
+        success: (r) => (r.sent ? { title: t.plural(r.sent, { one: "{count} reminder sent", other: "{count} reminders sent" }), tone: "invoice" } : r.skipped.length ? { kind: "error", title: t.plural(r.skipped.length, { one: "{count} not sent", other: "{count} not sent" }), description: notSent(r.skipped) } : null),
+        error: (e) => ({ title: t("Reminders not sent"), description: errorMessage(e) }),
       }),
     // Some went and some didn't: the ones that didn't get their own toast.
     onSuccess: (r) => {
-      if (r.sent && r.skipped.length) toast.error(`${r.skipped.length} not sent`, { description: notSent(r.skipped) });
+      if (r.sent && r.skipped.length) toast.error(t.plural(r.skipped.length, { one: "{count} not sent", other: "{count} not sent" }), { description: notSent(r.skipped) });
     },
   });
   if (!ids.length || !config.features.email) return null;
@@ -308,11 +305,11 @@ export function RemindAllButton({ ids }: { ids: string[] }) {
       disabled={remind.isPending}
       aria-busy={remind.isPending || undefined}
       onClick={async () => {
-        if (await confirm({ title: `Email ${ids.length} payment ${ids.length === 1 ? "reminder" : "reminders"}?`, body: "Each client gets a friendly note with a link to view and pay.", confirmLabel: "Send reminders" })) remind.mutate();
+        if (await confirm({ title: t.plural(ids.length, { one: "Email {count} payment reminder?", other: "Email {count} payment reminders?" }), body: t("Each client gets a friendly note with a link to view and pay."), confirmLabel: t("Send reminders") })) remind.mutate();
       }}
     >
       {remind.isPending && <span className="spinner" style={{ width: 12, height: 12 }} aria-hidden="true" />}
-      {ids.length === 1 ? "Send a reminder" : ids.length === 2 ? "Remind both" : "Remind all"}
+      {ids.length === 1 ? t("Send a reminder") : ids.length === 2 ? t("Remind both") : t("Remind all")}
     </button>
   );
 }
@@ -350,9 +347,9 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     if (!chosen.length || charge.isPending) return;
     const ok = await confirm({
-      title: `Charge ${plural(chosen.length, "invoice")}?`,
-      body: `${formatMoneyCents(total)} in all, each to the card its client saved. If a card is declined, that client is sent the Pay link.`,
-      confirmLabel: `Charge ${formatMoneyCents(total)}`,
+      title: t.plural(chosen.length, { one: "Charge {count} invoice?", other: "Charge {count} invoices?" }),
+      body: t("{amount} in all, each to the card its client saved. If a card is declined, that client is sent the Pay link.", { amount: formatMoneyCents(total) }),
+      confirmLabel: t("Charge {amount}", { amount: formatMoneyCents(total) }),
     });
     if (ok) charge.mutate(chosen);
   };
@@ -360,10 +357,10 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
   const all = open.length > 0 && chosen.length === open.length;
 
   return (
-    <Dialog open onClose={onClose} title="Charge saved cards" description="Unpaid invoices whose client saved a card and agreed to be charged." size="lg">
+    <Dialog open onClose={onClose} title={t("Charge saved cards")} description={t("Unpaid invoices whose client saved a card and agreed to be charged.")} size="lg">
       {done ? (
         <div className="stack">
-          <ul className={styles.picks} role="list" aria-label="Invoices charged">
+          <ul className={styles.picks} role="list" aria-label={t("Invoices charged")}>
             {done.map(({ row, result }) => (
               <li key={row.id} className={styles.pick} data-static="">
                 <span className={styles.pickText}>
@@ -380,23 +377,23 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
           <FormError error={charge.data?.error} />
           <span className="muted small" role="status">{chargeSummary(done.map((d) => d.result))}</span>
           <div className="form-actions">
-            <Button variant="primary" onClick={onClose}>Done</Button>
+            <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
           </div>
         </div>
       ) : (
         <form onSubmit={submit}>
           {list.isPending ? (
-            <span className="muted small" role="status">Finding unpaid invoices…</span>
+            <span className="muted small" role="status">{t("Finding unpaid invoices…")}</span>
           ) : rows.length === 0 && !list.error ? (
-            <EmptyState inline title="No saved cards to charge">Unpaid invoices show here once their client saves a card and agrees to be charged.</EmptyState>
+            <EmptyState inline title={t("No saved cards to charge")}>{t("Unpaid invoices show here once their client saves a card and agrees to be charged.")}</EmptyState>
           ) : (
             rows.length > 0 && (
               <div className={styles.pickGroup}>
                 <label className={styles.pickAll} data-off={!open.length || undefined}>
                   <input type="checkbox" checked={all} disabled={!open.length} onChange={(e) => setPicked(e.target.checked ? open.map((r) => r.id) : [])} />
-                  Select all ({open.length})
+                  {t("Select all ({count})", { count: open.length })}
                 </label>
-                <ul className={styles.picks} role="list" aria-label="Unpaid invoices">
+                <ul className={styles.picks} role="list" aria-label={t("Unpaid invoices")}>
                   {rows.map((r) => (
                     <li key={r.id}>
                       <label className={styles.pick} data-off={chargeBusy(r) || undefined}>
@@ -404,7 +401,7 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
                         <span className={styles.pickText}>
                           <span className={styles.pickName}>{r.client_name}</span>
                           <span className={styles.pickSub}>
-                            #{r.number} · <span className={r.status === "overdue" ? "text-danger" : undefined}>{r.due_on ? `Due ${formatDate(r.due_on)}` : "Due on receipt"}</span> · {r.card}
+                            #{r.number} · <span className={r.status === "overdue" ? "text-danger" : undefined}>{r.due_on ? t("Due {date}", { context: "invoice", date: formatDate(r.due_on) }) : t("Due on receipt")}</span> · {r.card}
                           </span>
                         </span>
                         <span className={styles.pickEnd}>
@@ -420,9 +417,9 @@ export function ChargeCardsDialog({ onClose }: { onClose: () => void }) {
           )}
           <FormError error={charge.error ?? list.error} />
           <div className="form-actions">
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
             <Button type="submit" variant="primary" icon="card" loading={charge.isPending} disabled={!chosen.length}>
-              {chosen.length ? `Charge ${plural(chosen.length, "invoice")} · ${formatMoneyCents(total)}` : "Charge invoices"}
+              {chosen.length ? t.plural(chosen.length, { one: "Charge {count} invoice · {amount}", other: "Charge {count} invoices · {amount}" }, { amount: formatMoneyCents(total) }) : t("Charge invoices")}
             </Button>
           </div>
         </form>

@@ -17,8 +17,8 @@ const MAX_LOGS = 3000;
 
 /** The browser and system in a few words ("Chrome on Windows"), as the bug form asks for them. */
 export function deviceName(agent: string): string {
-  const browser = /Edg\//.test(agent) ? "Edge" : /OPR\//.test(agent) ? "Opera" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "";
-  const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac OS X|Macintosh/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
+  const browser = /Edg\//.test(agent) ? "Edge" : /OPR\//.test(agent) ? "Opera" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "";  // i18n-ignore: browser names, as GitHub's bug form takes them
+  const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac OS X|Macintosh/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";  // i18n-ignore: system names, as GitHub's bug form takes them
   return [browser, system].filter(Boolean).join(" on ");
 }
 
@@ -40,12 +40,25 @@ export function bugReportUrl(details: ProblemDetails = {}, agent = typeof naviga
   const device = deviceName(agent);
   if (device) params.device = device;
   if (details.error) {
-    params.title = `Something went wrong on ${screen ?? "a screen"}`;
-    params.what = `Crewtavo showed "Something went wrong" on the ${screen ?? ""} screen.\n\nWhat I was doing just before:\n`;
-    const logs = [screen && `Screen: ${screen}`, details.at && `Time: ${details.at.toISOString()}`, scrubText(details.error)].filter(Boolean).join("\n");
+    params.title = `Something went wrong on ${screen ?? "a screen"}`;  // i18n-ignore: the issue is written for the developer, in English
+    params.what = `Crewtavo showed "Something went wrong" on the ${screen ?? ""} screen.\n\nWhat I was doing just before:\n`;  // i18n-ignore: the issue is written for the developer, in English
+    const logs = [screen && `Screen: ${screen}`, details.at && `Time: ${details.at.toISOString()}`, scrubText(details.error)].filter(Boolean).join("\n");  // i18n-ignore: the issue is written for the developer, in English
     params.logs = logs.length > MAX_LOGS ? `${logs.slice(0, MAX_LOGS)}\n[cut]` : logs;
   }
   return `${ISSUES}?${new URLSearchParams(params)}`;
+}
+
+/**
+ * Where a problem with the Spanish goes: GitHub's Spanish translation form (Spanish is in beta,
+ * mostly translated by AI), with the screen filled in, its ids taken out. The one place to change
+ * if reports move somewhere that doesn't need a GitHub account.
+ */
+export function translationReportUrl(pathname?: string, version?: string): string {
+  const screen = pathname ? screenOf(pathname) : null;
+  const params = new URLSearchParams({ template: "translation.yml", title: `Spanish: ${screen ?? "a screen"}` });  // i18n-ignore: the issue is written for the developer, in English
+  if (screen) params.set("screen", screen);
+  if (version) params.set("version", version);
+  return `${ISSUES}?${params}`;
 }
 
 /** The release this server runs ("0.5.75"), or "" when it can't be read. */

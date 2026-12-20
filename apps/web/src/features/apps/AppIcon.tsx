@@ -24,8 +24,9 @@ import stripeLogo from "@/assets/apps/stripe.svg";
 import sveltiaLogo from "@/assets/apps/sveltia.svg";
 import twilioLogo from "@/assets/apps/twilio.svg";
 import zohoLogo from "@/assets/apps/zoho.svg";
-import { APP_INFO, categoryName, infoFor, type AppRow } from "./catalog";
+import { APP_INFO, categoryName, infoFor, PLAIN_NAMES, type AppRow } from "./catalog";
 import { dateLocale } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 /** The apps built into Crewtavo, each with the icon its screen has in the menu (components/shell/nav.ts). */
 export const OWN_ICONS: Record<string, IconName> = {
@@ -105,14 +106,23 @@ export function AppIcon({ id, name, size = "md" }: { id: string; name: string; s
   );
 }
 
-/** An app's name where Crewtavo is already said around it: "Team Chat", not "Team Chat - Crewtavo". */
-export const shortName = (app: Pick<AppRow, "name">) => app.name.replace(/\s+-\s+Crewtavo$/, "");
+/**
+ * An app's name where Crewtavo is already said around it: "Team Chat", not "Team Chat - Crewtavo". A name
+ * in plain words reads in the office's language (Techos for Roofing), as the menu names it (PLAIN_NAMES).
+ */
+export function shortName(app: Pick<AppRow, "id" | "name">): string {
+  const own = PLAIN_NAMES[app.id];
+  return own ? t(own) : app.name.replace(/\s+-\s+Crewtavo$/, "");
+}
+
+/** An app's whole name, as a sentence about it says it: "Roofing - Crewtavo" (in Spanish "Techos - Crewtavo"), "Stripe". */
+export const appName = (app: Pick<AppRow, "id" | "name">) => (PLAIN_NAMES[app.id] ? app.name.replace(app.name.replace(/\s+-\s+Crewtavo$/, ""), () => shortName(app)) : app.name);
 
 /** Installed (or how many calendars), or needs attention: said on the right of the app's row. */
 export function appState(app: AppRow, installed: boolean): { tone: "good" | "danger"; label: string } | null {
-  if (app.status === "error" || app.calendar_errors) return { tone: "danger", label: "Needs attention" };
+  if (app.status === "error" || app.calendar_errors) return { tone: "danger", label: t("Needs attention") };
   if (!installed) return null;
-  return { tone: "good", label: app.calendars ? `${app.calendars} ${app.calendars === 1 ? "calendar" : "calendars"}` : "Installed" };
+  return { tone: "good", label: app.calendars ? t.plural(app.calendars, { one: "{count} calendar", other: "{count} calendars" }, { count: app.calendars }) : t("Installed") };
 }
 
 /**
@@ -130,15 +140,15 @@ export function AppCard({ app, installed }: { app: AppRow; installed: boolean })
       <span className="app-card-head">
         <span className="app-card-name">
           {shortName(app)}
-          {beta && <span className="app-beta">Beta</span>}
+          {beta && <span className="app-beta">{t("Beta")}</span>}
         </span>
         <span className="app-card-from">{categoryName(app.category)}</span>
       </span>
       <span className="app-get" data-tone={state?.tone}>
         {state && <Icon name={state.tone === "good" ? "check" : "alert"} size={12} bold />}
-        {state ? state.label : "Get"}
+        {state ? state.label : t("Get")}
       </span>
-      <span className="app-card-tag">{infoFor(app).tagline}</span>
+      <span className="app-card-tag">{t(infoFor(app).tagline)}</span>
     </Link>
   );
 }

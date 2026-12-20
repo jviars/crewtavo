@@ -17,7 +17,8 @@ import { localDate, localTime, zonedTimeToUtc } from "@crewtavo/core/time";
 import { crewPeople, visitPeople, type CrewMember } from "@crewtavo/core/visitPeople";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import type { RainDayMiss, RainDayWay } from "@crewtavo/core/rainDay";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -36,7 +37,8 @@ import { addDaysIso, addressLine, companyCountry, dateLocale, formatNumber, form
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { CalendarEventDialog, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
+import { visitTitleText } from "@/lib/visitText";
+import { CalendarEventDialog, eventTitle, monthLabel, timedOn, type CalendarEvent } from "./CalendarEventDialog";
 import { dayRoute } from "./dayRoute";
 import { RouteDialog } from "./RouteDialog";
 import { clock, conflictsOf, conflictText, fitBlock, lengthOf, minutesOf, shortClock, TimeGrid, TimeRange, useGridScale, useMedia, usePhoneGrid, type GridColumn, type GridExternal } from "./TimeGrid";
@@ -46,6 +48,7 @@ import { VisitDialog, type VisitInput } from "./VisitDialog";
 import { usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
 import { useDispatchSetup } from "../dispatch/dispatchData";
+import { weatherRisksText, weatherRiskText } from "../paving/weatherText";
 import { visitHours } from "@crewtavo/core/dispatch";
 import { eventOnRow, movePeople, onRow, peopleRows } from "./people";
 import { filterLine } from "./filterLine";
@@ -321,12 +324,12 @@ export function SchedulePage() {
     const fits = !e.all_day && e.starts_at && e.ends_at && e.starts_on === e.ends_on;
     return {
       id: `${e.id}:${date}`,
-      title: e.title,
+      title: eventTitle(e),
       starts_at: fits ? e.starts_at : null,
       ends_at: fits ? e.ends_at : null,
       color: e.source?.color ?? null,
       busy: e.busy,
-      calendar: e.source?.name ?? "Calendar",
+      calendar: e.source?.name ?? t("Calendar"),
       // A crew's own busy time marks its visits double-booked, and a person's theirs on their row.
       crew_id: e.busy && e.source?.blocks_time ? e.source.crew_id : null,
       person: e.busy && e.source?.blocks_time ? ownerOf(e) : null,
@@ -483,7 +486,7 @@ export function SchedulePage() {
     const day = v.series_total && v.series_total > 1 ? ` · ${t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}` : "";
     const changed = changes.has(v.id);
     const asked = changed && <span className="tg-ask" title={t("Change requested")}><Icon name="refresh" size={11} bold /><span className="sr-only">{t("Change requested:")} </span></span>;
-    if (height === undefined) return <span className="tg-line">{stopOf(v)}{liveMark(v)}<span className="tg-n" style={{ WebkitLineClamp: 1 }}>{asked}{v.title}{day}</span>{doneMark(v)}{faces(v)}</span>;
+    if (height === undefined) return <span className="tg-line">{stopOf(v)}{liveMark(v)}<span className="tg-n" style={{ WebkitLineClamp: 1 }}>{asked}{visitTitleText(v.title)}{day}</span>{doneMark(v)}{faces(v)}</span>;
     // A change requested takes the weather hold's row: it's what to see to first.
     const fit = fitBlock(height, { time: Boolean(v.starts_at), people: v.assignees.length > 0, hold: Boolean(v.hold_reason) || changed, client: Boolean(who) });
     const crew = merged && crewOf(v.crew_id)?.name;
@@ -495,14 +498,14 @@ export function SchedulePage() {
         {doneMark(v)}
       </span>
     );
-    const title = <span className="tg-n" style={{ WebkitLineClamp: fit.title }}>{!fit.hold && asked}{time ? null : stopOf(v)}{v.title}{day}</span>;
+    const title = <span className="tg-n" style={{ WebkitLineClamp: fit.title }}>{!fit.hold && asked}{time ? null : stopOf(v)}{visitTitleText(v.title)}{day}</span>;
     return (
       <>
         {time}
         {fit.people === "inline" ? <span className="tg-line">{title}{!time && doneMark(v)}{faces(v)}</span> : title}
         {fit.client && <span className="tg-m">{who}</span>}
         {fit.people === "row" && <span className="tg-line tg-who">{faces(v)}<span className="tg-m" aria-hidden="true">{firstNames(v)}</span></span>}
-        {fit.hold && (changed ? <span className="tg-w"><Icon name="refresh" size={12} bold />{t("Change requested")}</span> : <span className="tg-w" title={v.hold_reason ?? undefined}><Icon name="cloud" size={12} bold />{v.hold_reason?.split(";")[0]}</span>)}
+        {fit.hold && (changed ? <span className="tg-w"><Icon name="refresh" size={12} bold />{t("Change requested")}</span> : <span className="tg-w" title={v.hold_reason ? weatherRisksText(v.hold_reason) : undefined}><Icon name="cloud" size={12} bold />{v.hold_reason ? weatherRiskText(v.hold_reason.split(";")[0]!) : null}</span>)}
         {!fit.people && v.assignees.length > 0 && <span className="sr-only">{t("With {names}", { names: namesOn(v).replace(/^You\b/, "you") })}</span>}
         {!time && fit.people !== "inline" && v.status === "completed" && <span className="sr-only">{statusText("visit", "completed")}</span>}
       </>
@@ -650,7 +653,7 @@ export function SchedulePage() {
   const mapVisits = view === "map" ? byDay(anchor) : [];
   const located = (v: Visit) => v.property?.lat != null && v.property.lng != null;
   const mapPins = mapVisits.flatMap((v, i) =>
-    located(v) ? [{ id: v.id, lat: v.property!.lat!, lng: v.property!.lng!, label: String(i + 1), title: [v.starts_at ? timeOf(v.starts_at) : t("Anytime"), v.title, v.job?.client?.display_name].filter(Boolean).join(" · "), color: v.crewColor }] : [],
+    located(v) ? [{ id: v.id, lat: v.property!.lat!, lng: v.property!.lng!, label: String(i + 1), title: [v.starts_at ? timeOf(v.starts_at) : t("Anytime"), visitTitleText(v.title), v.job?.client?.display_name].filter(Boolean).join(" · "), color: v.crewColor }] : [],
   );
 
   // ---- The bar over the board -------------------------------------------------------------------
@@ -739,7 +742,7 @@ export function SchedulePage() {
         className={v.status === "completed" ? "sched-row is-done" : "sched-row"}
         current={grid.selected === v.id}
         avatar={lead}
-        title={<><span className="sr-only">{when}: </span>{v.title}</>}
+        title={<><span className="sr-only">{when}: </span>{visitTitleText(v.title)}</>}
         badge={v.series_total && v.series_total > 1 ? <span className="il-num">{t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}</span> : undefined}
         subject={(v.job?.client || v.property || v.address) && [v.job?.client?.display_name, addressLine(v.property) || v.address].filter(Boolean).join(" · ")}
         // Its status as a dot and words; a client's request or a weather hold in color, since someone has to see to it.
@@ -750,7 +753,7 @@ export function SchedulePage() {
           !(compact && v.status === "scheduled") && <EntityStatus key="status" kind="visit" status={v.status} />,
           compact?.off && <span key="off" className="il-note" data-tone="warning">{t("No map location yet")}</span>,
           changes.has(v.id) && <span key="asked" className="il-note"><Icon name="refresh" size={13} />{t("Change requested")}</span>,
-          v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={v.hold_reason}><Icon name="cloud" size={13} />{v.hold_reason.split(";")[0]}</span>,
+          v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={weatherRisksText(v.hold_reason)}><Icon name="cloud" size={13} />{weatherRiskText(v.hold_reason.split(";")[0]!)}</span>,
           crew && <span key="crew" className="sched-meta-crew">{swatch(crew.color)}<span>{crew.name}</span></span>,
           // Beside the map there's room for less: who's on it is in the visit itself. On a phone the
           // faces on the right say who (the names stay for a screen reader).
@@ -916,13 +919,13 @@ export function SchedulePage() {
                                     data-dragging={drag?.visit.id === v.id || undefined}
                                     data-selected={grid.selected === v.id || undefined}
                                     style={{ "--crew": v.crewColor } as CSSProperties}
-                                    title={conflictText(conflict ?? false, true) ?? (v.assignees.length ? `${v.title} · ${namesOn(v)}` : v.title)}
+                                    title={conflictText(conflict ?? false, true) ?? (v.assignees.length ? `${visitTitleText(v.title)} · ${namesOn(v)}` : visitTitleText(v.title))}
                                     onPointerDown={canDispatch && canMove(v) && !["completed", "cancelled"].includes(v.status) ? startDrag(v, "move") : undefined}
                                     onClick={() => !wasDragging() && show(v)}
                                   >
                                     <span className="tg-line">
                                       {v.starts_at && <span className="tg-chip-time">{timeOf(v.starts_at)}</span>}
-                                      <span className="tg-n">{v.title}</span>
+                                      <span className="tg-n">{visitTitleText(v.title)}</span>
                                       {doneMark(v)}
                                     </span>
                                   </button>
@@ -1010,13 +1013,13 @@ export function SchedulePage() {
                           data-status={v.status}
                           data-selected={grid.selected === v.id || undefined}
                           style={{ ["--crew" as string]: v.crewColor }}
-                          title={v.assignees.length ? `${v.title} · ${namesOn(v)}` : v.title}
+                          title={v.assignees.length ? `${visitTitleText(v.title)} · ${namesOn(v)}` : visitTitleText(v.title)}
                           onPointerDown={canDispatch && canMove(v) && !["completed", "cancelled"].includes(v.status) ? startDrag(v, "move") : undefined}
                           onClick={() => !wasDragging() && show(v)}
                         >
                           <span className="month-dot" aria-hidden />
                           {v.starts_at && <span className="month-time">{shortClock(minutesOf(v.starts_at, tz))} </span>}
-                          <span className="month-name">{v.title}</span>
+                          <span className="month-name">{visitTitleText(v.title)}</span>
                         </button>
                       ))}
                       {shownEvents.map((e) => (
@@ -1025,10 +1028,10 @@ export function SchedulePage() {
                             <>
                               <span className="month-dot" aria-hidden />
                               <span className="month-time">{shortClock(minutesOf(e.starts_at!, tz))} </span>
-                              <span className="month-name">{e.title}</span>
+                              <span className="month-name">{eventTitle(e)}</span>
                             </>
                           ) : (
-                            <span className="month-name">{e.title}</span>
+                            <span className="month-name">{eventTitle(e)}</span>
                           )}
                         </button>
                       ))}
@@ -1068,7 +1071,7 @@ export function SchedulePage() {
                     onPointerDown={canDispatch && canMove(v) ? startDrag(v, "move") : undefined}
                     onClick={() => !wasDragging() && show(v)}
                   >
-                    <span className="unscheduled-title"><span className="grow">{v.title}</span>{faces(v)}</span>
+                    <span className="unscheduled-title"><span className="grow">{visitTitleText(v.title)}</span>{faces(v)}</span>
                     <span className="unscheduled-sub">{[v.job?.client?.display_name ?? v.property?.line1 ?? v.address, v.job && t("Job #{number}", { number: v.job.number }), crewOf(v.crew_id)?.name].filter(Boolean).join(" · ")}</span>
                   </button>
                 ))}
@@ -1176,12 +1179,59 @@ function ScheduleSkeleton({ view }: { view: View }) {
   );
 }
 
+/** A visit a rain day would move, and whether its client hears about it (POST /schedule/shift/preview). */
+interface RainDayStop {
+  id: string;
+  title: string;
+  starts_at: string | null;
+  client: string | null;
+  phone: string | null;
+  address: string | null;
+  note: string | null;
+  heard: RainDayWay[] | null;
+  miss: RainDayMiss | null;
+}
+
+/** Why a client won't hear their visit moved, on its row in the call list. */
+const RAIN_DAY_WHY: Record<RainDayMiss, string> = {
+  notices_off: msg("Clients aren't told when a visit moves"),
+  cant_send: msg("The “Visit moved” message can't be sent"),
+  past: msg("Not told about a day that's gone"),
+  not_client_visit: msg("Not a client visit"),
+  started: msg("On the way or under way, so moving it doesn't tell them"),
+  no_client: msg("No client on this visit"),
+  archived: msg("The client is archived"),
+  conditions: msg("The “Visit moved” message leaves them out"),
+  no_email: msg("No email on file"),
+  no_phone: msg("No mobile number on file"),
+  texts_off: msg("Their number texted STOP"),
+  no_contact: msg("No email or phone on file"),
+};
+
+/** Visits with nobody to tell: listed last, with no call to make. */
+const NOBODY: ReadonlyArray<RainDayMiss> = ["not_client_visit", "no_client"];
+/** The reasons that are the whole business's, not one visit's (core rainDay.ts): said once, above the list. */
+const EVERYONE: ReadonlyArray<RainDayMiss> = ["notices_off", "cant_send", "past"];
+
 function ShiftDialog({ defaultDate, crews, allCrews, onClose }: { defaultDate: string; crews: Array<{ id: string; name: string }>; allCrews: boolean; onClose: () => void }) {
+  const session = useSession();
+  const tz = session.company.timezone;
   const queryClient = useQueryClient();
   const [fromDate, setFromDate] = useState(defaultDate);
   const [toDate, setToDate] = useState(addDaysIso(defaultDate, 1));
   // A crew lead moves their own crew's day; the office can move everyone's.
   const [crewId, setCrewId] = useState(allCrews ? "" : crews[0]?.id ?? "");
+  const ready = Boolean(fromDate && toDate && fromDate !== toDate);
+  // Who hears by themselves and whom to call, before anything moves.
+  const preview = useQuery({
+    queryKey: ["rain-day", session.company.id, fromDate, toDate, crewId],
+    enabled: ready,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.post<{ visits: RainDayStop[] }>("/schedule/shift/preview", { from_date: fromDate, to_date: toDate, crew_id: crewId || undefined }),
+  });
+  const stops = ready ? preview.data?.visits : undefined;
+  // How many move: none said while the list is still the last dates' (keepPreviousData).
+  const moving = preview.isPlaceholderData ? undefined : stops?.length;
   const shift = useMutation({
     meta: { inline: true, tone: "job", success: (r: { moved: number }) => (r.moved ? t.plural(r.moved, { one: "Moved {count} visit to {day}", other: "Moved {count} visits to {day}" }, { day: label(toDate, { weekday: "short", month: "short", day: "numeric" }) }) : t("No open visits on that day")) },
     mutationFn: () => api.post<{ moved: number }>("/schedule/shift", { from_date: fromDate, to_date: toDate, crew_id: crewId || undefined }),
@@ -1192,7 +1242,7 @@ function ShiftDialog({ defaultDate, crews, allCrews, onClose }: { defaultDate: s
     },
   });
   return (
-    <Dialog open onClose={onClose} title={t("Rain day")} description={t("Move all open visits to another day. Start times stay the same.")}>
+    <Dialog open onClose={onClose} title={t("Rain day")} description={t("Move all open visits to another day. Start times stay the same.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); shift.mutate(); }}>
         <div className="form-grid">
           <Field label={t("From")}><input className="input" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} required /></Field>
@@ -1207,14 +1257,98 @@ function ShiftDialog({ defaultDate, crews, allCrews, onClose }: { defaultDate: s
             </Select>
           </Field>
         </div>
+        {ready && <RainDayCalls stops={stops} stale={preview.isPlaceholderData} failed={!stops && Boolean(preview.error)} tz={tz} office={hasRole(session, "admin")} />}
         <FormError error={shift.error} />
         <div className="form-actions">
           <FormChecks />
           <Button onClick={onClose}>{t("Cancel")}</Button>
-          <Button type="submit" variant="primary" icon="cloud" loading={shift.isPending}>{t("Move visits")}</Button>
+          <Button type="submit" variant="primary" icon="cloud" loading={shift.isPending} disabled={moving === 0}>
+            {moving ? t.plural(moving, { one: "Move {count} visit", other: "Move {count} visits" }) : t("Move visits")}
+          </Button>
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/**
+ * Rain day's list before moving: the clients to call first (their "Visit moved" message won't
+ * reach them, and why), then those it tells by itself, then visits with nobody to tell. A reason
+ * that's the whole business's (no message on, none that can be sent) is said once, above the list.
+ * Each row shows the property's instructions where the person may read them ("Has to be home to
+ * open the gate").
+ */
+function RainDayCalls({ stops, stale, failed, tz, office }: { stops: RainDayStop[] | undefined; stale: boolean; failed: boolean; tz: string; office: boolean }) {
+  if (failed) return <p className="rain-lead">{t("Couldn't check which clients are told. You can still move the visits.")}</p>;
+  if (!stops) {
+    return (
+      <Loading>
+        <div className="rain-calls"><InboxSkeleton rows={3} /></div>
+      </Loading>
+    );
+  }
+  if (!stops.length) return <p className="rain-lead">{t("No open visits on that day")}</p>;
+
+  const everyone = stops.find((s) => s.miss && EVERYONE.includes(s.miss))?.miss ?? null;
+  const call = stops.filter((s) => s.miss && !NOBODY.includes(s.miss));
+  const told = stops.filter((s) => s.heard);
+  const nobody = stops.filter((s) => s.miss && NOBODY.includes(s.miss));
+  const when = (s: RainDayStop) => (s.starts_at ? formatTime(s.starts_at, tz) : t("Anytime"));
+  const way = (s: RainDayStop) => (s.heard?.length === 2 ? t("Email and text") : s.heard?.[0] === "text" ? t("Text") : t("Email"));
+  const row = (s: RainDayStop, aside: ReactNode, why: boolean) => (
+    <InboxRow
+      key={s.id}
+      avatar={false}
+      title={s.client ?? visitTitleText(s.title)}
+      subject={[when(s), s.client ? visitTitleText(s.title) : null].filter(Boolean).join(" · ")}
+      meta={[s.address]}
+      aside={aside}
+    >
+      {why && s.miss && <span className="rain-why">{t(RAIN_DAY_WHY[s.miss])}</span>}
+      {s.note && <span className="rain-note"><Icon name="note" size={13} />{s.note}</span>}
+    </InboxRow>
+  );
+  const callLink = (s: RainDayStop) =>
+    s.phone ? (
+      // On a phone, only the button (the number takes the row's width there); tapping it calls.
+      <a className="btn btn-ghost btn-sm rain-call" href={`tel:${s.phone}`} aria-label={t("Call {name} at {phone}", { name: s.client ?? visitTitleText(s.title), phone: s.phone })}>
+        <Icon name="phone" size={14} /><span className="rain-call-number">{s.phone}</span>
+      </a>
+    ) : null;
+
+  return (
+    <div className="rain-calls" aria-live="polite">
+      {everyone === "notices_off" && (
+        <p className="rain-lead">
+          {t("Clients aren't told when a visit moves, so each one below needs a call.")}
+          {office && <> <Link to="/settings?tab=client-notifications">{t("Turn on the “Visit moved” message")}</Link></>}
+        </p>
+      )}
+      {everyone === "cant_send" && (
+        <p className="rain-lead">
+          {t("The “Visit moved” message is on, but there's no way to send it yet, so each one below needs a call.")}
+          {office && <> <Link to="/settings?tab=client-notifications">{t("Open Client notifications")}</Link></>}
+        </p>
+      )}
+      {everyone === "past" && <p className="rain-lead">{t("Clients aren't told about visits moved to a day that's gone.")}</p>}
+      <InboxList label={t("Visits that move")} stale={stale} className="rain-list">
+        {call.length > 0 && (
+          <InboxGroup label={t("Call first")} count={call.length} tone="warning" icon="phone">
+            {call.map((s) => row(s, callLink(s), !everyone))}
+          </InboxGroup>
+        )}
+        {told.length > 0 && (
+          <InboxGroup label={t("Told by the “Visit moved” message")} count={told.length} icon="send" end={t("About ten minutes after you move them")}>
+            {told.map((s) => row(s, <span className="il-sub">{way(s)}</span>, false))}
+          </InboxGroup>
+        )}
+        {nobody.length > 0 && (
+          <InboxGroup label={t("No client to tell")} count={nobody.length}>
+            {nobody.map((s) => row(s, null, false))}
+          </InboxGroup>
+        )}
+      </InboxList>
+    </div>
   );
 }
 

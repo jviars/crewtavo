@@ -7,8 +7,9 @@
  * Coverage is good in towns and patchy in the country, and outlines follow the walls, not the eaves.
  */
 import { cutOut, polygonAreaM2, type Position } from "@crewtavo/core/geo";
+import { msg, t } from "@/lib/i18n";
 
-export const OSM_BUILDINGS_CREDIT = "Building outlines © OpenStreetMap contributors";
+export const OSM_BUILDINGS_CREDIT = msg("Building outlines © OpenStreetMap contributors");
 const SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 /** About a kilometer across: plenty for a property, and kind to a free server. */
 const MAX_SPAN_DEG = 0.012;
@@ -46,9 +47,9 @@ async function ask(query: string, waits = [35_000, 15_000]): Promise<Element[] |
 
 /** Outlines of the buildings in a box, as Polygon coordinates (outer ring first, then courtyards). */
 export async function buildingsIn([w, s, e, n]: Box): Promise<Ring[][]> {
-  if (e - w > MAX_SPAN_DEG || n - s > MAX_SPAN_DEG) throw new BuildingsError("That's too big an area to look for buildings in. Zoom in to the property.");
+  if (e - w > MAX_SPAN_DEG || n - s > MAX_SPAN_DEG) throw new BuildingsError(t("That's too big an area to look for buildings in. Zoom in to the property."));
   const elements = await ask(`[out:json][timeout:15];(way["building"](${s},${w},${n},${e});relation["building"]["type"="multipolygon"](${s},${w},${n},${e}););out geom;`);
-  if (!elements) throw new BuildingsError("OpenStreetMap's building server isn't answering right now. Try again in a minute.");
+  if (!elements) throw new BuildingsError(t("OpenStreetMap's building server isn't answering right now. Try again in a minute."));
   return toPolygons(elements);
 }
 

@@ -10,9 +10,11 @@
  */
 import { isSiteAdjustment } from "@crewtavo/core/estimates";
 import { optionBaseTotal, optionTierLabels, optionTotals, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
+import { intlLocaleOf } from "@crewtavo/core/i18n";
 import { useQuery } from "@tanstack/react-query";
 import { api, supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
+import { msg, t } from "@/lib/i18n";
 import { MAX_OPTIONS } from "../roofing/data";
 import { lowestOption, SIGNED, type RangeEstimate } from "../roofing/flow/model";
 
@@ -117,7 +119,7 @@ export interface OptionsResult {
 
 /** The sentence when adding or filling in options lowered the deposit, or null when it didn't. */
 export const depositNote = (result: Pick<OptionsResult, "deposit_amount">) =>
-  result.deposit_amount === undefined ? null : `The deposit is now ${formatMoneyCents(result.deposit_amount)}, so it's no more than the cheapest option.`;
+  result.deposit_amount === undefined ? null : t("The deposit is now {amount}, so it's no more than the cheapest option.", { amount: formatMoneyCents(result.deposit_amount) });
 
 /**
  * Offer packages on a quote (POST /quotes/:id/options). `add` puts them beside the options there
@@ -167,14 +169,18 @@ export async function saveOption(optionId: string, patch: OptionPatch) {
  */
 export function skippedText(skipped: readonly SkippedLine[]): string | null {
   if (!skipped.length) return null;
-  const list = (names: string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+  // "a, b and c" in English as it always was; Spanish joins the Spanish way ("a, b y c").
+  const list = (names: string[]) =>
+    t.locale === "en"
+      ? names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` // i18n-ignore English only: other languages use Intl.ListFormat
+      : new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(names);
   const kind = (s: SkippedLine) => (s.reason.startsWith("None on this") ? "none" : s.reason.startsWith("Its package was deleted") ? "gone" : "formula");
   const names = (k: ReturnType<typeof kind>) => [...new Set(skipped.filter((s) => kind(s) === k).map((s) => s.name))];
   const [none, gone, other] = [names("none"), names("gone"), names("formula")];
   return [
-    none.length ? `Left off, with nothing to measure on this job: ${list(none)}.` : null,
-    gone.length === 1 ? `${gone[0]}'s package was deleted, so add its lines by hand.` : gone.length ? `The packages of ${list(gone)} were deleted, so add their lines by hand.` : null,
-    other.length ? `Couldn't work out ${list(other)} from the measurements. Add ${other.length === 1 ? "it" : "them"} by hand.` : null,
+    none.length ? t("Left off, with nothing to measure on this job: {names}.", { names: list(none) }) : null,
+    gone.length ? t.plural(gone.length, { one: "{names}'s package was deleted, so add its lines by hand.", other: "The packages of {names} were deleted, so add their lines by hand." }, { names: list(gone) }) : null,
+    other.length ? t.plural(other.length, { one: "Couldn't work out {names} from the measurements. Add it by hand.", other: "Couldn't work out {names} from the measurements. Add them by hand." }, { names: list(other) }) : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -189,11 +195,11 @@ export function addedMessage(result: OptionsResult, { name, startOver, lines, ro
   const waiting = lines === 0 && !result.skipped.length;
   const and = (text: string | null) => [text, depositNote(result)].filter(Boolean).join(" ") || null;
   if (result.options.length) {
-    return { title: `${result.options.length} options on the estimate`, description: and(waiting && roofing ? "Their lines fill in once the roof is measured." : skippedText(result.skipped)) };
+    return { title: t.plural(result.options.length, { one: "{count} option on the estimate", other: "{count} options on the estimate" }), description: and(waiting && roofing ? t("Their lines fill in once the roof is measured.") : skippedText(result.skipped)) };
   }
   return {
-    title: startOver ? `Estimate started over from ${name}` : `${name} is on the estimate`,
-    description: and(waiting ? (roofing ? "Its lines fill in once the roof is measured." : "That package has nothing in it yet.") : skippedText(result.skipped)),
+    title: startOver ? t("Estimate started over from {name}", { name }) : t("{name} is on the estimate", { name }),
+    description: and(waiting ? (roofing ? t("Its lines fill in once the roof is measured.") : t("That package has nothing in it yet.")) : skippedText(result.skipped)),
   };
 }
 
@@ -219,6 +225,8 @@ export interface OptionsQuote {
 /** A line on the estimate as the options bar has it: what it costs, and what it is. */
 export interface OptionsLine extends OptionLine {
   id: string;
+  /** System lines only (site_adjustment); null for ordinary lines. */
+  kind: string | null;
   name: string;
   service_id: string | null;
   formula: string | null;
@@ -231,7 +239,7 @@ export const optionsOpen = (status: string) => ["draft", "sent", "changes_reques
  * When the office marks a quote approved but the client signed it meanwhile (Client Hub or iPad):
  * the write goes on only while the quote is still open, so their signature keeps its own approval.
  */
-export const ALREADY_ANSWERED = "The client has already answered this quote.";
+export const ALREADY_ANSWERED = msg("The client has already answered this quote.");
 
 /**
  * What to ask before `name` is shown first (in the office) or marked as their choice (on the iPad),
@@ -240,13 +248,15 @@ export const ALREADY_ANSWERED = "The client has already answered this quote.";
  */
 export function showAsk(mode: "office" | "visit", quote: Pick<OptionsQuote, "status" | "priced_on_site_at">, name: string): { title: string; body: string; confirmLabel: string } | null {
   const priced = Boolean(quote.priced_on_site_at);
-  if (mode === "visit") return priced ? { title: "Change the option?", body: "Changing the option clears the price you set.", confirmLabel: "Change it" } : null;
+  if (mode === "visit") return priced ? { title: t("Change the option?"), body: t("Changing the option clears the price you set."), confirmLabel: t("Change it") } : null;
   const sent = quote.status !== "draft";
   if (!sent && !priced) return null;
-  const body = sent
-    ? `They already have this estimate. Their link will open on ${name}, and any add-ons they picked${priced ? " and the price set on site" : ""} are cleared.`
-    : "Changing the option clears the price set on site.";
-  return { title: `Show ${name} first?`, body, confirmLabel: "Show it first" };
+  const body = !sent
+    ? t("Changing the option clears the price set on site.")
+    : priced
+      ? t("They already have this estimate. Their link will open on {name}, and any add-ons they picked and the price set on site are cleared.", { name })
+      : t("They already have this estimate. Their link will open on {name}, and any add-ons they picked are cleared.", { name });
+  return { title: t("Show {name} first?", { name }), body, confirmLabel: t("Show it first") };
 }
 
 /**
@@ -256,10 +266,10 @@ export function showAsk(mode: "office" | "visit", quote: Pick<OptionsQuote, "sta
  * (quotes.option_id doesn't say who set it), so it isn't called their choice until it's signed.
  */
 export function shownWords(mode: "office" | "visit", signed: boolean): { chip: string; note: string } {
-  if (signed) return { chip: "Chosen", note: "Signed estimates keep their option." };
+  if (signed) return { chip: t("Chosen", { context: "option" }), note: t("Signed estimates keep their option.") };
   return mode === "visit"
-    ? { chip: "Pricing this one", note: "The price you set and the signing are for this one. If they want another, tap it, then “They chose this one”." }
-    : { chip: "Shown first", note: "The customer sees this one first." };
+    ? { chip: t("Pricing this one"), note: t("The price you set and the signing are for this one. If they want another, tap it, then “They chose this one”.") }
+    : { chip: t("Shown first"), note: t("The customer sees this one first.") };
 }
 
 /**
@@ -314,11 +324,17 @@ export function optionsPlan(options: ReadonlyArray<{ id: string; sort: number; p
  */
 export function addAction(plan: Pick<ReturnType<typeof optionsPlan>, "empty" | "taken">, picked: readonly string[], startOver: boolean, nameOf: (id: string) => string): { label: string; ready: boolean } {
   if (startOver) {
-    return { ready: picked.length > 0, label: picked.length === 1 ? `Start over as ${nameOf(picked[0]!)}` : picked.length ? `Start over with ${picked.length} options` : "Start over" };
+    const label =
+      picked.length === 1
+        ? t("Start over as {name}", { name: nameOf(picked[0]!) })
+        : picked.length
+          ? t.plural(picked.length, { one: "Start over with {count} option", other: "Start over with {count} options" })
+          : t("Start over");
+    return { ready: picked.length > 0, label };
   }
-  if (plan.empty && picked.length === 1) return { ready: true, label: `Use ${nameOf(picked[0]!)}` };
+  if (plan.empty && picked.length === 1) return { ready: true, label: t("Use {name}", { name: nameOf(picked[0]!) }) };
   const total = plan.taken + picked.length;
-  return picked.length && total >= 2 ? { ready: true, label: `Offer ${total} options` } : { ready: false, label: "Offer options" };
+  return picked.length && total >= 2 ? { ready: true, label: t.plural(total, { one: "Offer {count} option", other: "Offer {count} options" }) } : { ready: false, label: t("Offer options") };
 }
 
 type PackageServices = { roof_service_id: string | null; items: ReadonlyArray<{ service_id: string; kind: string }> };
@@ -330,7 +346,7 @@ type PackageServices = { roof_service_id: string | null; items: ReadonlyArray<{ 
  * have it twice. With no package to tell by (`current` null: priced by hand, or its package deleted)
  * every line stays with option 1. A price set on site always goes with option 1.
  */
-export function sharedAtFirst(lines: readonly Pick<OptionsLine, "id" | "name" | "service_id" | "formula">[], current: PackageServices | null, offered: readonly PackageServices[]): string[] {
+export function sharedAtFirst(lines: readonly Pick<OptionsLine, "id" | "kind" | "name" | "service_id" | "formula">[], current: PackageServices | null, offered: readonly PackageServices[]): string[] {
   if (!current) return [];
   const fromPackages = new Set([current, ...offered].flatMap((p) => [p.roof_service_id, ...p.items.filter((i) => i.kind === "included").map((i) => i.service_id)]));
   return lines.filter((l) => !isSiteAdjustment(l) && !(l.service_id && fromPackages.has(l.service_id))).map((l) => l.id);

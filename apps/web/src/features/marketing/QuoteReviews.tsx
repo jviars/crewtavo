@@ -16,6 +16,7 @@ import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import styles from "./Presence.module.css";
 import { loadSettings } from "@/lib/companySettings";
+import { t } from "@/lib/i18n";
 
 type Picked = QuoteReviewRow & { id: string };
 
@@ -69,10 +70,10 @@ export function quotePickItem(reviewId: string, state: QuoteReviewState | undefi
   const full = !on && ids.length >= QUOTE_REVIEWS;
   // No icon: the tick box sits where an icon would, so its words line up with the items above (Menus.dc.html).
   return {
-    label: "Show on quotes",
+    label: t("Show on quotes"),
     checkbox: true,
     checked: on,
-    description: full ? `${QUOTE_REVIEWS} picked already. Take one off first.` : undefined,
+    description: full ? t("{count} picked already. Take one off first.", { count: QUOTE_REVIEWS }) : undefined,
     hidden: !state,
     disabled: full,
     onSelect: () => save(on ? ids.filter((id) => id !== reviewId) : [...ids, reviewId]),
@@ -88,36 +89,36 @@ export function QuoteReviewsCard({ hasReviews }: { hasReviews: boolean }) {
   const ids = picked.map((r) => r.id);
   const set = (next: Partial<{ show: boolean; pdf: boolean; ids: string[] }>) => save.mutate({ show: s.show, pdf: s.pdf, ids, ...next });
   return (
-    <Section title="Reviews on quotes" count={picked.length ? `${picked.length} of ${QUOTE_REVIEWS}` : undefined}>
+    <Section title={t("Reviews on quotes")} count={picked.length ? t("{picked} of {max}", { picked: picked.length, max: QUOTE_REVIEWS }) : undefined}>
       <div className={styles.copy}>
         <div className={styles.switches}>
           <label className={styles.switchLine}>
-            <span>Show reviews on quotes</span>
+            <span>{t("Show reviews on quotes")}</span>
             <input type="checkbox" role="switch" className="switch" checked={s.show} disabled={save.isPending} onChange={(e) => set({ show: e.target.checked, pdf: e.target.checked && s.pdf })} />
           </label>
           {s.show && (
             <label className={styles.switchLine}>
-              <span>On the quote's PDF too</span>
+              <span>{t("On the quote's PDF too")}</span>
               <input type="checkbox" role="switch" className="switch" checked={s.pdf} disabled={save.isPending} onChange={(e) => set({ pdf: e.target.checked })} />
             </label>
           )}
         </div>
         <p className={styles.note}>
-          Clients see your Google rating and up to three reviews on the quote as they are on Google: the reviewer's name and their words, with a link to Google to read the rest of a long one. {hasReviews ? "" : "Nothing shows until Google reviews come in."}
+          {hasReviews ? t("Clients see your Google rating and up to three reviews on the quote as they are on Google: the reviewer's name and their words, with a link to Google to read the rest of a long one.") : t("Clients see your Google rating and up to three reviews on the quote as they are on Google: the reviewer's name and their words, with a link to Google to read the rest of a long one. Nothing shows until Google reviews come in.")}
         </p>
         {picked.length ? (
-          <RelatedList label="Picked for quotes">
+          <RelatedList label={t("Picked for quotes")}>
             {picked.map((r) => (
               <RelatedRow
                 key={r.id}
                 title={reviewerDisplayName(r)}
-                sub={[<span className={styles.starsOn} role="img" aria-label={`${r.rating ?? 0} stars`}>{"★".repeat(r.rating ?? 0)}</span>, formatDate(r.posted_at)]}
-                actions={<Button size="sm" variant="ghost" aria-label={`Stop showing ${reviewerDisplayName(r)}'s review on quotes`} onClick={() => set({ ids: ids.filter((id) => id !== r.id) })}>Take off</Button>}
+                sub={[<span className={styles.starsOn} role="img" aria-label={t.plural(r.rating ?? 0, { one: "{count} star", other: "{count} stars" }, { count: r.rating ?? 0 })}>{"★".repeat(r.rating ?? 0)}</span>, formatDate(r.posted_at)]}
+                actions={<Button size="sm" variant="ghost" aria-label={t("Stop showing {name}'s review on quotes", { name: reviewerDisplayName(r) })} onClick={() => set({ ids: ids.filter((id) => id !== r.id) })}>{t("Take off")}</Button>}
               />
             ))}
           </RelatedList>
         ) : (
-          <p className={styles.note}>None picked, so quotes show your most recent reviews with 5 stars and words. Pick your own with Show on quotes in a review's menu.</p>
+          <p className={styles.note}>{t("None picked, so quotes show your most recent reviews with 5 stars and words. Pick your own with Show on quotes in a review's menu.")}</p>
         )}
         <FormError error={save.error} />
       </div>

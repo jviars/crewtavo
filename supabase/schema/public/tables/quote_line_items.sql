@@ -25,7 +25,9 @@ CREATE TABLE public.quote_line_items (
     formula_target text DEFAULT 'quantity'::text NOT NULL,
     list_price numeric(12,2),
     member_priced boolean DEFAULT false NOT NULL,
+    kind text,
     CONSTRAINT quote_line_items_formula_target_check CHECK ((formula_target = ANY (ARRAY['quantity'::text, 'unit_price'::text]))),
+    CONSTRAINT quote_line_items_kind_check CHECK (((kind IS NULL) OR (kind = 'site_adjustment'::text))),
     CONSTRAINT quote_line_items_list_price_check CHECK (((list_price IS NULL) OR (list_price >= (0)::numeric))),
     CONSTRAINT quote_line_items_material_cost_check CHECK ((material_cost >= (0)::numeric)),
     CONSTRAINT quote_line_items_materials_check CHECK (((materials IS NULL) OR (jsonb_typeof(materials) = 'object'::text))),
@@ -46,6 +48,8 @@ COMMENT ON COLUMN public.quote_line_items.unit_labor_cost IS 'The labor in unit_
 COMMENT ON COLUMN public.quote_line_items.formula_target IS 'Which field the line''s formula fills, as its price-list item said when the line was made (or last had its item or formula changed).';
 
 COMMENT ON COLUMN public.quote_line_items.member_priced IS 'Put on at a client''s member price (private.member_price_line); list_price is the regular price.';
+
+COMMENT ON COLUMN public.quote_line_items.kind IS 'site_adjustment: the line a price set on site put here. Null for ordinary lines; the printed name can change without changing what the line is.';
 
 ALTER TABLE ONLY public.quote_line_items
     ADD CONSTRAINT quote_line_items_pkey PRIMARY KEY (id);
@@ -68,6 +72,8 @@ CREATE TRIGGER every_job_item_left_off AFTER DELETE ON public.quote_line_items F
 CREATE CONSTRAINT TRIGGER every_job_items AFTER INSERT ON public.quote_line_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION private.every_job_items_quote();
 
 CREATE TRIGGER formula_target BEFORE INSERT OR UPDATE OF service_id, formula ON public.quote_line_items FOR EACH ROW EXECUTE FUNCTION private.line_formula_target();
+
+CREATE TRIGGER line_kind BEFORE INSERT ON public.quote_line_items FOR EACH ROW EXECUTE FUNCTION private.quote_line_kind();
 
 CREATE TRIGGER lines_guard BEFORE INSERT OR DELETE OR UPDATE ON public.quote_line_items FOR EACH ROW EXECUTE FUNCTION private.quote_lines_guard();
 

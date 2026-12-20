@@ -12,9 +12,11 @@ import { Face } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
+import { t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
 import { useNoteActions, useQuoteNotes, type NoteAuthor, type QuotePhoto } from "./data";
+import { generatedRoofingNoteText } from "../flow/leftOut";
 import { whenText } from "./rows";
 import styles from "./estimate.module.css";
 
@@ -37,7 +39,7 @@ function keepDraft(quoteId: string, text: string) {
   }
 }
 
-export function NotesThread({ quoteId, composer, title = "Notes", hint = "Only your team sees notes", placeholder, bare }: {
+export function NotesThread({ quoteId, composer, title = t("Notes"), hint = t("Only your team sees notes"), placeholder, bare }: {
   quoteId: string;
   /** "site" on the iPad (bigger, the note box first, the camera opens), "office" at a desk. */
   composer: "office" | "site";
@@ -83,7 +85,7 @@ export function NotesThread({ quoteId, composer, title = "Notes", hint = "Only y
         className="textarea"
         rows={site ? 4 : 3}
         maxLength={4000}
-        placeholder={placeholder ?? (site ? "What you found: soft decking, a second layer, where the dumpster goes…" : "Anything they should know: the gate code, the dog, what the homeowner mentioned…")}
+        placeholder={placeholder ?? (site ? t("What you found: soft decking, a second layer, where the dumpster goes…") : t("Anything they should know: the gate code, the dog, what the homeowner mentioned…"))}
         value={text}
         onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
@@ -93,10 +95,10 @@ export function NotesThread({ quoteId, composer, title = "Notes", hint = "Only y
       <div className={styles.composerActions}>
         <label className="btn" aria-busy={uploading > 0 || undefined}>
           {uploading > 0 ? <span className="spinner" style={{ width: 16, height: 16 }} aria-hidden="true" /> : <Icon name="camera" size={site ? 20 : 16} />}
-          {uploading > 0 ? "Uploading…" : site ? "Take a photo" : "Add photos"}
+          {uploading > 0 ? t("Uploading…") : site ? t("Take a photo") : t("Add photos")}
           <input type="file" className="sr-only" accept="image/*" capture={site ? "environment" : undefined} multiple onChange={onPhotos} />
         </label>
-        <Button type="submit" loading={addNote.isPending} done={added} doneLabel="Added" disabled={!text.trim()}>Add note</Button>
+        <Button type="submit" loading={addNote.isPending} done={added} doneLabel={t("Added")} disabled={!text.trim()}>{t("Add note")}</Button>
       </div>
     </form>
   );
@@ -114,14 +116,14 @@ export function NotesThread({ quoteId, composer, title = "Notes", hint = "Only y
         </ul>
       )}
       {notes.error && <ErrorState compact error={notes.error} onRetry={() => notes.refetch()} />}
-      {data && !data.thread.length && !uploading && <EmptyState inline title="No notes yet" />}
+      {data && !data.thread.length && !uploading && <EmptyState inline title={t("No notes yet")} />}
       {data && (data.thread.length > 0 || uploading > 0) && (
         <ul ref={threadRef} className={styles.thread} aria-label={title}>
           {uploading > 0 && (
             <li className={styles.item}>
               <span className={`avatar ${styles.face}`} style={{ background: session.profile.color || "var(--text-3)" }}><Face name={session.profile.full_name || session.profile.email} photo={session.profile.avatar_url} /></span>
               <span className={styles.itemBody}>
-                <span className={styles.itemMeta}><strong>You</strong> · uploading {uploading === 1 ? "a photo" : `${uploading} photos`}</span>
+                <span className={styles.itemMeta}><strong>{t("You")}</strong> · {t.plural(uploading, { one: "uploading a photo", other: "uploading {count} photos" })}</span>
                 <span className={styles.photos}>{Array.from({ length: uploading }, (_, i) => <span key={i} className={`${styles.photo} ${styles.uploading}`}><span className="spinner" style={{ width: 18, height: 18 }} aria-hidden="true" /></span>)}</span>
               </span>
             </li>
@@ -133,20 +135,20 @@ export function NotesThread({ quoteId, composer, title = "Notes", hint = "Only y
                 <Avatar author={author} />
                 <span className={styles.itemBody}>
                   <span className={styles.itemMeta}>
-                    <strong>{item.author_id === session.userId ? "You" : author?.name ?? (item.author_id ? "Someone on your team" : "Crewtavo")}</strong>
+                    <strong>{item.author_id === session.userId ? t("You") : author?.name ?? (item.author_id ? t("Someone on your team") : "Crewtavo")}</strong>
                     <span>· {capitalize(whenText(item.at, session.company.timezone))}</span>
                     {item.note && canDelete(item.note.author_id) && (
                       <button
                         type="button"
                         className={styles.itemDelete}
-                        aria-label="Delete this note"
+                        aria-label={t("Delete this note")}
                         onClick={() => deleteNote(item.note!)}
                       >
                         <Icon name="trash" size={site ? 16 : 14} />
                       </button>
                     )}
                   </span>
-                  {item.note && <p className={styles.itemText}>{item.note.body}</p>}
+                  {item.note && <p className={styles.itemText}>{generatedRoofingNoteText(item.note.body)}</p>}
                   {item.photos.length > 0 && (
                     <span className={styles.photos}>
                       {item.photos.map((p, i) => (
@@ -188,24 +190,24 @@ function Avatar({ author }: { author: NoteAuthor | undefined }) {
 function Photo({ photo, n, canDelete, onDelete }: { photo: QuotePhoto; n: number; canDelete: boolean; onDelete: () => void }) {
   const session = useSession();
   const queryClient = useQueryClient();
-  const label = photo.caption || `Photo ${n}`;
+  const label = photo.caption || t("Photo {n}", { n });
   return (
     <span className={styles.photo}>
       {/* Drawn on: shown with the drawing, the photo as taken a tap away. */}
       {photo.marked_path && <OriginalLink url={photo.originalUrl} label={label} />}
       {canDrawOn(session, photo) && <DrawOnPhoto photo={photo} label={label} onSaved={() => void queryClient.invalidateQueries({ queryKey: ["quote-notes"] })} />}
       {photo.url ? (
-        <a href={photo.url} target="_blank" rel="noreferrer" aria-label={`Open ${label}`}>
+        <a href={photo.url} target="_blank" rel="noreferrer" aria-label={t("Open {label}", { label })}>
           <img src={photo.url} alt={label} loading="lazy" />
         </a>
       ) : (
-        <span className={styles.photoMissing} title="This photo couldn't be loaded"><Icon name="image" size={20} label="Photo unavailable" /></span>
+        <span className={styles.photoMissing} title={t("This photo couldn't be loaded")}><Icon name="image" size={20} label={t("Photo unavailable")} /></span>
       )}
       {canDelete && (
         <button
           type="button"
           className={styles.photoX}
-          aria-label={`Remove ${label}`}
+          aria-label={t("Remove {label}", { label })}
           onClick={onDelete}
         >
           <Icon name="x" size={12} bold />

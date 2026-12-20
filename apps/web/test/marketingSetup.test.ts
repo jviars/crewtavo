@@ -55,7 +55,7 @@ describe("folded setup", () => {
     // Referrals' offer heads the side, and comes first on a phone.
     const referrals = source("../src/features/marketing/Referrals.tsx");
     expect(referrals).toContain("sideFirst");
-    expect(referrals).toContain('{ready ? (canSave ? "Change the offer and email" : "See the offer and email") : "Set up the offer"}');
+    expect(referrals).toContain('{ready ? (canSave ? t("Change the offer and email") : t("See the offer and email")) : t("Set up the offer")}');
     expect(referrals).toContain("Set up the offer first.");
     // An example never reads as a value that's already set.
     expect(referrals).toContain('placeholder={percent ? "e.g. 10" : "e.g. 50"}');
@@ -99,7 +99,7 @@ describe("logos for networks and lead sources", () => {
     expect(mark("Website form · Google")).toBe(googleLogo);
     // Posts to "google" go on the Business Profile: Social passes its name, so its storefront shows.
     expect(mark("Google Business Profile")).toBe(googleBusinessLogo);
-    expect(source("../src/features/marketing/Social.tsx")).toContain('network === "google" ? "Google Business Profile" : network');
+    expect(source("../src/features/marketing/Social.tsx")).toContain('network === "google" ? t("Google Business Profile") : network');
     expect(mark("instagram.com")).toBe(instagramLogo);
     expect(mark("Nextdoor")).toBe(nextdoorLogo);
     expect(mark("YouTube")).toBe(youtubeLogo);

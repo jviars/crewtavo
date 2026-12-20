@@ -88,11 +88,22 @@ checkouts use, and don't take another checkout's ports.
 - **Server data goes through React Query.** Read with `supabase()` and `unwrap(...)`, or `api.get/post`
   for the API (`src/lib/api.ts`). Errors and toasts are handled once in `src/lib/queryClient.ts`.
   Query keys are also how data is kept offline (`src/lib/offline.ts`): renaming a key drops it there.
-- **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader. Keep big
+- **Pages load when opened:** add a screen to `src/routes.tsx` with its lazy loader, written
+  `spanishLoad("key", () => import("…"))` so its area's Spanish downloads with it (`src/lib/spanish.ts`;
+  the build reads which lines each area shows from the code, `scripts/spanishParts.mjs`). Keep big
   libraries (maps, PDF, editors, ONNX) behind a dynamic `import()` where they're used.
 - **Words go through `t()`** (or `msg()` for a constant at module level) so they can be translated.
-  The screens a crew uses must have no English outside `t()`: `scripts/i18n.mjs` lists them, and
+  `COVERED` (`scripts/i18n.mjs`) is the whole web app: no English outside `t()` anywhere in it, and
   `node scripts/i18n.mjs missing` finds lines without their Spanish.
+- **Anything people read gets its Spanish in the same commit.** A new or changed line in `t()`, a
+  `msg()`, an email, a text, a notification (`es/notices.ts`), an error message (`es/errors.ts`) or
+  a line the database writes on a client's document (`es/lines.ts`) has its Spanish written with it:
+  usted toward clients, tú toward the team, the words in `es/GLOSSARY.md`. A line that must stay
+  English (another company's own button name, text a model is told, a GitHub issue) says why with
+  `i18n-ignore`. English stays exactly as it was: translating never changes the English,
+  and an English test expectation is never edited to make Spanish fit. Spanish is in beta:
+  `languageChoice()` in `packages/core/src/i18n` is on since 2026-12-19, by the owner's decision,
+  and turning it off again is theirs too. Tests written for the choice off turn it off themselves.
 - **Use the kit** in `src/components/ui` and the colour and spacing tokens (`var(--…)`) rather than new
   one-off buttons, dialogs or colours.
 - **Company settings** are saved with the `merge_company_settings` database function, never by

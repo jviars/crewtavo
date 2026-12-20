@@ -20,6 +20,7 @@ import { HttpError, must } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
 import { timeRates } from "./payRates";
 import { companyTimeZone, companyZone } from "./schedule";
+import { msg } from "@crewtavo/core/i18n";
 
 export interface PayScope {
   db: Db;
@@ -34,11 +35,11 @@ export const PAY_METHODS = ["direct_deposit", "check", "cash", "payroll_service"
 
 function mayPay(s: PayScope) {
   if (!(OFFICE as readonly string[]).includes(s.role) || !s.permissions.includes("job_costs")) {
-    throw new HttpError(403, "Pay is for the office, with Job costs and profit. Ask an owner or admin.");
+    throw new HttpError(403, msg("Pay is for the office, with Job costs and profit. Ask an owner or admin."));
   }
 }
 
-export const OWN_PAY = "Ask an owner to mark your own pay paid, or take the mark back.";
+export const OWN_PAY = msg("Ask an owner to mark your own pay paid, or take the mark back.");
 
 /**
  * Someone's own pay in a period is an owner's to mark paid or take back, as their pay rate is (the
@@ -120,7 +121,7 @@ async function subSignIns(s: PayScope): Promise<Set<string>> {
 }
 
 /** Subs are paid by the job, under Subs: their hours aren't payroll. */
-export const SUBS_NOT_PAYROLL = "Subs are paid by the job, under Subs, not with a pay period. Their hours on Timesheets are only for your records.";
+export const SUBS_NOT_PAYROLL = msg("Subs are paid by the job, under Subs, not with a pay period. Their hours on Timesheets are only for your records.");
 
 interface PeriodLine { user_id: string; hours: number; overtime_hours: number; break_hours: number; amount: number; paid_amount: number | null; piece_amount: number; commission_amount: number; mileage_distance: number; mileage_amount: number; method: string | null; reference: string | null; paid_at: string | null }
 
@@ -277,7 +278,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
   // A paid line is the record of a payment: marking again never writes over it.
   const people = named.filter((p) => !p.paid);
   if (!people.length) {
-    throw new HttpError(400, named.length ? "They're already marked paid for that period. Take back the paid mark first to change it." : "Nobody has approved hours, piece pay, commission or mileage left to pay in that period.");
+    throw new HttpError(400, named.length ? msg("They're already marked paid for that period. Take back the paid mark first to change it.") : msg("Nobody has approved hours, piece pay, commission or mileage left to pay in that period."));
   }
   const waiting = people.filter((p) => p.unapproved_hours > 0 || p.running);
   if (waiting.length) {
@@ -329,7 +330,7 @@ export async function markPaid(s: PayScope, body: { from: string; to: string; us
 export async function unmarkPaid(s: PayScope, body: { from: string; to: string; user_ids?: readonly string[] }) {
   mayPay(s);
   const notMine = ownPayOut(s, body.user_ids);
-  const period = must(await s.db.from("pay_periods").select("id").eq("company_id", s.companyId).eq("starts_on", body.from).eq("ends_on", body.to).maybeSingle(), "No pay period with those dates has been marked paid.");
+  const period = must(await s.db.from("pay_periods").select("id").eq("company_id", s.companyId).eq("starts_on", body.from).eq("ends_on", body.to).maybeSingle(), msg("No pay period with those dates has been marked paid."));
   let query = s.db.from("pay_period_lines").update({ paid_at: null, paid_by: null, paid_amount: null, method: null, reference: null, mileage_distance: 0, mileage_rate: null, mileage_amount: 0 }).eq("period_id", period.id);
   if (body.user_ids) query = query.in("user_id", [...body.user_ids]);
   else if (notMine) query = query.neq("user_id", s.userId);

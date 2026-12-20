@@ -7,6 +7,7 @@
  * reading the team has done, reviews coming due, and searches that found nothing. On a phone it's
  * one column of grouped lists: to read and training first, then pinned, categories and what changed.
  */
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -199,7 +200,7 @@ export function KbLanding({ editor, lookOf, nameOf, badge, menu, onArrange, cate
   const trainingRead = myTraining.filter(isRead).length;
   const left = myTraining.filter((p) => !isRead(p));
   const trainingPart = jobGuide && (
-    <Part title={t("Your training")} count={session.roleName} countIsWords>
+    <Part title={t("Your training")} count={starterWords(session.roleName, t)} countIsWords>
       <div className={s.train}>
         <div className={s.trainFigure}><b>{t("{done} of {count}", { done: trainingRead, count: myTraining.length })}</b><span>{t.plural(myTraining.length, { one: "guide read", other: "guides read" })}</span></div>
         {myTraining.length <= 16 ? (

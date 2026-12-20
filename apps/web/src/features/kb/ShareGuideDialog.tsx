@@ -20,6 +20,7 @@ import { api } from "@/lib/api";
 import { ApiError } from "@/lib/errors";
 import { copyText } from "@/lib/clipboard";
 import { timeAgo } from "@/lib/format";
+import { msg, t, T } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import s from "./kbWrite.module.css";
@@ -39,13 +40,13 @@ export interface GuideShare {
 interface Added extends GuideShare { added: string[]; emailed: string[]; not_emailed: string[]; problem: string | null }
 
 const WHO: Record<GuideShareAccess, string> = {
-  restricted: "Only people with access can open the link. Someone you add types their email address and gets a code there.",
-  anyone: "Anyone who has the link can read this guide, with no code or sign-in. Keep prices and anything private out of it.",
+  restricted: msg("Only people with access can open the link. Someone you add types their email address and gets a code there."),
+  anyone: msg("Anyone who has the link can read this guide, with no code or sign-in. Keep prices and anything private out of it."),
 };
 /** Each choice in the General access menu, in a line. */
 const CHOICE: Record<GuideShareAccess, string> = {
-  restricted: "Only people you add. They get a code by email.",
-  anyone: "No code or sign-in needed.",
+  restricted: msg("Only people you add. They get a code by email."),
+  anyone: msg("No code or sign-in needed."),
 };
 
 export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; title: string; onClose: () => void }) {
@@ -65,16 +66,16 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
   const setAccess = useMutation({
     mutationFn: (access: GuideShareAccess) => api.patch<GuideShare>(`/guides/${pageId}/share`, { access }),
     onSuccess: keep,
-    meta: { success: (state: GuideShare) => (state.access === "anyone" ? "Anyone with the link can open it now" : "Only people with access can open it now") },
+    meta: { success: (state: GuideShare) => (state.access === "anyone" ? t("Anyone with the link can open it now") : t("Only people with access can open it now")) },
   });
   const add = useMutation({
     meta: { inline: true },
     mutationFn: async (text: string) => {
       const { emails, bad } = readAddresses(text);
       // Said here before anything is sent: expected, so not reported as a fault.
-      if (bad.length) throw new ApiError(`${bad[0]} isn't an email address.`, 400);
-      if (!emails.length) throw new ApiError("Type an email address, like dana@example.com.", 400);
-      if (emails.length > MAX_SHARE_ADD) throw new ApiError(`Add up to ${MAX_SHARE_ADD} people at a time.`, 400);
+      if (bad.length) throw new ApiError(t("{address} isn't an email address.", { address: bad[0] }), 400);
+      if (!emails.length) throw new ApiError(t("Type an email address, like dana@example.com."), 400);
+      if (emails.length > MAX_SHARE_ADD) throw new ApiError(t("Add up to {count} people at a time.", { count: MAX_SHARE_ADD }), 400);
       return { result: await api.post<Added>(`/guides/${pageId}/share/people`, { emails }), count: emails.length };
     },
     onSuccess: ({ result, count }) => {
@@ -89,16 +90,16 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
     mutationFn: (person: SharedPerson) => api.delete<GuideShare>(`/guides/${pageId}/share/people/${person.id}`),
     onSuccess: keep,
     // With a link for anyone, taking someone off the list doesn't shut them out, so it doesn't say so.
-    meta: { success: (state: GuideShare, person: SharedPerson) => (state.access === "anyone" ? `${person.email} taken off the list` : `${person.email} can't open it any more`) },
+    meta: { success: (state: GuideShare, person: SharedPerson) => (state.access === "anyone" ? t("{email} taken off the list", { email: person.email }) : t("{email} can't open it any more", { email: person.email })) },
   });
   const emailAgain = useMutation({
     mutationFn: (person: SharedPerson) => api.post<{ emailed: string }>(`/guides/${pageId}/share/people/${person.id}/email`),
-    meta: { success: (res: { emailed: string }) => `Link emailed to ${res.emailed}` },
+    meta: { success: (res: { emailed: string }) => t("Link emailed to {email}", { email: res.emailed }) },
   });
   const newLink = useMutation({
     mutationFn: () => api.post<GuideShare>(`/guides/${pageId}/share/link`),
     onSuccess: keep,
-    meta: { success: "New link made. The old one doesn't work any more." },
+    meta: { success: t("New link made. The old one doesn't work any more.") },
   });
   const added = useJustDone(add);
 
@@ -111,50 +112,55 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
   const addError = add.error instanceof Error ? add.error.message : null;
 
   return (
-    <Dialog open onClose={onClose} title={`Share “${title}”`} description="A link lets people outside your team read this guide: a new hire, a subcontractor, a client.">
+    <Dialog open onClose={onClose} title={t("Share “{title}”", { title })} description={t("A link lets people outside your team read this guide: a new hire, a subcontractor, a client.")}>
       {share.error ? (
         <div className="dialog-body"><ErrorState compact error={share.error} onRetry={() => share.refetch()} /></div>
       ) : !d ? (
-        <div className="dialog-body" aria-busy="true" aria-label="Loading"><Skeleton height={36} radius={8} /><Skeleton height={50} radius={8} /><Skeleton height={50} radius={8} /></div>
+        <div className="dialog-body" aria-busy="true" aria-label={t("Loading")}><Skeleton height={36} radius={8} /><Skeleton height={50} radius={8} /><Skeleton height={50} radius={8} /></div>
       ) : (
         <div className={cx("dialog-body", s.shareBody)}>
           {!d.published && (
             <div className="callout callout-warning" role="status">
               <Icon name="alert" size={16} />
-              <div className="grow">This guide is a draft, so its link says it isn't available. It works once the guide is published.</div>
+              <div className="grow">{t("This guide is a draft, so its link says it isn't available. It works once the guide is published.")}</div>
             </div>
           )}
 
           <form className={s.addrow} onSubmit={submit}>
             <input
               className="input" type="text" inputMode="email" autoComplete="off" spellCheck={false}
-              placeholder="Add people by email address" aria-label="Email addresses to add" disabled={full}
+              placeholder={t("Add people by email address")} aria-label={t("Email addresses to add")} disabled={full}
               aria-invalid={addError ? true : undefined} aria-describedby="share-add-note"
               value={typed} onChange={(e) => { setTyped(e.target.value); add.reset(); }}
             />
-            <Button type="submit" loading={add.isPending} done={added} doneLabel="Added" disabled={full || (!typed.trim() && !added)}>Add</Button>
+            <Button type="submit" loading={add.isPending} done={added} doneLabel={t("Added")} disabled={full || (!typed.trim() && !added)}>{t("Add")}</Button>
           </form>
           <p className={s.hintP} id="share-add-note" role={addError ? "alert" : undefined} data-tone={addError ? "danger" : undefined}>
             {addError ?? (full
-              ? `A guide is shared with up to ${MAX_SHARE_PEOPLE} people. To reach more, let anyone with the link open it.`
-              : "Several at once with commas between them. Each gets an email with the link.")}
+              ? t("A guide is shared with up to {count} people. To reach more, let anyone with the link open it.", { count: MAX_SHARE_PEOPLE })
+              : t("Several at once with commas between them. Each gets an email with the link."))}
           </p>
           {!d.email_ready && (
             <div className="callout callout-warning" role="status" style={{ marginTop: 12 }}>
               <Icon name="mail" size={16} />
               <div className="grow">
-                Email isn't set up in Crewtavo yet, so nobody can be sent the link or a code. <Link to="/settings?tab=email" className="strong">Connect your email</Link>{d.access === "anyone" ? " to email it from here." : ", or let anyone with the link open it."}
+                <T
+                  text={d.access === "anyone"
+                    ? "Email isn't set up in Crewtavo yet, so nobody can be sent the link or a code. <connect>Connect your email</connect> to email it from here."
+                    : "Email isn't set up in Crewtavo yet, so nobody can be sent the link or a code. <connect>Connect your email</connect>, or let anyone with the link open it."}
+                  connect={(inner) => <Link to="/settings?tab=email" className="strong">{inner}</Link>}
+                />
               </div>
             </div>
           )}
 
-          <h3 className={s.fl} id="share-people">People with access</h3>
+          <h3 className={s.fl} id="share-people">{t("People with access")}</h3>
           <ul className={s.plist} aria-labelledby="share-people">
             <li className={s.person}>
               <span className={cx(s.ava, s.avaSq)} aria-hidden="true"><Icon name="users" size={15} /></span>
               <span style={{ minWidth: 0 }}>
-                <span className={s.who}>Your team</span>
-                <span className={s.ps}>Reads it in Crewtavo, signed in</span>
+                <span className={s.who}>{t("Your team")}</span>
+                <span className={s.ps}>{t("Reads it in Crewtavo, signed in")}</span>
               </span>
               <span />
             </li>
@@ -163,13 +169,13 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
                 <span className={s.ava} aria-hidden="true">{p.email[0]!.toUpperCase()}</span>
                 <span style={{ minWidth: 0 }}>
                   <span className={s.who}>{p.email}</span>
-                  <span className={s.ps}>{p.last_opened_at ? `Opened it ${timeAgo(p.last_opened_at)}` : d.access === "anyone" ? `Added ${timeAgo(p.created_at)}` : "Hasn't opened it yet"}</span>
+                  <span className={s.ps}>{p.last_opened_at ? t("Opened it {when}", { when: timeAgo(p.last_opened_at) }) : d.access === "anyone" ? t("Added {when}", { when: timeAgo(p.created_at) }) : t("Hasn't opened it yet")}</span>
                 </span>
                 <span className={s.acts}>
-                  <button type="button" className={s.iconBtn} title="Email them the link again" aria-label={`Email the link to ${p.email} again`} disabled={!d.email_ready || !d.published || (emailAgain.isPending && emailAgain.variables?.id === p.id)} onClick={() => emailAgain.mutate(p)}>
+                  <button type="button" className={s.iconBtn} title={t("Email them the link again")} aria-label={t("Email the link to {email} again", { email: p.email })} disabled={!d.email_ready || !d.published || (emailAgain.isPending && emailAgain.variables?.id === p.id)} onClick={() => emailAgain.mutate(p)}>
                     <Icon name="mail" size={15} />
                   </button>
-                  <button type="button" className={s.iconBtn} title="Take them off" aria-label={`Take ${p.email} off`} disabled={remove.isPending && remove.variables?.id === p.id} onClick={() => remove.mutate(p)}>
+                  <button type="button" className={s.iconBtn} title={t("Take them off")} aria-label={t("Take {email} off", { email: p.email })} disabled={remove.isPending && remove.variables?.id === p.id} onClick={() => remove.mutate(p)}>
                     <Icon name="x" size={15} />
                   </button>
                 </span>
@@ -177,29 +183,29 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
             ))}
           </ul>
 
-          <h3 className={s.fl} id="share-who">General access</h3>
+          <h3 className={s.fl} id="share-who">{t("General access")}</h3>
           <div className={s.gax}>
             <span className={cx(s.ava, s.avaSq)} aria-hidden="true"><Icon name={d.access === "anyone" ? "globe" : "lock"} size={15} /></span>
             <div style={{ minWidth: 0 }}>
               <Menu
-                label={`General access: ${ACCESS_LABELS[d.access]}`}
-                title="General access"
+                label={t("General access: {access}", { access: t(ACCESS_LABELS[d.access]) })}
+                title={t("General access")}
                 align="start"
                 triggerClassName={s.selbtn}
-                trigger={<>{ACCESS_LABELS[d.access]}<Icon name="chevronDown" size={14} /></>}
+                trigger={<>{t(ACCESS_LABELS[d.access])}<Icon name="chevronDown" size={14} /></>}
                 items={GUIDE_SHARE_ACCESS.map((access) => ({
-                  label: ACCESS_LABELS[access],
-                  description: CHOICE[access],
+                  label: t(ACCESS_LABELS[access]),
+                  description: t(CHOICE[access]),
                   icon: access === "anyone" ? "globe" as const : "lock" as const,
                   checked: d.access === access,
                   disabled: setAccess.isPending,
                   onSelect: () => { if (d.access !== access) setAccess.mutate(access); },
                 }))}
               />
-              <div className={s.ps} role="status">{WHO[d.access]}</div>
+              <div className={s.ps} role="status">{t(WHO[d.access])}</div>
               <div className={s.urlf}>
-                <input type="text" readOnly value={d.url.replace(/^https?:\/\//, "")} aria-label="Link to this guide" onFocus={(e) => e.currentTarget.select()} />
-                <Button size="sm" icon="copy" onClick={() => copyText(d.url, "Link copied")}>Copy link</Button>
+                <input type="text" readOnly value={d.url.replace(/^https?:\/\//, "")} aria-label={t("Link to this guide")} onFocus={(e) => e.currentTarget.select()} />
+                <Button size="sm" icon="copy" onClick={() => copyText(d.url, t("Link copied"))}>{t("Copy link")}</Button>
               </div>
             </div>
           </div>
@@ -211,19 +217,19 @@ export function ShareGuideDialog({ pageId, title, onClose }: { pageId: string; t
             variant="ghost" icon="refresh" loading={newLink.isPending}
             onClick={async () => {
               const ok = await confirm({
-                title: "Get a new link for this guide?",
+                title: t("Get a new link for this guide?"),
                 body: d.people.length
-                  ? "The link people have now stops working right away. The people you've added stay on the list: email them the new link from here."
-                  : "The link you've given out stops working right away. Use this when it's gone somewhere it shouldn't.",
-                confirmLabel: "Get a new link",
+                  ? t("The link people have now stops working right away. The people you've added stay on the list: email them the new link from here.")
+                  : t("The link you've given out stops working right away. Use this when it's gone somewhere it shouldn't."),
+                confirmLabel: t("Get a new link"),
               });
               if (ok) newLink.mutate();
             }}
           >
-            Get a new link
+            {t("Get a new link")}
           </Button>
           <span className="spacer" />
-          <Button variant="primary" onClick={onClose}>Done</Button>
+          <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
         </div>
       )}
     </Dialog>

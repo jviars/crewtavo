@@ -2,10 +2,18 @@
  * The Apps directory (features/apps/AppsPage.tsx, App-Directory.dc.html): what each app's row says
  * on its right, its name where Crewtavo is already said, and what the search finds.
  */
-import { describe, expect, it } from "vitest";
-import { appState, OWN_ICONS, shortName } from "../src/features/apps/AppIcon";
+import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { appName, appState, OWN_ICONS, shortName } from "../src/features/apps/AppIcon";
 import { appMatches, featuredApp } from "../src/features/apps/AppsPage";
 import type { AppRow } from "../src/features/apps/catalog";
+
+beforeAll(() => installSpanish());
+afterEach(() => {
+  setLocale("en");
+  setLanguageChoice(false);
+});
 
 const app = (over: Partial<AppRow> = {}): AppRow => ({
   id: "stripe",
@@ -31,8 +39,25 @@ describe("an app's row in the directory", () => {
   });
 
   it("drops \" - Crewtavo\" from a built-in app's name, under Built by Crewtavo", () => {
-    expect(shortName({ name: "Team Chat - Crewtavo" })).toBe("Team Chat");
-    expect(shortName({ name: "Facebook & Instagram" })).toBe("Facebook & Instagram");
+    expect(shortName({ id: "team_chat", name: "Team Chat - Crewtavo" })).toBe("Team Chat");
+    expect(shortName({ id: "meta", name: "Facebook & Instagram" })).toBe("Facebook & Instagram");
+    expect(appName({ id: "roofing", name: "Roofing - Crewtavo" })).toBe("Roofing - Crewtavo");
+    expect(appName({ id: "stripe", name: "Stripe" })).toBe("Stripe");
+  });
+
+  it("names Crewtavo's own apps in Spanish as the menu does, and another company's product as it is", () => {
+    setLanguageChoice(true);
+    setLocale("es");
+    expect(shortName({ id: "roofing", name: "Roofing - Crewtavo" })).toBe("Techos");
+    expect(shortName({ id: "careers", name: "Careers - Crewtavo" })).toBe("Empleos");
+    expect(shortName({ id: "team_chat", name: "Team Chat - Crewtavo" })).toBe("Chat del equipo");
+    expect(shortName({ id: "drive", name: "Drive - Crewtavo" })).toBe("Drive");
+    expect(appName({ id: "inventory", name: "Inventory - Crewtavo" })).toBe("Inventario - Crewtavo");
+    expect(appName({ id: "quickbooks", name: "QuickBooks" })).toBe("QuickBooks");
+    expect(appName({ id: "ics_calendar", name: "Other calendars" })).toBe("Otros calendarios");
+    expect(appName({ id: "open_meteo", name: "Open-Meteo (commercial)" })).toBe("Open-Meteo (comercial)");
+    expect(appMatches(app({ id: "snow", name: "Snow - Crewtavo", category: "Team" }), "nieve")).toBe(true);
+    expect(appMatches(app({ id: "snow", name: "Snow - Crewtavo", category: "Team" }), "snow")).toBe(true);
   });
 
   it("gives each built-in app its own menu icon, so the ten can be told apart", () => {

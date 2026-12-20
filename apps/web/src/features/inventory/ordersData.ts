@@ -7,6 +7,7 @@ import { ORDER_STATUS_LABELS, orderTotal, type OrderStatus } from "@crewtavo/cor
 import { useQuery } from "@tanstack/react-query";
 import type { Tone } from "@/components/ui/StatusPill";
 import { supabase, unwrap } from "@/lib/api";
+import { t } from "@/lib/i18n";
 import { inventoryKey } from "./inventoryData";
 
 export interface Supplier {
@@ -51,7 +52,7 @@ export interface OrderLine {
 }
 
 export const ORDER_TONES: Record<OrderStatus, Tone> = { draft: "muted", sent: "info", partial: "pending", received: "good", cancelled: "muted" };
-export const orderStatusLabel = (status: OrderStatus) => ORDER_STATUS_LABELS[status];
+export const orderStatusLabel = (status: OrderStatus) => t(ORDER_STATUS_LABELS[status]);
 
 const ORDER_FIELDS =
   "id, number, status, supplier_id, location_id, job_id, expected_on, notes, sent_at, sent_to, received_at, created_at, supplier:suppliers(id, name, email), location:stock_locations(id, name), job:jobs(id, number, title), lines:purchase_order_lines(quantity, unit_cost)";

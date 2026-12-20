@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildSimpleRule, lastDate, occurrenceDates, parseSimpleRule, repeatText, scheduleText, VISIT_HORIZON_DAYS } from "../src/recurrence";
+import { setLanguageChoice, setLocale, translator } from "../src/i18n";
+import { installSpanish } from "../src/i18n/es";
+import { buildSimpleRule, describeRule, describeSchedule, lastDate, occurrenceDates, parseSimpleRule, repeatText, scheduleText, VISIT_HORIZON_DAYS } from "../src/recurrence";
 import { addDays } from "../src/time";
 
 // The repeat editor's rules, as the job screen builds them and reads them back.
@@ -109,5 +111,49 @@ describe("a rule in a line", () => {
     expect(repeatText("FREQ=MONTHLY;INTERVAL=6;BYDAY=2TU")).toBe("Every 6 months, second Tuesday");
     expect(repeatText("FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=1;COUNT=5")).toBe("Every 12 months, the 1st, 5 visits");
     expect(scheduleText("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10])).toBe("Every 8 weeks, Friday, April to October");
+    expect(describeSchedule("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10])).toBe("every 8 weeks, Friday, April to October");
+  });
+});
+
+
+describe("a rule in Spanish", () => {
+  installSpanish();
+
+  it("stays English while people may not choose a language, even for a Spanish reader", () => {
+    setLanguageChoice(false);
+    expect(repeatText("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=12", translator("es"))).toBe("Every 2 weeks, Tuesday, 12 visits");
+  });
+
+  it("says the editor's cadences, seasons and visit counts in the reader's language", () => {
+    setLanguageChoice(true);
+    try {
+      const es = translator("es");
+      expect(repeatText("FREQ=DAILY;INTERVAL=3", es)).toBe("Cada 3 días");
+      expect(repeatText("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH", es)).toBe("Cada semana: lunes y jueves");
+      expect(repeatText("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=12", es)).toBe("Cada 2 semanas: martes, 12 visitas");
+      expect(repeatText("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR", es)).toBe("De lunes a viernes");
+      expect(repeatText("FREQ=MONTHLY;INTERVAL=1;BYDAY=-1FR", es)).toBe("Cada mes: el último viernes");
+      expect(repeatText("FREQ=MONTHLY;INTERVAL=6;BYDAY=2TU", es)).toBe("Cada 6 meses: el segundo martes");
+      expect(repeatText("FREQ=MONTHLY;INTERVAL=12;BYMONTHDAY=1;COUNT=5", es)).toBe("Cada 12 meses: el día 1, 5 visitas");
+      expect(describeRule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;COUNT=12", es)).toBe("cada 2 semanas: martes, 12 visitas");
+      expect(describeRule("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO;COUNT=1", es)).toBe("cada semana: lunes, 1 visita");
+      expect(describeRule("FREQ=YEARLY;BYMONTH=4", es)).toBe("repetición personalizada: FREQ=YEARLY;BYMONTH=4");
+      expect(scheduleText("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("Cada 8 semanas: viernes (de abril a octubre)");
+      expect(describeSchedule("FREQ=WEEKLY;INTERVAL=8;BYDAY=FR", [4, 5, 6, 7, 8, 9, 10], es)).toBe("cada 8 semanas: viernes (de abril a octubre)");
+      expect(scheduleText("FREQ=WEEKLY;BYDAY=MO", [6, 7, 12], es)).toBe("Cada semana: lunes (junio, julio y diciembre)");
+    } finally {
+      setLanguageChoice(false);
+    }
+  });
+
+  it("uses the web app's language when no translator is passed", () => {
+    setLanguageChoice(true);
+    setLocale("es");
+    try {
+      expect(repeatText("FREQ=WEEKLY;BYDAY=SA")).toBe("Cada semana: sábado");
+    } finally {
+      setLocale("en");
+      setLanguageChoice(false);
+    }
   });
 });

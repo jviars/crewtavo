@@ -23,6 +23,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addressLine, companyCountry, formatDateTime, formatDate, formatMoney } from "@/lib/format";
 import { useRememberRecent } from "@/lib/recent";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitNotesText } from "@/lib/visitText";
 import { BookedOnlineFact } from "../booking/BookedOnline";
 import { PropertySelect } from "../clients/ClientForm";
 import type { WebVisit } from "../marketing/website";
@@ -33,6 +34,7 @@ import { VisitDialog, type VisitInput } from "../schedule/VisitDialog";
 import { askedFor, BookAskedTime } from "./AskedTime";
 import { memberName, requestSource, SOURCE_ICONS, useTeam } from "./RequestsPage";
 import styles from "./RequestPage.module.css";
+import { t } from "@/lib/i18n";
 
 const DAY = 86_400_000;
 
@@ -61,19 +63,19 @@ export function RequestPage() {
           .select("id, number, title, details, status, source, website_form_id, assigned_to, answers, promo_code, rejected_promo_code, promo_problem, web_visit, created_at, asked_starts_at, asked_ends_at, client:clients(id, display_name, email, phone), property:properties(id, line1, city, region, postal_code, lat, lng), form:intake_forms(name, questions), visits(id, title, kind, status, scheduled_on, starts_at, ends_at, crew_id, notes, assignees:visit_assignees(user_id)), quotes(id, number, title, status, total, drafted)")
           .eq("id", id)
           .maybeSingle(),
-        "This request",
+        t("This request"),
       ),
   });
   const r = request.data;
   const team = useTeam(session.company.id);
-  useRememberRecent(session.company.id, r ? { kind: "request", id: r.id, title: r.title, subtitle: `Request #${r.number} · ${r.client?.display_name ?? ""}`, path: `/requests/${r.id}` } : null);
+  useRememberRecent(session.company.id, r ? { kind: "request", id: r.id, title: r.title, subtitle: t("Request #{number} · {client}", { number: r.number, client: r.client?.display_name ?? "" }), path: `/requests/${r.id}` } : null);
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["request", id] });
     queryClient.invalidateQueries({ queryKey: ["requests", session.company.id] });
   };
   const toQuote = useMutation({
-    meta: { success: "Quote started from this request", tone: "quote" },
+    meta: { success: t("Quote started from this request"), tone: "quote" },
     mutationFn: () => api.post<{ id: string }>(`/requests/${id}/quote`),
     onSuccess: (q) => {
       refresh();
@@ -82,7 +84,7 @@ export function RequestPage() {
   });
   // A draft filled in from the request (services/quoteDrafts.ts): Claude's when it's on, else from the price list.
   const toDraft = useMutation({
-    meta: { success: (d: { by: string; lines?: number }) => (d.lines === 0 ? "Quote started. Nothing on your price list matched, so add the lines yourself." : d.by === "claude" ? "AI drafted the quote. Check it before you send it." : "Quote drafted from your price list"), tone: "quote" },
+    meta: { success: (d: { by: string; lines?: number }) => (d.lines === 0 ? t("Quote started. Nothing on your price list matched, so add the lines yourself.") : d.by === "claude" ? t("AI drafted the quote. Check it before you send it.") : t("Quote drafted from your price list")), tone: "quote" },
     mutationFn: () => api.post<{ id: string; by: "claude" | "price_list" }>(`/requests/${id}/draft-quote`),
     onSuccess: (q) => {
       refresh();
@@ -90,7 +92,7 @@ export function RequestPage() {
     },
   });
   const toJob = useMutation({
-    meta: { success: "Job created", tone: "job" },
+    meta: { success: t("Job created"), tone: "job" },
     mutationFn: async () => {
       const job = unwrap(
         await supabase().from("jobs").insert({ company_id: session.company.id, client_id: r!.client!.id, property_id: r!.property?.id ?? null, title: r!.title, instructions: r!.details }).select("id").single(),
@@ -106,18 +108,18 @@ export function RequestPage() {
     },
   });
   const setStatus = useMutation({
-    meta: { success: (_: unknown, s: string) => (s === "archived" ? "Request archived" : s === "assessment_complete" ? "Assessment marked done" : "Request reopened"), tone: "request" },
+    meta: { success: (_: unknown, s: string) => (s === "archived" ? t("Request archived") : s === "assessment_complete" ? t("Assessment marked done") : t("Request reopened")), tone: "request" },
     mutationFn: async (status: "new" | "assessment_complete" | "archived") => unwrap(await supabase().from("requests").update({ status }).eq("id", id)),
     onSuccess: refresh,
   });
   // Who has the lead: set by itself from Settings → Sales areas when it came in, and changed here. They're told.
   const assign = useMutation({
-    meta: { success: (_: unknown, userId: string | null) => (userId ? `Assigned to ${memberName(team.data?.find((m) => m.user_id === userId))}` : "Unassigned"), tone: "request" },
+    meta: { success: (_: unknown, userId: string | null) => (userId ? t("Assigned to {name}", { name: memberName(team.data?.find((m) => m.user_id === userId)) }) : t("Unassigned")), tone: "request" },
     mutationFn: async (userId: string | null) => unwrap(await supabase().from("requests").update({ assigned_to: userId }).eq("id", id)),
     onSuccess: refresh,
   });
   const remove = useMutation({
-    meta: { success: "Request deleted", tone: "request" },
+    meta: { success: t("Request deleted"), tone: "request" },
     mutationFn: async () => unwrap(await supabase().from("requests").delete().eq("id", id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["requests", session.company.id] });
@@ -126,7 +128,7 @@ export function RequestPage() {
   });
 
   if (request.isPending) return <DetailSkeleton />;
-  if (request.error || !r) return <PageError error={request.error} onRetry={() => request.refetch()} back={<BackLink to="/requests">Requests</BackLink>} />;
+  if (request.error || !r) return <PageError error={request.error} onRetry={() => request.refetch()} back={<BackLink to="/requests">{t("Requests")}</BackLink>} />;
 
   const now = Date.now();
   // A website form's promo code shows as the Promo code row, so it isn't listed twice (it stays in the answers).
@@ -149,41 +151,41 @@ export function RequestPage() {
   const waitingDays = r.status === "new" && now - Date.parse(r.created_at) > 2 * DAY ? Math.floor((now - Date.parse(r.created_at)) / DAY) : 0;
   const salesperson = memberName(team.data?.find((m) => m.user_id === r.assigned_to));
   // The request's salesperson goes out, unless someone picks another.
-  const assessment = (): VisitInput => ({ request_id: r.id, property_id: r.property?.id ?? null, title: `Assessment: ${r.title}`, kind: "assessment", assignee_ids: r.assigned_to ? [r.assigned_to] : [], context: { label: `Request #${r.number} · ${r.client?.display_name ?? ""}`, to: `/requests/${r.id}` } });
-  const visitWhen = (v: (typeof r.visits)[number]) => (v.starts_at ? bookingSpan(v.starts_at, v.ends_at, timeZone, companyCountry()) : v.scheduled_on ? `${formatDate(v.scheduled_on)} · anytime` : "Not scheduled");
+  const assessment = (): VisitInput => ({ request_id: r.id, property_id: r.property?.id ?? null, title: t("Assessment: {title}", { title: r.title }), kind: "assessment", assignee_ids: r.assigned_to ? [r.assigned_to] : [], context: { label: t("Request #{number} · {client}", { number: r.number, client: r.client?.display_name ?? "" }), to: `/requests/${r.id}` } });
+  const visitWhen = (v: (typeof r.visits)[number]) => (v.starts_at ? bookingSpan(v.starts_at, v.ends_at, timeZone, companyCountry(), t) : v.scheduled_on ? t("{date} · anytime", { date: formatDate(v.scheduled_on) }) : t("Not scheduled"));
   const visitPeople = (v: (typeof r.visits)[number]) => v.assignees.map((a) => memberName(team.data?.find((m) => m.user_id === a.user_id))).filter(Boolean).join(", ");
 
   // Whoever can sell, and whoever has it now (even off the team since), with a face and their role.
   const assignItems: MenuEntry[] = [
-    { label: "Nobody yet", lead: <span aria-hidden="true"><RowPerson name={null} /></span>, checked: !r.assigned_to, onSelect: () => r.assigned_to && assign.mutate(null) },
+    { label: t("Nobody yet"), lead: <span aria-hidden="true"><RowPerson name={null} /></span>, checked: !r.assigned_to, onSelect: () => r.assigned_to && assign.mutate(null) },
     { separator: true },
     ...(team.data ?? [])
       .filter((m) => (m.active && SALES.includes(m.role as Role)) || m.user_id === r.assigned_to)
       .map((m) => ({
         label: memberName(m)!,
         lead: <span aria-hidden="true"><RowPerson name={memberName(m)} /></span>,
-        end: m.user_id === session.userId ? "You" : !m.active ? "Left the team" : (ROLE_LABELS[m.role as Role] ?? undefined),
+        end: m.user_id === session.userId ? t("You") : !m.active ? t("Left the team") : (ROLE_LABELS[m.role as Role] ?? undefined),
         checked: m.user_id === r.assigned_to,
         onSelect: () => m.user_id !== r.assigned_to && assign.mutate(m.user_id),
       })),
   ];
 
   const more: MenuEntry[] = [
-    { label: "Edit request", icon: "edit", kbd: "E", onSelect: () => setEditing(true) },
-    { label: "Assign to", icon: "user", kbd: "A", items: assignItems, disabled: team.isPending },
-    { label: "Measure on the map", icon: "area", kbd: "M", hidden: !r.property, onSelect: () => navigate(`/measure?request=${r.id}&property=${r.property!.id}${r.property!.lat != null ? `&lat=${r.property!.lat}&lng=${r.property!.lng}` : ""}`) },
+    { label: t("Edit request"), icon: "edit", kbd: "E", onSelect: () => setEditing(true) },
+    { label: t("Assign to"), icon: "user", kbd: "A", items: assignItems, disabled: team.isPending },
+    { label: t("Measure on the map"), icon: "area", kbd: "M", hidden: !r.property, onSelect: () => navigate(`/measure?request=${r.id}&property=${r.property!.id}${r.property!.lat != null ? `&lat=${r.property!.lat}&lng=${r.property!.lng}` : ""}`) },
     // Once it has a quote, opening that is the green button, and another quote is only an option.
-    { label: "Create another quote", icon: "quote", hidden: !open || !openQuote, onSelect: () => toQuote.mutate() },
-    { label: "Convert straight to a job", icon: "job", hidden: !open, onSelect: () => toJob.mutate() },
+    { label: t("Create another quote"), icon: "quote", hidden: !open || !openQuote, onSelect: () => toQuote.mutate() },
+    { label: t("Convert straight to a job"), icon: "job", hidden: !open, onSelect: () => toJob.mutate() },
     { separator: true },
-    { label: archived ? "Reopen request" : "Archive request", icon: archived ? "undo" : "archive", onSelect: () => setStatus.mutate(archived ? "new" : "archived") },
+    { label: archived ? t("Reopen request") : t("Archive request"), icon: archived ? "undo" : "archive", onSelect: () => setStatus.mutate(archived ? "new" : "archived") },
     {
-      label: "Delete request",
+      label: t("Delete request"),
       icon: "trash",
       danger: true,
       hidden: r.quotes.length > 0,
       onSelect: async () => {
-        if (await confirm({ title: "Delete this request?", body: "Its assessments are deleted too. This can't be undone.", confirmLabel: "Delete", danger: true })) remove.mutate();
+        if (await confirm({ title: t("Delete this request?"), body: t("Its assessments are deleted too. This can't be undone."), confirmLabel: t("Delete"), danger: true })) remove.mutate();
       },
     },
   ];
@@ -191,48 +193,48 @@ export function RequestPage() {
   // The quote action, in the header on a desktop and pinned above the tab bar on a phone.
   const quoteButton = (hide?: string) =>
     openQuote ? (
-      <Link className={`btn btn-primary ${hide ?? ""}`} to={`/quotes/${openQuote.id}`}><Icon name="quote" size={16} />Open quote #{openQuote.number}</Link>
+      <Link className={`btn btn-primary ${hide ?? ""}`} to={`/quotes/${openQuote.id}`}><Icon name="quote" size={16} />{t("Open quote #{number}", { number: openQuote.number })}</Link>
     ) : (
-      <Button className={hide} variant={bookFirst ? "secondary" : "primary"} icon="quote" loading={toQuote.isPending} disabled={toDraft.isPending} onClick={() => toQuote.mutate()}>Create quote</Button>
+      <Button className={hide} variant={bookFirst ? "secondary" : "primary"} icon="quote" loading={toQuote.isPending} disabled={toDraft.isPending} onClick={() => toQuote.mutate()}>{t("Create quote")}</Button>
     );
 
   const salesPicker = canSell ? (
     <Menu
       items={assignItems}
-      label={`Salesperson: ${salesperson ?? "Nobody yet"}. Change`}
-      title="Salesperson"
+      label={t("Salesperson: {name}. Change", { name: salesperson ?? t("Nobody yet") })}
+      title={t("Salesperson")}
       align="start"
       triggerClassName={styles.picker}
       trigger={
         <>
-          <RowPerson name={salesperson} empty="Nobody yet" />
-          <span className={salesperson ? undefined : styles.nobody}>{salesperson ?? "Nobody yet"}</span>
+          <RowPerson name={salesperson} empty={t("Nobody yet")} />
+          <span className={salesperson ? undefined : styles.nobody}>{salesperson ?? t("Nobody yet")}</span>
           <Icon name="chevronDown" size={14} />
         </>
       }
     />
   ) : (
-    <span className={styles.person}><RowPerson name={salesperson} empty="Nobody yet" />{salesperson ?? "Nobody yet"}</span>
+    <span className={styles.person}><RowPerson name={salesperson} empty={t("Nobody yet")} />{salesperson ?? t("Nobody yet")}</span>
   );
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/requests", label: "Requests" }}
+        crumb={{ to: "/requests", label: t("Requests") }}
         title={r.title}
         meta={[
-          `Request #${r.number}`,
+          t("Request #{number}", { number: r.number }),
           // A new one is on its way, nobody's late yet: an amber dot and plain words. Waiting too long is the amber words.
           <EntityStatus kind="request" status={r.status} />,
-          waitingDays > 0 && <span className={styles.waiting}><Icon name="clock" size={13} />Waiting {waitingDays} days</span>,
+          waitingDays > 0 && <span className={styles.waiting}><Icon name="clock" size={13} />{t.plural(waitingDays, { one: "Waiting {count} day", other: "Waiting {count} days" })}</span>,
           r.client && <ClientPreview id={r.client.id}><Link to={`/clients/${r.client.id}`} className={styles.client}>{r.client.display_name}</Link></ClientPreview>,
           <span className={styles.source}><Icon name={(r.website_form_id ? "globe" : SOURCE_ICONS[r.source]) ?? "globe"} size={13} />{requestSource(r)}</span>,
         ]}
         actions={
           canSell && open && (
             <>
-              <Button icon="sparkle" loading={toDraft.isPending} disabled={toQuote.isPending} onClick={() => toDraft.mutate()}>Draft a quote</Button>
-              <Button className="hide-mobile" icon="calendar" onClick={() => setVisit(assessment())}>Schedule assessment</Button>
+              <Button icon="sparkle" loading={toDraft.isPending} disabled={toQuote.isPending} onClick={() => toDraft.mutate()}>{t("Draft a quote")}</Button>
+              <Button className="hide-mobile" icon="calendar" onClick={() => setVisit(assessment())}>{t("Schedule assessment")}</Button>
               {quoteButton("hide-mobile")}
             </>
           )
@@ -244,22 +246,22 @@ export function RequestPage() {
       <DetailColumns
         grouped
         side={
-          <Section title="Details">
+          <Section title={t("Details")}>
             <Facts className={styles.facts}>
-              <Fact label="Email">{r.client?.email && <a href={`mailto:${r.client.email}`}>{r.client.email}</a>}</Fact>
-              <Fact label="Phone">{r.client?.phone && <a href={`tel:${r.client.phone}`}>{r.client.phone}</a>}</Fact>
-              <Fact label="Property">{r.property && <MapsLink place={r.property} className={styles.address}>{addressLine(r.property)}</MapsLink>}</Fact>
-              <Fact label="Salesperson">{salesPicker}</Fact>
-              <Fact label="Received">{formatDateTime(r.created_at)}{r.form ? ` via ${r.form.name}` : ""}</Fact>
+              <Fact label={t("Email")}>{r.client?.email && <a href={`mailto:${r.client.email}`}>{r.client.email}</a>}</Fact>
+              <Fact label={t("Phone")}>{r.client?.phone && <a href={`tel:${r.client.phone}`}>{r.client.phone}</a>}</Fact>
+              <Fact label={t("Property")}>{r.property && <MapsLink place={r.property} className={styles.address}>{addressLine(r.property)}</MapsLink>}</Fact>
+              <Fact label={t("Salesperson")}>{salesPicker}</Fact>
+              <Fact label={t("Received", { context: "request" })}>{r.form ? t("{date} via {form}", { date: formatDateTime(r.created_at), form: r.form.name }) : formatDateTime(r.created_at)}</Fact>
               <BookedOnlineFact requestId={r.id} />
-              <Fact label="Promo code">
+              <Fact label={t("Promo code")}>
                 {r.promo_code ? (
                   <span className={styles.code}>{r.promo_code}</span>
                 ) : (
                   r.rejected_promo_code && (
                     <>
                       <span className={`${styles.code} ${styles.rejected}`}>{r.rejected_promo_code}</span>
-                      <span className={styles.why}>Not applied: {r.promo_problem ?? "That code isn't valid."}</span>
+                      <span className={styles.why}>{t("Not applied: {reason}", { reason: r.promo_problem ?? t("That code isn't valid.") })}</span>
                     </>
                   )
                 )}
@@ -273,8 +275,8 @@ export function RequestPage() {
           <div className="callout callout-info">
             <Icon name="calendar" size={16} />
             <div className="grow">
-              <div>Asked for {asked}</div>
-              {r.client?.display_name ?? "The client"} picked this time online and was told it isn't confirmed yet. Book it, or schedule the assessment for another time.
+              <div>{t("Asked for {when}", { when: asked })}</div>
+              {t("{client} picked this time online and was told it isn't confirmed yet. Book it, or schedule the assessment for another time.", { client: r.client?.display_name ?? t("The client") })}
             </div>
             {/* On a phone it's the pinned bar's green button instead. */}
             {canSell && <BookAskedTime request={r} size="sm" className={bookFirst ? "hide-mobile" : undefined} onBooked={refresh} />}
@@ -285,34 +287,36 @@ export function RequestPage() {
           <div className="callout callout-info">
             <Icon name="sparkle" size={16} />
             <div className="grow">
-              <div>A draft quote is ready</div>
-              Quote #{drafted.quote.number} was drafted {drafted.by === "claude" ? "by AI" : "from your price list"} when this request came in.{drafted.by === "claude" ? " It can be wrong: check it before you send it." : ""} Nothing has been sent, and the request is as it arrived until you send the quote.
+              <div>{t("A draft quote is ready")}</div>
+              {drafted.by === "claude"
+                ? t("Quote #{number} was drafted by AI when this request came in. It can be wrong: check it before you send it. Nothing has been sent, and the request is as it arrived until you send the quote.", { number: drafted.quote.number })
+                : t("Quote #{number} was drafted from your price list when this request came in. Nothing has been sent, and the request is as it arrived until you send the quote.", { number: drafted.quote.number })}
             </div>
             {/* Unless it's what the page's green button opens already. */}
-            {!(canSell && open && openQuote?.id === drafted.quote.id) && <Link to={`/quotes/${drafted.quote.id}`} className="btn">Open the draft</Link>}
+            {!(canSell && open && openQuote?.id === drafted.quote.id) && <Link to={`/quotes/${drafted.quote.id}`} className="btn">{t("Open the draft")}</Link>}
           </div>
         )}
 
         {archived && (
           <div className={`callout ${styles.oneLine}`}>
             <Icon name="archive" size={16} />
-            <div className="grow">This request is archived.</div>
-            {canSell && <Button size="sm" icon="undo" loading={setStatus.isPending} onClick={() => setStatus.mutate("new")}>Reopen request</Button>}
+            <div className="grow">{t("This request is archived.")}</div>
+            {canSell && <Button size="sm" icon="undo" loading={setStatus.isPending} onClick={() => setStatus.mutate("new")}>{t("Reopen request")}</Button>}
           </div>
         )}
 
-        <Section title="What they asked for" action={canSell && (r.details || answers.length > 0) && <button type="button" onClick={() => setEditing(true)}>Edit</button>}>
+        <Section title={t("What they asked for")} action={canSell && (r.details || answers.length > 0) && <button type="button" onClick={() => setEditing(true)}>{t("Edit")}</button>}>
           {!r.details && !answers.length ? (
-            <EmptyState inline title="No details given" action={canSell && <Button size="sm" icon="edit" onClick={() => setEditing(true)}>Add details</Button>} />
+            <EmptyState inline title={t("No details given")} action={canSell && <Button size="sm" icon="edit" onClick={() => setEditing(true)}>{t("Add details")}</Button>} />
           ) : (
             <>
               {r.details && <p className={styles.details}>{r.details}</p>}
               {answers.length > 0 && (
-                <Facts label="Their answers">
+                <Facts label={t("Their answers")}>
                   {answers.map(([key, value]) => (
                     // A website form's answers are under its own field names (Apps → Website Forms).
                     <Fact key={key} label={questions[key] ?? (r.website_form_id ? fieldLabel(key) : statusLabel(key))}>
-                      {Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value)}
+                      {Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? (value ? t("Yes") : t("No")) : String(value)}
                     </Fact>
                   ))}
                 </Facts>
@@ -322,8 +326,8 @@ export function RequestPage() {
         </Section>
 
         {quotes.length > 0 && (
-          <Section title="Quotes" count={quotes.length}>
-            <RelatedList label="Quotes">
+          <Section title={t("Quotes")} count={quotes.length}>
+            <RelatedList label={t("Quotes")}>
               {quotes.map((q) => (
                 <RelatedRow key={q.id} to={`/quotes/${q.id}`} lead={`#${q.number}`} title={q.title} sub={<EntityStatus kind="quote" status={q.status} />} end={<b>{formatMoney(q.total)}</b>} />
               ))}
@@ -334,27 +338,27 @@ export function RequestPage() {
         {/* A closed request with none has nothing to say here. */}
         {(open || r.visits.length > 0) && (
           <Section
-            title="Assessments"
+            title={t("Assessments")}
             count={r.visits.length || undefined}
             action={
               canSell &&
               (r.status === "assessment_scheduled" ? (
-                <button type="button" disabled={setStatus.isPending} onClick={() => setStatus.mutate("assessment_complete")}><Icon name="check" size={14} />Mark assessment done</button>
+                <button type="button" disabled={setStatus.isPending} onClick={() => setStatus.mutate("assessment_complete")}><Icon name="check" size={14} />{t("Mark assessment done")}</button>
               ) : (
-                open && r.visits.length > 0 && <button type="button" onClick={() => setVisit(assessment())}><Icon name="plus" size={14} />Schedule</button>
+                open && r.visits.length > 0 && <button type="button" onClick={() => setVisit(assessment())}><Icon name="plus" size={14} />{t("Schedule")}</button>
               ))
             }
           >
             {r.visits.length === 0 ? (
-              <EmptyState inline title="No assessments yet" action={canSell && open && <Button size="sm" icon="calendar" onClick={() => setVisit(assessment())}>Schedule assessment</Button>} />
+              <EmptyState inline title={t("No assessments yet")} action={canSell && open && <Button size="sm" icon="calendar" onClick={() => setVisit(assessment())}>{t("Schedule assessment")}</Button>} />
             ) : (
-              <RelatedList label="Assessments">
+              <RelatedList label={t("Assessments")}>
                 {r.visits.map((v) => (
                   <RelatedRow
                     key={v.id}
                     lead={<span className="rel-icon"><Icon name="calendar" size={15} /></span>}
                     title={visitWhen(v)}
-                    sub={[<EntityStatus kind="visit" status={v.status} />, visitPeople(v), v.notes]}
+                    sub={[<EntityStatus kind="visit" status={v.status} />, visitPeople(v), visitNotesText(v.notes)]}
                     onClick={canSell ? () => setVisit({ ...v, request_id: r.id, property_id: r.property?.id ?? null, assignee_ids: v.assignees.map((a) => a.user_id) }) : undefined}
                   />
                 ))}
@@ -377,7 +381,7 @@ export function RequestPage() {
           ) : (
             <>
               {/* Room for one short word beside the green button; its name stays the whole action. */}
-              <Button icon="calendar" aria-label="Schedule assessment" onClick={() => setVisit(assessment())}>Assessment</Button>
+              <Button icon="calendar" aria-label={t("Schedule assessment")} onClick={() => setVisit(assessment())}>{t("Assessment")}</Button>
               {quoteButton()}
             </>
           )}
@@ -395,7 +399,7 @@ function EditRequestDialog({ request, onClose, onSaved }: { request: { id: strin
   const [details, setDetails] = useState(request.details ?? "");
   const [propertyId, setPropertyId] = useState<string | null>(request.property_id);
   const save = useMutation({
-    meta: { inline: true, success: "Request saved", tone: "request" },
+    meta: { inline: true, success: t("Request saved"), tone: "request" },
     mutationFn: async () => unwrap(await supabase().from("requests").update({ title: title.trim(), details: details.trim() || null, property_id: propertyId }).eq("id", request.id)),
     onSuccess: () => {
       onSaved();
@@ -403,16 +407,16 @@ function EditRequestDialog({ request, onClose, onSaved }: { request: { id: strin
     },
   });
   return (
-    <Dialog open onClose={onClose} title="Edit request">
+    <Dialog open onClose={onClose} title={t("Edit request")}>
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); if (title.trim()) save.mutate(); }}>
-        <Field label="Title" requiredMessage="Say what they need, like a driveway estimate."><input className="input" value={title} onChange={(e) => setTitle(e.target.value.trimStart())} required maxLength={200} /></Field>
-        {request.client_id && <Field label="Property"><PropertySelect clientId={request.client_id} value={propertyId} onChange={setPropertyId} /></Field>}
-        <Field label="Details" optional><textarea className="textarea" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={4000} /></Field>
+        <Field label={t("Title")} requiredMessage={t("Say what they need, like a driveway estimate.")}><input className="input" value={title} onChange={(e) => setTitle(e.target.value.trimStart())} required maxLength={200} /></Field>
+        {request.client_id && <Field label={t("Property")}><PropertySelect clientId={request.client_id} value={propertyId} onChange={setPropertyId} /></Field>}
+        <Field label={t("Details")} optional><textarea className="textarea" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={4000} /></Field>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>Save</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{t("Save")}</Button>
         </div>
       </form>
     </Dialog>

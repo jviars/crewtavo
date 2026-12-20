@@ -4,6 +4,7 @@ import {
   followPrice,
   hidesExactPrice,
   inRangeMode,
+  isSiteAdjustment,
   lineChanges,
   marginForMarkup,
   marginPct,
@@ -219,6 +220,8 @@ describe("a range for an estimate with options", () => {
     expect(snapshotLines([line("x", "Gutters", 1, 10, { option_id: "b", optional: true, selected: true })])).toEqual([]);
     expect(snapshotLines([line("x", "Gutters", 1, 10, { option_id: null, optional: true, selected: true })])).toHaveLength(1);
     expect(snapshotLines([line("x", "Gutters", 1, 10)])[0]!.option_id).toBeNull();
+    expect(snapshotLines([line("adj", SITE_ADJUSTMENT_NAME, 1, -100, { service_id: null, kind: "site_adjustment" })])[0]).toMatchObject({ kind: "site_adjustment" });
+    expect(snapshotLines([line("plain", "Shingles", 1, 100)])[0]).not.toHaveProperty("kind");
   });
 
   it("adds up, option by option, to the base each option's range came from", () => {
@@ -289,8 +292,13 @@ describe("a price set on site", () => {
     expect(siteAdjustmentLines(0, work)).toEqual([]);
   });
 
+  it("knows a price adjustment by its kind, however its printed name is translated", () => {
+    expect(isSiteAdjustment({ kind: "site_adjustment", name: "Ajuste de precio", service_id: null, formula: null })).toBe(true);
+    expect(isSiteAdjustment({ kind: null, name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null })).toBe(false);
+  });
+
   it("is in effect, so no promo code goes on top, only while its adjustment or discount is", () => {
-    const adjustment = { option_id: "b", name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null, optional: false, selected: true };
+    const adjustment = { option_id: "b", kind: "site_adjustment" as const, name: SITE_ADJUSTMENT_NAME, service_id: null, formula: null, optional: false, selected: true };
     const quote = { priced_on_site_at: "2026-10-25T18:00:00Z", option_id: "b", promo_code_id: null, discount_amount: 0 };
     expect(sitePriceSet(quote, [adjustment])).toBe(true);
     // Another option's price, or a visit that kept the estimate's price, isn't in effect.
@@ -322,11 +330,11 @@ describe("a price set on site", () => {
   });
 
   // Better ("b") is shown, priced on site before: its old adjustment is one of its lines.
-  type SiteLine = { id: string; option_id: string | null; name: string; service_id: string | null; formula: string | null; quantity: number; unit_price: number; taxable: boolean; optional: boolean; selected: boolean };
+  type SiteLine = { id: string; option_id: string | null; kind: string | null; name: string; service_id: string | null; formula: string | null; quantity: number; unit_price: number; taxable: boolean; optional: boolean; selected: boolean };
   const site = (id: string, option_id: string | null, quantity: number, unit_price: number, extra: Partial<SiteLine> = {}): SiteLine => ({
-    id, option_id, name: id, service_id: `svc-${id}`, formula: null, quantity, unit_price, taxable: true, optional: false, selected: true, ...extra,
+    id, option_id, kind: null, name: id, service_id: `svc-${id}`, formula: null, quantity, unit_price, taxable: true, optional: false, selected: true, ...extra,
   });
-  const adjustment = (option_id: string | null, unit_price: number) => site("adjustment", option_id, 1, unit_price, { name: SITE_ADJUSTMENT_NAME, service_id: null });
+  const adjustment = (option_id: string | null, unit_price: number) => site("adjustment", option_id, 1, unit_price, { kind: "site_adjustment", name: SITE_ADJUSTMENT_NAME, service_id: null });
   const lines = [
     site("dumpster", null, 1, 450, { taxable: false }),
     site("arch", "a", 30, 560, { selected: false }),

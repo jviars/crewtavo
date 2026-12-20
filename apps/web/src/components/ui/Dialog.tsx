@@ -17,6 +17,7 @@ export function Dialog({
   description,
   size = "md",
   focusField = true,
+  closeButton = true,
   className,
   children,
 }: {
@@ -29,6 +30,11 @@ export function Dialog({
   size?: "sm" | "md" | "lg" | "xl";
   /** False when its first field isn't where to start (a composer that starts with picking photos). */
   focusField?: boolean;
+  /**
+   * False for a plain question (Confirm.tsx): its Cancel button and Escape already back out, and a
+   * third way out beside them only makes the choice look harder than it is.
+   */
+  closeButton?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -113,9 +119,11 @@ export function Dialog({
               <h2 id={titleId}>{view.title}</h2>
               {view.description && <p>{view.description}</p>}
             </div>
-            <button type="button" className="icon-btn dialog-close" aria-label={t("Close")} onClick={onClose}>
-              <Icon name="x" size={20} />
-            </button>
+            {closeButton && (
+              <button type="button" className="icon-btn dialog-close" aria-label={t("Close")} onClick={onClose}>
+                <Icon name="x" size={20} />
+              </button>
+            )}
           </header>
           <div ref={bodyRef} className="dialog-content">{view.children}</div>
         </>

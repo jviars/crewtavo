@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { setLanguageChoice, translator } from "../src/i18n";
+import { installSpanish } from "../src/i18n/es";
 import { describePerUnit, keptPrice, lineUnitCost, materialsPerUnit, orderQuantity, priceMaterials, serviceUnitCost, suggestPerUnit, unpricedLinks, type MaterialLink } from "../src/materials";
 
 const shingles: MaterialLink = { item_number: "02GASTZ3WW", name: "GAF Timberline HDZ Weathered Wood", uom: "BD", uom_name: "Bundle", per_unit: 3, unit_price: 45.12 };
@@ -54,6 +56,22 @@ describe("materials", () => {
     expect(describePerUnit(1 / 120, "Bundle", "ft")).toBe("1 bundle per 120 ft");
     expect(describePerUnit(1, "Box", "square")).toBe("1 box per square");
     expect(describePerUnit(2, "Box", "ea")).toBe("2 boxes per ea");
+  });
+
+  it("translates ABC's fixed units in Spanish, plurals and all, and leaves unknown ones as written", () => {
+    installSpanish();
+    setLanguageChoice(true);
+    const es = translator("es");
+    try {
+      expect(describePerUnit(3, "Bundle", "square", es)).toBe("3 bultos por square");
+      expect(describePerUnit(0.1, "Roll", "square", es)).toBe("1 rollo por cada 10 square");
+      expect(describePerUnit(2, "Box", "ea", es)).toBe("2 cajas por ea");
+      expect(describePerUnit(2, "Crate", "square", es)).toBe("2 crate por square");
+      setLanguageChoice(false);
+      expect(describePerUnit(3, "Bundle", "square", es)).toBe("3 bundles per square");
+    } finally {
+      setLanguageChoice(false);
+    }
   });
 
   it("keeps a material's last price when the supplier gives none, and knows which never had one", () => {

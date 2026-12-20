@@ -15,7 +15,9 @@ import { signedUrls } from "@/lib/files";
 import { photoPaths, shownPath } from "@/lib/photoMarkup";
 import { formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import styles from "./jobs.module.css";
+import { t } from "@/lib/i18n";
 
 /** A visit's photo: what it shows (its drawing, if it has one: lib/photoMarkup.ts) and the photo as taken. */
 interface Photo { id: string; file_name: string; url: string | null; marked: boolean; originalUrl: string | null }
@@ -45,10 +47,10 @@ function useFilledChecklists(scope: { jobId: string } | { visitId: string }) {
       const urls = await signedUrls(photoPaths(files)).catch(() => ({}) as Record<string, string>);
       return filled.map((r) => ({
         id: r.id,
-        name: r.template?.name ?? "Deleted checklist",
+        name: r.template?.name ?? t("Deleted checklist"),
         visit: r.visit,
         done: Boolean(r.completed_at),
-        by: r.completed_by ? names.get(r.completed_by) || "Former team member" : null,
+        by: r.completed_by ? names.get(r.completed_by) || t("Former team member") : null,
         answers: r.list,
         photos: files.filter((f) => f.owner_id === r.visit_id).map((f): Photo => ({ id: f.id, file_name: f.file_name, url: urls[shownPath(f)] ?? urls[f.path] ?? null, marked: Boolean(f.marked_path), originalUrl: urls[f.path] ?? null })),
       }));
@@ -63,7 +65,7 @@ export function JobChecklists({ jobId }: { jobId: string }) {
   const filled = useFilledChecklists({ jobId });
   if (!filled.data?.length) return null;
   return (
-    <Section title="Checklists" count={filled.data.length} className={styles.stacked}>
+    <Section title={t("Checklists")} count={filled.data.length} className={styles.stacked}>
       {filled.data.map((c) => <ChecklistCard key={c.id} checklist={c} withVisit />)}
     </Section>
   );
@@ -75,7 +77,7 @@ export function VisitChecklists({ visitId }: { visitId: string }) {
   if (!filled.data?.length) return null;
   return (
     <div className="field">
-      <span>Checklists</span>
+      <span>{t("Checklists")}</span>
       <div className="stack-sm">{filled.data.map((c) => <ChecklistCard key={c.id} checklist={c} />)}</div>
     </div>
   );
@@ -83,16 +85,16 @@ export function VisitChecklists({ visitId }: { visitId: string }) {
 
 /** One filled-in checklist: its name and whether it's done, its visit and who filled it in, then its answers as hairline rows. */
 function ChecklistCard({ checklist: c, withVisit = false }: { checklist: Filled; withVisit?: boolean }) {
-  const visitLine = withVisit && c.visit ? `${c.visit.title}${c.visit.scheduled_on ? ` · ${formatDate(c.visit.scheduled_on)}` : ""}` : null;
+  const visitLine = withVisit && c.visit ? `${visitTitleText(c.visit.title)}${c.visit.scheduled_on ? ` · ${formatDate(c.visit.scheduled_on)}` : ""}` : null;
   // An item nobody had to answer and nobody did leaves no row; a required one says it's missing.
   const answers = c.answers.filter((a) => a.type === "photo" || a.text !== null || a.missing);
   return (
     <div className={styles.checklist}>
       <div className={styles.checklistHead}>
         <span className={styles.checklistName}>{c.name}</span>
-        <StatusPill label={c.done ? "Done" : "Unfinished"} tone={c.done ? "good" : "warning"} />
+        <StatusPill label={c.done ? t("Done") : t("Unfinished")} tone={c.done ? "good" : "warning"} />
       </div>
-      <MetaLine className={styles.checklistMeta} parts={[visitLine, c.by && `Filled in by ${c.by}`]} />
+      <MetaLine className={styles.checklistMeta} parts={[visitLine, c.by && t("Filled in by {name}", { name: c.by })]} />
       {answers.length > 0 && (
         <Facts label={c.name}>
           {answers.map((a) => (
@@ -106,24 +108,24 @@ function ChecklistCard({ checklist: c, withVisit = false }: { checklist: Filled;
 
 function Answer({ answer: a, photos }: { answer: ChecklistAnswer; photos: Photo[] }) {
   if (a.type === "photo") {
-    if (!photos.length) return <span className="muted">No photos</span>;
+    if (!photos.length) return <span className="muted">{t("No photos")}</span>;
     // Opened the way the Photos card opens them.
     return (
       <div className="thumbs" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(72px, 1fr))" }}>
         {photos.map((p) => (
           <div key={p.id} className="thumb">
-            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" aria-label={`Open ${p.file_name}`}><img src={p.url} alt={p.file_name} loading="lazy" /></a> : <span className="muted small">Unavailable</span>}
+            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" aria-label={t("Open {name}", { name: p.file_name })}><img src={p.url} alt={p.file_name} loading="lazy" /></a> : <span className="muted small">{t("Unavailable")}</span>}
             {p.marked && <OriginalLink url={p.originalUrl} label={p.file_name} />}
           </div>
         ))}
       </div>
     );
   }
-  if (a.text === null) return <span className="text-danger">Not answered</span>;
+  if (a.text === null) return <span className="text-danger">{t("Not answered")}</span>;
   if (a.image) {
     return (
       <span className="stack-xs">
-        <img src={a.image} alt={`Signature: ${a.text}`} style={{ maxHeight: 56, maxWidth: 220, background: "#fff", borderRadius: "var(--radius-sm)" }} />
+        <img src={a.image} alt={t("Signature: {name}", { name: a.text })} style={{ maxHeight: 56, maxWidth: 220, background: "#fff", borderRadius: "var(--radius-sm)" }} />
         <span>{a.text}</span>
       </span>
     );

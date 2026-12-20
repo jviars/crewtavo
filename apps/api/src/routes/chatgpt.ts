@@ -29,6 +29,7 @@
  * on their own account. Never a subcontractor.
  */
 import { ADMINS } from "@crewtavo/core";
+import { msg } from "@crewtavo/core/i18n";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
@@ -52,7 +53,7 @@ chatgpt.put("/ai/service", requireUser, requireCompany(ADMINS, "apps"), async (c
   const admin = adminClient(c.env);
   const [claude, openai] = await Promise.all([loadSecret(c.env, admin, c.var.companyId, "anthropic").catch(() => null), loadSecret(c.env, admin, c.var.companyId, "chatgpt").catch(() => null)]);
   if (!(body.service === "claude" ? claude : openai)?.api_key) {
-    throw new HttpError(400, body.service === "claude" ? "Add a Claude key under Apps → Claude first." : "Add an OpenAI key under Apps → ChatGPT first.");
+    throw new HttpError(400, body.service === "claude" ? msg("Add a Claude key under Apps → Claude first.") : msg("Add an OpenAI key under Apps → ChatGPT first."));
   }
   // As the owner or admin, so the database checks who may change the company's settings.
   const { error } = await c.var.db.rpc("merge_company_settings", { p_company: c.var.companyId, p_settings: { ai: { service: body.service } } });
@@ -72,7 +73,7 @@ async function openAiKey(c: { env: AppEnv["Bindings"]; var: { companyId: string 
 
 chatgpt.put("/apps/chatgpt/model", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const body = await readJson(c, z.object({ model: z.string().trim().min(1).max(200) }));
-  if (c.env.OPENAI_MODEL) throw new HttpError(409, `This server is set to use ${c.env.OPENAI_MODEL} (OPENAI_MODEL), so the model can't be changed here.`);
+  if (c.env.OPENAI_MODEL) throw new HttpError(409, c.var.t(msg("This server is set to use {model} (OPENAI_MODEL), so the model can't be changed here."), { model: c.env.OPENAI_MODEL }));
   const { admin, settings } = await openAiKey(c);
   if (!(settings.models ?? []).some((m) => m.slug === body.model)) throw new HttpError(400, "OpenAI doesn't list that model for your key. Check for new models, then pick one.");
   const { error } = await admin.from("integrations").update({ settings: asJson({ ...settings, model: body.model }) }).eq("company_id", c.var.companyId).eq("provider", "chatgpt");
@@ -105,8 +106,8 @@ async function companySettings(c: Ctx): Promise<unknown> {
 }
 
 const mayConnect = (c: Ctx, settings: unknown) => mayUsePlan(c.var.role, c.var.permissions, settings);
-const NOT_ALLOWED = "Your company hasn't turned on using your own ChatGPT plan. An owner or admin can, under Apps → ChatGPT.";
-const SLOW_DOWN = "That's a lot of sign-ins in an hour. Wait a while and try again.";
+const NOT_ALLOWED = msg("Your company hasn't turned on using your own ChatGPT plan. An owner or admin can, under Apps → ChatGPT.");
+const SLOW_DOWN = msg("That's a lot of sign-ins in an hour. Wait a while and try again.");
 
 chatgpt.get("/ai/chatgpt", requireUser, requireCompany(), async (c) => {
   const admin = adminClient(c.env);
@@ -132,7 +133,7 @@ chatgpt.post("/ai/chatgpt/sign-in", requireUser, requireCompany(), async (c) => 
 
 /** Step two: the address pasted in. Only this person's own sign-in, started here, finishes (integrations/chatgptPlan.ts finishSignIn). */
 chatgpt.post("/ai/chatgpt/sign-in/finish", requireUser, requireCompany(), async (c) => {
-  const body = await readJson(c, z.object({ address: z.string().trim().min(1, "Paste the address from your browser's address bar.").max(6000, "That's too long to be the address. Copy it from the address bar again.") }));
+  const body = await readJson(c, z.object({ address: z.string().trim().min(1, msg("Paste the address from your browser's address bar.")).max(6000, msg("That's too long to be the address. Copy it from the address bar again.")) }));
   if (!mayConnect(c, await companySettings(c))) throw new HttpError(403, NOT_ALLOWED);
   if (!(await allow(c.env, `chatgpt-sign-in-finish:${c.var.userId}`, 30, 3600))) throw new HttpError(429, SLOW_DOWN);
   return c.json({ plan: planStatus(c.env, await finishSignIn(c.env, adminClient(c.env), person(c), body.address)) });

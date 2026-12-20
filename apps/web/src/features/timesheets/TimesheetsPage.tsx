@@ -31,6 +31,7 @@ import { addDaysIso, clockText, dateLocale, formatMoney, formatTime, todayIn } f
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, keepsTime, useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
+import { visitTitleText } from "@/lib/visitText";
 import { ClockCard } from "../field/ClockCard";
 import { CATEGORY_LABELS, type TimerCategory } from "../field/fieldData";
 import { atPropertyNote, describePlace, type EntryPlaces, type StoredPlace } from "./clockPlace";
@@ -162,7 +163,7 @@ export function TimesheetsPage() {
   const edits = sortEdits(data.data?.changes ?? []);
   const people = [...new Set([...rows.map((r) => r.user_id), ...edits.deleted.map((c) => c.user_id)])].sort((a, b) => name(a).localeCompare(name(b)));
   const dayOf = (iso: string) => localDate(new Date(iso), tz);
-  const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const fmtTime = (iso: string) => formatTime(iso, tz, { hour: "numeric" });
   const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const monthDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { month: "short", day: "numeric", timeZone: "UTC" });
   const weekday = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(dateLocale(), { weekday: "short", timeZone: "UTC" });
@@ -173,7 +174,7 @@ export function TimesheetsPage() {
   const placeOf = (id: string) => data.data?.places[id];
   const placeCell = (place: StoredPlace | null | undefined, entry: EntryPlaces | undefined) =>
     place ? `${describePlace(place, entry?.site ?? null).text}${place.lat != null ? ` (${place.lat}, ${place.lng})` : ""}` : "";
-  const whatOfEntry = (r: Entry) => r.visit?.title ?? r.job?.title ?? t(CATEGORY_LABELS[r.category]);
+  const whatOfEntry = (r: Entry) => (r.visit?.title ? visitTitleText(r.visit.title) : (r.job?.title ?? t(CATEGORY_LABELS[r.category])));
 
   // A file for payroll: its dates, times and numbers are written the English way whatever language the screen is in.
   const exportCsv = () =>

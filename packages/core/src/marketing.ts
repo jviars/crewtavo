@@ -12,6 +12,7 @@
  *                        (supabase/migrations/20261031000100_referral_credits.sql).
  */
 import { triggerDef, type Action, type Condition } from "./automations";
+import { msg, t as currentText, translator, type Translate } from "./i18n";
 import { toUnits, type Amount } from "./money";
 import { REVIEW_STOP_NOTE } from "./reviews";
 import { addDays, localDate, localTime, zonedTimeToUtc } from "./time";
@@ -25,12 +26,14 @@ export const marketingOn = (settings: Settings) => (settings?.marketing as { ena
 export const REVIEW_GAP_DAYS = 182;
 
 /** What clients get until the business writes its own (settings.review_message). */
-export const DEFAULT_REVIEW_MESSAGE =
-  "Hi {{client.first_name}}, thank you for choosing {{company.name}}! If you have a minute, would you leave us a quick review? It really helps a small business like ours.\n\n{{link}}";
+export const DEFAULT_REVIEW_MESSAGE = msg(
+  "Hi {{client.first_name}}, thank you for choosing {{company.name}}! If you have a minute, would you leave us a quick review? It really helps a small business like ours.\n\n{{link}}",
+);
 
 /** A reminder, until the business writes its own (settings.reviews.reminder_message). */
-export const DEFAULT_REMINDER_MESSAGE =
-  "Hi {{client.first_name}}, just a friendly reminder from {{company.name}}. If you have a minute, a quick review would mean a lot to a small business like ours.\n\n{{link}}";
+export const DEFAULT_REMINDER_MESSAGE = msg(
+  "Hi {{client.first_name}}, just a friendly reminder from {{company.name}}. If you have a minute, a quick review would mean a lot to a small business like ours.\n\n{{link}}",
+);
 
 /** Jobber's: two reminders, 3 and 5 days after the ask. */
 export const DEFAULT_REMINDER_DAYS: readonly number[] = [3, 5];
@@ -180,9 +183,9 @@ export interface AskPlan {
 }
 
 /** "Ana asked not to be texted, so texts to them are off." Whether they texted STOP or told the office. */
-export const textsOffReason = (name: string) => `${name} asked not to be texted, so texts to them are off.`;
-export const EMAIL_NOT_CONNECTED = "Email isn't connected yet, so review asks can't go by email. An admin can connect it in Settings → Email.";
-export const TEXTS_NOT_SET_UP = "Texting isn't set up on this Crewtavo, so review asks can't go by text.";
+export const textsOffReason = (name: string) => currentText("{name} asked not to be texted, so texts to them are off.", { name });
+export const EMAIL_NOT_CONNECTED = msg("Email isn't connected yet, so review asks can't go by email. An admin can connect it in Settings → Email.");
+export const TEXTS_NOT_SET_UP = msg("Texting isn't set up on this Crewtavo, so review asks can't go by text.");
 
 /** A client who texted STOP, or asked the office to stop texts, gets no texts from Crewtavo. */
 export const textsOff = (client: { sms_opt_out_at?: string | null } | null | undefined) => Boolean(client?.sms_opt_out_at);
@@ -208,15 +211,15 @@ export function askChannels(requested: AskChannel, reach: Reach, quiet: boolean)
 }
 
 function whyNot(requested: AskChannel, reach: Reach): { skip: string; setup?: true } {
-  const byEmail = reach.hasEmail ? { skip: EMAIL_NOT_CONNECTED, setup: true as const } : { skip: `${reach.name} has no email address.` };
+  const byEmail = reach.hasEmail ? { skip: EMAIL_NOT_CONNECTED, setup: true as const } : { skip: currentText("{name} has no email address.", { name: reach.name }) };
   const byText = !reach.hasPhone
-    ? { skip: `${reach.name} has no phone number.` }
+    ? { skip: currentText("{name} has no phone number.", { name: reach.name }) }
     : reach.textsOff
       ? { skip: textsOffReason(reach.name) }
       : { skip: TEXTS_NOT_SET_UP, setup: true as const };
   if (requested === "email") return byEmail;
   if (requested === "sms") return byText;
-  if (!reach.hasEmail && !reach.hasPhone) return { skip: `${reach.name} has no email address or phone number.` };
+  if (!reach.hasEmail && !reach.hasPhone) return { skip: currentText("{name} has no email address or phone number.", { name: reach.name }) };
   // Both: a client with an email address would get it once email is connected, so that's the reason.
   return reach.hasEmail ? byEmail : byText;
 }
@@ -235,7 +238,7 @@ export interface AskClient {
 }
 
 /** "Ana Smith already left a Google review…": the end says how to fix a wrong match. */
-export const alreadyReviewed = (name: string) => `${name} already left a Google review, so they aren't asked again. Not them? Undo the match in Marketing → Reviews.`;
+export const alreadyReviewed = (name: string) => currentText("{name} already left a Google review, so they aren't asked again. Not them? Undo the match in Marketing → Reviews.", { name });
 
 /**
  * Why a client isn't asked at all, by hand or automatically: they opted out, they're archived, or
@@ -243,9 +246,9 @@ export const alreadyReviewed = (name: string) => `${name} already left a Google 
  */
 export function notAsked(client: AskClient): string | null {
   const name = client.display_name;
-  if (client.review_opt_out) return `${name} asked not to get review requests. You can change that on their page.`;
-  if (client.marketing_opt_out) return `${name} unsubscribed from marketing, so they aren't asked for reviews.`;
-  if (client.status === "archived") return `${name} is archived. Restore them to ask for a review.`;
+  if (client.review_opt_out) return currentText("{name} asked not to get review requests. You can change that on their page.", { name });
+  if (client.marketing_opt_out) return currentText("{name} unsubscribed from marketing, so they aren't asked for reviews.", { name });
+  if (client.status === "archived") return currentText("{name} is archived. Restore them to ask for a review.", { name });
   if (client.reviewed_at) return alreadyReviewed(name);
   return null;
 }
@@ -314,30 +317,30 @@ export function reminderPlan(input: {
   timeZone: string;
 }): ReminderPlan {
   const { request, client, now, timeZone } = input;
-  if (request.clicked_at || request.status === "clicked") return { kind: "stop", why: "They opened the link" };
-  if (request.status === "failed") return { kind: "stop", why: "The ask wasn't sent" };
-  if (!client) return { kind: "stop", why: "The client was deleted" };
-  if (client.status === "archived") return { kind: "stop", why: "The client was archived" };
-  if (client.review_opt_out) return { kind: "stop", why: "They asked not to get review requests" };
-  if (client.marketing_opt_out) return { kind: "stop", why: "They unsubscribed from marketing" };
+  if (request.clicked_at || request.status === "clicked") return { kind: "stop", why: currentText("They opened the link") };
+  if (request.status === "failed") return { kind: "stop", why: currentText("The ask wasn't sent") };
+  if (!client) return { kind: "stop", why: currentText("The client was deleted") };
+  if (client.status === "archived") return { kind: "stop", why: currentText("The client was archived") };
+  if (client.review_opt_out) return { kind: "stop", why: currentText("They asked not to get review requests") };
+  if (client.marketing_opt_out) return { kind: "stop", why: currentText("They unsubscribed from marketing") };
   if (client.reviewed_at) return { kind: "stop", why: REVIEW_STOP_NOTE };
-  if (!input.marketingOn) return { kind: "stop", why: "Marketing was uninstalled" };
-  if (!input.hasReviewUrl) return { kind: "stop", why: "The review link was removed" };
+  if (!input.marketingOn) return { kind: "stop", why: currentText("Marketing was uninstalled") };
+  if (!input.hasReviewUrl) return { kind: "stop", why: currentText("The review link was removed") };
   const { reminderDays } = reviewSettings(input.settings);
-  if (request.reminders_sent >= reminderDays.length) return { kind: "stop", why: "No more reminders are set" };
+  if (request.reminders_sent >= reminderDays.length) return { kind: "stop", why: currentText("No more reminders are set") };
 
   const asked = sentChannels(request.channel);
   const hasEmail = isEmailAddress(client.email);
   const channels = asked.filter((c) => (c === "email" ? hasEmail && input.emailReady : Boolean(client.phone) && !textsOff(client) && input.smsReady));
   if (!channels.length) {
-    const byEmail = hasEmail ? "Email isn't connected" : "Their email address was removed";
-    const byText = !client.phone ? "Their phone number was removed" : textsOff(client) ? "They texted STOP" : "Texting isn't set up";
+    const byEmail = hasEmail ? currentText("Email isn't connected") : currentText("Their email address was removed");
+    const byText = !client.phone ? currentText("Their phone number was removed") : textsOff(client) ? currentText("They texted STOP") : currentText("Texting isn't set up");
     // By both, as a first ask says: what the business can fix when there's an address, then the text's reason.
     const why = !asked.length
-      ? "It was a link copied by hand"
+      ? currentText("It was a link copied by hand")
       : asked.length === 1
         ? (asked[0] === "email" ? byEmail : byText)
-        : hasEmail ? byEmail : client.phone ? byText : "Their email address and phone number were removed";
+        : hasEmail ? byEmail : client.phone ? byText : currentText("Their email address and phone number were removed");
     return { kind: "stop", why };
   }
   if (inQuietHours(now, timeZone)) return { kind: "later", until: nextReminderTime(now, timeZone) };
@@ -356,11 +359,11 @@ export interface RecentAsk {
 }
 
 /** "Reminders stopped: they texted STOP". A note that already speaks of reminders reads as it is. */
-export function reminderStopNote(note: string): string {
+export function reminderStopNote(note: string, tr: Translate = currentText): string {
   if (/reminder/i.test(note)) return note;
   // Marketing is the app's name, and STOP is what they texted.
   const reason = /^(Marketing|STOP)\b/.test(note) ? note : note.charAt(0).toLowerCase() + note.slice(1);
-  return `Reminders stopped: ${reason}`;
+  return tr("Reminders stopped: {reason}", { reason });
 }
 
 /**
@@ -368,14 +371,14 @@ export function reminderStopNote(note: string): string {
  * when the next one is due or why there are no more. `remindersSet` is how many the business has
  * set now; `when` formats a time in the company's time zone.
  */
-export function reminderLines(ask: RecentAsk, remindersSet: number, when: (iso: string) => string): string[] {
+export function reminderLines(ask: RecentAsk, remindersSet: number, when: (iso: string) => string, tr: Translate = currentText): string[] {
   const failed = Math.min(ask.reminders_failed ?? 0, ask.reminders_sent);
   const went = ask.reminders_sent - failed;
   const lines: string[] = [];
-  if (went) lines.push(`${went} ${went === 1 ? "reminder" : "reminders"} sent`);
-  if (failed) lines.push(`${failed === 1 ? "Reminder" : `${failed} reminders`} failed${ask.reminder_error ? `: ${ask.reminder_error}` : ""}`);
-  if (ask.next_reminder_at && ask.status === "sent" && ask.reminders_sent < remindersSet) lines.push(`Next reminder ${when(ask.next_reminder_at)}`);
-  else if (ask.reminder_note && ask.status === "sent") lines.push(reminderStopNote(ask.reminder_note));
+  if (went) lines.push(tr.plural(went, { one: "{count} reminder sent", other: "{count} reminders sent" }, { count: went }));
+  if (failed) lines.push(tr.plural(failed, { one: "Reminder failed", other: "{count} reminders failed" }, { count: failed }) + (ask.reminder_error ? `: ${ask.reminder_error}` : ""));
+  if (ask.next_reminder_at && ask.status === "sent" && ask.reminders_sent < remindersSet) lines.push(tr("Next reminder {when}", { when: when(ask.next_reminder_at) }));
+  else if (ask.reminder_note && ask.status === "sent") lines.push(reminderStopNote(ask.reminder_note, tr));
   return lines;
 }
 
@@ -386,15 +389,17 @@ export function reminderLines(ask: RecentAsk, remindersSet: number, when: (iso: 
 export function askError(ask: { channel: string; status: string; error: string | null }): string | null {
   if (!ask.error) return null;
   if (ask.status === "failed") return ask.error;
-  return `By ${ask.channel === "sms" ? "text" : "email"} only: ${ask.error}`;
+  return ask.channel === "sms"
+    ? currentText("By text only: {error}", { error: ask.error })
+    : currentText("By email only: {error}", { error: ask.error });
 }
 
 /** The pill for an ask: it led to a Google review, opened, failed, a copied link nobody opened yet, or sent. */
 export function askStatus(ask: { channel: string; status: string; reviewed_at?: string | null }): { label: string; tone: "good" | "danger" | "muted" } {
-  if (ask.reviewed_at) return { label: "Left a review", tone: "good" };
-  if (ask.status === "clicked") return { label: "Opened link", tone: "good" };
-  if (ask.status === "failed") return { label: "Failed", tone: "danger" };
-  return { label: ask.channel === "link" ? "Link copied" : "Sent", tone: "muted" };
+  if (ask.reviewed_at) return { label: currentText("Left a review"), tone: "good" };
+  if (ask.status === "clicked") return { label: currentText("Opened link"), tone: "good" };
+  if (ask.status === "failed") return { label: currentText("Failed"), tone: "danger" };
+  return { label: ask.channel === "link" ? currentText("Link copied") : currentText("Sent"), tone: "muted" };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -406,6 +411,12 @@ export type AskRuleKind = "after_job" | "recurring";
 export const RECURRING_TRIGGER = "job.recurring_third_visit";
 
 /** The choices for Ask when, named as the triggers are everywhere else. */
+export const ASK_WHEN_CLAUSE: Record<AskWhen, string> = {
+  "job.completed": msg("a job is completed", "ask"),
+  "visit.completed": msg("a visit is completed", "ask"),
+  "invoice.paid": msg("an invoice is paid in full", "ask"),
+};
+
 export const ASK_WHEN: Array<{ verb: AskWhen; label: string }> = (["job.completed", "visit.completed", "invoice.paid"] as const).map((verb) => ({
   verb,
   label: triggerDef(verb)?.label ?? verb,
@@ -428,55 +439,63 @@ export const ASK_TEMPLATE_KEYS: Record<AskRuleKind, string> = { after_job: "revi
 
 /** The rule's name for each choice. A name someone wrote themselves stays. */
 export const ASK_NAMES: Record<AskWhen, string> = {
-  "job.completed": "Ask for a Google review after a job",
-  "visit.completed": "Ask for a Google review after a visit",
-  "invoice.paid": "Ask for a Google review when an invoice is paid",
+  "job.completed": msg("Ask for a Google review after a job"),
+  "visit.completed": msg("Ask for a Google review after a visit"),
+  "invoice.paid": msg("Ask for a Google review when an invoice is paid"),
 };
-export const RECURRING_NAME = "Ask for a Google review on recurring work";
+export const RECURRING_NAME = msg("Ask for a Google review on recurring work");
 
 const STARTER_DESCRIPTIONS = {
-  after_job: "Sends your review link a day after a job is completed.",
-  recurring_old: "Sends your review link a day after a recurring job's third visit, once for each job.",
-  recurring: "Sends your review link a day after a recurring job reaches the visit you chose in Marketing, once for each job.",
+  after_job: msg("Sends your review link a day after a job is completed."),
+  // The shape rules written before the visit choice carry: only ever English, only matched.
+  recurring_old: "Sends your review link a day after a recurring job's third visit, once for each job.", // i18n-ignore
+  recurring: msg("Sends your review link a day after a recurring job reaches the visit you chose in Marketing, once for each job."),
 };
 
 const AFTER_WHAT: Record<AskWhen, string> = {
-  "job.completed": "a job is completed",
-  "visit.completed": "a visit is completed, except on recurring work",
-  "invoice.paid": "an invoice is paid in full, except deposits and recurring work",
+  "job.completed": msg("a job is completed", "ask"),
+  "visit.completed": msg("a visit is completed, except on recurring work", "ask"),
+  "invoice.paid": msg("an invoice is paid in full, except deposits and recurring work", "ask"),
 };
 
 /** "a day after", "2 hours after", "as soon as". */
-function afterDelay(minutes: number) {
-  if (!minutes) return "as soon as";
-  if (minutes === 1440) return "a day after";
-  if (minutes % 1440 === 0) return `${minutes / 1440} days after`;
-  if (minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"} after`;
-  return `${minutes} minutes after`;
+function afterDelay(minutes: number, tr: Translate = currentText): string {
+  if (!minutes) return tr("as soon as", { context: "delay" });
+  if (minutes === 1440) return tr("a day after", { context: "delay" });
+  if (minutes % 1440 === 0) return tr.plural(minutes / 1440, { one: "{count} day after", other: "{count} days after" }, { count: minutes / 1440, context: "delay" });
+  if (minutes % 60 === 0) return tr.plural(minutes / 60, { one: "{count} hour after", other: "{count} hours after" }, { count: minutes / 60, context: "delay" });
+  return tr.plural(minutes, { one: "{count} minute after", other: "{count} minutes after" }, { count: minutes, context: "delay" });
 }
 
-/** The description the form writes for a rule. */
-export function askDescription(kind: AskRuleKind, when: AskWhen, delayMinutes: number): string {
-  if (kind === "recurring") return delayMinutes === 1440 ? STARTER_DESCRIPTIONS.recurring : `Sends your review link ${afterDelay(delayMinutes)} a recurring job reaches the visit you chose in Marketing, once for each job.`;
-  if (when === "job.completed" && delayMinutes === 1440) return STARTER_DESCRIPTIONS.after_job;
-  return `Sends your review link ${afterDelay(delayMinutes)} ${AFTER_WHAT[when]}.`;
+/** The description the form writes for a rule, in the language of whoever saves it. */
+export function askDescription(kind: AskRuleKind, when: AskWhen, delayMinutes: number, tr: Translate = currentText): string {
+  if (kind === "recurring") return delayMinutes === 1440 ? tr(STARTER_DESCRIPTIONS.recurring) : tr("Sends your review link {delay} a recurring job reaches the visit you chose in Marketing, once for each job.", { delay: afterDelay(delayMinutes, tr) });
+  if (when === "job.completed" && delayMinutes === 1440) return tr(STARTER_DESCRIPTIONS.after_job);
+  return tr("Sends your review link {delay} {what}.", { delay: afterDelay(delayMinutes, tr), what: tr(AFTER_WHAT[when]) });
 }
 
 /** When the form's rule sends its ask: "Goes out a day after a visit is completed." */
-export function askTiming(kind: AskRuleKind, when: AskWhen, delayMinutes: number): string {
+export function askTiming(kind: AskRuleKind, when: AskWhen, delayMinutes: number, tr: Translate = currentText): string {
   const label = triggerDef(when)?.label ?? when;
-  const what = kind === "recurring" ? "a recurring job reaches that visit" : label.charAt(0).toLowerCase() + label.slice(1);
-  return `Goes out ${afterDelay(delayMinutes)} ${what}.`;
+  const clause = kind === "recurring" ? tr("a recurring job reaches that visit", { context: "ask" }) : tr(label);
+  const what = clause.charAt(0).toLowerCase() + clause.slice(1);
+  return tr("Goes out {delay} {what}.", { delay: afterDelay(delayMinutes, tr), what });
 }
 
 /** Descriptions the form (or the starter rules) wrote: the form replaces only these. */
 export function isAskDescription(description: string | null | undefined, kind: AskRuleKind, delayMinutes: number): boolean {
   if (!description?.trim()) return true;
-  const known =
-    kind === "recurring"
-      ? [STARTER_DESCRIPTIONS.recurring_old, STARTER_DESCRIPTIONS.recurring, askDescription("recurring", "job.completed", delayMinutes)]
-      : [STARTER_DESCRIPTIONS.after_job, ...ASK_WHEN.map((w) => askDescription("after_job", w.verb, delayMinutes))];
-  return known.includes(description.trim());
+  const known = new Set<string>([STARTER_DESCRIPTIONS.recurring_old]);
+  for (const tr of [translator("en"), currentText]) {
+    if (kind === "recurring") {
+      known.add(tr(STARTER_DESCRIPTIONS.recurring));
+      known.add(askDescription("recurring", "job.completed", delayMinutes, tr));
+    } else {
+      known.add(tr(STARTER_DESCRIPTIONS.after_job));
+      for (const w of ASK_WHEN) known.add(askDescription("after_job", w.verb, delayMinutes, tr));
+    }
+  }
+  return known.has(description.trim());
 }
 
 export interface AskRule {
@@ -540,12 +559,14 @@ export function askRuleUpdate(rule: AskRule | null | undefined, kind: AskRuleKin
   };
   const name = kind === "recurring" ? RECURRING_NAME : ASK_NAMES[form.when];
   if (!rule) {
-    return { ...change, template_key: ASK_TEMPLATE_KEYS[kind], name, description: askDescription(kind, form.when, 1440), delay_minutes: 1440 };
+    return { ...change, template_key: ASK_TEMPLATE_KEYS[kind], name: currentText(name), description: askDescription(kind, form.when, 1440), delay_minutes: 1440 };
   }
-  const names = kind === "recurring" ? [RECURRING_NAME] : Object.values(ASK_NAMES);
+  // A name the form wrote is replaced; one someone wrote themselves stays. Written in either
+  // language, since the language of the office that wrote it isn't recorded with it.
+  const systemNames = (kind === "recurring" ? [RECURRING_NAME] : Object.values(ASK_NAMES)).flatMap((key) => [...new Set([translator("en")(key), currentText(key)])]);
   return {
     ...change,
-    ...(names.includes(rule.name.trim()) ? { name } : {}),
+    ...(systemNames.includes(rule.name.trim()) ? { name: currentText(name) } : {}),
     ...(isAskDescription(rule.description, kind, rule.delay_minutes) ? { description: askDescription(kind, form.when, rule.delay_minutes) } : {}),
   };
 }
@@ -555,16 +576,17 @@ export function askRuleUpdate(rule: AskRule | null | undefined, kind: AskRuleKin
 // ---------------------------------------------------------------------------------------------
 
 /** Twilio's opt-out words, the US carriers' and the FCC's (2025): the whole message is the word. */
-export const STOP_WORDS = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "OPT OUT", "REVOKE"];
-export const START_WORDS = ["START", "UNSTOP", "YES"];
+// What a client types, matched as the carriers write it: only ever English.
+export const STOP_WORDS = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "OPT OUT", "REVOKE"]; // i18n-ignore
+export const START_WORDS = ["START", "UNSTOP", "YES"]; // i18n-ignore
 
 /** How a text review ask or reminder ends, so the client knows how to stop them (carriers' A2P rules expect it). */
-export const STOP_LINE = "Reply STOP to opt out.";
+export const STOP_LINE = msg("Reply STOP to opt out.");
 
 /** A keyword that only ever means "stop texting me", written as a text tells someone to send it. */
-const OPT_OUT_KEYWORD = "STOP|STOPALL|UNSUBSCRIBE|OPTOUT|OPT OUT";
+const OPT_OUT_KEYWORD = "STOP|STOPALL|UNSUBSCRIBE|OPTOUT|OPT OUT"; // i18n-ignore
 /** "Reply STOP", "Text STOP to end", "Reply with the word "STOP"": told to send the keyword. The words before it in any case. */
-const TOLD_TO_SEND = new RegExp(`\\b(?:reply|respond|answer|text|txt|send|type)(?: back| us)?(?: with)?(?: the word)?[ :]*["'\u201c\u2018]?(${OPT_OUT_KEYWORD})\\b`, "gi");
+const TOLD_TO_SEND = new RegExp(`\\b(?:reply|respond|answer|text|txt|send|type|responda|conteste|envíe|mande|escriba)(?: back| us)?(?: with)?(?: the word)?[ :]*["'\u201c\u2018]?(${OPT_OUT_KEYWORD})\\b`, "gi");
 /**
  * "STOP to opt out", "HELP for help, STOP to end": the keyword and what sending it does, where a
  * sentence or a part of one starts. Not in the middle of other words ("ONE-STOP to end the search",
@@ -593,8 +615,8 @@ export function saysHowToStop(text: string): boolean {
  * business's own words already say how to stop (saysHowToStop: "Reply STOP", not "stop by" or
  * "one-STOP shop"). Emails carry one-click unsubscribe instead.
  */
-export function withStopLine(text: string): string {
-  return saysHowToStop(text) ? text : `${text.trimEnd()}\n\n${STOP_LINE}`;
+export function withStopLine(text: string, line: string = STOP_LINE): string {
+  return saysHowToStop(text) ? text : `${text.trimEnd()}\n\n${line}`;
 }
 
 /** The characters a text can use and still be 160 to a segment (GSM 03.38's basic set); the ones after the space count as two. */
@@ -632,12 +654,13 @@ export function smsSegments(text: string): number {
  * messaging policy: the initial message says how to opt out). On a line of its own when that fits
  * in as many segments as joining it on with a space would take, so a short text stays one segment
  * where it can; left alone only when the business's own words already say how to stop (saysHowToStop).
+ * `line` is the reader's language's STOP_LINE (the keyword stays STOP, which is what carriers read).
  */
-export function addStopLine(text: string): string {
+export function addStopLine(text: string, line: string = STOP_LINE): string {
   if (saysHowToStop(text)) return text;
   const body = text.trimEnd();
-  const tight = `${body} ${STOP_LINE}`;
-  const apart = `${body}\n\n${STOP_LINE}`;
+  const tight = `${body} ${line}`;
+  const apart = `${body}\n\n${line}`;
   return smsSegments(apart) <= smsSegments(tight) ? apart : tight;
 }
 
@@ -664,8 +687,10 @@ export function smsKeyword(body: string | null | undefined): "stop" | "start" | 
  * Twilio's messaging policy wants a recipient "informed of the sender's identity, how a recipient's
  * phone number will be used" and "made aware of how to withdraw" before they're texted.
  */
-export const textDisclosure = (company: string) =>
-  `By giving your number you agree that ${company} may text you about this request and your visits. Msg & data rates may apply. Reply STOP to stop, HELP for help.`;
+const TEXT_DISCLOSURE = msg("By giving your number you agree that {company} may text you about this request and your visits. Msg & data rates may apply. Reply STOP to stop, HELP for help.");
+
+/** What the phone box on a public form says giving a number agrees to, in the page's language. */
+export const textDisclosure = (company: string) => currentText(TEXT_DISCLOSURE, { company });
 
 /** Where a number that gets texts came from (clients.sms_consent_source, client_contacts.sms_consent_source). */
 export type TextConsentSource = "booking_form" | "referral_form" | "website_form" | "hub" | "office";
@@ -674,15 +699,17 @@ export type TextConsentSource = "booking_form" | "referral_form" | "website_form
  * Where a client's number came from, for the office: "Given on your booking form". `on` is the day,
  * already written out. Null source: a number from before this was kept.
  */
-export function textConsentLine(source: string | null | undefined, on: string | null, contact = false): string {
-  const when = on ? `, ${on}` : "";
+export function textConsentLine(source: string | null | undefined, on: string | null, contact = false, t: Translate = currentText): string {
+  const date = on ?? "";
   switch (source) {
-    case "booking_form": return `They gave this number on your booking form${when}, agreeing to texts.`;
-    case "referral_form": return `They gave this number on a referral page${when}, agreeing to texts.`;
-    case "website_form": return `They gave this number on your website's form${when}.`;
-    case "hub": return `They gave this number in their Client Hub${when}.`;
-    case "office": return contact ? `Ticked for texts by the office${when}.` : `Number entered by the office${when}. Text them only if they agreed to it.`;
-    default: return contact ? "Ticked for texts before Crewtavo kept who agreed." : "No record of where this number came from. Text them only if they agreed to it.";
+    case "booking_form": return on ? t("They gave this number on your booking form, {date}, agreeing to texts.", { date }) : t("They gave this number on your booking form, agreeing to texts.");
+    case "referral_form": return on ? t("They gave this number on a referral page, {date}, agreeing to texts.", { date }) : t("They gave this number on a referral page, agreeing to texts.");
+    case "website_form": return on ? t("They gave this number on your website's form, {date}.", { date }) : t("They gave this number on your website's form.");
+    case "hub": return on ? t("They gave this number in their Client Hub, {date}.", { date }) : t("They gave this number in their Client Hub.");
+    case "office":
+      if (contact) return on ? t("Ticked for texts by the office, {date}.", { date }) : t("Ticked for texts by the office.");
+      return on ? t("Number entered by the office, {date}. Text them only if they agreed to it.", { date }) : t("Number entered by the office. Text them only if they agreed to it.");
+    default: return contact ? t("Ticked for texts before Crewtavo kept who agreed.") : t("No record of where this number came from. Text them only if they agreed to it.");
   }
 }
 
@@ -691,27 +718,28 @@ export function textConsentLine(source: string | null | undefined, on: string | 
  * messaging policy: "you must obtain prior express consent from the message recipient", and
  * promotional messages need "prior express written consent from the recipient".
  */
-export const TEXT_CONSENT_HINT =
-  "Text only people who agreed to get texts from you. Texts that promote something (a sale, a discount, a new service) need their agreement in writing.";
+export const TEXT_CONSENT_HINT = msg(
+  "Text only people who agreed to get texts from you. Texts that promote something (a sale, a discount, a new service) need their agreement in writing.",
+);
 
 /** Under "Text the client" in a rule: the same, in a line. */
-export const RULE_TEXT_CONSENT_HINT = "Goes to clients who agreed to get your texts. A text that promotes something needs their agreement in writing.";
+export const RULE_TEXT_CONSENT_HINT = msg("Goes to clients who agreed to get your texts. A text that promotes something needs their agreement in writing.");
 
 /** Under "Email the client" in a rule: these emails carry no unsubscribe link, so they aren't for promotions. */
-export const RULE_EMAIL_HINT = "For messages about a client's own work. For promotions, use Marketing → Campaigns: a rule's email has no unsubscribe link.";
+export const RULE_EMAIL_HINT = msg("For messages about a client's own work. For promotions, use Marketing → Campaigns: a rule's email has no unsubscribe link.");
 
 /** Beside the office's Marketing switch on a client who unsubscribed. */
-export const RESUBSCRIBE_HINT = "They unsubscribed. Turn this back on only if they asked you to.";
+export const RESUBSCRIBE_HINT = msg("They unsubscribed. Turn this back on only if they asked you to.");
 
 /** Under the review ask's message: what Google doesn't allow of a business asking for reviews. */
-export const REVIEW_ASK_RULES = "Don't offer anything for a review, and don't ask only your happy clients: Google doesn't allow either.";
+export const REVIEW_ASK_RULES = msg("Don't offer anything for a review, and don't ask only your happy clients: Google doesn't allow either.");
 /** Google's "Prohibited & restricted content" for Maps contributions: merchants may not offer incentives for reviews or selectively solicit positive ones. */
 export const REVIEW_ASK_POLICY_URL = "https://support.google.com/contributionpolicy/answer/7400114";
 
 /** How someone asked the office to stop their texts (sms_stops.how). */
 export const STOP_HOWS = ["phone", "email", "in_person", "text", "other"] as const;
 export type StopHow = (typeof STOP_HOWS)[number];
-export const STOP_HOW_LABELS: Record<StopHow, string> = { phone: "By phone", email: "By email", in_person: "In person", text: "In a text", other: "Another way" };
+export const STOP_HOW_LABELS: Record<StopHow, string> = { phone: msg("By phone"), email: msg("By email"), in_person: msg("In person"), text: msg("In a text"), other: msg("Another way") };
 
 /**
  * A stop Twilio has too: the person texted the keyword, or Twilio refused a text because they had
@@ -732,14 +760,19 @@ export interface TextStop {
  * Why texts to a number are off, for the line under the office's switch. `stop` is null when only
  * the client is marked (their number changed since, or a merge brought it).
  */
-export function textsOffWhy(stop: TextStop | null): string {
-  if (!stop) return "Turned off for this client.";
+export function textsOffWhy(stop: TextStop | null, t: Translate = currentText): string {
+  if (!stop) return t("Turned off for this client.");
   if (stop.source === "office") {
-    const how = stop.how && stop.how !== "other" ? ` ${STOP_HOW_LABELS[stop.how as StopHow]?.toLowerCase() ?? ""}`.trimEnd() : "";
-    return `Turned off by ${stop.set_by_name?.trim() || "the office"}: they asked${how}.${stop.note?.trim() ? ` ${stop.note.trim()}` : ""}`;
+    const name = stop.set_by_name?.trim() || t("the office");
+    const how = stop.how === "phone" ? t("Turned off by {name}: they asked by phone.", { name })
+      : stop.how === "email" ? t("Turned off by {name}: they asked by email.", { name })
+      : stop.how === "in_person" ? t("Turned off by {name}: they asked in person.", { name })
+      : stop.how === "text" ? t("Turned off by {name}: they asked in a text.", { name })
+      : t("Turned off by {name}: they asked.", { name });
+    return `${how}${stop.note?.trim() ? ` ${stop.note.trim()}` : ""}`;
   }
-  if (stop.source === "phrase") return `They texted “${(stop.note ?? "").trim().slice(0, 160)}”.`;
-  return "They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.";
+  if (stop.source === "phrase") return t("They texted “{text}”.", { text: (stop.note ?? "").trim().slice(0, 160) });
+  return t("They texted STOP. Your texting service won't deliver texts to this number until they text START, so it can't be turned back on here.");
 }
 
 /** As long as a text can be, tidied, and still be read as only asking for texts to stop. */
@@ -752,7 +785,7 @@ const OPT_OUT_ME = "(?: (?:me|us|this number|this phone|my number|my phone|my ce
 /** Asks that name texting, so they can open a longer (still short) message: "stop texting me, I sold the house". */
 const OPT_OUT_OPENERS = [
   `(?:stop|quit|cease) (?:texting|txting|messaging|contacting)${OPT_OUT_ME}`,
-  `(?:stop|quit|cease) (?:sending )?(?:me |us )?(?:the |these |those |all |your |any |any more |more |all the |all these |all of these |all your )?${TEXTS}\\b.*`,
+  `(?:stop|quit|cease) (?:sending )?(?:me |us )?(?:the |these |those |all |your |any |any more |more |all the |all these |all of these |all your )?${TEXTS}\\b.*`, // i18n-ignore
   `(?:dont|do not|never) (?:text|txt|message|contact) (?:me|us|this number|this phone|my number|my phone|my cell)\\b.*`,
   `no (?:more|further) ${TEXTS}\\b.*`,
   `unsubscribe (?:me|us|this number|my number|my phone)\\b.*`,
@@ -806,10 +839,10 @@ export interface ReferralSettings {
  * The button a referral ask's {{link}} becomes (on a line of its own): the client's own link to pass
  * on, written out under it too, not "Request a quote", which is what the friend's page is for.
  */
-export const REFERRAL_LINK_BUTTON = "Your referral link";
+export const REFERRAL_LINK_BUTTON = msg("Your referral link");
 
 /** The referral ask's email until the business writes its own (settings.referrals.message). */
-export const DEFAULT_REFERRAL_MESSAGE =
+export const DEFAULT_REFERRAL_MESSAGE = // i18n-ignore: the client's email, written by the office — English as client content
   "Hi {{client.first_name}}, thank you for choosing {{company.name}}! Know someone who could use our help? Send them your own link and we'll take good care of them.\n\n{{link}}\n\n{{rewards}}";
 
 const cents = (value: Amount) => Number(toUnits(value, 2)) / 100;
@@ -850,17 +883,17 @@ export function creditMoney(amount: Amount, currency = "USD"): string {
 const percentWords = (value: number) => `${Number(value.toFixed(2))}%`;
 
 /** The credit as words: "a $50 credit", "10% of their first job back as a credit", or "" when none is set. */
-export function referralRewardWords(reward: ReferralReward, currency = "USD"): string {
+export function referralRewardWords(reward: ReferralReward, currency = "USD", tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
-  return reward.kind === "percent" ? `${percentWords(reward.value)} of their first job back as a credit` : `a ${creditMoney(reward.value, currency)} credit`;
+  return reward.kind === "percent" ? tr("{percent} of their first job back as a credit", { percent: percentWords(reward.value) }) : tr("a {amount} credit", { amount: creditMoney(reward.value, currency) });
 }
 
 /** What the client who shares their link gets, said to them, or "" when no credit is set. */
-export function referrerLine(reward: ReferralReward, currency = "USD"): string {
+export function referrerLine(reward: ReferralReward, currency = "USD", tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
   return reward.kind === "percent"
-    ? `You'll get ${percentWords(reward.value)} of their first job back as a credit on your next invoice.`
-    : `You'll get a ${creditMoney(reward.value, currency)} credit on your next invoice once they pay their first one.`;
+    ? tr("You'll get {percent} of their first job back as a credit on your next invoice.", { percent: percentWords(reward.value) })
+    : tr("You'll get a {amount} credit on your next invoice once they pay their first one.", { amount: creditMoney(reward.value, currency) });
 }
 
 /**
@@ -869,24 +902,27 @@ export function referrerLine(reward: ReferralReward, currency = "USD"): string {
  * "that might materially affect the weight or credibility of the endorsement", and that the
  * audience wouldn't expect, "must be disclosed clearly and conspicuously". "" when no credit is set.
  */
-export function referrerDisclosure(referrer: string, company: string, reward: ReferralReward): string {
+const REFERRER_DISCLOSURE = msg("{referrer} gets a credit from {company} if you become a client.");
+const REFERRER_DISCLOSURE_UNNAMED = msg("The person who sent you this gets a credit from {company} if you become a client.");
+export function referrerDisclosure(referrer: string, company: string, reward: ReferralReward, tr: Translate = currentText): string {
   if (reward.value <= 0) return "";
-  return `${referrer.trim() || "The person who sent you this"} gets a credit from ${company} if you become a client.`;
+  const name = referrer.trim();
+  return name ? tr(REFERRER_DISCLOSURE, { referrer: name, company }) : tr(REFERRER_DISCLOSURE_UNNAMED, { company });
 }
 
 /**
  * The offer as the client who shares their link reads it. It's written to the friend ("10% off
  * your first service"), so it's quoted: "For your friends: “10% off your first service”".
  */
-export const friendOfferLine = (offer: string) => `For your friends: “${offer}”`;
+export const friendOfferLine = (offer: string, tr: Translate = currentText) => tr("For your friends: “{offer}”", { offer });
 
 /**
  * {{rewards}} in the referral ask: what the friend gets (the offer, quoted) and what the client
  * gets, each on its own line, or "" when neither is set.
  */
-export function referralRewards(settings: Settings, currency = "USD"): string {
+export function referralRewards(settings: Settings, currency = "USD", tr: Translate = currentText): string {
   const { reward, offer } = referralSettings(settings);
-  return [offer ? friendOfferLine(offer) : "", referrerLine(reward, currency)].filter(Boolean).join("\n");
+  return [offer ? friendOfferLine(offer, tr) : "", referrerLine(reward, currency, tr)].filter(Boolean).join("\n");
 }
 
 /** A credit as the database works it out: the amount, or the percent of `base` rounded to cents, half away from zero. */
@@ -897,8 +933,8 @@ export function referralCredit(kind: ReferralRewardKind, value: Amount, base: Am
   return Number((2n * units + 10000n) / 20000n) / 100;
 }
 
-export const REFERRAL_EMAIL_NOT_CONNECTED = "Email isn't connected yet, so referral asks can't be sent. An admin can connect it in Settings → Email.";
-export const REFERRALS_NOT_SET_UP = "Add a credit or an offer first.";
+export const REFERRAL_EMAIL_NOT_CONNECTED = msg("Email isn't connected yet, so referral asks can't be sent. An admin can connect it in Settings → Email.");
+export const REFERRALS_NOT_SET_UP = msg("Add a credit or an offer first.");
 
 /** A client as referral asks see them. */
 export interface ReferralAskClient {
@@ -915,9 +951,9 @@ export interface ReferralAskClient {
  */
 export function referralAskRefusal(client: ReferralAskClient, emailReady = true): string | null {
   const name = client.display_name;
-  if (client.marketing_opt_out) return `${name} unsubscribed from marketing, so they aren't asked for referrals.`;
-  if (client.status === "archived") return `${name} is archived. Restore them to ask for a referral.`;
-  if (!isEmailAddress(client.email)) return `${name} has no email address.`;
+  if (client.marketing_opt_out) return currentText("{name} unsubscribed from marketing, so they aren't asked for referrals.", { name });
+  if (client.status === "archived") return currentText("{name} is archived. Restore them to ask for a referral.", { name });
+  if (!isEmailAddress(client.email)) return currentText("{name} has no email address.", { name });
   if (!emailReady) return REFERRAL_EMAIL_NOT_CONNECTED;
   return null;
 }
@@ -942,20 +978,20 @@ export interface CreditOnInvoice {
 /** Text, or an invoice the page links to. */
 export type CreditPart = string | { invoice: { id: string; number: number | null } };
 
-const NO_CREDIT: Record<string, string> = {
-  self: "they referred themselves",
-  already_client: "they were already a client",
-  lost: "the work was lost",
-  not_set: "no credit was set when they were referred",
-  by_hand: "you chose no credit",
+const NO_CREDIT: Record<string, () => string> = {
+  self: () => currentText("they referred themselves"),
+  already_client: () => currentText("they were already a client"),
+  lost: () => currentText("the work was lost"),
+  not_set: () => currentText("no credit was set when they were referred"),
+  by_hand: () => currentText("you chose no credit"),
 };
 
 function onInvoices(credits: readonly CreditOnInvoice[]): CreditPart[] {
   const known = credits.filter((c) => c.invoice);
-  if (!known.length) return ["on an invoice"];
-  const parts: CreditPart[] = [known.length === 1 ? "on invoice " : "on invoices "];
+  if (!known.length) return [currentText("on an invoice")];
+  const parts: CreditPart[] = [known.length === 1 ? currentText("on invoice") : currentText("on invoices"), " "];
   known.forEach((c, i) => {
-    if (i) parts.push(i === known.length - 1 ? " and " : ", ");
+    if (i) parts.push(i === known.length - 1 ? ` ${currentText("and", { context: "list" })} ` : ", ");
     parts.push({ invoice: c.invoice! });
   });
   return parts;
@@ -973,25 +1009,25 @@ export function creditLine(referral: CreditReferral, credits: readonly CreditOnI
   const given = cents(referral.given_amount);
   const applied = credits.reduce((sum, c) => sum + cents(c.amount), 0);
   const left = Math.max(Math.round((amount - given - applied) * 100) / 100, 0);
-  const givenPart = given > 0 ? [`, ${money(given)} given outside Crewtavo`] : [];
+  const givenPart: CreditPart[] = given > 0 ? [", ", currentText("{given} given outside Crewtavo", { given: money(given) })] : [];
   switch (referral.reward_status) {
     case "pending":
-      if (referral.reward_kind === "percent") return [`${percentWords(cents(referral.reward_value))} of their first job, worked out when they pay their first invoice`];
-      return [`${money(referral.reward_value)} credit once they pay their first invoice`];
+      if (referral.reward_kind === "percent") return [currentText("{percent} of their first job, worked out when they pay their first invoice", { percent: percentWords(cents(referral.reward_value)) })];
+      return [currentText("{amount} credit once they pay their first invoice", { amount: money(referral.reward_value) })];
     case "earned": {
-      const rest = `${money(left)} ${referral.auto_apply ? "to go" : "kept off invoices"}`;
-      if (applied) return [`${money(applied)} of ${money(amount)} `, ...onInvoices(credits), ...givenPart, `, ${rest}`];
-      if (given) return [`${money(given)} of ${money(amount)} given outside Crewtavo, ${rest}`];
-      return [`${money(amount)} credit, ${referral.auto_apply ? "goes on their next invoice" : "kept off invoices"}`];
+      const rest = referral.auto_apply ? currentText("{left} to go", { left: money(left) }) : currentText("{left} kept off invoices", { left: money(left) });
+      if (applied) return [currentText("{applied} of {amount}", { applied: money(applied), amount: money(amount) }), " ", ...onInvoices(credits), ...givenPart, ", ", rest];
+      if (given) return [currentText("{given} of {amount} given outside Crewtavo", { given: money(given), amount: money(amount) }), ", ", rest];
+      return [referral.auto_apply ? currentText("{amount} credit, goes on their next invoice", { amount: money(amount) }) : currentText("{amount} credit, kept off invoices", { amount: money(amount) })];
     }
     case "applied":
-      if (given) return [`${money(applied)} `, ...onInvoices(credits), ...givenPart];
-      return [`${money(amount)} credit `, ...onInvoices(credits)];
+      if (given) return [money(applied), " ", ...onInvoices(credits), ...givenPart];
+      return [currentText("{amount} credit", { amount: money(amount) }), " ", ...onInvoices(credits)];
     case "issued":
-      if (!applied) return [`${money(given || amount)} credit, given outside Crewtavo`];
-      return [`${money(applied)} `, ...onInvoices(credits), `, ${money(given)} given outside Crewtavo`];
+      if (!applied) return [currentText("{amount} credit, given outside Crewtavo", { amount: money(given || amount) })];
+      return [money(applied), " ", ...onInvoices(credits), ", ", currentText("{given} given outside Crewtavo", { given: money(given) })];
     default:
-      return [`No credit: ${NO_CREDIT[referral.no_reward_reason ?? ""] ?? "none was set"}`];
+      return [currentText("No credit: {reason}", { reason: (NO_CREDIT[referral.no_reward_reason ?? ""] ?? (() => currentText("none was set")))() })];
   }
 }
 
@@ -1019,8 +1055,8 @@ const REFERRAL_CONDITIONS: Condition[] = [{ field: "kind", op: "not_equals", val
 /** The starter rule as it comes, to put back one that was deleted. */
 export const REFERRAL_RULE = {
   template_key: REFERRAL_RULE_KEY,
-  name: "Ask for referrals after a job",
-  description: "Emails your referral link a week after a job is completed.",
+  name: msg("Ask for referrals after a job"),
+  description: msg("Emails your referral link a week after a job is completed."),
   trigger: "job.completed",
   delay_minutes: 10080,
   conditions: REFERRAL_CONDITIONS,
@@ -1036,8 +1072,9 @@ export function isReferralRule(rule: Pick<AskRule, "trigger" | "conditions" | "a
 }
 
 /** "Goes out a week after a job is completed." */
-export function referralRuleTiming(rule: Pick<AskRule, "trigger" | "delay_minutes">): string {
+export function referralRuleTiming(rule: Pick<AskRule, "trigger" | "delay_minutes">, tr: Translate = currentText): string {
   const label = triggerDef(rule.trigger)?.label ?? rule.trigger;
-  const when = rule.delay_minutes === 10080 ? "a week after" : afterDelay(rule.delay_minutes);
-  return `Goes out ${when} ${label.charAt(0).toLowerCase()}${label.slice(1)}.`;
+  const when = rule.delay_minutes === 10080 ? tr("a week after", { context: "delay" }) : afterDelay(rule.delay_minutes, tr);
+  const clause = tr(label);
+  return tr("Goes out {when} {trigger}.", { when, trigger: clause.charAt(0).toLowerCase() + clause.slice(1) });
 }

@@ -29,7 +29,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img src="docs/images/dashboard.png" alt="Crewtavo's home screen: today's workflow from requests to invoices, today's visits, and money collected this month">
+  <img src="docs/images/dashboard.png" alt="Crewtavo's home screen: requests, quotes, jobs and invoices with how each is trending this month, and what needs attention">
 </picture>
 
 Crewtavo is for lawn care, paving, roofing, cleaning, HVAC and any trade that quotes work, schedules
@@ -213,7 +213,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       what's open, won and lost.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/finance.png" alt="Finance: money collected against the previous period, the revenue goal, and payments, net volume and unpaid invoices">
+      <img src="docs/images/finance.png" alt="Finance: money collected over the last 90 days against the period before, what's owed and past due, and the revenue goal">
       <p><strong>Finance.</strong> Collected, net and invoiced against the previous period, every
       payment, unpaid invoices by age, top clients and a yearly revenue goal, plus sales, work, team
       and client reports. Everything exports to CSV.</p>
@@ -221,7 +221,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/equipment.png" alt="Equipment with meter readings and maintenance due">
+      <img src="docs/images/equipment.png" alt="Equipment: what's in service and overdue, upkeep this year, and a timeline of the maintenance coming due on each truck and machine">
       <p><strong>Equipment.</strong> Trucks, trailers and machines with hour meters and odometers,
       maintenance schedules by date, hours or miles, service history and costs.</p>
     </td>
@@ -271,7 +271,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       <p><strong>Measure.</strong> A paving takeoff drawn on the aerial.</p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/images/paving.png" alt="A paving project: the takeoff sheet, its quantities and the steps from takeoff to invoice">
+      <img src="docs/images/paving.png" alt="A paving project at its proposal step: its steps from takeoff to invoice, the estimate priced from the takeoff, and the lot drawn with its measurements">
       <p><strong>Paving.</strong> The takeoff priced into a proposal.</p>
     </td>
   </tr>
@@ -307,7 +307,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/images/marketing.png" alt="Marketing: emails sent, review requests and referrals, automated campaigns and a sent campaign">
+      <img src="docs/images/marketing.png" alt="Marketing: the money that came in from campaign emails and referrals, emails sent, review requests, referrals and where new clients came from">
       <p><strong>Marketing.</strong> Campaigns, review asks and referrals.</p>
     </td>
     <td width="50%" valign="top">
@@ -334,7 +334,7 @@ to the **crewtavo** service's variables on Railway, or to `.env.instance` when s
       <p><strong>A visit</strong> on the crew's phone.</p>
     </td>
     <td width="50%" valign="top" align="center">
-      <img src="docs/images/dashboard-phone.png" alt="Home on a phone: the day's workflow" width="250">
+      <img src="docs/images/dashboard-phone.png" alt="Home on the owner's phone: requests, quotes, jobs and invoices at a glance, and what needs attention" width="250">
       <p><strong>Home</strong> on the owner's phone.</p>
     </td>
   </tr>
@@ -542,7 +542,7 @@ Everything an instance needs is generated. These optional settings turn on extra
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Calendar sign-in: its calendars on the schedule, and visits on a Google calendar within minutes. Publish the OAuth app (Testing ends sign-ins after 7 days). Calendars added by ICS link (Zoho, Outlook, iCloud, Google's secret address) or uploaded as a file need nothing. |
 | `GOOGLE_PICKER_API_KEY` | Import from Google Drive into Crewtavo's Drive, with `GOOGLE_CLIENT_ID`: Google's file picker, which lets Crewtavo read only the files people pick (`drive.file`, which needs no security review). A browser key for the Picker API, restricted to your domain and `https://docs.google.com/*`; the Picker and Drive APIs on, and your address under the client's JavaScript origins. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Bot protection on public booking and referral forms. Forms on the business's own website (Website Forms, Careers) have their own bot check, set on each form in Apps. |
-| `CREWTAVO_SENTRY_DSN` | Error reports to your own Sentry or a self-hosted GlitchTip, with personal data removed, instead of Crewtavo's anonymous error reports. |
+| `CREWTAVO_SENTRY_DSN` | Error reports to your own self-hosted GlitchTip or Sentry, with personal data removed, instead of Crewtavo's anonymous error reports. |
 | `CREWTAVO_USAGE_REPORTS` | Set to `off` to stop the anonymous daily usage reports to crewtavo.com, and the anonymous error reports to Crewtavo, for every business on the server. Owners can turn them off in Settings → Your data. |
 | `CREWTAVO_SCHEDULER` | Set to `off` on extra replicas so background tasks run in one place. |
 

@@ -6,6 +6,8 @@
  */
 
 /** The parts of URL (browsers' and Node's) used here: core is built without either's types. */
+import { msg } from "./i18n";
+
 export interface WebUrl {
   protocol: string;
   host: string;
@@ -20,18 +22,18 @@ export type Channel = "search" | "ads" | "social" | "ai" | "directory" | "email"
 export type Device = "phone" | "tablet" | "computer";
 
 export const CHANNEL_LABELS: Record<Channel, string> = {
-  search: "Search",
-  ads: "Ads",
-  social: "Social",
-  ai: "AI assistants",
-  directory: "Directories",
-  email: "Email",
-  campaign: "Campaigns",
-  referral: "Other websites",
-  direct: "Direct",
+  search: msg("Search", "channel"),
+  ads: msg("Ads", "channel"),
+  social: msg("Social", "channel"),
+  ai: msg("AI assistants", "channel"),
+  directory: msg("Directories", "channel"),
+  email: msg("Email", "channel"),
+  campaign: msg("Campaigns", "channel"),
+  referral: msg("Other websites", "channel"),
+  direct: msg("Direct", "channel"),
 };
 
-export const DEVICE_LABELS: Record<Device, string> = { phone: "Phone", tablet: "Tablet", computer: "Computer" };
+export const DEVICE_LABELS: Record<Device, string> = { phone: msg("Phone", "device"), tablet: msg("Tablet", "device"), computer: msg("Computer", "device") };
 
 /** Where a visit came from: the name Marketing shows, its kind, the utm_campaign, and the other site's name. */
 export interface Arrival {

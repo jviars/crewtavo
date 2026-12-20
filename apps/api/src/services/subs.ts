@@ -4,8 +4,9 @@
  * and the reminders before a certificate runs out. The office reads and changes subs and their
  * documents itself, under row-level security; these are the parts with a signed link or a message.
  */
+import { translator, type Locale, type Translate } from "@crewtavo/core/i18n";
 import { neededPaperwork, paperworkLinkIntro, paperworkLinkMessages, subDocumentLabel, type NeededPaperwork, type PaperworkRequirement } from "@crewtavo/core";
-import { dateTag } from "@crewtavo/core/regional";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import { firstName, renderEmail } from "../lib/email";
 import { HttpError, must } from "../lib/http";
@@ -14,6 +15,7 @@ import { reportError } from "../lib/monitoring";
 import { sendEmail, sendSms, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { logoImage } from "./logo";
+import { subLanguage } from "./subAccess";
 
 export interface SubPaperwork {
   needed: NeededPaperwork[];
@@ -40,8 +42,7 @@ export async function paperworkLink(env: Env, baseUrl: string, companyId: string
 }
 
 /** "Oct 6, 2026", the way the business's country writes it ("6 Oct 2026" in the UK). */
-const dateWords = (date: string, country: string | null | undefined) =>
-  new Intl.DateTimeFormat(dateTag(country), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(date));
+const dateWords = (date: string, country: string | null | undefined, language: Locale = "en") => formatter(language, { country }).date(date, { timeZone: "UTC" });
 
 interface Sub {
   id: string;
@@ -65,26 +66,39 @@ export interface SendOutcome {
   reason: string | null;
 }
 
-/** Email and/or text a sub their link, from the company. Says what didn't go, and why. */
-async function sendToSub(env: Env, baseUrl: string, company: Company, sub: Sub, message: { subject: string; text: string; sms: string }, channels: ReadonlyArray<"email" | "sms">) {
+/**
+ * Email and/or text a sub their link, from the company. Says what didn't go, and why: `t` is
+ * the translator of the person at the office who asked (what comes back is for them), while the
+ * message and the email around it are in `language`, the sub's.
+ */
+async function sendToSub(
+  env: Env,
+  baseUrl: string,
+  company: Company,
+  sub: Sub,
+  message: { subject: string; text: string; sms: string },
+  channels: ReadonlyArray<"email" | "sms">,
+  language: Locale = "en",
+  t: Translate = translator("en"),
+) {
   const out: { email: SendOutcome | null; sms: SendOutcome | null } = { email: null, sms: null };
   if (channels.includes("email")) {
-    if (!sub.email) out.email = { sent: false, reason: "Add an email address for this sub first." };
+    if (!sub.email) out.email = { sent: false, reason: t("Add an email address for this sub first.") };
     else {
       const result = await sendEmail(
         env,
-        { to: sub.email, subject: message.subject, ...renderEmail({ companyName: company.name, logo: logoImage(baseUrl, company.id, company.settings), text: message.text }), replyTo: company.email ?? undefined, fromName: company.name },
+        { to: sub.email, subject: message.subject, ...renderEmail({ companyName: company.name, logo: logoImage(baseUrl, company.id, company.settings), text: message.text, locale: language }), replyTo: company.email ?? undefined, fromName: company.name },
         company.id,
       );
-      out.email = { sent: result.sent, reason: result.sent ? null : result.reason ?? "The email didn't go out." };
+      out.email = { sent: result.sent, reason: result.sent ? null : result.reason ?? t("The email didn't go out.") };
     }
   }
   if (channels.includes("sms")) {
-    if (!sub.phone) out.sms = { sent: false, reason: "Add a phone number for this sub first." };
-    else if (!(await smsReady(env, company.id))) out.sms = { sent: false, reason: "Texting isn't set up. Copy the link and text it yourself." };
+    if (!sub.phone) out.sms = { sent: false, reason: t("Add a phone number for this sub first.") };
+    else if (!(await smsReady(env, company.id))) out.sms = { sent: false, reason: t("Texting isn't set up. Copy the link and text it yourself.") };
     else {
       const result = await sendSms(env, { to: sub.phone, body: message.sms, company: company.id });
-      out.sms = { sent: result.sent, reason: result.sent ? null : result.reason ?? "The text didn't go out." };
+      out.sms = { sent: result.sent, reason: result.sent ? null : result.reason ?? t("The text didn't go out.") };
     }
   }
   return out;
@@ -97,7 +111,7 @@ const SUB_FIELDS = "id, company_id, name, contact_name, email, phone";
  * and/or text. The link always comes back, to copy and send another way.
  */
 export async function sendPaperworkLink(
-  s: { db: Db; env: Env; companyId: string; baseUrl: string },
+  s: { db: Db; env: Env; companyId: string; baseUrl: string; t?: Translate },
   subId: string,
   body: { channels: ReadonlyArray<"email" | "sms">; message?: string | null },
 ) {
@@ -107,9 +121,12 @@ export async function sendPaperworkLink(
   const company = must(await adminClient(s.env).from("companies").select("id, name, email, settings").eq("id", s.companyId).maybeSingle());
   const { link, expires_at } = await paperworkLink(s.env, s.baseUrl, s.companyId, subId);
   const { needed } = await subPaperwork(s.db, s.companyId, subId);
-  const intro = body.message?.trim() || paperworkLinkIntro(needed);
-  const message = paperworkLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, intro, link });
-  const sent = await sendToSub(s.env, s.baseUrl, company, sub, message, body.channels);
+  // In the sub's language, not the office person's: it's the sub who reads it.
+  const language = await subLanguage(adminClient(s.env), s.companyId, subId, company.settings);
+  const theirs = translator(language);
+  const intro = body.message?.trim() || paperworkLinkIntro(needed, theirs);
+  const message = paperworkLinkMessages({ companyName: company.name, subName: sub.name, contactName: sub.contact_name, intro, link }, theirs);
+  const sent = await sendToSub(s.env, s.baseUrl, company, sub, message, body.channels, language, s.t);
   return { link, expires_at, ...sent };
 }
 
@@ -148,19 +165,47 @@ export async function remindSubs(env: Env, admin: Db, alerts: readonly SubAlert[
     counts.subs++;
     try {
       const { link } = await paperworkLink(env, baseUrl, company.id, sub.id);
-      const lines = items.map((a) => `${subDocumentLabel(a.kind)} ${a.days_left < 0 ? "ended" : "ends"} ${dateWords(a.expires_on, company.country)}`);
+      // Written in the sub's language: their own choice, else the business's.
+      const language = await subLanguage(admin, company.id, sub.id, company.settings);
+      const t = translator(language);
+      const label = (kind: string) => t(subDocumentLabel(kind));
+      const lines = items.map((a) => {
+        const when = dateWords(a.expires_on, company.country, language);
+        return a.days_left < 0 ? t("{document} ended {date}", { document: label(a.kind), date: when }) : t("{document} ends {date}", { document: label(a.kind), date: when });
+      });
       const ended = items.every((a) => a.days_left < 0);
-      const intro = `${items.length === 1 ? `The ${subDocumentLabel(items[0]!.kind).toLowerCase()} we have on file for ${sub.name}` : `Some of the paperwork we have on file for ${sub.name}`} ${ended ? "has run out" : "is about to run out"}:`;
-      const text = `Hi ${firstName(sub.contact_name || sub.name)},\n\n${intro}\n\n${lines.join("\n")}\n\nPlease send us ${items.length === 1 ? "the new one" : "the new ones"} here:\n\n${link}\n\nThanks,\n${company.name}`;
-      const sms = `${company.name}: ${lines.join(", ")}. Please send us ${items.length === 1 ? "the new one" : "the new ones"}: ${link}`;
-      const subject = items.length === 1 ? `Your ${subDocumentLabel(items[0]!.kind).toLowerCase()} on file with ${company.name} ${ended ? "has run out" : "is running out"}` : `Your paperwork on file with ${company.name}`;
+      const one = items.length === 1;
+      const document = one ? label(items[0]!.kind).toLowerCase() : "";
+      const intro = one
+        ? ended
+          ? t("The {document} we have on file for {name} has run out:", { document, name: sub.name })
+          : t("The {document} we have on file for {name} is about to run out:", { document, name: sub.name })
+        : ended
+          ? t("Some of the paperwork we have on file for {name} has run out:", { name: sub.name })
+          : t("Some of the paperwork we have on file for {name} is about to run out:", { name: sub.name });
+      const text = [
+        t("Hi {name},", { name: firstName(sub.contact_name || sub.name) }),
+        intro,
+        lines.join("\n"),
+        one ? t("Please send us the new one here:") : t("Please send us the new ones here:"),
+        link,
+        `${t("Thanks,")}\n${company.name}`,
+      ].join("\n\n");
+      const sms = one
+        ? t("{company}: {lines}. Please send us the new one: {link}", { company: company.name, lines: lines.join(", "), link })
+        : t("{company}: {lines}. Please send us the new ones: {link}", { company: company.name, lines: lines.join(", "), link });
+      const subject = one
+        ? ended
+          ? t("Your {document} on file with {company} has run out", { document, company: company.name })
+          : t("Your {document} on file with {company} is running out", { document, company: company.name })
+        : t("Your paperwork on file with {company}", { company: company.name });
       const channels = [...(sub.email ? (["email"] as const) : []), ...(sub.phone && (await smsReady(env, company.id)) ? (["sms"] as const) : [])];
       // The database only asks for subs there's a way to reach; one that can't be is a miss to count.
       if (!channels.length) {
         counts.failed++;
         continue;
       }
-      const sent = await sendToSub(env, baseUrl, company, sub, { subject, text, sms }, channels);
+      const sent = await sendToSub(env, baseUrl, company, sub, { subject, text, sms }, channels, language);
       if (sent.email?.sent) counts.email++;
       if (sent.sms?.sent) counts.sms++;
       if (sent.email?.sent === false || sent.sms?.sent === false) counts.failed++;

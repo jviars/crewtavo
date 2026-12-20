@@ -325,12 +325,63 @@ off in Settings → Your data or is still in the week after being told of them, 
 `CREWTAVO_USAGE_REPORTS=off`, and never from the demo or a development copy.
 
 To keep your errors to yourself, set `CREWTAVO_SENTRY_DSN` to a project's DSN from your own
-[Sentry](https://sentry.io) (Project Settings > Client Keys): then they go there, and none to
+[GlitchTip](https://glitchtip.com) (Project > Settings > DSN) or [Sentry](https://sentry.io) (Project Settings > Client Keys): then they go there, and none to
 Crewtavo. The browser only downloads the reporting code when errors go somewhere.
 
-A self-hosted [GlitchTip](https://glitchtip.com) works the same way: it accepts the Sentry SDK, so
-paste its DSN (Project > Settings > DSN) into `CREWTAVO_SENTRY_DSN`. Any other Sentry-compatible
-service works too.
+GlitchTip, self-hosted, works the same way, and costs nothing beyond the
+server it runs on: it accepts the Sentry SDK, so paste its DSN into
+`CREWTAVO_SENTRY_DSN`. Any other Sentry-compatible service works too.
+
+To run GlitchTip yourself, this `docker-compose.yml` is enough (tested with GlitchTip 7). It is one
+program that serves the site and works through the reports, with Postgres and Valkey beside it. Put
+two random values in a `.env` beside it as `SECRET_KEY` and `POSTGRES_PASSWORD`, set `GLITCHTIP_DOMAIN`
+to the address you'll open it at, and run `docker compose up -d`. The address must be one your
+Crewtavo servers and your people's browsers can reach, because the web app sends its errors from the
+browser.
+
+```yaml
+x-environment: &env
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/postgres
+  SECRET_KEY: ${SECRET_KEY}
+  PORT: 8000
+  GLITCHTIP_DOMAIN: https://errors.example.com
+  ALLOWED_HOSTS: errors.example.com
+  DEFAULT_FROM_EMAIL: glitchtip@example.com
+  VALKEY_URL: redis://valkey:6379
+x-depends: &depends
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_started }
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_locks_per_transaction=512"]
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 10 }
+  valkey: { image: "valkey/valkey:9", restart: unless-stopped }
+  web:
+    image: glitchtip/glitchtip
+    <<: *depends
+    restart: unless-stopped
+    ports: ["127.0.0.1:8110:8000"]
+    environment: *env
+    volumes: [uploads:/code/uploads]
+  migrate:
+    image: glitchtip/glitchtip
+    <<: *depends
+    restart: "no"
+    command: ./bin/run-migrate.sh
+    environment: *env
+volumes: { pg-data: {}, uploads: {} }
+```
+
+Open it, register the first account (it becomes the administrator), make an organization and a
+project, then add `ENABLE_USER_REGISTRATION: "false"` under `x-environment` and run
+`docker compose up -d` again so nobody else can sign up. Put HTTPS in front of port 8110 with Caddy or
+your web server before pointing a server at it. Older GlitchTip versions also ran a separate worker
+container; this one doesn't, and refuses to start if you add it.
 
 Reports are errors only (no performance tracing, session tracking or replays), and personal data is
 removed before anything leaves the server or the browser (`packages/core/src/privacy.ts`):
@@ -343,8 +394,13 @@ removed before anything leaves the server or the browser (`packages/core/src/pri
   of an element clicked (never its label or text), a screen as its route (`/jobs/:id`,
   `/book/:company/:form`) and a request as its area (`/api/quotes/…`), never an address as it was.
 
-The SDK leaves IP addresses out, but you can also turn on **Prevent Storing of IP Addresses** in
-the Sentry project's security settings so the server never infers them.
+The SDK leaves IP addresses out, but a tracker can still note the address a report came from. In
+Sentry, turn on **Prevent Storing of IP Addresses** in the project's security settings. GlitchTip
+shortens an address (the last part becomes 0) when a project's **Scrub IP addresses** is on, which it is
+by default, and keeps none when the report reaches it from a private address. Behind Cloudflare, Caddy or
+another proxy it reads the visitor's address from `X-Forwarded-For` and `CF-Connecting-IP`, so to keep
+none at all, put a proxy of your own in front that removes those headers (in Caddy,
+`header_up -X-Forwarded-For` and `header_up -CF-Connecting-IP` inside `reverse_proxy`).
 
 ---
 

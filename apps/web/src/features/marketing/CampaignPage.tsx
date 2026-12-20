@@ -5,7 +5,7 @@
  * where it's set (Marketing → Campaigns).
  */
 import { greetingName } from "@crewtavo/core/automations";
-import { audienceKeys, hasTrackableLink, HUB_HOME_BUTTON, RECURRING_CHOICES, recurringChoice, renderCampaignText, TEXT_LIMIT_DEFAULT, textCampaignEstimate, textLinkSample, textProblems, type CampaignAudience, type CampaignChannel, type TextEstimate } from "@crewtavo/core/campaigns";
+import { audienceKeys, hasTrackableLink, HUB_HOME_BUTTON, recurringChoice, renderCampaignText, TEXT_LIMIT_DEFAULT, textCampaignEstimate, textLinkSample, textProblems, type CampaignAudience, type CampaignChannel, type TextEstimate } from "@crewtavo/core/campaigns";
 import { inTextQuietHours } from "@crewtavo/core/marketing";
 import { businessCountry } from "@crewtavo/core/countries";
 import { hasPostalAddress } from "@crewtavo/core/postcards";
@@ -41,6 +41,7 @@ import { NameInput } from "./NameInput";
 import { SenderAddressNote } from "./SenderAddress";
 import { segmentWords, TestTextDialog, TEXT_TEMPLATES, TextingOffNote, TextLimitField, TextMessageField, TextPreview, WHO_IS_TEXTED } from "./TextCampaign";
 import { UsingChatGptPlan } from "@/features/apps/UsingChatGptPlan";
+import { languageChoice, msg, t, T } from "@/lib/i18n";
 
 interface Draft {
   name: string;
@@ -54,9 +55,9 @@ interface Draft {
 
 /** How a campaign goes: by email, by text or both. */
 const CHANNEL_CHOICES: Array<{ label: string; channels: CampaignChannel[] }> = [
-  { label: "Email", channels: ["email"] },
-  { label: "Text", channels: ["sms"] },
-  { label: "Email and text", channels: ["email", "sms"] },
+  { label: msg("Email"), channels: ["email"] },
+  { label: msg("Text"), channels: ["sms"] },
+  { label: msg("Email and text"), channels: ["email", "sms"] },
 ];
 const sameChannels = (a: CampaignChannel[], b: CampaignChannel[]) => a.length === b.length && a.every((x) => b.includes(x));
 /** A campaign's saved fields as the page writes them. */
@@ -71,16 +72,16 @@ const draftOf = (c: { name: string; subject: string; body: string; audience: unk
 });
 
 const TOKENS = [
-  { token: "client.first_name", label: "First name" },
-  { token: "client.name", label: "Full name" },
-  { token: "company.name", label: "Your company" },
-  { token: "company.phone", label: "Your phone" },
-  { token: "link", label: "Client Hub link" },
+  { token: "client.first_name", label: msg("First name") },
+  { token: "client.name", label: msg("Full name") },
+  { token: "company.name", label: msg("Your company") },
+  { token: "company.phone", label: msg("Your phone") },
+  { token: "link", label: msg("Client Hub link") },
 ];
 const TEMPLATES = [
-  { label: "Seasonal reminder", icon: "calendar" as const, subject: "Time to book your {{season}} service", body: "Hi {{client.first_name}},\n\nThe season is almost here and our schedule fills up quickly. Book online, reply to this email or call us to get on the calendar.\n\n{{link}}\n\nThanks,\n{{company.name}}\n{{company.phone}}" },
-  { label: "We miss you", icon: "history" as const, subject: "It's been a while, {{client.first_name}}", body: "Hi {{client.first_name}},\n\nIt's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online, or just reply and we'll put together a quote.\n\n{{link}}\n\nThanks,\n{{company.name}}" },
-  { label: "Thank you", icon: "thumbsUp" as const, subject: "Thank you from {{company.name}}", body: "Hi {{client.first_name}},\n\nThank you for trusting us with your property this year. If you know anyone who could use our help, we'd be grateful for the introduction.\n\nThanks again,\n{{company.name}}" },
+  { label: msg("Seasonal reminder"), icon: "calendar" as const, subject: msg("Time to book your {{season}} service"), body: msg("Hi {{client.first_name}},\n\nThe season is almost here and our schedule fills up quickly. Book online, reply to this email or call us to get on the calendar.\n\n{{link}}\n\nThanks,\n{{company.name}}\n{{company.phone}}") },
+  { label: msg("We miss you"), icon: "history" as const, subject: msg("It's been a while, {{client.first_name}}"), body: msg("Hi {{client.first_name}},\n\nIt's been a while since we last worked together, and we'd love to help again. If anything around the property needs attention, you can ask for a visit online, or just reply and we'll put together a quote.\n\n{{link}}\n\nThanks,\n{{company.name}}") },
+  { label: msg("Thank you"), icon: "thumbsUp" as const, subject: msg("Thank you from {{company.name}}"), body: msg("Hi {{client.first_name}},\n\nThank you for trusting us with your property this year. If you know anyone who could use our help, we'd be grateful for the introduction.\n\nThanks again,\n{{company.name}}") },
 ];
 
 /** Who a sent campaign went to, in words: the audience it was sent with, its cities and services as the business writes them. */
@@ -88,22 +89,24 @@ export function audienceSummary(audience: CampaignAudience, choices?: { cities?:
   const a = audienceKeys(audience);
   const cities = (a.cities ?? []).map(labelOf(choices?.cities));
   const services = (a.services ?? []).map(labelOf(choices?.services));
-  const statuses = a.statuses?.length ? a.statuses.map((s) => statusText("client", s)).join(", ") : "Every status";
+  const statuses = a.statuses?.length ? a.statuses.map((s) => statusText("client", s)).join(", ") : t("Every status");
+  const visitChoice = VISIT_OPTIONS.find(([d]) => Number(d) === a.no_visit_days);
+  const visitDays = visitChoice ? t(visitChoice[1]) : t("{count} days", { count: a.no_visit_days ?? 0, context: "audience" });
   const parts = [
     statuses,
-    a.tags_any?.length ? `tagged ${a.tags_any.join(", ")}` : null,
-    a.tags_none?.length ? `not tagged ${a.tags_none.join(", ")}` : null,
-    a.no_visit_days ? `no completed visit in ${VISIT_OPTIONS.find(([d]) => Number(d) === a.no_visit_days)?.[1] ?? `${a.no_visit_days} days`}` : null,
-    cities.length ? `in ${cities.join(", ")}` : null,
-    services.length ? `had ${services.join(", ")}` : null,
-    recurringChoice(a) !== "any" ? RECURRING_CHOICES.find((c) => c.value === recurringChoice(a))!.label.toLowerCase() : null,
+    a.tags_any?.length ? t("tagged {tags}", { tags: a.tags_any.join(", ") }) : null,
+    a.tags_none?.length ? t("not tagged {tags}", { tags: a.tags_none.join(", ") }) : null,
+    a.no_visit_days ? t("no completed visit in {days}", { days: visitDays }) : null,
+    cities.length ? t("in {cities}", { cities: cities.join(", ") }) : null,
+    services.length ? t("had {services}", { services: services.join(", ") }) : null,
+    recurringChoice(a) === "has" ? t("has an active recurring job", { context: "audience clause" }) : recurringChoice(a) === "ending" ? t("recurring job ends in the next 30 days", { context: "audience clause" }) : recurringChoice(a) === "none" ? t("no active recurring job", { context: "audience clause" }) : null,
   ];
   return parts.filter(Boolean).join(" · ");
 }
 
 export function CampaignPage() {
   const session = useSession();
-  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title="Campaign" />;
+  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title={t("Campaign")} />;
   // Uninstalled, Marketing's pages say so, as Drive's do.
   if (!featureOn(session.company.settings, "marketing")) return <MarketingPage />;
   return <CampaignPageScreen />;
@@ -132,7 +135,7 @@ function CampaignPageScreen() {
           .select("id, kind, template_key, name, subject, body, audience, channels, sms_body, sms_limit, status, scheduled_at, started_at, finished_at, recipients_count, sent_count, failed_count")
           .eq("id", id)
           .maybeSingle(),
-        "This campaign",
+        t("This campaign"),
       ),
   });
   const c = campaign.data;
@@ -186,7 +189,7 @@ function CampaignPageScreen() {
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async (d: Draft) => {
-      unwrap(await supabase().from("campaigns").update({ name: d.name.trim() || "Untitled campaign", subject: d.subject, body: d.body, audience: audienceKeys(d.audience) as never, channels: d.channels, sms_body: d.sms_body, sms_limit: d.sms_limit }).eq("id", id));
+      unwrap(await supabase().from("campaigns").update({ name: d.name.trim() || t("Untitled campaign"), subject: d.subject, body: d.body, audience: audienceKeys(d.audience) as never, channels: d.channels, sms_body: d.sms_body, sms_limit: d.sms_limit }).eq("id", id));
       return d;
     },
     onSuccess: (d) => {
@@ -214,7 +217,7 @@ function CampaignPageScreen() {
   }, [draft, editable]);
 
   const cancel = useMutation({
-    meta: { success: (r: { status: string }) => (r.status === "draft" ? "Campaign unscheduled" : "Sending stopped") },
+    meta: { success: (r: { status: string }) => (r.status === "draft" ? t("Campaign unscheduled") : t("Sending stopped")) },
     mutationFn: () => api.post<{ status: string }>(`/campaigns/${id}/cancel`),
     onSuccess: () => {
       setDraft(null);
@@ -224,7 +227,7 @@ function CampaignPageScreen() {
     },
   });
   const duplicate = useMutation({
-    meta: { success: "Copied as a new draft" },
+    meta: { success: t("Copied as a new draft") },
     mutationFn: async () => unwrap(await supabase().from("campaigns").insert({ company_id: session.company.id, name: `${c!.name} (copy)`.slice(0, 120), subject: c!.subject, body: c!.body, audience: c!.audience, channels: c!.channels, sms_body: c!.sms_body, sms_limit: c!.sms_limit }).select("id").single()),
     onSuccess: (row) => {
       setDraft(null);
@@ -233,7 +236,7 @@ function CampaignPageScreen() {
     },
   });
   const remove = useMutation({
-    meta: { success: "Campaign deleted" },
+    meta: { success: t("Campaign deleted") },
     mutationFn: async () => unwrap(await supabase().from("campaigns").delete().eq("id", id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["campaigns", session.company.id] });
@@ -243,7 +246,7 @@ function CampaignPageScreen() {
 
   if (c?.kind === "automated") return <AutomatedCampaignView id={c.id} name={c.name} />;
   if (campaign.isPending || (c && !draft)) return <DetailSkeleton />;
-  if (campaign.error || !c || !draft) return <PageError error={campaign.error} onRetry={() => campaign.refetch()} back={<BackLink to="/marketing">Marketing</BackLink>} />;
+  if (campaign.error || !c || !draft) return <PageError error={campaign.error} onRetry={() => campaign.refetch()} back={<BackLink to="/marketing">{t("Marketing")}</BackLink>} />;
 
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   // Once it's sent (or sending, or scheduled), what it says is the campaign's own, as saved.
@@ -256,7 +259,7 @@ function CampaignPageScreen() {
   const sampleName = editable ? (emailing ? recipients.data?.[0]?.display_name : textPeople[0]?.display_name) : firstRecipient.data;
   const vars = {
     "client.first_name": sampleName ? greetingName(sampleName) : "Jordan",
-    "client.name": sampleName ?? "Jordan Rivera",
+    "client.name": sampleName ?? t("Jordan Rivera"),
     "company.name": session.company.name,
     // As the email has it: the phone as the business saved it (GET /me sends it).
     "company.phone": session.company.phone ?? "",
@@ -268,17 +271,17 @@ function CampaignPageScreen() {
   const textCompany = { name: session.company.name, phone: session.company.phone ?? "" };
   const textLink = textLinkSample(window.location.origin);
   // Greeting someone who can be texted, not the email's first client.
-  const textSampleName = (editable ? textPeople[0]?.display_name : null) ?? sampleName ?? "Jordan Rivera";
+  const textSampleName = (editable ? textPeople[0]?.display_name : null) ?? sampleName ?? t("Jordan Rivera");
   const textSample = renderCampaignText(shown.sms_body, textSampleName, textCompany, textLink);
   const estimate: TextEstimate = textCampaignEstimate(draft.sms_body, textPeople, textCompany, textLink);
-  const emailProblems = emailing ? ([!draft.subject.trim() && "Add a subject line.", draft.body.trim().length < 10 && "Write the email."].filter(Boolean) as string[]) : [];
+  const emailProblems = emailing ? ([!draft.subject.trim() && t("Add a subject line."), draft.body.trim().length < 10 && t("Write the email.")].filter(Boolean) as string[]) : [];
   const textWriting = texting ? textProblems(draft.sms_body) : [];
   const problems = [
     ...emailProblems,
     ...textWriting,
-    editable && emailing && recipients.data && !count && "No one matches this audience.",
-    editable && texting && textRecipients.data && !texts && "No one in this audience can be texted.",
-    editable && texting && texts > draft.sms_limit && `This would text ${texts.toLocaleString("en-US")} clients, over this campaign's limit of ${draft.sms_limit.toLocaleString("en-US")}.`,
+    editable && emailing && recipients.data && !count && t("No one matches this audience."),
+    editable && texting && textRecipients.data && !texts && t("No one in this audience can be texted."),
+    editable && texting && texts > draft.sms_limit && t("This would text {count} clients, over this campaign's limit of {limit}.", { count: texts.toLocaleString("en-US"), limit: draft.sms_limit.toLocaleString("en-US") }),
   ].filter(Boolean) as string[];
   const canEmail = session.config.features.email && hasAddress;
   const canText = session.config.features.sms;
@@ -287,48 +290,50 @@ function CampaignPageScreen() {
   const sendOff = problems.length > 0 || (emailing && !canEmail) || (texting && !canText) || recipients.isFetching || textRecipients.isFetching;
 
   const stopOrUnschedule = async () =>
-    (await confirm({ title: c.status === "scheduled" ? "Unschedule this campaign?" : "Stop sending?", body: c.status === "sending" ? "What has already gone can't be recalled." : "It goes back to being a draft.", confirmLabel: c.status === "scheduled" ? "Unschedule" : "Stop", danger: c.status === "sending" })) && cancel.mutate();
+    (await confirm({ title: c.status === "scheduled" ? t("Unschedule this campaign?") : t("Stop sending?"), body: c.status === "sending" ? t("What has already gone can't be recalled.") : t("It goes back to being a draft."), confirmLabel: c.status === "scheduled" ? t("Unschedule") : t("Stop"), danger: c.status === "sending" })) && cancel.mutate();
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/marketing", label: "Marketing" }}
-        title={editable ? <h1 className="page-title"><NameInput value={draft.name} onChange={(name) => set({ name })} label="Campaign name" /></h1> : c.name}
+        crumb={{ to: "/marketing", label: t("Marketing") }}
+        title={editable ? <h1 className="page-title"><NameInput value={draft.name} onChange={(name) => set({ name })} label={t("Campaign name")} /></h1> : c.name}
         documentTitle={c.name}
         status={<EntityStatus kind="campaign" status={c.status} />}
         meta={[
           editable && <SaveStatus status={saving.status} />,
-          c.status === "scheduled" && c.scheduled_at && `Sends ${formatDateTime(c.scheduled_at)}`,
-          c.status !== "draft" && `${c.sent_count} of ${c.recipients_count} sent${c.failed_count ? ` · ${c.failed_count} failed` : ""}`,
+          c.status === "scheduled" && c.scheduled_at && t("Sends {when}", { when: formatDateTime(c.scheduled_at) }),
+          c.status !== "draft" && (c.failed_count
+            ? t("{sent} of {total} sent · {failed}", { sent: c.sent_count, total: c.recipients_count, failed: t.plural(c.failed_count, { one: "{count} failed", other: "{count} failed" }, { count: c.failed_count, context: "campaign emails" }) })
+            : t("{sent} of {total} sent", { sent: c.sent_count, total: c.recipients_count })),
         ]}
         actions={
           <>
             {editable && emailing && texting && (
               <Menu
-                label="Send test"
-                title="Send a test"
+                label={t("Send test")}
+                title={t("Send a test")}
                 triggerClassName="btn"
-                trigger={<><Icon name="send" size={14} />Send test</>}
+                trigger={<><Icon name="send" size={14} />{t("Send test")}</>}
                 items={[
-                  { label: "Email me a test", icon: "mail", disabled: emailTestOff, onSelect: () => setDialog("test") },
-                  { label: "Text me a test", icon: "messages", disabled: textTestOff, onSelect: () => setDialog("test-text") },
+                  { label: t("Email me a test"), icon: "mail", disabled: emailTestOff, onSelect: () => setDialog("test") },
+                  { label: t("Text me a test"), icon: "messages", disabled: textTestOff, onSelect: () => setDialog("test-text") },
                 ]}
               />
             )}
-            {editable && emailing && !texting && <Button icon="mail" onClick={() => setDialog("test")} disabled={emailTestOff}>Send test</Button>}
-            {editable && texting && !emailing && <Button icon="messages" onClick={() => setDialog("test-text")} disabled={textTestOff}>Text a test</Button>}
-            {editable && <Button variant="primary" icon="send" onClick={() => setDialog("send")} disabled={sendOff}>Send</Button>}
-            {(c.status === "scheduled" || c.status === "sending") && <Button variant="danger" icon="x" loading={cancel.isPending} onClick={stopOrUnschedule}>{c.status === "scheduled" ? "Unschedule" : "Stop sending"}</Button>}
+            {editable && emailing && !texting && <Button icon="mail" onClick={() => setDialog("test")} disabled={emailTestOff}>{t("Send test")}</Button>}
+            {editable && texting && !emailing && <Button icon="messages" onClick={() => setDialog("test-text")} disabled={textTestOff}>{t("Text a test")}</Button>}
+            {editable && <Button variant="primary" icon="send" onClick={() => setDialog("send")} disabled={sendOff}>{t("Send")}</Button>}
+            {(c.status === "scheduled" || c.status === "sending") && <Button variant="danger" icon="x" loading={cancel.isPending} onClick={stopOrUnschedule}>{c.status === "scheduled" ? t("Unschedule") : t("Stop sending")}</Button>}
           </>
         }
         moreTitle={c.name}
         more={[
-          { label: "Duplicate", icon: "copy", kbd: "D", onSelect: () => duplicate.mutate() },
+          { label: t("Duplicate"), icon: "copy", kbd: "D", onSelect: () => duplicate.mutate() },
           { separator: true, hidden: c.status === "sending" },
-          { label: "Delete", icon: "trash", danger: true, hidden: c.status === "sending", onSelect: async () => (await confirm({ title: "Delete this campaign?", confirmLabel: "Delete", danger: true })) && remove.mutate() },
+          { label: t("Delete"), icon: "trash", danger: true, hidden: c.status === "sending", onSelect: async () => (await confirm({ title: t("Delete this campaign?"), confirmLabel: t("Delete"), danger: true })) && remove.mutate() },
         ]}
       />
-      {!session.config.features.email && editable && emailing && <div className="callout callout-info"><Icon name="info" size={16} /><div className="grow">Email isn't connected yet, so this can't be sent.<ConnectEmailHint /></div></div>}
+      {!session.config.features.email && editable && emailing && <div className="callout callout-info"><Icon name="info" size={16} /><div className="grow">{t("Email isn't connected yet, so this can't be sent.")}<ConnectEmailHint /></div></div>}
       {editable && emailing && <SenderAddressNote what="this can't be sent or tested" />}
       {editable && texting && !canText && <TextingOffNote />}
       {c.status === "sending" && <div className="progress"><span style={{ width: `${c.recipients_count ? (c.sent_count / c.recipients_count) * 100 : 0}%` }} /></div>}
@@ -339,24 +344,26 @@ function CampaignPageScreen() {
         grouped
         side={
           <>
-            <Section title="Audience" count={editable && !(emailing && texting) ? ((emailing ? recipients : textRecipients).isFetching ? "…" : (emailing ? count : texts).toLocaleString("en-US")) : undefined} flush={editable}>
+            <Section title={t("Audience")} count={editable && !(emailing && texting) ? ((emailing ? recipients : textRecipients).isFetching ? "…" : (emailing ? count : texts).toLocaleString("en-US")) : undefined} flush={editable}>
               {editable ? (
                 <div className="stack">
                   <AudienceFields audience={draft.audience} onChange={(audience) => set({ audience })} choices={choices.data} />
                   <div className="stack-sm">
-                    {emailing && <p className={styles.count}><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "client" : "clients"} will get {texting ? "the email" : "this"}.</p>}
-                    {texting && <p className={styles.count}><b>{texts.toLocaleString("en-US")}</b> {texts === 1 ? "client" : "clients"} can be texted.<InfoTip text={WHO_IS_TEXTED} /></p>}
+                    {emailing && <p className={styles.count}><b>{count.toLocaleString("en-US")}</b> {texting
+                      ? t.plural(count, { one: "client will get the email.", other: "clients will get the email." })
+                      : t.plural(count, { one: "client will get this.", other: "clients will get this." })}</p>}
+                    {texting && <p className={styles.count}><b>{texts.toLocaleString("en-US")}</b> {t.plural(texts, { one: "client can be texted.", other: "clients can be texted." })}<InfoTip text={WHO_IS_TEXTED} /></p>}
                     {(() => {
                       // A few who get it: their email, or their number when it only goes by text.
                       const rows = emailing ? (recipients.data ?? []).map((r) => ({ id: r.client_id, name: r.display_name, to: r.email })) : textPeople.map((r) => ({ id: r.client_id, name: r.display_name, to: r.phone }));
                       return (
                         <>
                           {rows.length > 0 && (
-                            <ul className={styles.sample} aria-label="Who gets it">
+                            <ul className={styles.sample} aria-label={t("Who gets it")}>
                               {rows.slice(0, 5).map((r) => <li key={r.id}><span>{r.name}</span><span>{r.to}</span></li>)}
                             </ul>
                           )}
-                          {rows.length > 5 && <p className={styles.fine}>and {(rows.length - 5).toLocaleString("en-US")} more</p>}
+                          {rows.length > 5 && <p className={styles.fine}>{t("and {count} more", { count: (rows.length - 5).toLocaleString("en-US") })}</p>}
                         </>
                       );
                     })()}
@@ -365,7 +372,7 @@ function CampaignPageScreen() {
               ) : (
                 <div className="stack-sm">
                   <p className={styles.audienceLine}>{audienceSummary(shown.audience, choices.data)}</p>
-                  {byText && <p className={styles.fine}>Texted only to those who agreed in writing to marketing texts.</p>}
+                  {byText && <p className={styles.fine}>{t("Texted only to those who agreed in writing to marketing texts.")}</p>}
                 </div>
               )}
             </Section>
@@ -379,56 +386,60 @@ function CampaignPageScreen() {
         }
       >
         {editable && (
-          <div className={styles.channels} role="group" aria-label="Send by">
-            <span className={styles.label}>Send by</span>
+          <div className={styles.channels} role="group" aria-label={t("Send by")}>
+            <span className={styles.label}>{t("Send by")}</span>
             <div className="segmented">
               {CHANNEL_CHOICES.map((choice) => (
-                <button key={choice.label} type="button" aria-pressed={sameChannels(draft.channels, choice.channels)} onClick={() => set({ channels: choice.channels })}>{choice.label}</button>
+                <button key={choice.label} type="button" aria-pressed={sameChannels(draft.channels, choice.channels)} onClick={() => set({ channels: choice.channels })}>{t(choice.label)}</button>
               ))}
             </div>
           </div>
         )}
         {editable && emailing && (
           <Section
-            title="Email"
+            title={t("Email")}
             flush
             action={
               <>
                 <UsingChatGptPlan />
-                <Menu label="Start from a template" title="Templates" triggerClassName="btn btn-sm btn-ghost" trigger={<><Icon name="file" size={14} />Templates</>} items={TEMPLATES.map((t) => ({ label: t.label, icon: t.icon, onSelect: async () => { if (draft.body.trim().length > 20 && !(await confirm({ title: "Replace your email?", body: "The template replaces the subject and message.", confirmLabel: "Replace" }))) return; set({ subject: t.subject.replace("{{season}}", "spring"), body: t.body }); } }))} />
-                {session.config.features.ai && <Button size="sm" variant="ghost" icon="sparkle" onClick={() => setDialog("ai")}>Write with AI</Button>}
+                <Menu label={t("Start from a template")} title={t("Templates")} triggerClassName="btn btn-sm btn-ghost" trigger={<><Icon name="file" size={14} />{t("Templates")}</>} items={TEMPLATES.map((tpl) => ({ label: tpl.label, icon: tpl.icon, onSelect: async () => { if (draft.body.trim().length > 20 && !(await confirm({ title: t("Replace your email?"), body: t("The template replaces the subject and message."), confirmLabel: t("Replace") }))) return; set({ subject: tpl.subject.replace("{{season}}", "spring"), body: tpl.body }); } }))} />
+                {session.config.features.ai && <Button size="sm" variant="ghost" icon="sparkle" onClick={() => setDialog("ai")}>{t("Write with AI")}</Button>}
               </>
             }
           >
             <div className={cx("stack", styles.editor)}>
-              <SubjectField value={draft.subject} onChange={(subject) => set({ subject })} placeholder="Spring cleanup spots are filling up" />
+              <SubjectField value={draft.subject} onChange={(subject) => set({ subject })} placeholder={t("Spring cleanup spots are filling up")} />
               <MessageField
                 value={draft.body}
                 onChange={(body) => set({ body })}
                 tokens={TOKENS}
-                hint={`${hasAddress ? "Your address and an unsubscribe link are added at the bottom." : "An unsubscribe link is added at the bottom. Your address goes there too, once it's filled in."} Client Hub link is each client's own, where they can ask for work.`}
+                hint={hasAddress
+                  ? t("Your address and an unsubscribe link are added at the bottom. Client Hub link is each client's own, where they can ask for work.")
+                  : t("An unsubscribe link is added at the bottom. Your address goes there too, once it's filled in. Client Hub link is each client's own, where they can ask for work.")}
               />
-              {!hasTrackableLink(draft.body) && <p className={styles.autoNote} data-tone="warning">Add a link so clicks and bookings can be counted.</p>}
+              {!hasTrackableLink(draft.body) && <p className={styles.autoNote} data-tone="warning">{t("Add a link so clicks and bookings can be counted.")}</p>}
               {!texting && <FormError error={save.error} />}
             </div>
           </Section>
         )}
         {editable && texting && (
           <Section
-            title="Text"
+            title={t("Text")}
             flush
             action={
               <>
-                <Menu label="Start from a template" title="Templates" triggerClassName="btn btn-sm btn-ghost" trigger={<><Icon name="file" size={14} />Templates</>} items={TEXT_TEMPLATES.map((t) => ({ label: t.label, icon: t.icon, onSelect: async () => { if (draft.sms_body.trim().length > 20 && !(await confirm({ title: "Replace your text?", body: "The template replaces what's written.", confirmLabel: "Replace" }))) return; set({ sms_body: t.text }); } }))} />
-                {session.config.features.ai && <Button size="sm" variant="ghost" icon="sparkle" onClick={() => setDialog("ai-text")}>Write with AI</Button>}
+                <Menu label={t("Start from a template")} title={t("Templates")} triggerClassName="btn btn-sm btn-ghost" trigger={<><Icon name="file" size={14} />{t("Templates")}</>} items={TEXT_TEMPLATES.map((tpl) => ({ label: tpl.label, icon: tpl.icon, onSelect: async () => { if (draft.sms_body.trim().length > 20 && !(await confirm({ title: t("Replace your text?"), body: t("The template replaces what's written."), confirmLabel: t("Replace") }))) return; set({ sms_body: tpl.text }); } }))} />
+                {session.config.features.ai && <Button size="sm" variant="ghost" icon="sparkle" onClick={() => setDialog("ai-text")}>{t("Write with AI")}</Button>}
               </>
             }
           >
             <div className={cx("stack", styles.editor)}>
               <TextMessageField value={draft.sms_body} onChange={(sms_body) => set({ sms_body })} sample={textSample} most={estimate.most} />
-              {!/\{\{\s*link\s*\}\}/i.test(draft.sms_body) && <p className={styles.autoNote}>Add the Client Hub link so clients can ask for work from the text, and taps are counted.</p>}
+              {!/\{\{\s*link\s*\}\}/i.test(draft.sms_body) && <p className={styles.autoNote}>{t("Add the Client Hub link so clients can ask for work from the text, and taps are counted.")}</p>}
               <p className={styles.fine}>
-                Texts go from your own Twilio or Quo number, and that account bills each segment{texts ? `: about ${segmentWords(estimate.segments)} for ${texts.toLocaleString("en-US")} ${texts === 1 ? "client" : "clients"}` : ""}. None go between 9pm and 8am your time; those wait for the morning.
+                {texts
+                  ? t("Texts go from your own Twilio or Quo number, and that account bills each segment: about {segments} for {clients}. None go between 9pm and 8am your time; those wait for the morning.", { segments: segmentWords(estimate.segments), clients: t.plural(texts, { one: "{count} client", other: "{count} clients" }, { count: texts.toLocaleString("en-US") }) })
+                  : t("Texts go from your own Twilio or Quo number, and that account bills each segment. None go between 9pm and 8am your time; those wait for the morning.")}
               </p>
               <TextLimitField value={draft.sms_limit} onChange={(sms_limit) => set({ sms_limit })} />
               <FormError error={save.error} />
@@ -437,17 +448,17 @@ function CampaignPageScreen() {
         )}
         {!editable && <CampaignRecipients campaignId={c.id} live={c.status === "sending"} channels={shown.channels} />}
 
-        <Section title="Preview" flush>
+        <Section title={t("Preview")} flush>
           <div className="stack">
             {byEmail && (
               <div className="stack-sm">
-                {byText && <span className={styles.label}>Email</span>}
+                {byText && <span className={styles.label}>{t("Email")}</span>}
                 <EmailPreview companyName={session.company.name} address={companyAddressLine(session.company.address)} subject={shown.subject} body={shown.body} vars={vars} unsubscribe linkLabel={HUB_HOME_BUTTON} heading={false} />
               </div>
             )}
             {byText && (
               <div className="stack-sm">
-                {byEmail && <span className={styles.label}>Text</span>}
+                {byEmail && <span className={styles.label}>{t("Text")}</span>}
                 <TextPreview companyName={session.company.name} text={textSample} />
               </div>
             )}
@@ -483,10 +494,10 @@ function AutomatedCampaignView({ id, name }: { id: string; name: string }) {
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/marketing", label: "Marketing" }}
+        crumb={{ to: "/marketing", label: t("Marketing") }}
         title={name}
         status={<EntityStatus kind="campaign" status="automated" />}
-        meta={<span>Sends by itself. <Link to="/marketing?tab=campaigns">Edit on Marketing → Campaigns</Link></span>}
+        meta={<span><T text="Sends by itself. <link>Edit on Marketing → Campaigns</link>" link={<Link to="/marketing?tab=campaigns" />} /></span>}
       />
       <CampaignStats campaignId={id} />
       <DetailColumns grouped>
@@ -518,7 +529,7 @@ function SendCampaignDialog({ id, emails, texts, onStale, onClose, onDone }: { i
     meta: {
       inline: true,
       success: (r: { status: string; recipients: number; texts_wait_until?: string }) =>
-        r.status === "scheduled" ? "Campaign scheduled" : r.texts_wait_until ? "Sending: the texts wait until 8am" : "Sending now",
+        r.status === "scheduled" ? t("Campaign scheduled") : r.texts_wait_until ? t("Sending: the texts wait until 8am") : t("Sending now"),
     },
     mutationFn: () => api.post<{ status: string; recipients: number; texts_wait_until?: string }>(`/campaigns/${id}/send`, { ...(when === "later" ? { scheduled_at: at.toISOString() } : {}), ...(texts ? { texts: texts.texts } : {}) }),
     onSuccess: () => {
@@ -528,59 +539,77 @@ function SendCampaignDialog({ id, emails, texts, onStale, onClose, onDone }: { i
     // The text audience changed since it was counted: count it again, so the numbers here are now's.
     onError: onStale,
   });
-  const people = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "client" : "clients"}`;
+  const people = (n: number) => t.plural(n, { one: "{count} client", other: "{count} clients" }, { count: n.toLocaleString("en-US") });
   return (
-    <Dialog open onClose={onClose} title="Send campaign" size="sm">
+    <Dialog open onClose={onClose} title={t("Send campaign")} size="sm">
       <form onSubmit={(e) => { e.preventDefault(); if (!past) send.mutate(); }}>
-        <ul className={styles.sendLines} aria-label="What goes">
-          {emails !== null && <li><b>Email</b><span>{people(emails)}</span></li>}
-          {texts && <li><b>Text</b><span>{people(texts.texts)}{texts.texts ? ` · about ${segmentWords(texts.segments)}` : ""}</span></li>}
+        <ul className={styles.sendLines} aria-label={t("What goes")}>
+          {emails !== null && <li><b>{t("Email")}</b><span>{people(emails)}</span></li>}
+          {texts && <li><b>{t("Text")}</b><span>{texts.texts ? t("{people} · about {segments}", { people: people(texts.texts), segments: segmentWords(texts.segments) }) : people(0)}</span></li>}
         </ul>
-        {texts && texts.texts > 0 && <p className={styles.fine}>Your Twilio or Quo account bills each segment. Each number gets the text once.</p>}
-        <div className={cx("segmented", styles.segStart)} role="group" aria-label="When">
-          <button type="button" aria-pressed={when === "now"} onClick={() => setWhen("now")}>Send now</button>
-          <button type="button" aria-pressed={when === "later"} onClick={() => setWhen("later")}>Schedule</button>
+        {texts && texts.texts > 0 && <p className={styles.fine}>{t("Your Twilio or Quo account bills each segment. Each number gets the text once.")}</p>}
+        <div className={cx("segmented", styles.segStart)} role="group" aria-label={t("When")}>
+          <button type="button" aria-pressed={when === "now"} onClick={() => setWhen("now")}>{t("Send now")}</button>
+          <button type="button" aria-pressed={when === "later"} onClick={() => setWhen("later")}>{t("Schedule")}</button>
         </div>
         {when === "later" && (
           <div className="form-grid">
-            <Field label="Date"><input className="input" type="date" value={date} min={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
-            <Field label="Time"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
+            <Field label={t("Date")}><input className="input" type="date" value={date} min={todayIn(session.company.timezone)} onChange={(e) => setDate(e.target.value)} required /></Field>
+            <Field label={t("Time")}><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></Field>
           </div>
         )}
-        {past && <p className="error-text">Pick a time in the future.</p>}
-        {quiet && !past && <p className={styles.autoNote} data-tone="warning">That's between 9pm and 8am, so the texts wait until 8am{emails ? (when === "now" ? "; the email goes at once" : "; the email goes on time") : ""}.</p>}
+        {past && <p className="error-text">{t("Pick a time in the future.")}</p>}
+        {quiet && !past && (
+          <p className={styles.autoNote} data-tone="warning">
+            {!emails
+              ? t("That's between 9pm and 8am, so the texts wait until 8am.")
+              : when === "now"
+                ? t("That's between 9pm and 8am, so the texts wait until 8am; the email goes at once.")
+                : t("That's between 9pm and 8am, so the texts wait until 8am; the email goes on time.")}
+          </p>
+        )}
         <FormError error={send.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon={when === "now" ? "send" : "calendar"} loading={send.isPending} disabled={past || !total}>{when === "now" ? `Send to ${total.toLocaleString("en-US")}` : "Schedule"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon={when === "now" ? "send" : "calendar"} loading={send.isPending} disabled={past || !total}>{when === "now" ? t("Send to {count}", { count: total.toLocaleString("en-US") }) : t("Schedule")}</Button>
         </div>
       </form>
     </Dialog>
   );
 }
 
+const TONE_WORDS = { friendly: msg("Friendly", "tone"), professional: msg("Professional", "tone"), urgent: msg("Urgent", "tone") } as const;
+
 function AiDialog({ channel, onClose, onDraft }: { channel: CampaignChannel; onClose: () => void; onDraft: (d: { subject: string; body: string } | { sms_body: string }) => void }) {
   const [goal, setGoal] = useState("");
   const [tone, setTone] = useState<"friendly" | "professional" | "urgent">("friendly");
+  // Which language to write it in: only while people may choose one, starting from the business's own.
+  const session = useSession();
+  const [language, setLanguage] = useState<"en" | "es">(() => ((session.company.settings as { locale?: unknown } | null)?.locale === "es" ? "es" : "en"));
   const draft = useMutation({
     meta: { inline: true },
-    mutationFn: () => api.post<{ subject: string; body: string } | { sms_body: string }>("/campaigns/draft", { goal: goal.trim(), tone, channel }),
+    mutationFn: () => api.post<{ subject: string; body: string } | { sms_body: string }>("/campaigns/draft", { goal: goal.trim(), tone, channel, ...(languageChoice() && { language }) }),
     onSuccess: (d) => {
-      toast.success("Draft ready", { description: "Read it over before sending." });
+      toast.success(t("Draft ready"), { description: t("Read it over before sending.") });
       onDraft(d);
     },
   });
   return (
-    <Dialog open onClose={onClose} title={channel === "sms" ? "Write the text with AI" : "Write with AI"}>
+    <Dialog open onClose={onClose} title={channel === "sms" ? t("Write the text with AI") : t("Write with AI")}>
       <form onSubmit={(e) => { e.preventDefault(); draft.mutate(); }}>
-        <Field label={channel === "sms" ? "What's this text for?" : "What's this email for?"}><textarea className="textarea" value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={600} required minLength={5} placeholder="Remind past sealcoating clients to book before June, 10% off if they book this month" /></Field>
-        <div className={cx("segmented", styles.segStart)} role="group" aria-label="Tone">
-          {(["friendly", "professional", "urgent"] as const).map((t) => <button key={t} type="button" aria-pressed={tone === t} onClick={() => setTone(t)}>{t[0].toUpperCase() + t.slice(1)}</button>)}
+        <Field label={channel === "sms" ? t("What's this text for?") : t("What's this email for?")}><textarea className="textarea" value={goal} onChange={(e) => setGoal(e.target.value)} maxLength={600} required minLength={5} placeholder={t("Remind past sealcoating clients to book before June, 10% off if they book this month")} /></Field>
+        <div className={cx("segmented", styles.segStart)} role="group" aria-label={t("Tone")}>
+          {(["friendly", "professional", "urgent"] as const).map((kind) => <button key={kind} type="button" aria-pressed={tone === kind} onClick={() => setTone(kind)}>{t(TONE_WORDS[kind])}</button>)}
         </div>
+        {languageChoice() && (
+          <div className={cx("segmented", styles.segStart)} role="group" aria-label={t("Language")}>
+            {(["en", "es"] as const).map((code) => <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)}>{code === "en" ? t("English") : t("Español")}</button>)}
+          </div>
+        )}
         <FormError error={draft.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="sparkle" loading={draft.isPending}>Write draft</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="sparkle" loading={draft.isPending}>{t("Write draft")}</Button>
         </div>
       </form>
     </Dialog>

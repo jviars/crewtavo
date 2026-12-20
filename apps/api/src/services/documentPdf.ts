@@ -16,6 +16,8 @@
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { knownTimeZoneName } from "@crewtavo/core/format";
+import { translator } from "@crewtavo/core/i18n";
 import { z } from "zod";
 import type { DocumentCompany, DocumentData } from "../../../web/src/features/documents/types";
 import type { TemplateSettings } from "@crewtavo/core/documents";
@@ -128,6 +130,8 @@ export const documentPdfInput = z.object({
   data: z.object({
     kind: z.enum(["estimate", "invoice"]),
     number: z.number().int().nullable(),
+    // The language the page wrote it in (its fixed words and dates), as the page had it for the client.
+    locale: text(10).nullish(),
     date: text(40).nullable(),
     validUntil: text(40).nullish(),
     dueOn: text(40).nullish(),
@@ -188,12 +192,7 @@ export const documentPdfInput = z.object({
 /** A time zone dates can be shown in ("America/New_York"), else none. */
 export function knownTimeZone(zone: string | undefined): string | undefined {
   if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
+  return knownTimeZoneName(zone) ? zone : undefined;
 }
 
 /** How long a print ticket lasts: a page asks for one just before it sends the document. */
@@ -335,7 +334,9 @@ export async function documentPdf(env: Env, input: { companyId: string; template
     const urls = documentPictures(input.template, input.company, input.data);
     const [loaded, business] = await Promise.all([Promise.all(urls.map((url) => pictureFor(admin, url, input.companyId))), admin.from("companies").select("country").eq("id", input.companyId).maybeSingle()]);
     const { template, company, data, currency } = input;
-    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), country: business.data?.country ?? null, pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]), paper: input.paper ?? null };
+    // The translator is the one gate: Spanish only while people may choose a language, and never for another paper (a supplier's).
+    const spanish = !input.paper && translator(data.locale).locale === "es";
+    const job: RenderJob = { template, company, data, currency, timeZone: knownTimeZone(input.timeZone), country: business.data?.country ?? null, pictures: urls.map((url, i): [string, PdfPicture | null] => [url, loaded[i] ?? null]), paper: input.paper ?? null, ...(spanish && { language: "es" as const }) };
     const fonts = assetDir().fonts;
     const file = pdfWorker();
     if (!file) return Buffer.from(await renderDocument(job, fonts));

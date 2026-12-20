@@ -5,8 +5,10 @@
  * can offer (features/quotes/options.ts).
  */
 import { STARTER_NOTE } from "@crewtavo/core/contracts";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { optionTotals } from "@crewtavo/core/money";
-import { getPreset, isExampleWarranty, PACKAGE_LIMITS, presetCustomFields } from "@crewtavo/core/presets";
+import { getPreset, isExampleWarranty, PACKAGE_LIMITS, PRESETS, presetCustomFields, presetServiceKey } from "@crewtavo/core/presets";
 import { describe, expect, it } from "vitest";
 import { addAction, addedMessage, depositNote, optionsOpen, optionsPlan, optionTabs, sharedAtFirst, showAsk, skippedText, sortOptions, viewedOption } from "../src/features/quotes/options";
 import {
@@ -29,6 +31,31 @@ import { missingRoofingFields, setupMessage } from "../src/features/roofing/pack
 import { formatMoney, formatMoneyCents } from "../src/lib/format";
 
 const FORMAT = { whole: formatMoney, cents: formatMoneyCents };
+
+describe("preset service keys", () => {
+  it("keeps the migration's adoption of existing starter rows in step with every preset", () => {
+    const sql = readFileSync(fileURLToPath(new URL("../../../supabase/migrations/20261213000000_service_preset_keys.sql", import.meta.url)), "utf8");
+    const adopted = new Map([...sql.matchAll(/\('([^']+)',\s*'((?:''|[^'])*)'\)/g)].map((m) => [m[2]!.replaceAll("''", "'"), m[1]!]));
+    const expected = new Map<string, string>();
+    for (const preset of Object.values(PRESETS)) {
+      for (const service of preset.services) {
+        const key = presetServiceKey(service);
+        expect(expected.get(service.name) ?? key, `${preset.id}: ${service.name}`).toBe(key);
+        expected.set(service.name, key);
+      }
+    }
+    const wrong = [...expected].filter(([name, key]) => adopted.get(name) !== key).map(([name, key]) => `${name}: ${key} (migration has ${adopted.get(name) ?? "nothing"})`);
+    expect(wrong).toEqual([]);
+  });
+
+  it("knows the standard roofing services the packages page offers by their preset keys", () => {
+    const page = readFileSync(fileURLToPath(new URL("../src/features/roofing/RoofPackagesPage.tsx", import.meta.url)), "utf8");
+    const part = page.slice(page.indexOf("function MissingServices("), page.indexOf("function PackageEditor("));
+    expect(part).toContain("missingPresetServices(services");
+    expect(part).not.toContain("s.name.trim().toLowerCase()");
+    expect(readFileSync(fileURLToPath(new URL("../src/features/roofing/packages.ts", import.meta.url)), "utf8")).toContain("preset_key");
+  });
+});
 
 describe("picking packages", () => {
   it("picks the package tapped instead of the one picked, as it always has", () => {
@@ -279,7 +306,7 @@ describe("the options bar", () => {
   it("keeps the extras found on the job on every option when the estimate becomes option 1", () => {
     const shingle = { roof_service_id: "shingles", items: [{ service_id: "tearoff", kind: "included" }, { service_id: "pipe-boots", kind: "included" }, { service_id: "decking", kind: "quick" }] };
     const metal = { roof_service_id: "panels", items: [{ service_id: "tearoff", kind: "included" }, { service_id: "ridge-vent", kind: "included" }] };
-    const line = (id: string, service_id: string | null, name = id, formula: string | null = null) => ({ id, name, service_id, formula });
+    const line = (id: string, service_id: string | null, name = id, formula: string | null = null, extra: Record<string, unknown> = {}) => ({ id, kind: null, name, service_id, formula, ...extra });
     const lines = [
       line("roof", "shingles", "Architectural shingles", "squares"),
       line("tear", "tearoff", "Tear-off", "roof_squares"),
@@ -287,7 +314,7 @@ describe("the options bar", () => {
       line("deck", "decking", "Decking sheets"), // a quick add, found on site
       line("vent", "ridge-vent", "Ridge vent"), // added by hand, but the metal package has it
       line("haul", null, "Extra haul-away"), // typed by hand
-      line("site", null, "Price adjustment"), // a price set on site goes with option 1
+      line("site", null, "Price adjustment", null, { kind: "site_adjustment" }), // a price set on site goes with option 1
     ];
     expect(sharedAtFirst(lines, shingle, [])).toEqual(["deck", "vent", "haul"]);
     expect(sharedAtFirst(lines, shingle, [metal])).toEqual(["deck", "haul"]);

@@ -5,7 +5,7 @@
  */
 import {
   ADMINS,
-  LAWN_ADD_ONS,
+  LAWN_ADD_ON_KEYS,
   evaluateFormula,
   FormulaError,
   OFFICE,
@@ -27,6 +27,7 @@ import { addMissingServices, fillMissingFormulas } from "../services/presetServi
 import { draftQuote, setQuoteAi } from "../services/quoteDrafts";
 import { SITE_PRICE_SET, sitePriceSet } from "../services/roofPackages";
 import { BATCH_JOBS, convertQuote, invoiceJobs, quoteFromRequest, remindInvoices, sendChoicesOf, sendInvoice, sendQuote, sendSchema, TEMPLATE_NOT_SENT, TOO_MANY_JOBS, type SalesScope } from "../services/sales";
+import { msg } from "@crewtavo/core/i18n";
 
 export const sales = new Hono<AppEnv>();
 
@@ -102,7 +103,7 @@ sales.get("/:kind{quotes|invoices}/:id/link", requireUser, noAssistants, require
   const kind = c.req.param("kind") === "quotes" ? "quote" : "invoice";
   const id = param(c, "id");
   const table = kind === "quote" ? "quotes" : "invoices";
-  const record = must(await c.var.db.from(table).select("id, client_id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), `${kind === "quote" ? "Quote" : "Invoice"} not found.`);
+  const record = must(await c.var.db.from(table).select("id, client_id").eq("id", id).eq("company_id", c.var.companyId).maybeSingle(), kind === "quote" ? msg("Quote not found.") : msg("Invoice not found."));
   if (!record.client_id) throw new HttpError(400, TEMPLATE_NOT_SENT);
   // A one-day preview link that also works while the document is still a draft.
   return c.json({ link: await clientLink(c.env, appUrl(c), { c: c.var.companyId, t: kind, id, pv: 1 }, 1) });
@@ -131,7 +132,13 @@ sales.post("/jobs/:id/invoice", requireUser, requireCompany(OFFICE, "invoices"),
     if (job.error) throw dbError(job.error);
     if (final.error) throw dbError(final.error);
     if (job.data && job.data.kind !== "recurring" && final.data?.length) {
-      throw new HttpError(400, `This job already has its final invoice (#${final.data[0]!.number}), which bills everything that was left. Void it first to bill ${body.kind === "deposit" ? "a deposit" : "part of the job"}.`);
+      throw new HttpError(
+        400,
+        c.var.t(msg("This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill {what}."), {
+          number: final.data[0]!.number,
+          what: body.kind === "deposit" ? c.var.t(msg("a deposit")) : c.var.t(msg("part of the job")),
+        }),
+      );
     }
   }
   const { data, error } = await c.var.db.rpc("create_invoice_for_job", { p_job: param(c, "id"), p_kind: body.kind, ...(body.amount ? { p_amount: body.amount } : {}), ...(body.month ? { p_month: body.month } : {}) });
@@ -166,7 +173,7 @@ for (const [path, kind, roles, area] of [["quotes", "quote", SALES, "sales"], ["
       const quote = must(
         await c.var.db
           .from("quotes")
-          .select("priced_on_site_at, option_id, promo_code_id, discount_amount, lines:quote_line_items(option_id, name, service_id, formula, optional, selected)")
+          .select("priced_on_site_at, option_id, promo_code_id, discount_amount, lines:quote_line_items(kind, option_id, name, service_id, formula, optional, selected)")
           .eq("id", id)
           .eq("company_id", c.var.companyId)
           .maybeSingle(),
@@ -261,12 +268,12 @@ sales.post("/measurements", requireUser, requireCompany([...SALES, "crew_lead"])
 });
 
 /**
- * The lawn add-ons a price list is missing (matched by name): trees, obstacles, edging, steep ground
- * and mulch from beds. One it has without a formula gets the add-on's formula.
+ * The lawn add-ons a price list is missing (matched by preset key): trees, obstacles, edging, steep
+ * ground and mulch from beds. One it has without a formula gets the add-on's formula.
  */
 sales.post("/lawn/services", requireUser, requireCompany(ADMINS, "settings"), async (c) => {
-  const filled = await fillMissingFormulas(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ONS);
-  return c.json({ added: await addMissingServices(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ONS), filled });
+  const filled = await fillMissingFormulas(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ON_KEYS);
+  return c.json({ added: await addMissingServices(c.var.db, c.var.companyId, "lawn_exterior", LAWN_ADD_ON_KEYS), filled });
 });
 
 sales.post("/formulas/evaluate", requireUser, requireCompany(), async (c) => {

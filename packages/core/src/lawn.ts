@@ -4,6 +4,7 @@
  * (FORMULA_VARIABLES). Plain areas are the lawn. Beds are drawn with Cut out, so they come out of
  * the mowed area and still count for mulch. Items ride on shapes the way paving's do (paving.ts).
  */
+import { msg } from "./i18n";
 import type { GroundSlope, Section } from "./geo";
 import type { PavingItem } from "./paving";
 
@@ -25,24 +26,24 @@ export const LAWN_OFFER_TRADES: ReadonlySet<string> = new Set(["general", "lands
  * not answering), and the values it prices as. Steep is much of the lawn steeper than 3:1.
  */
 export const SLOPE_CHOICES = {
-  flat: { label: "Flat", hint: "Under 5%, easy to mow", mean_pct: 2, steep_pct: 0 },
-  hilly: { label: "Hilly", hint: "Slopes to mow across", mean_pct: 15, steep_pct: 10 },
-  steep: { label: "Steep", hint: "Much of it steeper than 3:1", mean_pct: 35, steep_pct: 60 },
+  flat: { label: msg("Flat"), hint: msg("Under 5%, easy to mow"), mean_pct: 2, steep_pct: 0 },
+  hilly: { label: msg("Hilly"), hint: msg("Slopes to mow across"), mean_pct: 15, steep_pct: 10 },
+  steep: { label: msg("Steep"), hint: msg("Much of it steeper than 3:1"), mean_pct: 35, steep_pct: 60 },
 } as const;
 export type SlopeChoice = keyof typeof SLOPE_CHOICES;
 export const SLOPE_CHOICE_IDS = Object.keys(SLOPE_CHOICES) as SlopeChoice[];
 /** The slope a choice stands for, marked as picked. */
 export const pickedSlope = (choice: SlopeChoice): GroundSlope => ({ mean_pct: SLOPE_CHOICES[choice].mean_pct, steep_pct: SLOPE_CHOICES[choice].steep_pct, picked: choice });
 
-/** The lawn starter services priced from these values, for a price list that doesn't have them yet. */
-export const LAWN_ADD_ONS = ["Steep slope mowing", "Trim around trees", "Trim around obstacles", "Bed edging", "Mulch install"] as const;
+/** The lawn starter services priced from these values, by preset key, for a price list that doesn't have them yet. */
+export const LAWN_ADD_ON_KEYS = ["steep-slope-mowing", "trim-around-trees", "trim-around-obstacles", "bed-edging", "mulch-install"] as const;
 
 /** A bed is a cutout, and the map draws every cutout red (MeasureMap's CUT_COLOR), so it's red here too. */
 export const LAWN_ITEMS: readonly PavingItem[] = [
-  { id: "bed", name: "Bed", group: "Lawn items", geometry: "cutout", color: "#ef4444", hint: "Outline mulch and planting beds. Where they're over the lawn, they come out of the mowed area." },
-  { id: "edging", name: "Edging", group: "Lawn items", geometry: "line", color: "#facc15", hint: "Draw along the walks, drives and beds you edge." },
-  { id: "tree", name: "Tree", group: "Lawn items", geometry: "count", color: "#2dd4bf", hint: "Tap each tree to mow and trim around." },
-  { id: "obstacle", name: "Obstacle", group: "Lawn items", geometry: "count", color: "#f472b6", hint: "Tap each playset, trampoline, rock or anything else to trim around." },
+  { id: "bed", name: msg("Bed"), group: msg("Lawn items"), geometry: "cutout", color: "#ef4444", hint: msg("Outline mulch and planting beds. Where they're over the lawn, they come out of the mowed area.") },
+  { id: "edging", name: msg("Edging"), group: msg("Lawn items"), geometry: "line", color: "#facc15", hint: msg("Draw along the walks, drives and beds you edge.") },
+  { id: "tree", name: msg("Tree"), group: msg("Lawn items"), geometry: "count", color: "#2dd4bf", hint: msg("Tap each tree to mow and trim around.") },
+  { id: "obstacle", name: msg("Obstacle"), group: msg("Lawn items"), geometry: "count", color: "#f472b6", hint: msg("Tap each playset, trampoline, rock or anything else to trim around.") },
 ];
 
 const BY_ID = new Map(LAWN_ITEMS.map((item) => [item.id, item]));
@@ -50,12 +51,12 @@ export const lawnItem = (id: unknown): PavingItem | null => (typeof id === "stri
 
 /** Values a lawn gives formulas, with what each means for the Price list's help and assistants. */
 export const LAWN_VARIABLES = {
-  slope_pct: "The lawn's average slope, in percent (USGS in the US, Google elsewhere when it's on in Settings > Maps, or Flat, Hilly or Steep picked by hand)",
-  steep_pct: "How much of the lawn is steeper than 3:1, in percent",
-  bed_sqft: "Beds, sq ft (each whole bed, on the lawn or not)",
-  edging_ft: "Edging, ft",
-  trees: "Trees",
-  obstacles: "Obstacles: playsets, trampolines, rocks and the like",
+  slope_pct: msg("The lawn's average slope, in percent (USGS in the US, Google elsewhere when it's on in Settings > Maps, or Flat, Hilly or Steep picked by hand)"),
+  steep_pct: msg("How much of the lawn is steeper than 3:1, in percent"),
+  bed_sqft: msg("Beds, sq ft (each whole bed, on the lawn or not)"),
+  edging_ft: msg("Edging, ft"),
+  trees: msg("Trees"),
+  obstacles: msg("Obstacles: playsets, trampolines, rocks and the like"),
 } as const;
 export type LawnVariable = keyof typeof LAWN_VARIABLES;
 export const LAWN_VARIABLE_NAMES = Object.keys(LAWN_VARIABLES) as LawnVariable[];

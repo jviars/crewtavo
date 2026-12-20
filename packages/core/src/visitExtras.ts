@@ -4,6 +4,7 @@
  * change; it's billed once, on the invoice that bills its visit, and only when the visit is done.
  * The database decides all of that (create_invoice_for_job); these say it on screen.
  */
+import { translator, type Translate } from "./i18n";
 import { billingAnswers, type JobBilling } from "./jobBilling";
 import { lineTotal, toCents } from "./money";
 
@@ -52,19 +53,19 @@ export const extrasTotal = (extras: ReadonlyArray<Pick<VisitExtra, "quantity" | 
   extras.reduce((sum, e) => sum + toCents(lineTotal(e.quantity, e.unit_price)), 0) / 100;
 
 /** When an extra on a visit is billed, in a line, by how the job is billed. */
-export function extraBillingHint(job: JobBilling): string {
+export function extraBillingHint(job: JobBilling, t: Translate = translator("en")): string {
   const a = billingAnswers(job);
-  if (a?.pricing === "fixed") return a.schedule === "monthly" ? "Billed once, added to the month's invoice after the visit is done." : "Billed once, added to the next invoice after the visit is done.";
-  if (a?.schedule === "monthly") return "Billed once, on the month's invoice with this visit.";
-  return "Billed once, on this visit's invoice.";
+  if (a?.pricing === "fixed") return a.schedule === "monthly" ? t("Billed once, added to the month's invoice after the visit is done.") : t("Billed once, added to the next invoice after the visit is done.");
+  if (a?.schedule === "monthly") return t("Billed once, on the month's invoice with this visit.");
+  return t("Billed once, on this visit's invoice.");
 }
 
 /** An extra's state in a few words, for a list: "On invoice #12", "Ready to invoice", "Billed when the visit is done", "Not billed". */
-export function extraStateText(state: ExtraState, invoiceNumber?: number | string | null): string {
-  if (state === "invoiced") return invoiceNumber ? `On invoice #${invoiceNumber}` : "Invoiced";
-  if (state === "ready") return "Ready to invoice";
-  if (state === "waiting") return "Billed when the visit is done";
-  return "Not billed";
+export function extraStateText(state: ExtraState, invoiceNumber?: number | string | null, t: Translate = translator("en")): string {
+  if (state === "invoiced") return invoiceNumber ? t("On invoice #{number}", { number: invoiceNumber }) : t("Invoiced");
+  if (state === "ready") return t("Ready to invoice");
+  if (state === "waiting") return t("Billed when the visit is done");
+  return t("Not billed");
 }
 
 /** The extras on each visit, by the visit's id. */

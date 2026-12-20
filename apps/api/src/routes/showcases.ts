@@ -18,7 +18,7 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { randomId } from "../lib/crypto";
-import { appUrl, dbError, HttpError, must, param, readJson, uuid } from "../lib/http";
+import { appUrl, dbError, HttpError, must, pageLocale, param, readJson, uuid } from "../lib/http";
 import { mustWrite } from "../lib/dbWrite";
 import { allow } from "../lib/limit";
 import { LINK_PAUSED, linkCanSend } from "../lib/linkBudget";
@@ -215,7 +215,10 @@ showcases.get("/public/showcases/:token", async (c) => {
   if (!company) throw new HttpError(404, GONE);
   // Get a quote: the business's booking form (its first active one), on this same site.
   const { data: form } = company.slug ? await admin.from("intake_forms").select("slug").eq("company_id", view.company_id).eq("active", true).order("created_at").limit(1).maybeSingle() : { data: null };
+  // No client is known here: the page takes the business's own language.
+  const locale = pageLocale(null, (company.settings as Record<string, unknown> | null)?.locale);
   return c.json({
+    ...(locale ? { locale } : {}),
     company: { name: company.name, phone: company.phone, website: company.website, logo: logoImage("", view.company_id, company.settings)?.src ?? null, color: brandColor(company.settings), privacy_url: privacyUrl(company.settings as Record<string, unknown> | null) },
     title: view.title,
     description: view.description,

@@ -27,6 +27,7 @@ import { logoImage } from "../services/logo";
 import { receiveText } from "../services/inboundTexts";
 import { noteTwilioStatus } from "../services/twilioStatus";
 import { noteRefusedText, numberStopped, numberStoppedRefusal, phoneKey, setTexts, TextsRefusal, textsOffRefusal, textsOffTo } from "../services/textsOff";
+import { msg } from "@crewtavo/core/i18n";
 
 export const messages = new Hono<AppEnv>();
 
@@ -48,8 +49,8 @@ messages.post("/messages/send", requireUser, requireCompany(SALES), async (c) =>
   let to: string;
   if (body.channel === "email") {
     to = body.to || client.email || "";
-    if (!isEmail(to)) throw new HttpError(400, `${client.display_name} has no valid email address.`);
-    if (!body.subject) throw new HttpError(400, "Add a subject.");
+    if (!isEmail(to)) throw new HttpError(400, c.var.t(msg("{client} has no valid email address."), { client: client.display_name }));
+    if (!body.subject) throw new HttpError(400, msg("Add a subject."));
     const footer = [company.name, companyAddress(company.address as Record<string, string>), company.phone].filter(Boolean).join(" · ");
     result = await sendEmail(c.env, { to, subject: body.subject, ...renderEmail({ companyName: company.name, logo: logoImage(appUrl(c), companyId, company.settings), text: body.body, footer }), replyTo: company.email ?? undefined, fromName: company.name }, companyId);
   } else {
@@ -59,7 +60,7 @@ messages.post("/messages/send", requireUser, requireCompany(SALES), async (c) =>
     // text, unless that number texted STOP itself.
     if (textsOffTo(client, to)) throw new HttpError(400, textsOffRefusal(client.display_name));
     if (await numberStopped(adminClient(c.env), companyId, to)) throw new HttpError(400, numberStoppedRefusal(to));
-    if (body.body.length > 1600) throw new HttpError(400, "Texts are limited to 1,600 characters.");
+    if (body.body.length > 1600) throw new HttpError(400, msg("Texts are limited to 1,600 characters."));
     result = await sendSms(c.env, { to, body: body.body, company: companyId, by: { userId: c.var.userId }, kept: true });
     await noteRefusedText(adminClient(c.env), client, to, result, companyId);
   }
@@ -73,7 +74,7 @@ messages.post("/messages/send", requireUser, requireCompany(SALES), async (c) =>
     .select("id")
     .single();
   if (error) throw dbError(error);
-  if (!result.sent) throw new HttpError(502, `${result.reason ?? "It wasn't sent."} The message was saved as failed on the client's timeline.`);
+  if (!result.sent) throw new HttpError(502, `${result.reason ?? msg("It wasn't sent.")} The message was saved as failed on the client's timeline.`);
   return c.json({ id: row.id, sent: true, to });
 });
 
@@ -146,7 +147,7 @@ messages.post("/webhooks/twilio", async (c) => {
   const admin = adminClient(c.env);
   const report = Boolean(form.MessageStatus) && form.MessageStatus !== "received";
   const accounts = await inboundAccounts(c.env, admin, report ? { AccountSid: form.AccountSid, To: form.From } : form);
-  if (!accounts.length) throw new HttpError(501, "Texting isn't configured.");
+  if (!accounts.length) throw new HttpError(501, msg("Texting isn't configured."));
   const account = await signedBy(c, accounts, "/api/webhooks/twilio", form);
   if (!account) throw new HttpError(403, "Bad signature.");
   if (report) {

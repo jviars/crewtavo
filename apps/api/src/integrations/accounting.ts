@@ -21,6 +21,7 @@ import { noteFailedWrite } from "../lib/dbWrite";
 import { serviceUrl, type Env } from "../env";
 import { providerTimeout, zohoApiDomain, type Provider } from "./registry";
 import { accessToken, IntegrationError } from "./tokens";
+import { msg } from "@crewtavo/core/i18n";
 
 type Accounting = "quickbooks" | "zoho_books";
 type Entity = "client" | "invoice" | "payment";
@@ -35,8 +36,8 @@ interface Ctx {
 
 const QBO_BASE = { production: "https://quickbooks.api.intuit.com", sandbox: "https://sandbox-quickbooks.api.intuit.com" };
 const QBO_MINOR_VERSION = "75";
-const NO_REALM = "QuickBooks company (realm) ID is missing; reconnect QuickBooks.";
-const NO_ORGANIZATION = "Zoho Books organization ID is missing; reconnect Zoho Books.";
+const NO_REALM = msg("QuickBooks company (realm) ID is missing; reconnect QuickBooks.");
+const NO_ORGANIZATION = msg("Zoho Books organization ID is missing; reconnect Zoho Books.");
 
 async function one<R extends { data: unknown; error: { message: string } | null }>(query: PromiseLike<R>, what: string): Promise<NonNullable<R["data"]>> {
   const { data, error } = await query;
@@ -170,7 +171,7 @@ async function replaceDefaultItem(ctx: Ctx, current: string): Promise<string | n
   if (!item) {
     const accounts = await qboQuery(ctx, "Account", "select Id, Name, AccountSubType from Account where AccountType = 'Income' and Active = true");
     const account = accounts.find((a) => a.AccountSubType === "ServiceFeeIncome") ?? accounts.find((a) => a.AccountSubType === "SalesOfProductIncome") ?? accounts[0];
-    if (!account) throw new IntegrationError("QuickBooks has no item to put invoice lines under, and no income account to add one to. Add a service item in QuickBooks, then press Try again.");
+    if (!account) throw new IntegrationError(msg("QuickBooks has no item to put invoice lines under, and no income account to add one to. Add a service item in QuickBooks, then press Try again."));
     const add = async (Name: string) => (await qbo(ctx, "POST", "item", { Name, Type: "Service", IncomeAccountRef: { value: account.Id } })).Item;
     // An inactive item keeps its name, and QuickBooks won't make another with it (6240, Duplicate Name Exists): ours then says whose it is.
     item = await add("Services").catch((error) => {
@@ -506,7 +507,7 @@ export async function runAccountingJob(env: Env, admin: Db, row: { company_id: s
     if (other.data) throw new OtherBooks();
   }
   // Disconnected or waiting to be reconnected since it was queued: fail, so it's retried rather than dropped.
-  if (!integration) throw new IntegrationError("The accounting app isn't connected. Reconnect it on the Apps page.");
+  if (!integration) throw new IntegrationError(msg("The accounting app isn't connected. Reconnect it on the Apps page."));
   if (madeFor && integration.external_account_id !== madeFor.account) throw new OtherBooks();
 
   const ctx: Ctx = {
@@ -549,7 +550,7 @@ export async function retryAccounting(admin: Db, companyId: string, provider: Ac
 export async function describeAccount(env: Env, provider: Provider, token: string, query: Record<string, string>, extra?: Record<string, string>) {
   if (provider === "quickbooks") {
     const realm = query.realmId;
-    if (!realm) throw new IntegrationError("QuickBooks didn't return a company ID.");
+    if (!realm) throw new IntegrationError(msg("QuickBooks didn't return a company ID."));
     const base = serviceUrl(env, "quickbooks", QBO_BASE[qboEnvironment(env, {}, extra)]);
     const response = await fetch(`${base}/v3/company/${realm}/companyinfo/${realm}?minorversion=${QBO_MINOR_VERSION}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -563,7 +564,7 @@ export async function describeAccount(env: Env, provider: Provider, token: strin
     const response = await fetch(`${apiDomain}/books/v3/organizations`, { headers: { Authorization: `Zoho-oauthtoken ${token}` }, signal: providerTimeout() });
     const json = (await response.json().catch(() => ({}))) as Record<string, any>;
     const org = json.organizations?.find((o: any) => o.is_default_org) ?? json.organizations?.[0];
-    if (!org) throw new IntegrationError("No Zoho Books organization found for that account.");
+    if (!org) throw new IntegrationError(msg("No Zoho Books organization found for that account."));
     return { external_account_id: String(org.organization_id), account_label: org.name as string };
   }
   return { external_account_id: null, account_label: null };

@@ -13,7 +13,7 @@ begin
   end if;
   if old.priced_on_site_at is not null and new.priced_on_site_at is null then
     delete from public.quote_line_items
-     where quote_id = new.id and name = 'Price adjustment' and service_id is null and formula is null;
+     where quote_id = new.id and kind = 'site_adjustment';
   end if;
   return null;
 end $$;

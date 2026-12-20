@@ -4,10 +4,17 @@
  * of it is steep enough for a steep charge. The roof edges (eave_ft and the rest) come from
  * edgeLengths in geo.ts. Used by quote formulas like any other measurement value (FORMULA_VARIABLES).
  */
+import { msg } from "./i18n";
 import { edgeLengths, pitchFactor, pitchSlope, roofAreaSqft, ROOF_EDGES, SQFT_PER_ROOFING_SQUARE, type Feature, type FeatureCollection, type RoofEdge, type Section } from "./geo";
 
 /** Rise per 12: from here up, most crews need roof jacks and charge a steep fee. */
 export const STEEP_RISE = 8;
+
+/** The roofing preset's stable service keys that code recognizes. They stay English when the service's name is Spanish or renamed. */
+export const TEAR_OFF_SECOND_LAYER_PRESET_KEY = "tear-off-second-layer";
+export const TEAR_OFF_PRESET_KEYS = new Set(["tear-off-and-disposal", TEAR_OFF_SECOND_LAYER_PRESET_KEY]);
+export const ROOFING_DECKING_PRESET_KEYS = new Set(["rotten-decking"]);
+export const ROOFING_CHIMNEY_PRESET_KEYS = new Set(["chimney-flashing", "chimney-cricket"]);
 
 /** Roof edges on the map, in the legend and on the roof report. Bright enough to read on shingles. */
 export const ROOF_EDGE_COLORS: Record<RoofEdge, string> = {
@@ -23,9 +30,9 @@ export const ROOF_EDGE_COLORS: Record<RoofEdge, string> = {
  * assistants.
  */
 export const ROOFING_VARIABLES = {
-  roof_sqft: "Roof surface, sq ft (each section at its pitch, before waste)",
-  squares: "Roofing squares with waste (100 sq ft of roof each)",
-  roof_squares: "Roofing squares without waste, for tear-off and labor",
+  roof_sqft: msg("Roof surface, sq ft (each section at its pitch, before waste)"),
+  squares: msg("Roofing squares with waste (100 sq ft of roof each)"),
+  roof_squares: msg("Roofing squares without waste, for tear-off and labor"),
   steep_squares: `Squares (without waste) on sections at ${STEEP_RISE}/12 or steeper`,
 } as const;
 export type RoofingVariable = keyof typeof ROOFING_VARIABLES;
@@ -101,13 +108,13 @@ export interface RoofReport {
 }
 
 const REPORT_EDGES: Record<RoofEdge, { field: keyof RoofReport; label: string }> = {
-  eave: { field: "eave_ft", label: "Eaves" },
-  rake: { field: "rake_ft", label: "Rakes" },
-  ridge: { field: "ridge_ft", label: "Ridges" },
-  hip: { field: "hip_ft", label: "Hips" },
-  valley: { field: "valley_ft", label: "Valleys" },
+  eave: { field: "eave_ft", label: msg("Eaves") },
+  rake: { field: "rake_ft", label: msg("Rakes") },
+  ridge: { field: "ridge_ft", label: msg("Ridges") },
+  hip: { field: "hip_ft", label: msg("Hips") },
+  valley: { field: "valley_ft", label: msg("Valleys") },
 };
-const REPORT_ROOF = "Roof (from a report)";
+export const REPORT_ROOF = "Roof (from a report)";
 
 /** A pitch as typed on a report: "6" is 6/12. Blank stays blank. */
 export const reportPitch = (pitch: string) => (/^\s*\d+(\.\d+)?\s*$/.test(pitch) ? `${pitch.trim()}/12` : pitch.trim());

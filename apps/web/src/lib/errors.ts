@@ -128,8 +128,11 @@ export function errorMessage(error: unknown): string {
   return looksTechnical(raw) ? t("Something went wrong. Try again.") : inMyLanguage(raw) || t("Something went wrong.");
 }
 
-/** A message made in English (here, by the server or by the database) in the app's language, when there's a line for it. */
-const inMyLanguage = (message: string) => translateError(getLocale(), message);
+/**
+ * A message made in English (here, by the server or by the database) in the app's language, when there's a line for it.
+ * Also for a reason that comes back inside an answer rather than as an error (why an email or a text didn't go).
+ */
+export const inMyLanguage = (message: string) => translateError(getLocale(), message);
 
 export const isAuthError = (error: unknown) => error instanceof ApiError && error.status === 401;
 /** Code of a 401 that stands after the sign-in was refreshed (or couldn't be): the person really is signed out. */
@@ -138,7 +141,7 @@ export const SESSION_EXPIRED = "session_expired";
 export const isNetworkError = (error: unknown) => error instanceof ApiError && error.status === 0;
 /**
  * Answered for the server rather than by it: 502, 503 or 504 from the proxy in front of it while it
- * restarts or deploys, or from the gateway while a part of it is still starting.
+ * restarts or deploys, or from the gateway while a part of it is still starting or isn't answering.
  */
 export const isRestarting = (status?: number) => status === 502 || status === 503 || status === 504;
 export const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;

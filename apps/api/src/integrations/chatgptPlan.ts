@@ -19,6 +19,7 @@ import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { listPlanModels, OpenAiProblem, pickModel, type OpenAiModel } from "./openai";
+import { msg } from "@crewtavo/core/i18n";
 
 export const ISSUER = "https://auth.openai.com";
 const DISCOVERY = `${ISSUER}/.well-known/openid-configuration`;
@@ -431,7 +432,7 @@ export async function finishSignIn(env: Env, admin: Db, person: Person, pasted: 
   if (!taken) throw new HttpError(400, `That address isn't from the sign-in you just started, or it's more than ten minutes old or was used already. ${START_AGAIN}`);
   const attempt = await decryptJson<Attempt>(env, (taken as { ciphertext: string }).ciphertext);
 
-  if (params.get("error") === "access_denied") throw new HttpError(400, "You declined on ChatGPT's page, so your plan wasn't connected.");
+  if (params.get("error") === "access_denied") throw new HttpError(400, msg("You declined on ChatGPT's page, so your plan wasn't connected."));
   if (params.get("error")) throw new HttpError(400, `ChatGPT didn't finish the sign-in. ${START_AGAIN}`);
   const code = params.get("code");
   if (!code) throw new HttpError(400, `That address has no sign-in code in it. ${START_AGAIN}`);

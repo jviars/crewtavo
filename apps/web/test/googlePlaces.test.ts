@@ -82,7 +82,8 @@ describe("Google's address suggestions on the measuring map", () => {
 
   it("close when the focus moves on to another box, not only on a click elsewhere", () => {
     const search = read("../src/features/measure/AddressSearch.tsx");
-    expect(search).toContain("if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close();");
+    // Not when it goes to the dialog around the box: Safari focuses that as a suggestion is tapped, and the tap has to land.
+    expect(search).toContain("if (to && !e.currentTarget.contains(to) && !to.contains(e.currentTarget)) close();");
     expect(search).toContain('document.addEventListener("pointerdown", away);');
   });
 

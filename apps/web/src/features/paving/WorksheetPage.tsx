@@ -14,8 +14,11 @@ import { ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { addressLine, formatDate, formatMoney, formatMoneyCents, formatNumber } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { BASES, calculate, parseWorksheet, sectionsOf, type CalcLine } from "./calculator";
+import { quantityUnit } from "@/lib/units";
+import { BASES, calculate, calcText, parseWorksheet, sectionsOf, type CalcLine } from "./calculator";
+import { pavingQuoteTitleText } from "./quoteTitle";
 import styles from "./paving.module.css";
+import { t } from "@/lib/i18n";
 
 interface Row {
   id: string;
@@ -33,18 +36,23 @@ interface Row {
 }
 
 const amountText = (n: number) => formatNumber(n, Number.isInteger(n) ? 0 : 2);
-const UNITS: Record<string, string> = { ton: "tons", gal: "gal", "sq yd": "sq yd", "sq ft": "sq ft", ft: "ft", day: "days", ea: "" };
+// English keeps the printout's old short units (tons even for one, nothing for "ea"); Spanish writes them its own way.
+const ENGLISH_UNITS: Record<string, string> = { ton: "tons", gal: "gal", "sq yd": "sq yd", "sq ft": "sq ft", ft: "ft", day: "days", ea: "" };
+export const unitWords = (unit: string, quantity: number) => (t.locale === "en" ? ENGLISH_UNITS[unit] ?? unit : quantityUnit(unit, quantity));
 
 /** What a line's amount came from: "2\" deep", "0.4 gal per sq yd", "Tack coat", "Whole area". */
 function figuredFrom(line: CalcLine): string {
   const { item, value } = line;
   if (value <= 0) return "";
   const choice = item.choices?.find((c) => c.value === value);
-  if (item.basis === "area_sqyd" || item.basis === "area_sqft") return choice ? choice.label : "Whole area";
-  if (item.basis === "haul") return "Every ton on the job";
+  if (item.basis === "area_sqyd" || item.basis === "area_sqft") return choice ? calcText(choice.label) : t("Whole area");
+  if (item.basis === "haul") return t("Every ton on the job");
   const per = BASES[item.basis].per;
   if (!per) return "";
-  return `${choice ? `${choice.label} · ` : ""}${amountText(value)}${item.basis === "depth" ? '"' : ""} ${item.basis === "depth" ? "deep" : per}`;
+  const shownChoice = choice ? calcText(choice.label) : null;
+  const amount = amountText(value);
+  if (item.basis === "depth") return shownChoice ? t("{choice} · {value}\" deep", { choice: shownChoice, value: amount }) : t("{value}\" deep", { value: amount });
+  return shownChoice ? t("{choice} · {value} {per}", { choice: shownChoice, value: amount, per: t(per) }) : t("{value} {per}", { value: amount, per: t(per) });
 }
 
 export function WorksheetPage() {
@@ -60,30 +68,30 @@ export function WorksheetPage() {
           .eq("id", id)
           .maybeSingle(),
       ) as Row | null;
-      if (!row) throw new Error("That worksheet wasn't found. Its quote may have been deleted.");
+      if (!row) throw new Error(t("That worksheet wasn't found. Its quote may have been deleted."));
       return row;
     },
   });
-  useDocumentTitle(worksheet.data ? `Worksheet · ${worksheet.data.quote?.title ?? worksheet.data.name}` : "Worksheet");
+  useDocumentTitle(worksheet.data ? t("Worksheet · {title}", { title: worksheet.data.quote?.title != null ? pavingQuoteTitleText(worksheet.data.quote.title) : calcText(worksheet.data.name) }) : t("Worksheet"));
 
   if (worksheet.isPending) return <DetailSkeleton />;
-  if (worksheet.error || !worksheet.data) return <><BackLink to="/paving">Paving</BackLink><ErrorState error={worksheet.error} onRetry={() => worksheet.refetch()} /></>;
+  if (worksheet.error || !worksheet.data) return <><BackLink to="/paving">{t("Paving")}</BackLink><ErrorState error={worksheet.error} onRetry={() => worksheet.refetch()} /></>;
   const row = worksheet.data;
   const saved = parseWorksheet(row.data);
-  if (!saved) return <><BackLink to="/paving">Paving</BackLink><ErrorState error={new Error("This worksheet can't be read.")} /></>;
+  if (!saved) return <><BackLink to="/paving">{t("Paving")}</BackLink><ErrorState error={new Error(t("This worksheet can't be read."))} /></>;
   const { setup, input } = saved;
   const calc = calculate(setup, input, saved.overrides);
   const q = row.quote;
-  const profitHow = input.profit.by === "day" ? `${amountText(calc.profitDays)} days × ${formatMoney(input.profit.amount)}` : input.profit.by === "percent" ? `${amountText(input.profit.amount)}% of cost` : "In the prices";
+  const profitHow = input.profit.by === "day" ? t.plural(calc.profitDays, { one: "{count} days × {amount}", other: "{count} days × {amount}" }, { count: amountText(calc.profitDays), amount: formatMoney(input.profit.amount) }) : input.profit.by === "percent" ? t("{percent}% of cost", { percent: amountText(input.profit.amount) }) : t("In the prices");
 
   return (
     <>
       <div className={cx("no-print", styles.sheetBar)}>
-        <Crumb to={q ? `/quotes/${q.id}` : "/paving"}>{q?.title ?? "Paving"}</Crumb>
+        <Crumb to={q ? `/quotes/${q.id}` : "/paving"}>{q?.title != null ? pavingQuoteTitleText(q.title) : t("Paving")}</Crumb>
         <div className={styles.sheetTools}>
-          <span className={styles.sheetNote}><Icon name="lock" size={14} />Your office's copy. It never goes to the client.</span>
-          <Link className="btn" to={`/paving/calculator?worksheet=${row.id}`}><Icon name="calculator" size={16} />Open in calculator</Link>
-          <Button variant="primary" icon="printer" onClick={() => window.print()}>Print</Button>
+          <span className={styles.sheetNote}><Icon name="lock" size={14} />{t("Your office's copy. It never goes to the client.")}</span>
+          <Link className="btn" to={`/paving/calculator?worksheet=${row.id}`}><Icon name="calculator" size={16} />{t("Open in calculator")}</Link>
+          <Button variant="primary" icon="printer" onClick={() => window.print()}>{t("Print")}</Button>
         </div>
       </div>
 
@@ -91,31 +99,31 @@ export function WorksheetPage() {
         <header className="worksheet-head">
           <div>
             <div className="worksheet-company">{company.name}</div>
-            <h1>Paving worksheet</h1>
-            <div className="worksheet-flag">Office copy, not for the client</div>
+            <h1>{t("Paving worksheet")}</h1>
+            <div className="worksheet-flag">{t("Office copy, not for the client")}</div>
           </div>
           <dl className="worksheet-meta">
-            {q && <div><dt>Quote</dt><dd>{q.number ? `#${q.number} · ` : ""}{q.title}</dd></div>}
-            {q?.client && <div><dt>Client</dt><dd>{q.client.display_name}</dd></div>}
-            {q?.property && <div><dt>Address</dt><dd>{addressLine(q.property)}</dd></div>}
-            <div><dt>Job</dt><dd>{row.name}</dd></div>
-            <div><dt>Updated</dt><dd>{formatDate(row.updated_at)}</dd></div>
+            {q && <div><dt>{t("Quote")}</dt><dd>{q.number ? `#${q.number} · ` : ""}{pavingQuoteTitleText(q.title)}</dd></div>}
+            {q?.client && <div><dt>{t("Client")}</dt><dd>{q.client.display_name}</dd></div>}
+            {q?.property && <div><dt>{t("Address")}</dt><dd>{addressLine(q.property)}</dd></div>}
+            <div><dt>{t("Job")}</dt><dd>{calcText(row.name)}</dd></div>
+            <div><dt>{t("Updated")}</dt><dd>{formatDate(row.updated_at)}</dd></div>
           </dl>
         </header>
 
         {row.notes && <p className="worksheet-notes">{row.notes}</p>}
 
-        <h2>Area</h2>
+        <h2>{t("Area")}</h2>
         <table className="worksheet-table">
           <tbody>
             {input.sides?.map((s, i) => (
               <tr key={i}>
-                <td>{amountText(s.length)} ft × {amountText(s.width)} ft</td>
-                <td className="num">{amountText(s.length * s.width)} sq ft</td>
+                <td>{t("{length} ft × {width} ft", { length: amountText(s.length), width: amountText(s.width) })}</td>
+                <td className="num">{t("{area} sq ft", { area: amountText(s.length * s.width) })}</td>
               </tr>
             ))}
-            <tr className="worksheet-sum"><td>Total square feet</td><td className="num">{amountText(calc.sqft)}</td></tr>
-            <tr className="worksheet-sum"><td>Total square yards</td><td className="num">{amountText(calc.sqyd)}</td></tr>
+            <tr className="worksheet-sum"><td>{t("Total square feet")}</td><td className="num">{amountText(calc.sqft)}</td></tr>
+            <tr className="worksheet-sum"><td>{t("Total square yards")}</td><td className="num">{amountText(calc.sqyd)}</td></tr>
           </tbody>
         </table>
 
@@ -124,19 +132,19 @@ export function WorksheetPage() {
           if (!lines.length) return null;
           return (
             <section key={section}>
-              <h2>{section}</h2>
+              <h2>{calcText(section)}</h2>
               {/* The same columns in every section, so the amounts and totals line up down the sheet. */}
               <table className={cx("worksheet-table", styles.sheetItems)}>
-                <thead><tr><th>Item</th><th>Figured from</th><th className="num">Amount</th><th className="num">Price</th><th className="num">Total</th></tr></thead>
+                <thead><tr><th>{t("Item", { context: "worksheet" })}</th><th>{t("Figured from")}</th><th className="num">{t("Amount")}</th><th className="num">{t("Price")}</th><th className="num">{t("Total")}</th></tr></thead>
                 <tbody>
                   {lines.map((l) => {
-                    const figured = <>{figuredFrom(l)}{l.quantity !== l.worked && <span className="worksheet-aside"> (worked out {amountText(l.worked)})</span>}</>;
+                    const figured = <>{figuredFrom(l)}{l.quantity !== l.worked && <span className="worksheet-aside"> {t("(worked out {amount})", { amount: amountText(l.worked) })}</span>}</>;
                     return (
                       <tr key={l.item.id}>
                         {/* A narrow phone has no room for its own column: what it's figured from goes under the name. */}
-                        <td>{l.item.name}<span className={styles.sheetFigured}>{figured}</span></td>
+                        <td>{calcText(l.item.name)}<span className={styles.sheetFigured}>{figured}</span></td>
                         <td>{figured}</td>
-                        <td className="num">{amountText(l.quantity)} {UNITS[l.unit] ?? l.unit}</td>
+                        <td className="num">{amountText(l.quantity)} {unitWords(l.unit, l.quantity)}</td>
                         <td className="num">{formatMoneyCents(l.price)}</td>
                         <td className="num">{formatMoneyCents(l.total)}</td>
                       </tr>
@@ -150,21 +158,21 @@ export function WorksheetPage() {
 
         <table className="worksheet-table worksheet-totals">
           <tbody>
-            <tr><td>Total materials</td><td className="num">{formatMoneyCents(calc.materials)}</td></tr>
-            <tr><td>Labor, milling and trucks</td><td className="num">{formatMoneyCents(calc.work)}</td></tr>
-            <tr><td>Cost before profit</td><td className="num">{formatMoneyCents(calc.cost)}</td></tr>
+            <tr><td>{t("Total materials")}</td><td className="num">{formatMoneyCents(calc.materials)}</td></tr>
+            <tr><td>{t("Labor, milling and trucks")}</td><td className="num">{formatMoneyCents(calc.work)}</td></tr>
+            <tr><td>{t("Cost before profit")}</td><td className="num">{formatMoneyCents(calc.cost)}</td></tr>
             <tr>
-              <td>Profit <span className="worksheet-aside">{profitHow}{calc.total > 0 ? ` · ${Math.round((calc.profit / calc.total) * 100)}% of the price` : ""}</span></td>
+              <td>{t("Profit")} <span className="worksheet-aside">{profitHow}{calc.total > 0 ? ` · ${t("{percent}% of the price", { percent: Math.round((calc.profit / calc.total) * 100) })}` : ""}</span></td>
               <td className="num">{formatMoneyCents(calc.profit)}</td>
             </tr>
             {calc.toMinimum > 0 && (
-              <tr><td>Up to the minimum charge <span className="worksheet-aside">{formatMoney(input.minimum)}</span></td><td className="num">{formatMoneyCents(calc.toMinimum)}</td></tr>
+              <tr><td>{t("Up to the minimum charge")} <span className="worksheet-aside">{formatMoney(input.minimum)}</span></td><td className="num">{formatMoneyCents(calc.toMinimum)}</td></tr>
             )}
-            <tr className="worksheet-grand"><td>Total estimate</td><td className="num">{formatMoneyCents(calc.total)}</td></tr>
-            {calc.sqft > 0 && <tr><td className="worksheet-aside">Per sq ft · per sq yd</td><td className="num worksheet-aside">{formatMoneyCents(calc.perSqft)} · {formatMoneyCents(calc.total / calc.sqyd)}</td></tr>}
+            <tr className="worksheet-grand"><td>{t("Total estimate")}</td><td className="num">{formatMoneyCents(calc.total)}</td></tr>
+            {calc.sqft > 0 && <tr><td className="worksheet-aside">{t("Per sq ft · per sq yd")}</td><td className="num worksheet-aside">{formatMoneyCents(calc.perSqft)} · {formatMoneyCents(calc.total / calc.sqyd)}</td></tr>}
           </tbody>
         </table>
-        {setup.waste > 0 && <p className="worksheet-aside">Tons and gallons include {amountText(setup.waste)}% extra for waste.</p>}
+        {setup.waste > 0 && <p className="worksheet-aside">{t("Tons and gallons include {percent}% extra for waste.", { percent: amountText(setup.waste) })}</p>}
       </article>
     </>
   );

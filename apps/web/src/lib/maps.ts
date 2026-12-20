@@ -28,7 +28,7 @@ export interface Place {
 const KEY = "crewtavo.maps.app";
 
 /** Shown with t(): "Other app" is translated, the apps' own names aren't. */
-export const MAPS_LABELS: Record<MapsApp, string> = { apple: "Apple Maps", google: "Google Maps", waze: "Waze", other: msg("Other app") };
+export const MAPS_LABELS: Record<MapsApp, string> = { apple: "Apple Maps", google: "Google Maps", waze: "Waze", other: msg("Other app") }; // i18n-ignore: the apps' own names
 
 /** The address as one line, for copying and for apps that search by address. */
 export function placeText(p: Place): string {

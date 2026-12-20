@@ -77,7 +77,7 @@ export function nextEmbedCode(url: string, title: string): string {
     `        loading="lazy"`,
     `        style={{ display: "block", width: "100%", height: ${EMBED_HEIGHT}, border: 0 }}`,
     `      />`,
-    `      <Script id="crewtavo-forms" strategy="afterInteractive">{\``,
+    `      <Script id="crewtavo-forms" strategy="afterInteractive">{\``, // i18n-ignore: website code, not screen text
     script,
     `      \`}</Script>`,
     `    </>`,

@@ -29,12 +29,14 @@ import {
 import { DEP_SERVICE, STEEP_GRADE, US_BOX } from "@crewtavo/core/elevation";
 import type { RasterSourceSpecification } from "maplibre-gl";
 import { flatPicture, tilePixels } from "./tileCheck";
+import { msg, t } from "@/lib/i18n";
+import type { Translate } from "@crewtavo/core/i18n";
 
 /** "naip", "usgs-naip", "usgs", "terrain", "esri", "google", "street", or "state:VA". */
 export type ImageryId = "naip" | "usgs-naip" | "usgs" | "terrain" | "esri" | "google" | "street" | `state:${string}`;
 /** What someone picked: a source, or Auto (the Crewtavo map). */
 export type ImageryChoice = ImageryId | "auto";
-export const AUTO_NAME = "Auto";
+export const AUTO_NAME = msg("Auto");
 
 export interface ImageryInfo {
   id: ImageryId;
@@ -46,28 +48,76 @@ export interface ImageryInfo {
 }
 
 export const stateId = (s: StateImagery): ImageryId => `state:${s.state}`;
+
+/** A state's name, detail and flight note as Spanish reads them; the data itself stays in English (core imagery.ts). */
+const STATE_NAMES: Record<string, string> = {
+  AR: msg("Arkansas", "us-state"), CT: msg("Connecticut", "us-state"), DC: msg("Washington, DC", "us-state"), DE: msg("Delaware", "us-state"), IN: msg("Indiana", "us-state"), KY: msg("Kentucky", "us-state"),
+  MA: msg("Massachusetts", "us-state"), MD: msg("Maryland", "us-state"), NC: msg("North Carolina", "us-state"), ND: msg("North Dakota", "us-state"), NJ: msg("New Jersey", "us-state"), NY: msg("New York", "us-state"),
+  OH: msg("Ohio", "us-state"), OR: msg("Oregon", "us-state"), RI: msg("Rhode Island", "us-state"), TN: msg("Tennessee", "us-state"), VA: msg("Virginia", "us-state"), VT: msg("Vermont", "us-state"),
+};
+const STATE_DETAILS: Record<string, string> = {
+  "1 ft": msg("1 ft", "state-imagery-detail"),
+  "1 ft (sharper in some towns)": msg("1 ft (sharper in some towns)", "state-imagery-detail"),
+  "3 in": msg("3 in", "state-imagery-detail"),
+  "3–9 in": msg("3–9 in", "state-imagery-detail"),
+  "6 in": msg("6 in", "state-imagery-detail"),
+  "6 in–1 ft": msg("6 in–1 ft", "state-imagery-detail"),
+  "under 1 m": msg("under 1 m", "state-imagery-detail"),
+};
+const STATE_FLOWN: Record<string, string> = {
+  "2020, leaf-off": msg("2020, leaf-off", "state-imagery-flown"),
+  "2021–2025": msg("2021–2025", "state-imagery-flown"),
+  "2022–2024": msg("2022–2024", "state-imagery-flown"),
+  "2022–2025": msg("2022–2025", "state-imagery-flown"),
+  "2022–2025, leaf-off": msg("2022–2025, leaf-off", "state-imagery-flown"),
+  "2023 and later": msg("2023 and later", "state-imagery-flown"),
+  "2023–2025, leaf-off": msg("2023–2025, leaf-off", "state-imagery-flown"),
+  "2024": msg("2024", "state-imagery-flown"),
+  "2024, leaf-off": msg("2024, leaf-off", "state-imagery-flown"),
+  "2025": msg("2025", "state-imagery-flown"),
+  "NDDOT flights": msg("NDDOT flights", "state-imagery-flown"),
+  "TDOT flights": msg("TDOT flights", "state-imagery-flown"),
+  "newest state flights": msg("newest state flights", "state-imagery-flown"),
+  "newest statewide flights": msg("newest statewide flights", "state-imagery-flown"),
+  "spring 2021": msg("spring 2021", "state-imagery-flown"),
+  "spring 2023": msg("spring 2023", "state-imagery-flown"),
+  "spring 2025": msg("spring 2025", "state-imagery-flown"),
+};
+/** The state's own imagery metadata in the screen's language. */
+export function stateImageryText(state: StateImagery): { name: string; detail: string; flown: string } {
+  return {
+    name: t(STATE_NAMES[state.state] ?? state.name),
+    detail: t(STATE_DETAILS[state.detail] ?? state.detail),
+    flown: t(STATE_FLOWN[state.flown] ?? state.flown),
+  };
+}
 const stateOf = (id: ImageryId) => (id.startsWith("state:") ? stateImagery(id.slice(6)) : null);
 
 export function imageryInfo(id: ImageryId): ImageryInfo {
   const state = stateOf(id);
-  if (state) return { id, name: `${state.name} imagery`, detail: `${state.detail} · ${state.flown} · free from the state` };
+  if (state) {
+    const text = stateImageryText(state);
+    return { id, name: t("{state} imagery", { state: text.name }), detail: t("{detail} · {flown} · free from the state", { detail: text.detail, flown: text.flown }) };
+  }
   switch (id) {
     case "esri":
-      return { id, name: "Esri World Imagery", detail: "Sharp almost everywhere on Earth · needs a free Esri key", needs: "esri" };
+      return { id, name: t("Esri World Imagery"), detail: t("Sharp almost everywhere on Earth · needs a free Esri key"), needs: "esri" };
     case "google":
-      return { id, name: "Google satellite", detail: "Worldwide · needs a Google Maps key", needs: "google" };
+      return { id, name: t("Google satellite"), detail: t("Worldwide · needs a Google Maps key"), needs: "google" };
     case "street":
-      return { id, name: "Street map", detail: "Streets and building outlines, worldwide · free" };
+      return { id, name: t("Street map"), detail: t("Streets and building outlines, worldwide · free") };
     case "usgs-naip":
-      return { id, name: "US aerial (NAIP) from USGS", detail: "The same photos, from USGS's own server · free" };
+      return { id, name: t("US aerial (NAIP) from USGS"), detail: t("The same photos, from USGS's own server · free") };
     case "usgs":
-      return { id, name: "USGS imagery", detail: "Nationwide, less detail up close · free" };
+      return { id, name: t("USGS imagery"), detail: t("Nationwide, less detail up close · free") };
     case "terrain":
-      return { id, name: "Terrain", detail: "Shaded hills and hollows from USGS lidar · US · free" };
+      return { id, name: t("Terrain"), detail: t("Shaded hills and hollows from USGS lidar · US · free") };
     default:
-      return { id: "naip", name: "US aerial (NAIP)", detail: "All lower 48 states · about 2 ft · free" };
+      return { id: "naip", name: t("US aerial (NAIP)"), detail: t("All lower 48 states · about 2 ft · free") };
   }
 }
+
+const currentT = t;
 
 /**
  * The credit for a source, as shown on the map and under a saved drawing. Public-domain sources
@@ -75,24 +125,24 @@ export function imageryInfo(id: ImageryId): ImageryInfo {
  * Esri's and Google's terms require it. Google's is this only until Google says what to show for
  * what's on screen (googleViewportCredit), and when it can't be asked.
  */
-export function imageryCredit(id: ImageryId): string {
+export function imageryCredit(id: ImageryId, t: Translate = currentT): string {
   const state = stateOf(id);
-  if (state) return state.state === "VA" ? "Imagery courtesy of the Commonwealth of Virginia (VGIN)" : `Imagery: ${state.attribution}`;
+  if (state) return state.state === "VA" ? t("Imagery courtesy of the Commonwealth of Virginia (VGIN)") : t("Imagery: {attribution}", { attribution: state.attribution });
   switch (id) {
     case "esri":
-      return "Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community";
+      return t("Powered by Esri · Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community");
     case "google":
-      return "Imagery ©Google";
+      return t("Imagery ©Google");
     case "street":
-      return "Map data © OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap";
+      return t("Map data © OpenStreetMap contributors · © OpenMapTiles · OpenFreeMap");
     case "usgs-naip":
-      return "Imagery: USDA NAIP (public domain), courtesy of the U.S. Geological Survey";
+      return t("Imagery: USDA NAIP (public domain), courtesy of the U.S. Geological Survey");
     case "usgs":
-      return "Imagery courtesy of the U.S. Geological Survey (The National Map)";
+      return t("Imagery courtesy of the U.S. Geological Survey (The National Map)");
     case "terrain":
-      return ELEVATION_CREDIT;
+      return t(ELEVATION_CREDIT);
     default:
-      return "Imagery: USDA NAIP (public domain), via Microsoft Planetary Computer";
+      return t("Imagery: USDA NAIP (public domain), via Microsoft Planetary Computer");
   }
 }
 
@@ -165,7 +215,7 @@ export const imageryUsable = (id: ImageryId, keys: MapKeys) => (id === "esri" ? 
 export const DEFAULT_CHOICES: ImageryChoice[] = ["auto", "naip", "usgs", "terrain", "street", "esri", "google"];
 const MY_DEFAULT_KEY = "crewtavo.measureImagery";
 
-export const choiceName = (choice: ImageryChoice) => (choice === "auto" ? AUTO_NAME : imageryInfo(choice).name);
+export const choiceName = (choice: ImageryChoice) => (choice === "auto" ? t(AUTO_NAME) : imageryInfo(choice).name);
 
 function asDefault(value: unknown, keys: MapKeys): ImageryChoice | null {
   if (value === "auto") return "auto";
@@ -246,7 +296,7 @@ async function googleSession(key: string): Promise<string> {
     body: JSON.stringify({ mapType: "satellite", language: navigator.language || "en-US", region: "US" }),
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
-  if (!res) throw new KeyError("Couldn't reach Google. Check your internet connection.", "google");
+  if (!res) throw new KeyError(t("Couldn't reach Google. Check your internet connection."), "google");
   const body = (await res.json().catch(() => ({}))) as { session?: string; expiry?: string; error?: { message?: string; status?: string } };
   if (!res.ok || !body.session) throw new KeyError(googleKeyProblem(res.status, body.error), "google");
   try {
@@ -297,12 +347,12 @@ export async function googleViewportCredit(key: string, view: GoogleViewport): P
 
 function googleKeyProblem(status: number, error?: { message?: string; status?: string }): string {
   const text = `${error?.status ?? ""} ${error?.message ?? ""}`;
-  if (/not valid|API_KEY_INVALID/i.test(text)) return "Google didn't accept this key. Check that you copied all of it.";
-  if (/has not been used|disabled|SERVICE_DISABLED/i.test(text)) return "This key can't load map tiles yet. In Google Cloud, turn on the Map Tiles API for the project this key belongs to.";
-  if (/referer|referrer/i.test(text)) return `This key is limited to other websites. In Google Cloud, add ${location.origin} to the key's website restrictions.`;
-  if (/billing/i.test(text)) return "Google needs a billing account on this key's project before it serves map tiles.";
-  if (status === 403) return "Google refused this key for map tiles. Check that the Map Tiles API is allowed for it.";
-  return "Google's map tiles aren't working with this key right now.";
+  if (/not valid|API_KEY_INVALID/i.test(text)) return t("Google didn't accept this key. Check that you copied all of it.");
+  if (/has not been used|disabled|SERVICE_DISABLED/i.test(text)) return t("This key can't load map tiles yet. In Google Cloud, turn on the Map Tiles API for the project this key belongs to.");
+  if (/referer|referrer/i.test(text)) return t("This key is limited to other websites. In Google Cloud, add {origin} to the key's website restrictions.", { origin: location.origin });
+  if (/billing/i.test(text)) return t("Google needs a billing account on this key's project before it serves map tiles.");
+  if (status === 403) return t("Google refused this key for map tiles. Check that the Map Tiles API is allowed for it.");
+  return t("Google's map tiles aren't working with this key right now.");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -311,15 +361,15 @@ function googleKeyProblem(status: number, error?: { message?: string; status?: s
 
 export async function checkEsriKey(key: string): Promise<string | null> {
   const res = await fetch(esriImageryInfo(key), { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  if (!res) return "Couldn't reach Esri to check the key. Check your internet connection and try again.";
+  if (!res) return t("Couldn't reach Esri to check the key. Check your internet connection and try again.");
   const body = (await res.json().catch(() => ({}))) as { error?: { code?: number; message?: string } };
   if (res.ok && !body.error) return null;
   const code = body.error?.code ?? res.status;
   const message = body.error?.message ?? "";
-  if (code === 498 || code === 499 || /invalid token/i.test(message)) return "Esri didn't accept this key. Check that you copied all of it (it starts with AAPT or AAPK).";
-  if (/referer|referrer/i.test(message)) return `This key is limited to other websites. In your Esri key's settings, add ${location.origin} as a referrer.`;
-  if (code === 403 || /privilege|permission/i.test(message)) return "This key isn't allowed to load basemaps. In Esri, edit the key and tick Basemaps under Location services.";
-  return `Esri said: ${message || `error ${code}`}`;
+  if (code === 498 || code === 499 || /invalid token/i.test(message)) return t("Esri didn't accept this key. Check that you copied all of it (it starts with AAPT or AAPK).");
+  if (/referer|referrer/i.test(message)) return t("This key is limited to other websites. In your Esri key's settings, add {origin} as a referrer.", { origin: location.origin });
+  if (code === 403 || /privilege|permission/i.test(message)) return t("This key isn't allowed to load basemaps. In Esri, edit the key and tick Basemaps under Location services.");
+  return t("Esri said: {message}", { message: message || t("error {code}", { code }) });
 }
 
 export async function checkGoogleKey(key: string): Promise<string | null> {
@@ -332,7 +382,7 @@ export async function checkGoogleKey(key: string): Promise<string | null> {
     await googleSession(key);
     return null;
   } catch (error) {
-    return error instanceof KeyError ? error.message : "Couldn't check the key. Try again.";
+    return error instanceof KeyError ? error.message : t("Couldn't check the key. Try again.");
   }
 }
 
@@ -344,7 +394,7 @@ export async function checkGoogleKey(key: string): Promise<string | null> {
 // Elevation (USGS 3DEP): terrain, slope and contours, drawn by USGS for each tile.
 // ---------------------------------------------------------------------------------------------
 
-export const ELEVATION_CREDIT = "Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)";
+export const ELEVATION_CREDIT = msg("Elevation courtesy of the U.S. Geological Survey (3D Elevation Program)");
 const DEP = `${DEP_SERVICE}/exportImage`;
 // 512px tiles: USGS draws each one on its own, so bigger tiles mean fewer seams between them.
 const depTiles = (rule: object, format: "jpg" | "png") =>
@@ -355,11 +405,11 @@ const depSource = (tiles: string, attribution: string): RasterSourceSpecificatio
 
 /** Slope classes, by grade (rise over run), with the colors the map and its legend use. */
 export const SLOPE_CLASSES = [
-  { upTo: 2, color: "#60a5fa", label: "Flat, under 2%", note: "water can sit" },
-  { upTo: 5, color: "#4ade80", label: "2–5%", note: "gentle" },
-  { upTo: 10, color: "#facc15", label: "5–10%", note: "noticeable" },
-  { upTo: STEEP_GRADE, color: "#fb923c", label: "10–33%", note: "hilly" },
-  { upTo: Infinity, color: "#ef4444", label: "Over 33%", note: "steeper than 3:1, hard to mow" },
+  { upTo: 2, color: "#60a5fa", label: msg("Flat, under 2%"), note: msg("water can sit") },
+  { upTo: 5, color: "#4ade80", label: "2–5%", note: msg("gentle") },
+  { upTo: 10, color: "#facc15", label: "5–10%", note: msg("noticeable") },
+  { upTo: STEEP_GRADE, color: "#fb923c", label: "10–33%", note: msg("hilly") },
+  { upTo: Infinity, color: "#ef4444", label: msg("Over 33%"), note: msg("steeper than 3:1, hard to mow") },
 ] as const;
 
 function slopeRule() {
@@ -382,11 +432,12 @@ function slopeRule() {
 
 export type OverlayId = "slope" | "contours";
 export const OVERLAYS: Record<OverlayId, { name: string; detail: string; opacity: number }> = {
-  slope: { name: "Slope", detail: "How steep the ground is, by color · US", opacity: 0.5 },
-  contours: { name: "Contour lines", detail: "Every 2 ft of rise · US", opacity: 0.9 },
+  slope: { name: msg("Slope"), detail: msg("How steep the ground is, by color · US"), opacity: 0.5 },
+  contours: { name: msg("Contour lines"), detail: msg("Every 2 ft of rise · US"), opacity: 0.9 },
 };
 export function overlaySource(id: OverlayId): RasterSourceSpecification {
-  return depSource(id === "slope" ? depTiles(slopeRule(), "png") : depTiles({ rasterFunction: "Preset 2ft Contour Interval" }, "png"), ELEVATION_CREDIT);
+  const tiles = id === "slope" ? depTiles(slopeRule(), "png") : depTiles({ rasterFunction: "Preset 2ft Contour Interval" }, "png"); // i18n-ignore: USGS's own raster-function name.
+  return depSource(tiles, t(ELEVATION_CREDIT));
 }
 
 const USGS = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
@@ -398,10 +449,10 @@ export async function rasterSource(id: ImageryId, keys: MapKeys): Promise<Raster
   if (state) return { type: "raster", tiles: [stateTileUrl(state)], tileSize: 256, maxzoom: state.maxZoom, bounds: state.bounds, attribution };
   switch (id) {
     case "esri":
-      if (!keys.esri_key) throw new KeyError("Esri imagery needs a key. An admin can add one in Settings > Maps.", "esri");
+      if (!keys.esri_key) throw new KeyError(t("Esri imagery needs a key. An admin can add one in Settings > Maps."), "esri");
       return { type: "raster", tiles: [esriImageryTiles(keys.esri_key)], tileSize: 512, maxzoom: 19, attribution };
     case "google":
-      if (!keys.google_key) throw new KeyError("Google satellite needs a key. An admin can add one in Settings > Maps.", "google");
+      if (!keys.google_key) throw new KeyError(t("Google satellite needs a key. An admin can add one in Settings > Maps."), "google");
       // No attribution here: the map shows Google's logo and its credit for what's on screen itself,
       // where it can't be folded away (googleAttribution.ts).
       return { type: "raster", tiles: [googleSatelliteTiles(keys.google_key, await googleSession(keys.google_key))], tileSize: 256, maxzoom: 21 };

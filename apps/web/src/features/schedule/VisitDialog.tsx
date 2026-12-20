@@ -25,6 +25,7 @@ import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addDaysIso, englishDateLocale, formatDate, formatTime, todayIn } from "@/lib/format";
 import { shopPlace } from "@/lib/maps";
 import { useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { VisitChecklists } from "../jobs/FilledChecklists";
 import { VisitExtrasEditor } from "../jobs/VisitExtras";
 import { AddressSearch } from "../measure/AddressSearch";
@@ -34,6 +35,7 @@ import { useSchedulingRights } from "./myCrews";
 import { doubleBookings } from "./people";
 import { CrewFitNote } from "../dispatch/CrewFit";
 import type { GridVisit } from "./TimeGrid";
+import { T, msg, t } from "@/lib/i18n";
 
 export interface VisitInput {
   id?: string;
@@ -60,8 +62,8 @@ export interface VisitInput {
 }
 
 const STATUSES = ["scheduled", "en_route", "in_progress", "completed", "cancelled", "unscheduled"];
-const KINDS: Array<[string, string]> = [["job", "Visit for a job"], ["assessment", "Assessment"], ["task", "Task"], ["event", "Event"]];
-export const lengthLabel = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} ${m === 60 ? "hour" : "hours"}`);
+const KINDS: Array<[string, string]> = [["job", msg("Visit for a job")], ["assessment", msg("Assessment")], ["task", msg("Task")], ["event", msg("Event")]];
+export const lengthLabel = (m: number) => (m < 60 ? t("{min} min", { min: m }) : m % 60 ? t("{hours} h {min} min", { hours: Math.floor(m / 60), min: m % 60 }) : t.plural(m / 60, { one: "{count} hour", other: "{count} hours" }));
 const toMin = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h! * 60 + m! : NaN;
@@ -133,7 +135,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   const extra = useQuery({
     queryKey: ["visit-extra", visit.id],
     enabled: !isNew,
-    queryFn: async () => unwrapOne(await supabase().from("visits").select("series_id, series_day, series_total, time_fixed, address, equipment:visit_equipment(equipment_id)").eq("id", visit.id!).maybeSingle(), "This visit"),
+    queryFn: async () => unwrapOne(await supabase().from("visits").select("series_id, series_day, series_total, time_fixed, address, equipment:visit_equipment(equipment_id)").eq("id", visit.id!).maybeSingle(), t("This visit")),
   });
   useEffect(() => {
     if (extra.data && equipment === null) setEquipment(extra.data.equipment.map((e) => e.equipment_id));
@@ -204,7 +206,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   });
   const draft: GridVisit = { id: visit.id ?? "new", title, kind, status, crew_id: null, starts_at: start?.toISOString() ?? null, ends_at: start ? new Date(start.getTime() + duration * 60_000).toISOString() : null };
   const doubleBooked = !start || badLength ? [] : doubleBookings(draft, bookingDays, onIt, sameDay.data?.visits ?? [], tz, onCrews);
-  const nameOf = (id: string) => (options.data?.team ?? []).find((m) => m.user_id === id)?.profile?.full_name || subs.find((x) => x.user_id === id)?.name || "Someone";
+  const nameOf = (id: string) => (options.data?.team ?? []).find((m) => m.user_id === id)?.profile?.full_name || subs.find((x) => x.user_id === id)?.name || t("Someone");
   // Once the crews are known, a crew lead's new visit starts on their crew, with its people.
   useEffect(() => {
     if (rights.ownCrew && isNew && !crewId && rights.myCrews.length && options.data) chooseCrew(rights.myCrews[0]!);
@@ -241,13 +243,13 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   // Toasts about a job's visits wear the jobs' teal; an assessment's the requests' orange.
   const tone = kind === "assessment" ? "request" : kind === "job" ? "job" : undefined;
   const save = useMutation({
-    meta: { inline: true, tone, success: isNew ? (unscheduled ? "Added to unscheduled" : days > 1 ? `Scheduled ${days} days` : "Scheduled") : "Visit saved" },
+    meta: { inline: true, tone, success: isNew ? (unscheduled ? t("Added to unscheduled") : days > 1 ? t("Scheduled {days} days", { days }) : t("Scheduled")) : t("Visit saved") },
     mutationFn: async () => {
-      if (!title.trim()) throw new Error("Give it a title.");
-      if (!unscheduled && !validDate) throw new Error("Pick a date for the visit.");
+      if (!title.trim()) throw new Error(t("Give it a title."));
+      if (!unscheduled && !validDate) throw new Error(t("Pick a date for the visit."));
       const start = anytime || unscheduled ? null : parseZonedTime(date, time, tz);
-      if (!anytime && !unscheduled && !start) throw new Error("Pick a start time, or choose anytime that day.");
-      if (!anytime && !unscheduled && badLength) throw new Error("The visit has to end after it starts, before midnight.");
+      if (!anytime && !unscheduled && !start) throw new Error(t("Pick a start time, or choose anytime that day."));
+      if (!anytime && !unscheduled && badLength) throw new Error(t("The visit has to end after it starts, before midnight."));
       const fields = {
         title: title.trim(),
         scheduled_on: unscheduled ? null : date,
@@ -294,7 +296,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     },
   });
   const remove = useMutation({
-    meta: { success: "Visit deleted", tone },
+    meta: { success: t("Visit deleted"), tone },
     mutationFn: async () => unwrap(await supabase().from("visits").delete().eq("id", visit.id!)),
     onSuccess: () => {
       refresh();
@@ -302,23 +304,23 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     },
   });
 
-  const heading = isNew ? (kind === "assessment" ? (visit.quote_id ? "Schedule the site visit" : "Schedule an assessment") : kind === "job" ? "Schedule a visit" : kind === "event" ? "New event" : "New task") : series ? `Edit visit · day ${series.day} of ${series.total}` : "Edit visit";
+  const heading = isNew ? (kind === "assessment" ? (visit.quote_id ? t("Schedule the site visit") : t("Schedule an assessment")) : kind === "job" ? t("Schedule a visit") : kind === "event" ? t("New event") : t("New task")) : series ? t("Edit visit · day {day} of {total}", { day: series.day, total: series.total }) : t("Edit visit");
 
   return (
     <Dialog open onClose={onClose} title={heading} description={visit.context ? <Link to={visit.context.to}>{visit.context.label}</Link> : undefined} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         {request && canDispatch && <ChangeRequestPanel request={request} onAnswered={onClose} />}
         {pickJob && (
-          <div className="segmented" role="group" aria-label="What is it?" style={{ justifySelf: "start" }}>
-            {KINDS.map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
+          <div className="segmented" role="group" aria-label={t("What is it?")} style={{ justifySelf: "start" }}>
+            {KINDS.map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{t(l)}</button>)}
           </div>
         )}
         {pickJob && kind === "job" && <JobPicker value={job} onChange={chooseJob} />}
-        <Field label="Title" requiredMessage={kind === "job" ? "Say what the crew is doing." : "Give it a title."}><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} disabled={!canDispatch} placeholder={kind === "job" ? "What the crew is doing" : "Drop off estimate, supply run…"} /></Field>
+        <Field label={t("Title")} requiredMessage={kind === "job" ? t("Say what the crew is doing.") : t("Give it a title.")}><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} disabled={!canDispatch} placeholder={kind === "job" ? t("What the crew is doing") : t("Drop off estimate, supply run…")} /></Field>
         {hasAddress && (
-          <Field label="Address" optional>
+          <Field label={t("Address")} optional>
             {address === null ? <Skeleton height={38} radius={8} /> : (
-              <AddressSearch disabled={!canDispatch} near={shop?.lat != null && shop.lng != null ? { lat: shop.lat, lng: shop.lng } : null} initial={address} onEdit={setAddress} label={null} placeholder="Search an address or a place" />
+              <AddressSearch disabled={!canDispatch} near={shop?.lat != null && shop.lng != null ? { lat: shop.lat, lng: shop.lng } : null} initial={address} onEdit={setAddress} label={null} placeholder={t("Search an address or a place")} />
             )}
           </Field>
         )}
@@ -326,12 +328,12 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
         {!unscheduled && (
           <>
             <div className="form-grid">
-              <Field label="Date" error={validDate ? null : "Pick a date."}><input className="input" type="date" value={date} onChange={(e) => { setDate(e.target.value); setSlots(null); }} required disabled={!canDispatch} /></Field>
-              <Field label="Starts"><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={anytime || !canDispatch} required={!anytime} /></Field>
-              <Field label="Ends" hint={anytime ? undefined : badLength ? undefined : lengthLabel(duration)} error={badLength ? "End after it starts." : null}>
+              <Field label={t("Date")} error={validDate ? null : t("Pick a date.")}><input className="input" type="date" value={date} onChange={(e) => { setDate(e.target.value); setSlots(null); }} required disabled={!canDispatch} /></Field>
+              <Field label={t("Starts")}><input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} disabled={anytime || !canDispatch} required={!anytime} /></Field>
+              <Field label={t("Ends")} hint={anytime ? undefined : badLength ? undefined : lengthLabel(duration)} error={badLength ? t("End after it starts.") : null}>
                 <input
                   // Also stops Schedule, and counts in "1 field needs a look", until it's fixed.
-                  ref={(el) => el?.setCustomValidity(badLength ? "End after it starts." : "")}
+                  ref={(el) => el?.setCustomValidity(badLength ? t("End after it starts.") : "")}
                   className="input"
                   type="time"
                   value={anytime ? "" : endTime}
@@ -347,22 +349,22 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             <div className="row-between wrap">
               <label className="switch-row" style={{ fontWeight: 400 }}>
                 <input type="checkbox" className="switch" checked={anytime} onChange={(e) => setAnytime(e.target.checked)} disabled={!canDispatch} />
-                Anytime that day
+                {t("Anytime that day")}
               </label>
-              {canDispatch && !anytime && <Button size="sm" variant="ghost" icon="search" loading={findTime.isPending} disabled={badLength} onClick={() => findTime.mutate()}>Find a time</Button>}
+              {canDispatch && !anytime && <Button size="sm" variant="ghost" icon="search" loading={findTime.isPending} disabled={badLength} onClick={() => findTime.mutate()}>{t("Find a time")}</Button>}
             </div>
             {!anytime && canDispatch && (
               <label className="switch-row" style={{ fontWeight: 400 }}>
                 <input type="checkbox" className="switch" checked={Boolean(timeFixed)} onChange={(e) => setTimeFixed(e.target.checked)} />
                 <span>
-                  Fixed time
-                  <span className="muted small" style={{ display: "block", fontWeight: 400 }}>The customer expects this time. Organizing the route keeps it.</span>
+                  {t("Fixed time")}
+                  <span className="muted small" style={{ display: "block", fontWeight: 400 }}>{t("The customer expects this time. Organizing the route keeps it.")}</span>
                 </span>
               </label>
             )}
             {slots && (
               <div className="stack-sm">
-                <span className="muted small">{slots.length ? `Open slots for ${lengthLabel(duration)}${crewId ? " for this crew" : ""}:` : "No open slots in the next 7 days during working hours."}</span>
+                <span className="muted small">{slots.length ? (crewId ? t("Open slots for {length} for this crew:", { length: lengthLabel(duration) }) : t("Open slots for {length}:", { length: lengthLabel(duration) })) : t("No open slots in the next 7 days during working hours.")}</span>
                 <div className="row wrap" style={{ gap: 6 }}>
                   {slots.map((s) => {
                     const d = localDate(new Date(s.starts_at), tz);
@@ -379,15 +381,15 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             )}
             {isNew && canDispatch && (
               <div className="row wrap" style={{ gap: 12, alignItems: "flex-end" }}>
-                <Field label="How many days" hint={days > 1 && validDate ? `${days} linked visits: ${workDays(date, days, skipped).map(shortDay).join(", ")}` : "Multi-day work becomes one visit per day."}>
+                <Field label={t("How many days")} hint={days > 1 && validDate ? t("{days} linked visits: {dates}", { days, dates: workDays(date, days, skipped).map(shortDay).join(", ") }) : t("Multi-day work becomes one visit per day.")}>
                   <Select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ width: 120 }}>
-                    {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? "1 day" : `${n} days`}</option>)}
+                    {Array.from({ length: 14 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? t("1 day") : t("{n} days", { n })}</option>)}
                   </Select>
                 </Field>
                 {days > 1 && (
                   <label className="switch-row" style={{ fontWeight: 400, paddingBottom: 26 }}>
                     <input type="checkbox" className="switch" checked={skipDaysOff} onChange={(e) => setSkipDaysOff(e.target.checked)} />
-                    Skip days you don't work
+                    {t("Skip days you don't work")}
                   </label>
                 )}
               </div>
@@ -395,24 +397,24 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             {series && series.day < series.total && date !== startDate && (
               <label className="checkbox">
                 <input type="checkbox" checked={moveLater} onChange={(e) => setMoveLater(e.target.checked)} />
-                <span>Also move day{series.total - series.day > 1 ? "s" : ""} {series.day + 1}{series.total - series.day > 1 ? `–${series.total}` : ""} by the same amount</span>
+                <span>{series.total - series.day > 1 ? t("Also move days {from}–{to} by the same amount", { from: series.day + 1, to: series.total }) : t("Also move day {from} by the same amount", { from: series.day + 1 })}</span>
               </label>
             )}
           </>
         )}
 
         <div className="form-grid">
-          <Field label="Crew">
+          <Field label={t("Crew")}>
             {options.isPending ? <Skeleton height={38} radius={8} /> : (
               <Select className="select" value={crewId} onChange={(e) => chooseCrew(e.target.value)} disabled={!canDispatch}>
-                {!rights.ownCrew && <option value="">No crew</option>}
+                {!rights.ownCrew && <option value="">{t("No crew")}</option>}
                 {crewChoices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             )}
           </Field>
-          <Field label="Status">
+          <Field label={t("Status")}>
             <Select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUSES.map((value) => <option key={value} value={value}>{statusText("visit", value)}{value === "unscheduled" ? " (no date yet)" : ""}</option>)}
+              {STATUSES.map((value) => <option key={value} value={value}>{statusText("visit", value)}{value === "unscheduled" ? t(" (no date yet)") : ""}</option>)}
             </Select>
           </Field>
         </div>
@@ -434,14 +436,14 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
 
         {canDispatch && (
           <div className="field">
-            <span>People</span>
+            <span>{t("People")}</span>
             {options.isPending ? <Skeleton height={32} /> : !people.length ? (
-              <span className="muted small">{rights.ownCrew ? "Nobody is on your crew yet. Ask the office to add people to it in Settings → Crews." : "Invite your team in Settings to assign people."}</span>
+              <span className="muted small">{rights.ownCrew ? t("Nobody is on your crew yet. Ask the office to add people to it in Settings → Crews.") : t("Invite your team in Settings to assign people.")}</span>
             ) : (
               <div className="row wrap" style={{ gap: 6 }}>
                 {people.map((m) => {
                   const on = assignees.includes(m.user_id);
-                  const name = m.profile?.full_name || "Team member";
+                  const name = m.profile?.full_name || t("Team member");
                   const locked = rights.ownCrew && !crewmates.has(m.user_id);
                   return (
                     <button
@@ -450,7 +452,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                       className="tab"
                       aria-pressed={on}
                       disabled={locked}
-                      title={locked ? "Added by the office" : undefined}
+                      title={locked ? t("Added by the office") : undefined}
                       onClick={() => toggle(m.user_id)}
                       style={{ paddingLeft: 4 }}
                     >
@@ -462,12 +464,12 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                 })}
               </div>
             )}
-            {crewOnIt && <span className="muted small">Nobody picked, so everyone on {crewOnIt.name} is on it. Pick people to send only them.</span>}
+            {crewOnIt && <span className="muted small">{t("Nobody picked, so everyone on {crew} is on it. Pick people to send only them.", { crew: crewOnIt.name })}</span>}
           </div>
         )}
         {canDispatch && subs.length > 0 && (
           <div className="field">
-            <span>Subcontractors</span>
+            <span>{t("Subcontractors")}</span>
             <div className="row wrap" style={{ gap: 6 }}>
               {subs.map((x) => {
                 const on = assignees.includes(x.user_id);
@@ -475,17 +477,17 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                 const off = !x.active;
                 return (
                   <button key={x.user_id} type="button" className="tab" aria-pressed={on} disabled={off && !on}
-                    title={off ? "Can't sign in now. Tap to take them off this visit." : [x.contact_name, x.trade].filter(Boolean).join(" · ") || undefined}
+                    title={off ? t("Can't sign in now. Tap to take them off this visit.") : [x.contact_name, x.trade].filter(Boolean).join(" · ") || undefined}
                     onClick={() => toggle(x.user_id)} style={{ paddingLeft: 4 }}>
                     <span className="avatar" style={{ width: 22, height: 22, fontSize: 11, background: "var(--text-3)" }}><Face name={x.name} /></span>
                     {x.name}
-                    {off && <span className="muted small">Can't sign in now</span>}
+                    {off && <span className="muted small">{t("Can't sign in now")}</span>}
                     {on && <Icon name="check" size={12} bold />}
                   </button>
                 );
               })}
             </div>
-            <span className="muted small">It shows on their phone with the address and the work. Not your prices, and not your client's phone or email unless you allow it on their page.</span>
+            <span className="muted small">{t("It shows on their phone with the address and the work. Not your prices, and not your client's phone or email unless you allow it on their page.")}</span>
           </div>
         )}
         {canDispatch && doubleBooked.length > 0 && (
@@ -494,7 +496,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
             <div className="grow small" style={{ fontWeight: 400 }}>
               {doubleBooked.map(({ id, clashes }) => (
                 <div key={id}>
-                  <strong>{nameOf(id)}</strong> is also on {clashes.map((c) => `${c.title} (${bookingDays.length > 1 ? `${shortDay(c.day)}, ` : ""}${formatTime(c.starts_at!, tz)}${c.ends_at ? `–${formatTime(c.ends_at, tz)}` : ""})`).join(", ")}.
+                  <T text="<strong>{name}</strong> is also on {list}." strong={(x) => <strong>{x}</strong>} name={nameOf(id)} list={clashes.map((c) => `${visitTitleText(c.title)} (${bookingDays.length > 1 ? `${shortDay(c.day)}, ` : ""}${formatTime(c.starts_at!, tz)}${c.ends_at ? `–${formatTime(c.ends_at, tz)}` : ""})`).join(", ")} />
                 </div>
               ))}
             </div>
@@ -503,15 +505,15 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
 
         {canDispatch && machines.data && machines.data.length > 0 && (
           <div className="field">
-            <span>Equipment</span>
+            <span>{t("Equipment")}</span>
             <div className="row wrap" style={{ gap: 6 }}>
               {machines.data.map((m) => {
                 const on = picked.includes(m.id);
                 const shop = m.status === "in_shop";
                 return (
-                  <button key={m.id} type="button" className="tab" aria-pressed={on} disabled={shop && !on} title={shop ? "In the shop" : undefined} onClick={() => setEquipment(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])}>
+                  <button key={m.id} type="button" className="tab" aria-pressed={on} disabled={shop && !on} title={shop ? t("In the shop") : undefined} onClick={() => setEquipment(on ? picked.filter((x) => x !== m.id) : [...picked, m.id])}>
                     <Icon name="truck" size={14} />
-                    {m.name}{shop ? " (in the shop)" : ""}
+                    {m.name}{shop ? t(" (in the shop)") : ""}
                     {on && <Icon name="check" size={12} bold />}
                   </button>
                 );
@@ -523,7 +525,11 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                 <div className="grow small" style={{ fontWeight: 400 }}>
                   {clashes.data.map((cl) => (
                     <div key={`${cl.equipment_id}-${cl.visit_id}`}>
-                      <strong>{machines.data.find((m) => m.id === cl.equipment_id)?.name}</strong> is also booked on {cl.title}{cl.starts_at ? ` (${new Date(cl.starts_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""})` : " that day"}.
+                      {cl.starts_at ? (
+                        <T text="<strong>{name}</strong> is also booked on {title} ({times})." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={visitTitleText(cl.title)} times={`${new Date(cl.starts_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}${cl.ends_at ? `–${new Date(cl.ends_at).toLocaleTimeString(englishDateLocale(), { hour: "numeric", minute: "2-digit", timeZone: tz })}` : ""}`} />
+                      ) : (
+                        <T text="<strong>{name}</strong> is also booked on {title} that day." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === cl.equipment_id)?.name} title={visitTitleText(cl.title)} />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -535,7 +541,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
                 <div className="grow small" style={{ fontWeight: 400 }}>
                   {lapsed.data.map((p) => (
                     <div key={p.id}>
-                      <strong>{machines.data.find((m) => m.id === p.equipment_id)?.name}</strong>: {documentLabel(p.kind ?? "", p.name)} is good only through {formatDate(p.expires_on)}.
+                      <T text="<strong>{name}</strong>: {document} is good only through {date}." strong={(x) => <strong>{x}</strong>} name={machines.data.find((m) => m.id === p.equipment_id)?.name} document={documentLabel(p.kind ?? "", p.name)} date={formatDate(p.expires_on)} />
                     </div>
                   ))}
                 </div>
@@ -544,11 +550,11 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
           </div>
         )}
 
-        <Field label="Instructions for the crew" optional><textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} /></Field>
+        <Field label={t("Instructions for the crew")} optional><textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} /></Field>
         {visit.id && <VisitChecklists visitId={visit.id} />}
         {/* A repeating job's visit: work done on it alone, billed once with it. Saved as it's added, apart from the form. */}
         {visit.id && visit.job_id && (visit.kind ?? "job") === "job" && <VisitExtrasEditor visitId={visit.id} jobId={visit.job_id} onChanged={onSaved} />}
-        <p className="muted small" style={{ margin: 0 }}>Times are in {tz.replace(/_/g, " ")}.</p>
+        <p className="muted small" style={{ margin: 0 }}>{t("Times are in {zone}.", { zone: tz.replace(/_/g, " ") })}</p>
         <FormError error={save.error} />
         <div className="form-actions">
           <FormChecks />
@@ -558,15 +564,15 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
               icon="trash"
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: "Delete this visit?", body: "Time logged against it is kept.", confirmLabel: "Delete visit", danger: true })) remove.mutate();
+                if (await confirm({ title: t("Delete this visit?"), body: t("Time logged against it is kept."), confirmLabel: t("Delete visit"), danger: true })) remove.mutate();
               }}
             >
-              Delete
+              {t("Delete")}
             </Button>
           )}
           <span className="spacer" />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending}>{isNew ? (unscheduled ? "Add to unscheduled" : "Schedule") : "Save"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending}>{isNew ? (unscheduled ? t("Add to unscheduled") : t("Schedule")) : t("Save")}</Button>
         </div>
       </form>
     </Dialog>
@@ -588,7 +594,7 @@ function JobPicker({ value, onChange }: { value: PickedJob | null; onChange: (jo
   const [term, setTerm] = useState("");
   const search = useRef<HTMLInputElement>(null);
   // Until a job is picked, the search box is what the form checks, so Schedule says to pick one.
-  useEffect(() => search.current?.setCustomValidity("Pick the job this visit is for."));
+  useEffect(() => search.current?.setCustomValidity(t("Pick the job this visit is for.")));
   const jobs = useQuery({
     queryKey: ["jobs", session.company.id, "visit-picker"],
     staleTime: 60_000,
@@ -606,14 +612,14 @@ function JobPicker({ value, onChange }: { value: PickedJob | null; onChange: (jo
   if (value) {
     return (
       <div className="field">
-        <span>Job</span>
+        <span>{t("Job")}</span>
         <div className="visit-pick-row" data-picked>
           <Icon name="job" size={16} />
           <span className="visit-pick-text">
             <strong>{value.title}</strong>
-            <span className="visit-pick-sub">Job #{value.number}{value.client ? ` · ${value.client.display_name}` : ""}</span>
+            <span className="visit-pick-sub">{t("Job #{number}", { number: value.number })}{value.client ? ` · ${value.client.display_name}` : ""}</span>
           </span>
-          <Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button>
+          <Button size="sm" variant="ghost" onClick={() => onChange(null)}>{t("Change")}</Button>
         </div>
       </div>
     );
@@ -621,8 +627,8 @@ function JobPicker({ value, onChange }: { value: PickedJob | null; onChange: (jo
   const q = term.trim().toLowerCase();
   const matches = (jobs.data ?? []).filter((j) => !q || `${j.title} ${j.client?.display_name ?? ""} #${j.number}`.toLowerCase().includes(q)).slice(0, 6);
   return (
-    <Field label="Job">
-      <input ref={search} className="input" placeholder="Search by job, client or number" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Search jobs" autoFocus />
+    <Field label={t("Job")}>
+      <input ref={search} className="input" placeholder={t("Search by job, client or number")} value={term} onChange={(e) => setTerm(e.target.value)} aria-label={t("Search jobs")} autoFocus />
       <div className="visit-pick-list visit-pick-jobs">
         {jobs.isPending && <div className="visit-pick-row"><Skeleton width="60%" /></div>}
         {matches.map((j) => (
@@ -630,11 +636,11 @@ function JobPicker({ value, onChange }: { value: PickedJob | null; onChange: (jo
             <Icon name="job" size={16} />
             <span className="visit-pick-text">
               <strong>{j.title}</strong>
-              <span className="visit-pick-sub">Job #{j.number}{j.client ? ` · ${j.client.display_name}` : ""}</span>
+              <span className="visit-pick-sub">{t("Job #{number}", { number: j.number })}{j.client ? ` · ${j.client.display_name}` : ""}</span>
             </span>
           </button>
         ))}
-        {jobs.data && !matches.length && (jobs.data.length ? <EmptyState inline title="No jobs match" /> : <EmptyState inline title="No active jobs yet">Turn a quote into a job first, or schedule a task.</EmptyState>)}
+        {jobs.data && !matches.length && (jobs.data.length ? <EmptyState inline title={t("No jobs match")} /> : <EmptyState inline title={t("No active jobs yet")}>{t("Turn a quote into a job first, or schedule a task.")}</EmptyState>)}
       </div>
     </Field>
   );

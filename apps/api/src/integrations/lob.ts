@@ -19,6 +19,7 @@
  */
 import type { MailingAddress, PostcardSize } from "@crewtavo/core/postcards";
 import { serviceUrl, type Env } from "../env";
+import { msg } from "@crewtavo/core/i18n";
 
 type Where = Pick<Env, "LOOKALYKE_URL">;
 const api = (env: Where) => `${serviceUrl(env, "lob", "https://api.lob.com")}/v1`;
@@ -91,10 +92,10 @@ const keyInvalid = (code: string, said: string) => code === "invalid_api_key" ||
  * these with 401 or 403 like a bad key, which they are not.
  */
 const ACCOUNT_WORDS: Record<string, string> = {
-  payment_method_unverified: "Lob needs a verified payment method on your account before it mails cards. Add a card or bank account in your Lob dashboard.",
-  email_required: "Lob needs the email address on your account verified before it mails cards. Check your Lob account's email.",
-  billing_address_required: "Lob needs a billing address on your account before it mails cards. Add one in your Lob dashboard.",
-  feature_limit_reached: "Your Lob plan has reached its limit. Upgrade or raise the limit in your Lob dashboard.",
+  payment_method_unverified: msg("Lob needs a verified payment method on your account before it mails cards. Add a card or bank account in your Lob dashboard."),
+  email_required: msg("Lob needs the email address on your account verified before it mails cards. Check your Lob account's email."),
+  billing_address_required: msg("Lob needs a billing address on your account before it mails cards. Add one in your Lob dashboard."),
+  feature_limit_reached: msg("Your Lob plan has reached its limit. Upgrade or raise the limit in your Lob dashboard."),
 };
 
 /** Our words for it, then Lob's own, so nothing Lob said is lost. */
@@ -104,13 +105,13 @@ const withLobs = (words: string, said: string) => (said ? `${words} Lob says: ${
 async function problemOf(res: Response): Promise<LobProblem> {
   const { said, code } = await lobSaid(res);
   const status = res.status;
-  if (status === 429) return new LobProblem("Lob asked us to slow down. The rest go in a minute.", { status, retry: true, final: "Lob kept asking us to slow down, so this card wasn't made." });
-  if (status >= 500 || status === 408) return new LobProblem("Lob had a problem on its end. It's tried again shortly.", { status, retry: true, final: "Lob had a problem on its end each time this card was tried, so it wasn't made." });
+  if (status === 429) return new LobProblem(msg("Lob asked us to slow down. The rest go in a minute."), { status, retry: true, final: msg("Lob kept asking us to slow down, so this card wasn't made.") });
+  if (status >= 500 || status === 408) return new LobProblem(msg("Lob had a problem on its end. It's tried again shortly."), { status, retry: true, final: msg("Lob had a problem on its end each time this card was tried, so it wasn't made.") });
   if (keyInvalid(code, said)) {
-    return new LobProblem("Lob says this API key isn't valid. Connect Lob again in Apps with a key from Settings → API Keys in your Lob dashboard.", { status, key: true });
+    return new LobProblem(msg("Lob says this API key isn't valid. Connect Lob again in Apps with a key from Settings → API Keys in your Lob dashboard."), { status, key: true });
   }
   if (status === 401 || status === 402 || status === 403 || code in ACCOUNT_WORDS) {
-    return new LobProblem(withLobs(ACCOUNT_WORDS[code] ?? "Lob refused the request, and would refuse the next card too.", said || `error ${status}`), { status, account: true });
+    return new LobProblem(withLobs(ACCOUNT_WORDS[code] ?? msg("Lob refused the request, and would refuse the next card too."), said || `error ${status}`), { status, account: true });
   }
   return new LobProblem(said ? `Lob refused this card: ${said}` : `Lob refused this card (error ${status}).`, { status });
 }
@@ -118,15 +119,15 @@ async function problemOf(res: Response): Promise<LobProblem> {
 /** Checks a key with Lob before it's kept. The key's mode, or a LobProblem saying what to fix. */
 export async function checkLobKey(env: Where, key: string, fetcher: FetchLike = fetch): Promise<{ mode: LobMode }> {
   const mode = lobMode(key, env);
-  if (!mode) throw new LobProblem("That doesn't look like a Lob secret API key. It starts with test_ or live_, under Settings → API Keys in your Lob dashboard.");
+  if (!mode) throw new LobProblem(msg("That doesn't look like a Lob secret API key. It starts with test_ or live_, under Settings → API Keys in your Lob dashboard."));
   const res = await fetcher(`${api(env)}/addresses?limit=1`, { headers: auth(key), signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
-  if (!res) throw new LobProblem("Couldn't reach Lob to check the key. Try again in a minute.");
+  if (!res) throw new LobProblem(msg("Couldn't reach Lob to check the key. Try again in a minute."));
   if (res.ok) return { mode };
   const { said, code } = await lobSaid(res);
   // The account's own trouble (no payment method, an unverified email) is said as Lob says it, not as a bad key.
   if (code in ACCOUNT_WORDS) throw new LobProblem(withLobs(ACCOUNT_WORDS[code]!, said), { status: res.status, account: true });
   if (res.status === 401 || res.status === 403 || keyInvalid(code, said)) {
-    throw new LobProblem("Lob didn't accept that key. Copy the whole secret key again from Settings → API Keys in your Lob dashboard.", { status: res.status, key: true });
+    throw new LobProblem(msg("Lob didn't accept that key. Copy the whole secret key again from Settings → API Keys in your Lob dashboard."), { status: res.status, key: true });
   }
   throw new LobProblem(`Lob couldn't check the key right now (error ${res.status}). Try again in a minute.`, { status: res.status, retry: true });
 }
@@ -280,11 +281,11 @@ export async function createPostcard(env: Where, key: string, input: PostcardReq
     body: JSON.stringify(postcardBody(input)),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   }).catch(() => null);
-  if (!res) throw new LobProblem("Couldn't reach Lob. It's tried again shortly.", { retry: true, final: "Lob couldn't be reached each time this card was tried, so it wasn't made." });
+  if (!res) throw new LobProblem(msg("Couldn't reach Lob. It's tried again shortly."), { retry: true, final: msg("Lob couldn't be reached each time this card was tried, so it wasn't made.") });
   if (!res.ok) throw await problemOf(res);
   const body = (await res.json().catch(() => ({}))) as { id?: unknown; expected_delivery_date?: unknown; url?: unknown };
   if (typeof body.id !== "string" || !body.id) {
-    throw new LobProblem("Lob's answer didn't say which card it made. It's tried again shortly.", { status: res.status, retry: true, final: "Lob's answers never said which card it made. Look for this client's card in your Lob dashboard before mailing them again." });
+    throw new LobProblem(msg("Lob's answer didn't say which card it made. It's tried again shortly."), { status: res.status, retry: true, final: msg("Lob's answers never said which card it made. Look for this client's card in your Lob dashboard before mailing them again.") });
   }
   return {
     id: body.id,

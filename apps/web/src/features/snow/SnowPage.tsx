@@ -37,8 +37,9 @@ import { ClearBy, StormBoard } from "./StormBoard";
 import { StormLog } from "./StormLog";
 import { triggersText } from "./storm";
 import styles from "./snow.module.css";
+import { msg, t } from "@/lib/i18n";
 
-const TABS = [{ id: "storm", label: "Storm" }, { id: "customers", label: "Customers" }, { id: "log", label: "Season" }] as const;
+const TABS = [{ id: "storm", label: msg("Storm") }, { id: "customers", label: msg("Customers") }, { id: "log", label: msg("Season") }] as const;
 type Tab = (typeof TABS)[number]["id"];
 
 export function SnowPage() {
@@ -62,22 +63,22 @@ export function SnowPage() {
   return (
     <>
       <PageHeader
-        title="Snow"
+        title={t("Snow")}
         actions={
           <>
             {/* The shop's weather, with a customer's a pick away; with no shop on the map, a customer's. */}
-            {(hasShop(company) || all.some(located)) && <Button icon="cloudSnow" onClick={() => show({ weather: hasShop(company) ? SHOP : all.find(located)!.job_id })}>Weather</Button>}
-            {tab === "customers" && <Button icon="dollar" disabled={!bands.data} onClick={() => show({ prices: "1" })}>Standard storm prices</Button>}
+            {(hasShop(company) || all.some(located)) && <Button icon="cloudSnow" onClick={() => show({ weather: hasShop(company) ? SHOP : all.find(located)!.job_id })}>{t("Weather")}</Button>}
+            {tab === "customers" && <Button icon="dollar" disabled={!bands.data} onClick={() => show({ prices: "1" })}>{t("Standard storm prices")}</Button>}
             {/* The page's one green button, except on Storm with a storm to schedule: there that's the thing to do. */}
-            <Button variant={tab === "storm" && all.length > 0 ? "secondary" : "primary"} icon="plus" onClick={() => show({ new: "1" })}>Add snow customer</Button>
+            <Button variant={tab === "storm" && all.length > 0 ? "secondary" : "primary"} icon="plus" onClick={() => show({ new: "1" })}>{t("Add snow customer")}</Button>
           </>
         }
       />
-      <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label="Snow">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setParams(at(t.id), { replace: true })}>
-            {t.label}
-            {t.id === "customers" && all.length > 0 && <span className="badge">{all.length}</span>}
+      <div className={cx("underline-tabs", styles.tabs)} role="tablist" aria-label={t("Snow")}>
+        {TABS.map((tabItem) => (
+          <button key={tabItem.id} type="button" role="tab" aria-selected={tab === tabItem.id} onClick={() => setParams(at(tabItem.id), { replace: true })}>
+            {t(tabItem.label)}
+            {tabItem.id === "customers" && all.length > 0 && <span className="badge">{all.length}</span>}
           </button>
         ))}
       </div>
@@ -121,7 +122,7 @@ function SnowSkeleton() {
 
 /** Piles on the Customers tab: what needs a look before the next storm, those set for one, and those paused. */
 type Pile = "check" | "ready" | "paused";
-const PILES: Array<{ id: Pile; label: string }> = [{ id: "check", label: "Needs a look" }, { id: "ready", label: "Ready for snow" }, { id: "paused", label: "Paused" }];
+const PILES: Array<{ id: Pile; label: string }> = [{ id: "check", label: msg("Needs a look") }, { id: "ready", label: msg("Ready for snow") }, { id: "paused", label: msg("Paused") }];
 
 /** The snow customers as they're set up: what sends the plow and the salt, how each is served, who works it and what a storm bills. */
 function Customers({ sites: all, team }: { sites: Site[]; team: Member[] }) {
@@ -135,8 +136,8 @@ function Customers({ sites: all, team }: { sites: Site[]; team: Member[] }) {
   if (all.length === 0) {
     return (
       // Add snow customer is the page header's green button, so it isn't repeated here.
-      <EmptyState icon="snow" title="No snow customers yet">
-        Add a job as a snow customer with the inches of snow that call for it. The day before, its crew and anyone else on it are told when the forecast from 6pm through the next day reaches it.
+      <EmptyState icon="snow" title={t("No snow customers yet")}>
+        {t("Add a job as a snow customer with the inches of snow that call for it. The day before, its crew and anyone else on it are told when the forecast from 6pm through the next day reaches it.")}
       </EmptyState>
     );
   }
@@ -148,26 +149,26 @@ function Customers({ sites: all, team }: { sites: Site[]; team: Member[] }) {
         <div className="callout callout-danger">
           <Icon name="alert" size={16} />
           <div className="grow">
-            {unlocated.length === 1 ? `${customer(unlocated[0]!)} has no map location, so its forecast is never checked.` : `${unlocated.length} snow customers have no map location, so their forecasts are never checked.`} Fix the address on the property.
+            {unlocated.length === 1 ? t("{customer} has no map location, so its forecast is never checked.", { customer: customer(unlocated[0]!) }) : t("{count} snow customers have no map location, so their forecasts are never checked.", { count: unlocated.length })} {t("Fix the address on the property.")}
           </div>
         </div>
       )}
       <div className={styles.listHead}>
         <div className={styles.listTitle}>
-          <h2>Snow customers</h2>
-          <span>What sends the plow and the salt, who works each one, and what a storm bills</span>
+          <h2>{t("Snow customers")}</h2>
+          <span>{t("What sends the plow and the salt, who works each one, and what a storm bills")}</span>
         </div>
-        <SearchField value={search} onChange={setSearch} placeholder="Customer, address or crew" label="Search snow customers" />
+        <SearchField value={search} onChange={setSearch} placeholder={t("Customer, address or crew")} label={t("Search snow customers")} />
       </div>
       {rows.length === 0 ? (
-        <EmptyState icon="search" title="Nothing matches" action={<Button onClick={() => setSearch("")}>Clear search</Button>} />
+        <EmptyState icon="search" title={t("Nothing matches")} action={<Button onClick={() => setSearch("")}>{t("Clear search")}</Button>} />
       ) : (
-        <InboxList label="Snow customers" inset className={styles.rows} foot={<ListFoot>{rows.length} snow {rows.length === 1 ? "customer" : "customers"}</ListFoot>}>
+        <InboxList label={t("Snow customers")} inset className={styles.rows} foot={<ListFoot>{t.plural(rows.length, { one: "{count} snow customer", other: "{count} snow customers" })}</ListFoot>}>
           {PILES.map((pile) => {
             const mine = rows.filter((s) => pileOf(s) === pile.id);
             if (!mine.length) return null;
             return (
-              <InboxGroup key={pile.id} label={pile.label} count={mine.length} tone={pile.id === "check" ? "warning" : undefined} icon={pile.id === "check" ? "alert" : undefined}>
+              <InboxGroup key={pile.id} label={t(pile.label)} count={mine.length} tone={pile.id === "check" ? "warning" : undefined} icon={pile.id === "check" ? "alert" : undefined}>
                 {mine.map((s) => {
                   const people = s.people.map((p) => nameOf(members.get(p.user_id)));
                   const prices = tiersOf(s).length;
@@ -180,18 +181,18 @@ function Customers({ sites: all, team }: { sites: Site[]; team: Member[] }) {
                       replace
                       title={customer(s)}
                       square
-                      badge={!located(s) && !s.job.paused_at ? <span className="il-note" data-tone="danger"><Icon name="pin" size={13} />No map location</span> : undefined}
+                      badge={!located(s) && !s.job.paused_at ? <span className="il-note" data-tone="danger"><Icon name="pin" size={13} />{t("No map location")}</span> : undefined}
                       subject={addressLine(s.job.property) || s.job.title}
                       meta={[
                         triggersText(rulesOf(s), true),
                         // On a phone the triggers have the line; the popup says the rest.
-                        <span className={styles.wideOnly}>{prices ? `By depth, ${prices} ${prices === 1 ? "price" : "prices"}` : "The job's price, each push"}</span>,
-                        s.tell_client && <span className={styles.wideOnly}>Customer is told</span>,
+                        <span className={styles.wideOnly}>{prices ? t.plural(prices, { one: "By depth, {count} price", other: "By depth, {count} prices" }) : t("The job's price, each push")}</span>,
+                        s.tell_client && <span className={styles.wideOnly}>{t("Customer is told")}</span>,
                       ]}
                       aside={
                         <>
                           <ClearBy site={s} />
-                          {crew ? <span className={cx("il-sub", styles.crew)} title={crew}>{crew}</span> : <span className="il-sub" data-tone="danger">No one assigned</span>}
+                          {crew ? <span className={cx("il-sub", styles.crew)} title={crew}>{crew}</span> : <span className="il-sub" data-tone="danger">{t("No one assigned")}</span>}
                         </>
                       }
                     />

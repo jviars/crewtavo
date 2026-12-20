@@ -7,6 +7,7 @@
  * starter terms filled in, a saved card's name ("Visa ending 4242"), when a charge goes, and the
  * one rule for tips.
  */
+import { msg, translator, type Translate } from "./i18n";
 import { moneyPrefix } from "./money";
 import { dateTag } from "./regional";
 import { localDate, localTime, addDays } from "./time";
@@ -46,9 +47,9 @@ export const AUTOPAY_DEFAULT_MAX = 500;
 
 /** The choices for when to charge, as Settings → Payments lists them. */
 export const AUTOPAY_TIMINGS: Array<{ value: AutopayTiming; label: string }> = [
-  { value: "now", label: "Right away" },
-  { value: "end_of_day", label: "At the end of the day" },
-  { value: "days", label: "Days after" },
+  { value: "now", label: msg("Right away") },
+  { value: "end_of_day", label: msg("At the end of the day") },
+  { value: "days", label: msg("Days after") },
 ];
 
 /**
@@ -152,7 +153,7 @@ export const tipsAllowed = (hubTips: unknown, imported: boolean) => hubTips === 
  * keep tips received by its employees for any purposes" (29 U.S.C. 203(m)(2)(B)).
  */
 export const TIPS_LAW_NOTE =
-  "Tips belong to the crew: under federal law an employer may not keep tips its employees receive. They reach your Stripe account with the invoice's payment and show as a total on Finance, so pay them out to the people who did the work.";
+  msg("Tips belong to the crew: under federal law an employer may not keep tips its employees receive. They reach your Stripe account with the invoice's payment and show as a total on Finance, so pay them out to the people who did the work.");
 
 // ---------------------------------------------------------------------------------------------
 // Saved cards and bank accounts
@@ -166,21 +167,16 @@ function initcap(value: string): string {
   return value.toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
 }
 
-/** " ending 4242", or nothing when the last four aren't known. */
-const ending = (last4: string | null | undefined) => (last4 ? ` ending ${last4}` : "");
-
 /**
  * "Visa ending 4242", "Chase ending 6789", "Link". Same words as private.method_label in SQL. A
- * wallet (Apple Pay) saves the card underneath, so it reads as that card.
+ * wallet (Apple Pay) saves the card underneath, so it reads as that card. `t` is the reader's language.
  */
-export function methodLabel(m: { type: string; brand?: string | null; last4?: string | null; bank_name?: string | null; wallet?: string | null }): string {
-  if (m.type === "card") {
-    const brand = m.brand ? BRANDS[m.brand.toLowerCase()] ?? initcap(m.brand) : "Card";
-    return `${brand}${ending(m.last4)}`;
-  }
-  if (m.type === "us_bank_account") return `${m.bank_name || "Bank account"}${ending(m.last4)}`;
-  if (m.type === "link") return "Link";
-  return `${initcap((m.type || "payment method").replace(/_/g, " "))}${ending(m.last4)}`;
+export function methodLabel(m: { type: string; brand?: string | null; last4?: string | null; bank_name?: string | null; wallet?: string | null }, t: Translate = translator("en")): string {
+  const named = (name: string) => (m.last4 ? t("{method} ending {last4}", { method: name, last4: m.last4 }) : name);
+  if (m.type === "card") return named(m.brand ? BRANDS[m.brand.toLowerCase()] ?? initcap(m.brand) : t("Card"));
+  if (m.type === "us_bank_account") return named(m.bank_name || t("Bank account"));
+  if (m.type === "link") return t("Link", { context: "payment" });
+  return named(initcap((m.type || "payment method").replace(/_/g, " ")));
 }
 
 /** "08/28", or null. */
@@ -197,13 +193,10 @@ export function methodExpiry(m: { exp_month?: number | null; exp_year?: number |
  * "right after each visit" | "at the end of the day of each visit" | "2 days after each visit".
  * The same words as private.autopay_terms_shown's "We charge ..." sentence (tested on both sides).
  */
-export function autopayTimingText(s: Pick<AutopaySettings, "timing" | "days">): string {
-  if (s.timing === "now") return "right after each visit";
-  if (s.timing === "days") {
-    const days = daysOf(s.days);
-    return `${days} ${days === 1 ? "day" : "days"} after each visit`;
-  }
-  return "at the end of the day of each visit";
+export function autopayTimingText(s: Pick<AutopaySettings, "timing" | "days">, t: Translate = translator("en")): string {
+  if (s.timing === "now") return t("right after each visit");
+  if (s.timing === "days") return t.plural(daysOf(s.days), { one: "{count} day after each visit", other: "{count} days after each visit" });
+  return t("at the end of the day of each visit");
 }
 
 /** An amount as private.autopay_bank_text writes it: "$500.00", "$1,250.50", "£500.00" (core moneyPrefix). */
@@ -261,7 +254,7 @@ export function autopayBankLimit(cap: number | null, agreedTerms: string | null 
 export const AUTOPAY_BANK_LIMIT_REASON = "Over the limit for a bank account. The client pays this one themselves";
 
 /** Said to the client with such an invoice, in its email and on their page: why it's theirs to pay. */
-export const AUTOPAY_YOURS_TO_PAY = "This invoice is above the amount you agreed to have taken automatically, so it's yours to pay.";
+export const AUTOPAY_YOURS_TO_PAY = msg("This invoice is above the amount you agreed to have taken automatically, so it's yours to pay.");
 
 /** Everything a client agrees to, as the agreement keeps it (private.autopay_terms_shown): the terms, when charges go, and the bank account paragraph. */
 export const autopayTermsShown = (s: Pick<AutopaySettings, "terms" | "timing" | "days" | "max_amount">, currency?: string | null): string =>
@@ -269,42 +262,50 @@ export const autopayTermsShown = (s: Pick<AutopaySettings, "terms" | "timing" | 
 
 /** Said under the limit in Settings → Payments: what it means for a client paying from a bank account. */
 export const AUTOPAY_BANK_NOTE =
-  "A client's bank account is never charged more than this, even with your OK: an invoice over it is sent to them to pay, and you're told. A client who agreed while the limit was lower keeps that lower limit for their bank account.";
+  msg("A client's bank account is never charged more than this, even with your OK: an invoice over it is sent to them to pay, and you're told. A client who agreed while the limit was lower keeps that lower limit for their bank account.");
 export const AUTOPAY_NO_LIMIT_NOTE =
-  "With no limit, a client's bank account is charged for every invoice, whatever its amount, and the terms say so. Set a limit if you take bank payments.";
+  msg("With no limit, a client's bank account is charged for every invoice, whatever its amount, and the terms say so. Set a limit if you take bank payments.");
 
 const MONTH_DAY = new Map<string, Intl.DateTimeFormat>();
-/** "Nov 3" in a time zone, the way the business's country writes it ("3 Nov" in the UK). */
-function monthDay(at: Date, timeZone: string, country?: string | null): string {
-  const tag = dateTag(country);
+/** "Nov 3" in a time zone, the way the business's country writes it ("3 Nov" in the UK); in Spanish "3 de nov". */
+function monthDay(at: Date, timeZone: string, country?: string | null, language: string = "en"): string {
+  const tag = dateTag(country, language);
   let f = MONTH_DAY.get(`${tag} ${timeZone}`);
   if (!f) {
     f = new Intl.DateTimeFormat(tag, { month: "short", day: "numeric", timeZone });
     MONTH_DAY.set(`${tag} ${timeZone}`, f);
   }
-  return f.format(at);
+  if (language !== "es") return f.format(at);
+  const parts = f.formatToParts(at);
+  return `${parts.find((p) => p.type === "day")?.value ?? ""} de ${parts.find((p) => p.type === "month")?.value ?? ""}`;
+}
+
+/** When a waiting charge goes, as a kind ("right away", "tonight", "tomorrow night", "today", "tomorrow", or "on" a date) and, for a date, how it is written. */
+export function autopayDue(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null, language: string = "en"): { when: "right away" | "tonight" | "tomorrow night" | "today" | "tomorrow" | "on"; date: string } {
+  const due = new Date(dueAt);
+  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return { when: "right away", date: "" };
+  const today = localDate(now, timeZone);
+  const day = localDate(due, timeZone);
+  if (localTime(due, timeZone) === "00:00") {
+    const night = addDays(day, -1);
+    if (night === today) return { when: "tonight", date: "" };
+    if (night === addDays(today, 1)) return { when: "tomorrow night", date: "" };
+  } else {
+    if (day === today) return { when: "today", date: "" };
+    if (day === addDays(today, 1)) return { when: "tomorrow", date: "" };
+  }
+  return { when: "on", date: monthDay(due, timeZone, country, language) };
 }
 
 /**
  * When a waiting charge goes: "right away", "tonight", "tomorrow night", "on Nov 3", in the company's
  * time zone. A charge due at local midnight (the end of the day, private.autopay_due) goes on the
  * night before it; one due at another time (a retry 3 days on) is "today", "tomorrow" or its date,
- * written the way the business's country writes it.
+ * written the way the business's country writes it. Pass the reader's `t` for their language.
  */
-export function autopayDueText(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null): string {
-  const due = new Date(dueAt);
-  if (Number.isNaN(due.getTime()) || due.getTime() <= now.getTime()) return "right away";
-  const today = localDate(now, timeZone);
-  const day = localDate(due, timeZone);
-  if (localTime(due, timeZone) === "00:00") {
-    const night = addDays(day, -1);
-    if (night === today) return "tonight";
-    if (night === addDays(today, 1)) return "tomorrow night";
-  } else {
-    if (day === today) return "today";
-    if (day === addDays(today, 1)) return "tomorrow";
-  }
-  return `on ${monthDay(due, timeZone, country)}`;
+export function autopayDueText(dueAt: string, timeZone: string, now: Date = new Date(), country?: string | null, t: Translate = translator("en")): string {
+  const due = autopayDue(dueAt, timeZone, now, country, t.locale);
+  return due.when === "on" ? t("on {date}", { date: due.date }) : t(due.when);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -313,12 +314,12 @@ export function autopayDueText(dueAt: string, timeZone: string, now: Date = new 
 
 /** Office words for a charge's status (two words at most). */
 export const AUTOPAY_STATUS_TEXT: Record<string, string> = {
-  waiting: "Waiting",
-  needs_approval: "Needs your OK",
-  charging: "Charging",
-  processing: "On its way",
-  paid: "Paid",
-  failed: "Failed",
-  needs_client: "Needs client",
-  called_off: "Called off",
+  waiting: msg("Waiting"),
+  needs_approval: msg("Needs your OK"),
+  charging: msg("Charging"),
+  processing: msg("On its way"),
+  paid: msg("Paid"),
+  failed: msg("Failed"),
+  needs_client: msg("Needs client"),
+  called_off: msg("Called off"),
 };

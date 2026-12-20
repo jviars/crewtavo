@@ -20,6 +20,7 @@ import { Face } from "@/components/ui/Avatar";
 import { Select } from "@/components/ui/Select";
 import { api, supabase, unwrap } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { inMyLanguage } from "@/lib/errors";
 import { formatMoneyCents, timeAgo } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { can, useSession } from "@/lib/session";
@@ -32,7 +33,8 @@ import { AllowanceDialog } from "./StorageSettings";
 import { PASSWORD_HINT } from "../apps/catalog";
 import { SettingsActions } from "./SettingsKit";
 import styles from "./settings.module.css";
-import { languageChoice } from "@/lib/i18n";
+import { SpanishBetaLine, languageOption } from "@/components/SpanishBeta";
+import { languageChoice, t, type Locale } from "@/lib/i18n";
 
 export interface Member { user_id: string; role: Role; role_id: string | null; active: boolean; labor_rate: number | null; profile: { full_name: string; email: string | null; color: string | null; avatar_url: string | null; locale?: string | null } | null }
 /** Someone invited who hasn't set up their account yet, and when their latest link went out. */
@@ -76,21 +78,21 @@ export function TeamSettings() {
   };
   const update = useMutation({
     // Access and roles change things elsewhere, so they're announced.
-    meta: { success: "Access removed" },
+    meta: { success: t("Access removed") },
     mutationFn: async ({ userId, patch }: { userId: string; patch: { active: false } }) =>
       unwrap(await supabase().from("memberships").update(patch).eq("company_id", session.company.id).eq("user_id", userId)),
     onSettled: refreshTeam,
   });
   // Access goes back through the API, which asks for the restorer's password when it's admin access.
   const restore = useMutation({
-    meta: { success: "Access restored", inline: Boolean(restoring) },
+    meta: { success: t("Access restored"), inline: Boolean(restoring) },
     mutationFn: ({ userId, password }: { userId: string; password?: string }) => api.post(`/team/${userId}/restore`, { current_password: password || undefined }),
     onSettled: refreshTeam,
   });
   const restoreAccess = (member: Member) => (givesAdmin(choiceFor(member), roles.data) ? setRestoring(member) : restore.mutate({ userId: member.user_id }));
   // Roles go through the API, which asks for the changer's password when one gives admin access.
   const access = useMutation({
-    meta: { success: "Role changed", inline: Boolean(granting) },
+    meta: { success: t("Role changed"), inline: Boolean(granting) },
     mutationFn: ({ userId, choice, password }: { userId: string; choice: string; password?: string }) =>
       api.patch(`/team/${userId}/access`, { ...accessFor(choice, roles.data), current_password: password || undefined }),
     onSettled: refreshTeam,
@@ -121,7 +123,7 @@ export function TeamSettings() {
   const person = (m: Member) => {
     const me = m.user_id === session.userId;
     const locked = me || (m.role === "owner" && !isOwner);
-    const name = m.profile?.full_name || "Invited user";
+    const name = m.profile?.full_name || t("Invited user");
     const sentAt = m.active ? pending.get(m.user_id) : undefined;
     const usage = storageOf.get(m.user_id);
     const rates = rateCounts.data?.[m.user_id];
@@ -129,21 +131,21 @@ export function TeamSettings() {
     const limits = isOwner && Boolean(storage.data) && m.active && limitable(m);
     const ownPay = me && !isOwner;
     const more: MenuEntry[] = [
-      { label: m.profile?.avatar_url ? "Change photo" : "Add a photo", icon: "camera", hidden: !canSetPhoto(m), onSelect: () => setPhotoFor(m.user_id) },
-      { label: "Resend invite", icon: "send", hidden: !sentAt || locked, onSelect: () => setResending(m) },
-      { label: "Reset password", icon: "lock", hidden: !resets, onSelect: () => setResetting(m) },
+      { label: m.profile?.avatar_url ? t("Change photo") : t("Add a photo"), icon: "camera", hidden: !canSetPhoto(m), onSelect: () => setPhotoFor(m.user_id) },
+      { label: t("Resend invite"), icon: "send", hidden: !sentAt || locked, onSelect: () => setResending(m) },
+      { label: t("Reset password"), icon: "lock", hidden: !resets, onSelect: () => setResetting(m) },
       // Your own pay is an owner's to set, unless you're an owner.
-      { label: "Piece rates", icon: "dollar", end: rates ? String(rates) : undefined, hidden: !pieceRates || ownPay, onSelect: () => setRatesFor(m) },
-      { label: "Storage limit", icon: "hardDrive", end: usage?.limit_bytes ? formatBytes(usage.limit_bytes) : undefined, hidden: !limits, onSelect: () => setStorageFor({ member: m, usage }) },
-      { label: "Restore access", icon: "undo", hidden: locked || m.active, onSelect: () => restoreAccess(m) },
+      { label: t("Piece rates"), icon: "dollar", end: rates ? String(rates) : undefined, hidden: !pieceRates || ownPay, onSelect: () => setRatesFor(m) },
+      { label: t("Storage limit"), icon: "hardDrive", end: usage?.limit_bytes ? formatBytes(usage.limit_bytes) : undefined, hidden: !limits, onSelect: () => setStorageFor({ member: m, usage }) },
+      { label: t("Restore access"), icon: "undo", hidden: locked || m.active, onSelect: () => restoreAccess(m) },
       { separator: true },
       {
-        label: "Remove access",
+        label: t("Remove access"),
         icon: "x",
         danger: true,
         hidden: locked || !m.active,
         onSelect: async () => {
-          if (await confirm({ title: `Remove ${name}'s access?`, body: "They're signed out of this company right away. Their visits, time and notes stay on record, and you can restore access later.", confirmLabel: "Remove access", danger: true })) update.mutate({ userId: m.user_id, patch: { active: false } });
+          if (await confirm({ title: t("Remove {name}'s access?", { name }), body: t("They're signed out of this company right away. Their visits, time and notes stay on record, and you can restore access later."), confirmLabel: t("Remove access"), danger: true })) update.mutate({ userId: m.user_id, patch: { active: false } });
         },
       },
     ];
@@ -151,7 +153,7 @@ export function TeamSettings() {
     return (
       <li key={m.user_id} className={styles.person} data-removed={m.active ? undefined : true}>
         {canSetPhoto(m) ? (
-          <button type="button" className={`avatar avatar-edit ${styles.face}`} style={{ background: m.profile?.color || "var(--avatar)" }} onClick={() => setPhotoFor(m.user_id)} aria-label={me ? "Your photo" : `${name}'s photo`} title={m.profile?.avatar_url ? "Change photo" : "Add a photo"}>
+          <button type="button" className={`avatar avatar-edit ${styles.face}`} style={{ background: m.profile?.color || "var(--avatar)" }} onClick={() => setPhotoFor(m.user_id)} aria-label={me ? t("Your photo") : t("{name}'s photo", { name })} title={m.profile?.avatar_url ? t("Change photo") : t("Add a photo")}>
             {face}
           </button>
         ) : (
@@ -160,42 +162,42 @@ export function TeamSettings() {
         <div className={styles.who}>
           <div className={styles.name}>
             <strong>{name}</strong>
-            {me && <span className="chip">You</span>}
+            {me && <span className="chip">{t("You")}</span>}
             {/* Their own choice of language (Settings → Profile → Language): their screens and notices are in it. */}
-            {languageChoice() && m.profile?.locale === "es" && <span className="chip" title="Uses Crewtavo in Spanish">Español</span>}
+            {languageChoice() && m.profile?.locale === "es" && <span className="chip" title={t("Uses Crewtavo in Spanish")}>{t("Español")}</span>}
           </div>
           <MetaLine
             className={styles.meta}
             parts={[
               m.profile?.email,
-              !m.active && "No access",
+              !m.active && t("No access"),
               pieceRates && rates ? `${rates} piece ${rates === 1 ? "rate" : "rates"}` : null,
               limits && usage?.limit_bytes ? storageLink(usage) : null,
             ]}
           />
           {/* On a line of its own, so it never wraps away from a dangling dot. */}
-          {sentAt && <div className={styles.status}><StatusPill label={`Invite pending, sent ${timeAgo(sentAt)}`} tone="pending" /></div>}
+          {sentAt && <div className={styles.status}><StatusPill label={t("Invite pending, sent {when}", { when: timeAgo(sentAt) })} tone="pending" /></div>}
         </div>
         <div className={styles.role}>
           {locked || !m.active ? <span className={styles.roleText}>{roleName(m, roles.data)}</span> : (
-            <RolePicker value={choiceFor(m)} roles={roles.data} viewerIsOwner={isOwner || m.role === "owner"} label={`Role for ${name}`} onChange={(choice) => changeRole(m, choice)} />
+            <RolePicker value={choiceFor(m)} roles={roles.data} viewerIsOwner={isOwner || m.role === "owner"} label={t("Role for {name}", { name })} onChange={(choice) => changeRole(m, choice)} />
           )}
         </div>
         <div className={styles.cost}>
           {/* Someone who isn't given pay rates has none to show here, and $0 would be a lie. */}
-          {!paySeen ? <span className="muted small" title="Pay rates are for people who manage the team or have Job costs and profit.">Hidden</span> : m.active && (
+          {!paySeen ? <span className="muted small" title={t("Pay rates are for people who manage the team or have Job costs and profit.")}>{t("Hidden", { context: "pay" })}</span> : m.active && (
             <>
               {ownPay ? (
-                <span className="tabular" title="Ask an owner to change your own pay.">{m.labor_rate === null ? "—" : formatMoneyCents(Number(m.labor_rate))}</span>
+                <span className="tabular" title={t("Ask an owner to change your own pay.")}>{m.labor_rate === null ? "—" : formatMoneyCents(Number(m.labor_rate))}</span>
               ) : (
-                <MoneyInput value={Number(m.labor_rate ?? 0)} max={1000} width={92} label={`Labor cost for ${name}`} onSave={(v) => void saving.track(rate.mutateAsync({ userId: m.user_id, labor_rate: v || null }))} />
+                <MoneyInput value={Number(m.labor_rate ?? 0)} max={1000} width={92} label={t("Labor cost for {name}", { name })} onSave={(v) => void saving.track(rate.mutateAsync({ userId: m.user_id, labor_rate: v || null }))} />
               )}
-              <span className={styles.per} aria-hidden="true">/ hr</span>
+              <span className={styles.per} aria-hidden="true">{t("/ hr")}</span>
             </>
           )}
         </div>
         <div className={styles.more}>
-          {more.some((e) => "label" in e && !e.hidden) && <Menu items={more} label={`More for ${name}`} title={name} triggerClassName="btn btn-sm btn-ghost btn-icon" />}
+          {more.some((e) => "label" in e && !e.hidden) && <Menu items={more} label={t("More for {name}", { name })} title={name} triggerClassName="btn btn-sm btn-ghost btn-icon" />}
         </div>
       </li>
     );
@@ -203,21 +205,21 @@ export function TeamSettings() {
 
   return (
     <>
-      <SettingsActions><Button variant="primary" icon="plus" onClick={() => setInviting(true)}>Invite someone</Button></SettingsActions>
+      <SettingsActions><Button variant="primary" icon="plus" onClick={() => setInviting(true)}>{t("Invite someone")}</Button></SettingsActions>
       {team.isPending ? <SectionSkeleton rows={4} /> : team.error ? <ErrorState error={team.error} onRetry={() => team.refetch()} /> : (
         <>
-          <Section level={3} title="With access" count={active.length} action={<SaveStatus status={saving.status} />}>
-            {joining > 0 && <p className="set-note">{joining === 1 ? "1 person hasn't joined yet." : `${joining} people haven't joined yet.`} Their invite works once and expires in a day; resend it from their menu.</p>}
+          <Section level={3} title={t("With access")} count={active.length} action={<SaveStatus status={saving.status} />}>
+            {joining > 0 && <p className="set-note">{t.plural(joining, { one: "{count} person hasn't joined yet.", other: "{count} people haven't joined yet." })} {t("Their invite works once and expires in a day; resend it from their menu.")}</p>}
             <div className={styles.head} aria-hidden="true">
-              <span>Person</span>
-              <span>Role</span>
-              <span>Labor cost</span>
+              <span>{t("Person")}</span>
+              <span>{t("Role")}</span>
+              <span>{t("Labor cost")}</span>
             </div>
             <ul className={styles.people} role="list" ref={rows}>{active.map(person)}</ul>
           </Section>
           {removed.length > 0 && (
-            <Section level={3} title="No access" count={removed.length}>
-              <p className="set-note">Signed out of this company. Their visits, time and notes stay on record.</p>
+            <Section level={3} title={t("No access")} count={removed.length}>
+              <p className="set-note">{t("Signed out of this company. Their visits, time and notes stay on record.")}</p>
               <ul className={styles.people} role="list">{removed.map(person)}</ul>
             </Section>
           )}
@@ -228,7 +230,7 @@ export function TeamSettings() {
       {resending && <ResendInviteDialog member={resending} onClose={() => setResending(null)} />}
       {granting && (
         <GrantWithPassword
-          name={granting.member.profile?.full_name || granting.member.profile?.email || "this person"}
+          name={granting.member.profile?.full_name || granting.member.profile?.email || t("this person")}
           roleLabel={roleName(accessFor(granting.choice, roles.data), roles.data)}
           busy={access.isPending}
           error={access.error}
@@ -241,7 +243,7 @@ export function TeamSettings() {
       )}
       {restoring && (
         <RestoreWithPassword
-          name={restoring.profile?.full_name || restoring.profile?.email || "this person"}
+          name={restoring.profile?.full_name || restoring.profile?.email || t("this person")}
           roleLabel={roleName(restoring, roles.data)}
           busy={restore.isPending}
           error={restore.error}
@@ -256,17 +258,17 @@ export function TeamSettings() {
       {storageFor && (
         <AllowanceDialog
           target={{ user: storageFor.member.user_id }}
-          name={storageFor.member.profile?.full_name || storageFor.member.profile?.email || "this person"}
+          name={storageFor.member.profile?.full_name || storageFor.member.profile?.email || t("this person")}
           current={storageFor.usage?.limit_source === "person" ? storageFor.usage.limit_bytes : null}
           roleLimit={storageFor.usage?.limit_source === "role" ? storageFor.usage.limit_bytes : null}
           onClose={() => setStorageFor(null)}
         />
       )}
       {ratesFor && (
-        <Dialog open onClose={() => setRatesFor(null)} title={ratesFor.profile?.full_name ? `Piece rates for ${ratesFor.profile.full_name}` : "Piece rates"} size="lg" description="Pay per square, per job or per day, on top of or instead of their hourly cost. Pay on a job is filled in from these, and goes into their pay period once the work is done.">
+        <Dialog open onClose={() => setRatesFor(null)} title={ratesFor.profile?.full_name ? t("Piece rates for {name}", { name: ratesFor.profile.full_name }) : t("Piece rates")} size="lg" description={t("Pay per square, per job or per day, on top of or instead of their hourly cost. Pay on a job is filled in from these, and goes into their pay period once the work is done.")}>
           <div className="dialog-body">
             <RatesCard payee={{ user_id: ratesFor.user_id }} bare />
-            <div className="form-actions"><Button variant="primary" onClick={() => setRatesFor(null)}>Done</Button></div>
+            <div className="form-actions"><Button variant="primary" onClick={() => setRatesFor(null)}>{t("Done")}</Button></div>
           </div>
         </Dialog>
       )}
@@ -276,14 +278,14 @@ export function TeamSettings() {
 
 /** A person's storage limit, as the link to change it says it: their own, their role's, or none yet. */
 function storageLink(usage: StoragePerson | undefined): string {
-  if (!usage?.limit_bytes) return "Storage limit";
-  return `Storage: ${formatBytes(usage.limit_bytes)}${usage.limit_source === "role" ? " (role)" : ""}`;
+  if (!usage?.limit_bytes) return t("Storage limit");
+  return usage.limit_source === "role" ? t("Storage: {size} (role)", { size: formatBytes(usage.limit_bytes) }) : t("Storage: {size}", { size: formatBytes(usage.limit_bytes) });
 }
 
 /** The changer's own password, for anything that gives admin access (the API checks it with confirmPassword). */
 export function YourPassword({ value, onChange, autoFocus }: { value: string; onChange: (password: string) => void; autoFocus?: boolean }) {
   return (
-    <Field label="Your Crewtavo password" hint={PASSWORD_HINT} requiredMessage="Enter your password to give someone admin access.">
+    <Field label={t("Your Crewtavo password")} hint={t(PASSWORD_HINT)} requiredMessage={t("Enter your password to give someone admin access.")}>
       <input className="input" type="password" value={value} onChange={(e) => onChange(e.target.value)} autoComplete="current-password" maxLength={200} required autoFocus={autoFocus} />
     </Field>
   );
@@ -294,7 +296,7 @@ function GrantWithPassword({ name, roleLabel, busy, error, onGrant, onClose }: {
   const [password, setPassword] = useState("");
   const first = name.split(/\s+/)[0];
   return (
-    <Dialog open onClose={onClose} title={`Give ${first} the ${roleLabel} role?`} size="sm">
+    <Dialog open onClose={onClose} title={t("Give {name} the {role} role?", { name: first, role: roleLabel })} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -303,12 +305,12 @@ function GrantWithPassword({ name, roleLabel, busy, error, onGrant, onClose }: {
           setPassword("");
         }}
       >
-        <div className="muted" style={{ marginTop: -6 }}>This gives {first} admin access, including payments, email and who's on the team.</div>
+        <div className="muted" style={{ marginTop: -6 }}>{t("This gives {name} admin access, including payments, email and who's on the team.", { name: first })}</div>
         <YourPassword value={password} onChange={setPassword} autoFocus />
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={busy}>Change role</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={busy}>{t("Change role")}</Button>
         </div>
       </form>
     </Dialog>
@@ -320,7 +322,7 @@ function RestoreWithPassword({ name, roleLabel, busy, error, onRestore, onClose 
   const [password, setPassword] = useState("");
   const first = name.split(/\s+/)[0];
   return (
-    <Dialog open onClose={onClose} title={`Restore ${first}'s access?`} size="sm">
+    <Dialog open onClose={onClose} title={t("Restore {name}'s access?", { name: first })} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -329,12 +331,12 @@ function RestoreWithPassword({ name, roleLabel, busy, error, onRestore, onClose 
           setPassword("");
         }}
       >
-        <div className="muted" style={{ marginTop: -6 }}>{first} comes back as {roleLabel}, with admin access, including payments, email and who's on the team.</div>
+        <div className="muted" style={{ marginTop: -6 }}>{t("{name} comes back as {role}, with admin access, including payments, email and who's on the team.", { name: first, role: roleLabel })}</div>
         <YourPassword value={password} onChange={setPassword} autoFocus />
         <FormError error={error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={busy}>Restore access</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={busy}>{t("Restore access")}</Button>
         </div>
       </form>
     </Dialog>
@@ -345,21 +347,21 @@ function RestoreWithPassword({ name, roleLabel, busy, error, onRestore, onClose 
 function PhotoDialog({ member, onClose }: { member: Member; onClose: () => void }) {
   const session = useSession();
   const me = member.user_id === session.userId;
-  const name = member.profile?.full_name || member.profile?.email || "Team member";
+  const name = member.profile?.full_name || member.profile?.email || t("Team member");
   const first = name.split(/\s+/)[0];
   return (
-    <Dialog open onClose={onClose} title={me ? "Your photo" : `${first}'s photo`} size="sm">
+    <Dialog open onClose={onClose} title={me ? t("Your photo") : t("{name}'s photo", { name: first })} size="sm">
       <div className="dialog-body">
         <div className="stack-sm" style={{ justifyItems: "center", textAlign: "center" }}>
           <span className="avatar" style={{ width: 96, height: 96, fontSize: 32, background: member.profile?.color || "var(--avatar)" }}><Face name={name} photo={member.profile?.avatar_url} /></span>
           <PhotoButtons userId={member.user_id} photo={member.profile?.avatar_url} />
           <p className="muted small" style={{ margin: 0 }}>
             {me
-              ? "It shows wherever your team sees you: the schedule, timesheets and team chat."
-              : `It shows wherever your team sees ${first}: the schedule, timesheets and team chat. ${first} can also change it in Settings → Profile.`}
+              ? t("It shows wherever your team sees you: the schedule, timesheets and team chat.")
+              : t("It shows wherever your team sees {name}: the schedule, timesheets and team chat. {name} can also change it in Settings → Profile.", { name: first })}
           </p>
         </div>
-        <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+        <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div>
       </div>
     </Dialog>
   );
@@ -372,7 +374,7 @@ function PhotoDialog({ member, onClose }: { member: Member; onClose: () => void 
  */
 export function ResetPasswordDialog({ member, onClose }: { member: Member; onClose: () => void }) {
   const session = useSession();
-  const name = member.profile?.full_name || member.profile?.email || "this person";
+  const name = member.profile?.full_name || member.profile?.email || t("this person");
   const first = name.split(/\s+/)[0];
   // Whoever opens the link has their account, so for someone with admin access it takes your password.
   const admin = givesAdmin(choiceFor(member), useCompanyRoles().data);
@@ -382,37 +384,37 @@ export function ResetPasswordDialog({ member, onClose }: { member: Member; onClo
     mutationFn: (current_password: string) => api.post<{ emailed: boolean; link: string | null }>(`/team/${member.user_id}/password-link`, { current_password: current_password || undefined }),
   });
   return (
-    <Dialog open onClose={onClose} title={reset.data ? (reset.data.emailed ? "Reset link sent" : "Reset link ready") : `Reset ${first}'s password?`}>
+    <Dialog open onClose={onClose} title={reset.data ? (reset.data.emailed ? t("Reset link sent") : t("Reset link ready")) : t("Reset {name}'s password?", { name: first })}>
       {reset.data ? (
         <div className="dialog-body">
           {reset.data.emailed ? (
             <div className="stack-sm" style={{ justifyItems: "center", textAlign: "center" }}>
               <span className="success-mark"><Icon name="check" size={30} bold /></span>
-              <p style={{ margin: 0 }}>We emailed {member.profile?.email ?? first} a link to choose a new password.</p>
-              {session.config.features.devMail && <span className="muted small">Test mode: the email is in the local Mailpit inbox.</span>}
+              <p style={{ margin: 0 }}>{t("We emailed {email} a link to choose a new password.", { email: member.profile?.email ?? first })}</p>
+              {session.config.features.devMail && <span className="muted small">{t("Test mode: the email is in the local Mailpit inbox.")}</span>}
             </div>
           ) : (
             <div className="stack-sm">
               <div className="callout callout-warning">
                 <Icon name="lock" size={20} />
                 <div className="grow small">
-                  Give this link to {first} yourself, in person or by text. Whoever opens it can choose a new password for {first}'s account, so don't share it anywhere else. It works once and stops working within a day.
+                  {t("Give this link to {name} yourself, in person or by text. Whoever opens it can choose a new password for {name}'s account, so don't share it anywhere else. It works once and stops working within a day.", { name: first })}
                 </div>
               </div>
-              <Button icon="copy" onClick={() => copyText(reset.data!.link!, "Reset link copied")}>Copy reset link</Button>
+              <Button icon="copy" onClick={() => copyText(reset.data!.link!, t("Reset link copied"))}>{t("Copy reset link")}</Button>
             </div>
           )}
-          <p className="muted small" style={{ margin: 0 }}>{first} will see a note about this when they're back in, and it's in your activity log.</p>
-          <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+          <p className="muted small" style={{ margin: 0 }}>{t("{name} will see a note about this when they're back in, and it's in your activity log.", { name: first })}</p>
+          <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div>
         </div>
       ) : (
         <form className="dialog-body" onSubmit={(e: FormEvent) => { e.preventDefault(); reset.mutate(password); setPassword(""); }}>
-          <p style={{ margin: 0 }}>This makes a one-time link for {name} to choose a new password. Their current password keeps working until they do.</p>
+          <p style={{ margin: 0 }}>{t("This makes a one-time link for {name} to choose a new password. Their current password keeps working until they do.", { name })}</p>
           {admin && <YourPassword value={password} onChange={setPassword} autoFocus />}
           <FormError error={reset.error} />
           <div className="form-actions">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="lock" loading={reset.isPending}>Make reset link</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" icon="lock" loading={reset.isPending}>{t("Make reset link")}</Button>
           </div>
         </form>
       )}
@@ -431,40 +433,49 @@ function InviteDialog({ onClose, prefill }: { onClose: () => void; prefill?: { n
   const picked = choice ?? (employee ? `role:${employee.id}` : "level:field_crew");
   const admin = givesAdmin(picked, roles.data);
   const [password, setPassword] = useState("");
+  // The language someone new starts in: the business's, unless it's changed here. Only asked while anyone may choose one.
+  const [locale, setLocale] = useState<Locale>(() => ((session.company.settings as { locale?: unknown } | null)?.locale === "es" ? "es" : "en"));
   const invite = useMutation({
     meta: { inline: true },
     mutationFn: (current_password: string) =>
-      api.post<InviteSent & { invited: boolean }>("/team/invite", { email: email.trim(), full_name: name.trim() || undefined, ...accessFor(picked, roles.data), current_password: current_password || undefined }),
+      api.post<InviteSent & { invited: boolean }>("/team/invite", { email: email.trim(), full_name: name.trim() || undefined, ...accessFor(picked, roles.data), ...(languageChoice() && { locale }), current_password: current_password || undefined }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["team", session.company.id] });
       queryClient.invalidateQueries({ queryKey: ["team-invites", session.company.id] });
     },
   });
   return (
-    <Dialog open onClose={onClose} title={invite.data ? (invite.data.invited ? (invite.data.emailed ? "Invite sent" : "Invite ready") : "Added to your team") : "Invite someone"}>
+    <Dialog open onClose={onClose} title={invite.data ? (invite.data.invited ? (invite.data.emailed ? t("Invite sent") : t("Invite ready")) : t("Added to your team")) : t("Invite someone")}>
       {invite.data ? (
         <InviteResult
           sent={invite.data}
           message={invite.data.invited
-            ? invite.data.emailed ? `We emailed ${email} a link to set up their account.` : `${email} can join with the link below.`
-            : `${email} already had an account and now has access.${invite.data.emailed ? " We emailed them to let them know." : ""}`}
+            ? invite.data.emailed ? t("We emailed {email} a link to set up their account.", { email }) : t("{email} can join with the link below.", { email })
+            : t("{email} already had an account and now has access.", { email }) + (invite.data.emailed ? t(" We emailed them to let them know.") : "")}
           onClose={onClose}
         />
       ) : (
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); invite.mutate(admin ? password : ""); setPassword(""); }}>
           <div className="form-grid">
-            <Field label="Email"><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={200} /></Field>
-            <Field label="Name" optional><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
+            <Field label={t("Email")}><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={200} /></Field>
+            <Field label={t("Name")} optional><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
           </div>
-          <Field label="Role" hint={levelHint(picked, roles.data)}>
-            <RolePicker value={picked} roles={roles.data} viewerIsOwner={session.role === "owner"} onChange={setChoice} label="Role" />
+          <Field label={t("Role")} hint={levelHint(picked, roles.data)}>
+            <RolePicker value={picked} roles={roles.data} viewerIsOwner={session.role === "owner"} onChange={setChoice} label={t("Role")} />
           </Field>
+          {languageChoice() && (
+            <Field label={t("Language")} hint={<>{t("For someone new to Crewtavo: their invite email and screens start in it. They can change it in their profile.")}{locale === "es" && <> <SpanishBetaLine /></>}</>}>
+              <Select className="select" value={locale} onChange={(e) => setLocale(e.target.value === "es" ? "es" : "en")}>
+                {(["en", "es"] as const).map((l) => <option key={l} value={l} lang={l}>{languageOption(l)}</option>)}
+              </Select>
+            </Field>
+          )}
           {admin && <YourPassword value={password} onChange={setPassword} />}
           <FormError error={invite.error} />
           <div className="form-actions">
             <FormChecks />
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="send" loading={invite.isPending}>Send invite</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" icon="send" loading={invite.isPending}>{t("Send invite")}</Button>
           </div>
         </form>
       )}
@@ -483,27 +494,27 @@ function InviteResult({ sent, message, onClose }: { sent: InviteSent; message: s
       <div className="stack-sm" style={{ justifyItems: "center", textAlign: "center" }}>
         <span className="success-mark"><Icon name="check" size={30} bold /></span>
         <p style={{ margin: 0 }}>{message}</p>
-        {session.config.features.devMail && sent.emailed && <span className="muted small">Test mode: the email is in the local Mailpit inbox.</span>}
+        {session.config.features.devMail && sent.emailed && <span className="muted small">{t("Test mode: the email is in the local Mailpit inbox.")}</span>}
       </div>
       {sent.link && (
         <div className="stack-sm">
           {sent.emailed ? (
             <p className="muted small" style={{ margin: 0 }}>
-              You can also text them the link. It works once and expires in a day. Only send it to them: it lets whoever opens it into their account.
+              {t("You can also text them the link. It works once and expires in a day. Only send it to them: it lets whoever opens it into their account.")}
             </p>
           ) : (
             <div className="callout callout-info">
               <Icon name="info" size={20} />
               <div className="grow small">
-                {sent.reason ?? "Email isn't connected yet."} Copy the link and text it to them. It works once and expires in a day.
-                {can(session, "apps") || session.role === "owner" ? <> To send invites automatically, <Link to="/settings?tab=email">connect your email</Link>.</> : null}
+                {sent.reason ? inMyLanguage(sent.reason) : t("Email isn't connected yet.")} {t("Copy the link and text it to them. It works once and expires in a day.")}
+                {can(session, "apps") || session.role === "owner" ? <> {t("To send invites automatically,")} <Link to="/settings?tab=email">{t("connect your email")}</Link>.</> : null}
               </div>
             </div>
           )}
-          <Button icon="copy" onClick={() => copyText(sent.link!, "Invite link copied")}>Copy invite link</Button>
+          <Button icon="copy" onClick={() => copyText(sent.link!, t("Invite link copied"))}>{t("Copy invite link")}</Button>
         </div>
       )}
-      <div className="form-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+      <div className="form-actions"><Button variant="primary" onClick={onClose}>{t("Done")}</Button></div>
     </div>
   );
 }
@@ -513,7 +524,7 @@ export function ResendInviteDialog({ member, onClose }: { member: Member; onClos
   const session = useSession();
   const queryClient = useQueryClient();
   const email = member.profile?.email;
-  const name = member.profile?.full_name || email || "this person";
+  const name = member.profile?.full_name || email || t("this person");
   const first = name.split(/\s+/)[0];
   // The link opens their account, so for someone with admin access it takes your password.
   const admin = givesAdmin(choiceFor(member), useCompanyRoles().data);
@@ -524,17 +535,17 @@ export function ResendInviteDialog({ member, onClose }: { member: Member; onClos
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["team-invites", session.company.id] }),
   });
   return (
-    <Dialog open onClose={onClose} title={resend.data ? (resend.data.emailed ? "Invite sent" : "Invite ready") : `Resend ${first}'s invite?`}>
+    <Dialog open onClose={onClose} title={resend.data ? (resend.data.emailed ? t("Invite sent") : t("Invite ready")) : t("Resend {name}'s invite?", { name: first })}>
       {resend.data ? (
-        <InviteResult sent={resend.data} message={resend.data.emailed ? `We emailed ${email ?? first} a new link to set up their account.` : `${first} can join with the link below.`} onClose={onClose} />
+        <InviteResult sent={resend.data} message={resend.data.emailed ? t("We emailed {email} a new link to set up their account.", { email: email ?? first }) : t("{name} can join with the link below.", { name: first })} onClose={onClose} />
       ) : (
         <form className="dialog-body" onSubmit={(e: FormEvent) => { e.preventDefault(); resend.mutate(password); setPassword(""); }}>
-          <p style={{ margin: 0 }}>{first} hasn't set up their account yet. This makes a new one-time link for them to join {session.company.name}, and emails it if your email is connected.</p>
+          <p style={{ margin: 0 }}>{t("{name} hasn't set up their account yet. This makes a new one-time link for them to join {company}, and emails it if your email is connected.", { name: first, company: session.company.name })}</p>
           {admin && <YourPassword value={password} onChange={setPassword} autoFocus />}
           <FormError error={resend.error} />
           <div className="form-actions">
-            <Button onClick={onClose}>Cancel</Button>
-            <Button type="submit" variant="primary" icon="send" loading={resend.isPending}>Resend invite</Button>
+            <Button onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" variant="primary" icon="send" loading={resend.isPending}>{t("Resend invite")}</Button>
           </div>
         </form>
       )}
@@ -548,18 +559,18 @@ function levelHint(choice: string, roles: ReturnType<typeof useCompanyRoles>["da
   const custom = roles?.find((r) => r.id === patch.role_id);
   const level = patch.role ?? custom?.base_role;
   if (!level) return "";
-  if (!custom) return LEVEL_SUMMARY[level];
-  const on = PERMISSIONS.filter((p) => custom.permissions.includes(p.key)).map((p) => p.label);
-  return `${ROLE_LABELS[level]} access. ${on.length ? `Can use: ${on.join(", ")}.` : "Their own work only."}`;
+  if (!custom) return t(LEVEL_SUMMARY[level]);
+  const on = PERMISSIONS.filter((p) => custom.permissions.includes(p.key)).map((p) => t(p.label));
+  return on.length ? t("{role} access. Can use: {areas}.", { role: t(ROLE_LABELS[level]), areas: on.join(", ") }) : t("{role} access. Their own work only.", { role: t(ROLE_LABELS[level]) });
 }
 
 function RolePicker({ value, roles, viewerIsOwner, disabled, label, onChange }: { value: string; roles: ReturnType<typeof useCompanyRoles>["data"]; viewerIsOwner: boolean; disabled?: boolean; label: string; onChange: (choice: string) => void }) {
   const choices = roleChoices(roles, viewerIsOwner);
   return (
     <Select className="select input-sm" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} aria-label={label}>
-      {(["Your roles", "Built-in"] as const).map((g) => {
+      {(["custom", "builtin"] as const).map((g) => {
         const items = choices.filter((c) => c.group === g);
-        return items.length ? <optgroup key={g} label={g}>{items.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</optgroup> : null;
+        return items.length ? <optgroup key={g} label={g === "custom" ? t("Your roles") : t("Built-in")}>{items.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</optgroup> : null;
       })}
     </Select>
   );

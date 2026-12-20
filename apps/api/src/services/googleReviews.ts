@@ -39,6 +39,7 @@ import {
   type QuoteReview,
   type ReviewProblem,
 } from "@crewtavo/core/reviews";
+import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
 import {
   deleteReply,
@@ -59,6 +60,7 @@ import { asJson, HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, type Db } from "../lib/supabase";
 import { complete, type Asker } from "./ai";
+import { msg } from "@crewtavo/core/i18n";
 
 export const SYNC_EVERY_MINUTES = 30;
 export const SLOW_RETRY_HOURS = 6;
@@ -406,7 +408,7 @@ async function bringIn(env: Env, admin: Db, companyId: string, claim: string, sy
     const total = google.totalReviewCount ?? seen;
     const average = google.averageRating;
     const title = total
-      ? `Your Google reviews are in: ${total.toLocaleString("en-US")} ${total === 1 ? "review" : "reviews"}${average ? `, ${average.toFixed(1)} average` : ""}`
+      ? `Your Google reviews are in: ${formatter("en").number(total)} ${total === 1 ? "review" : "reviews"}${average ? `, ${average.toFixed(1)} average` : ""}`
       : "Your Google reviews are connected";
     const { error } = await admin.rpc("note_review_access", {
       p_company: companyId, p_claim: claim, p_kind: "in", p_title: title,
@@ -639,19 +641,19 @@ async function replyProblem(env: Env, admin: Db, companyId: string, review: Repl
       const again = await getReview(env, admin, companyId, review.external_name).then(() => null, (failure: unknown) => failure);
       if (!again) {
         if (deleting) return "no_reply";
-        throw new HttpError(502, "Google didn't take the reply. Try again in a minute.");
+        throw new HttpError(502, msg("Google didn't take the reply. Try again in a minute."));
       }
       if (!(again instanceof GoogleBusinessError && again.status === 404)) return replyProblem(env, admin, companyId, review, again);
       await markGone(admin, companyId, review);
-      throw new HttpError(404, "This review was removed from Google.");
+      throw new HttpError(404, msg("This review was removed from Google."));
     }
     if (error.kind === "approval" || error.kind === "not_enabled") throw new HttpError(409, problemMessage(error.kind, null, await ownApp(env, admin, companyId)));
     if (error.kind === "signin") throw new HttpError(409, SIGNIN_MESSAGE);
-    if (error.kind === "busy") throw new HttpError(429, "Google is busy right now. Try again in a minute.");
+    if (error.kind === "busy") throw new HttpError(429, msg("Google is busy right now. Try again in a minute."));
     // Refused on the location, as a sync reads it (recordProblem): still listed, Google hasn't
     // approved access; not listed, the account can't manage it anymore. Trying again won't help.
     if (error.kind === "denied") throw new HttpError(409, await deniedReply(env, admin, companyId));
-    throw new HttpError(502, error.message === PROJECT_SUSPENDED ? `Google didn't take the reply: ${PROJECT_SUSPENDED}` : "Google didn't take the reply. Try again in a minute.");
+    throw new HttpError(502, error.message === PROJECT_SUSPENDED ? `Google didn't take the reply: ${PROJECT_SUSPENDED}` : msg("Google didn't take the reply. Try again in a minute."));
   }
   throw error;
 }

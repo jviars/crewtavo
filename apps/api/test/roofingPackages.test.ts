@@ -1,4 +1,4 @@
-import { getPreset, savedRoofingQuantities, type Section } from "@crewtavo/core";
+import { getPreset, presetServiceKey, savedRoofingQuantities, type Section } from "@crewtavo/core";
 import { followPrice, optionsRange, priceRange, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
 import { optionTotals, quoteTotals } from "@crewtavo/core/money";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -283,11 +283,24 @@ describe("setting up roofing", () => {
     expect(rows("custom_field_definitions")).toHaveLength(12);
   });
 
+  it("knows a preset service by its key when the business has renamed it, and still uses it for its package", async () => {
+    state.tables = {
+      memberships: [{ company_id: ROOFER, user_id: "viewer", active: true, role: "office", role_id: null }],
+      services: [{ id: ROOF, company_id: ROOFER, name: "Techo principal", preset_key: "architectural-shingle-roof", active: true, sort: 0 }],
+      roof_packages: [],
+      roof_package_items: [],
+    };
+    const body = await (await send("/roofing/setup", {})).json();
+    expect(body.services_added).not.toContain("Architectural shingle roof");
+    expect(rows("services").filter((s) => s.name === "Architectural shingle roof")).toHaveLength(0);
+    expect(rows("roof_packages").find((p) => p.style === "shingle")?.roof_service_id).toBe(ROOF);
+  });
+
   it("offers a roofer already set up the insurance claim fields it doesn't have, after its own fields", async () => {
     const preset = getPreset("roofing_exteriors");
     state.tables = {
       memberships: [{ company_id: ROOFER, user_id: "viewer", active: true, role: "office", role_id: null }],
-      services: preset.services.map((s, i) => ({ id: `s${i}`, company_id: ROOFER, name: s.name, active: true, sort: i })),
+      services: preset.services.map((s, i) => ({ id: `s${i}`, company_id: ROOFER, name: s.name, preset_key: presetServiceKey(s), active: true, sort: i })),
       roof_packages: [{ id: PKG, company_id: ROOFER }],
       roof_package_items: [],
       // Its own claim number on quotes (archived, even), and a field of another business's.
@@ -1045,7 +1058,7 @@ describe("the price set on site", () => {
   const lines = [
     { id: "l1", service_id: ROOF, name: "Architectural shingle roof", formula: "squares", quantity: 30, unit_price: 560, selected: true, sort: 0 },
     { id: "l2", service_id: null, name: "Gutter guards", formula: null, quantity: 1, unit_price: 500, selected: false, optional: true, sort: 1 },
-    { id: "adj", service_id: null, name: SITE_ADJUSTMENT_NAME, formula: null, quantity: 1, unit_price: 400, selected: true, sort: 2 },
+    { id: "adj", kind: "site_adjustment", service_id: null, name: SITE_ADJUSTMENT_NAME, formula: null, quantity: 1, unit_price: 400, selected: true, sort: 2 },
   ];
 
   it("takes a lower price off as a discount, and drops the old adjustment", async () => {
@@ -1082,7 +1095,7 @@ describe("the price set on site", () => {
       { id: "s1", option_id: null, service_id: null, name: "Dumpster", formula: null, quantity: 1, unit_price: 500, optional: false, selected: true, sort: 0 },
       { id: "g1", option_id: GOOD, service_id: ROOF, name: "Architectural shingle roof", formula: "squares", quantity: 30, unit_price: 560, optional: false, selected: true, sort: 1 },
       { id: "g2", option_id: GOOD, service_id: null, name: "Gutter guards", formula: null, quantity: 1, unit_price: 900, optional: true, selected: false, sort: 2 },
-      { id: "g3", option_id: GOOD, service_id: null, name: SITE_ADJUSTMENT_NAME, formula: null, quantity: 1, unit_price: 250, optional: false, selected: true, sort: 3 },
+      { id: "g3", option_id: GOOD, kind: "site_adjustment", service_id: null, name: SITE_ADJUSTMENT_NAME, formula: null, quantity: 1, unit_price: 250, optional: false, selected: true, sort: 3 },
       { id: "b1", option_id: BEST, service_id: null, name: "Standing-seam metal roof", formula: "squares", quantity: 30, unit_price: 1285, optional: false, selected: false, sort: 4 },
     ];
     roofer({ lines: tiers });

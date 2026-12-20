@@ -19,7 +19,7 @@ begin
     update public.job_line_items l set discount_billing = 'once', discount_key = l.source_quote_id
       from public.quotes q
      where q.id = l.source_quote_id and q.promo_code_id is not null
-       and l.discount_billing is null and l.service_id is null and l.quantity = 1 and l.unit_price < 0 and l.name = 'Change order discount'
+       and l.discount_billing is null and l.service_id is null and l.quantity = 1 and l.unit_price < 0 and l.kind = 'change_order_discount'
     returning l.job_id
   )
   select coalesce(array_agg(job_id), '{}') into v_more from marked;

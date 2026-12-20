@@ -57,19 +57,19 @@ describe("review asks", () => {
     expect(askToastKind({ warning: true })).toBe("warning");
     expect(askToastKind({})).toBe("success");
     for (const page of ["../src/features/marketing/Reviews.tsx", "../src/features/clients/ClientPage.tsx", "../src/features/jobs/JobPage.tsx"]) {
-      expect(source(page), page).toContain("toast[askToastKind(r)](r.detail)");
+      expect(source(page), page).toContain("toast[askToastKind(r)](translateError(t.locale, r.detail))");
     }
     expect(source("../src/lib/toast.ts")).toContain('warning: (title: string, options?: ToastOptions) => push("warning", title, options),');
   });
 
   it("label Ask a client now's button by what it does: Copy review link copies, sending nothing", () => {
     const ask = source("../src/features/marketing/Reviews.tsx");
-    expect(ask).toContain('{channel === "link" ? "Copy review link" : "Ask for a review"}');
+    expect(ask).toContain('{channel === "link" ? t("Copy review link") : t("Ask for a review")}');
     expect(ask).toContain('icon={channel === "link" ? "link" : "star"}');
   });
 
   it("say under the message that texts end with how to opt out", () => {
-    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “${STOP_LINE}” unless yours already says how, like “Reply STOP”.");
+    expect(source("../src/features/marketing/Reviews.tsx")).toContain("Texts end with “{stop}” unless yours already says how, like “Reply STOP”.");
   });
 
   it("show a client's tracked links in the office as a short label, so opening one there isn't the client's open", () => {
@@ -95,7 +95,7 @@ describe("review asks", () => {
     expect(moreEdges(0, 358, 358)).toBeNull();
     const page = source("../src/features/marketing/MarketingPage.tsx");
     expect(page).toContain("const tabs = useTabStrip<HTMLDivElement>(tab);");
-    expect(page).toContain('<div ref={tabs} className={cx("underline-tabs underline-tabs-compact", styles.tabs)} role="tablist" aria-label="Marketing sections">');
+    expect(page).toContain('<div ref={tabs} className={cx("underline-tabs underline-tabs-compact", styles.tabs)} role="tablist" aria-label={t("Marketing sections")}>');
     const css = source("../src/styles/components.css");
     expect(css).toContain('.underline-tabs[data-more="right"]');
     expect(css).toContain(".underline-tabs-compact > * > svg { display: none; }");
@@ -105,11 +105,11 @@ describe("review asks", () => {
 describe("referrals", () => {
   it("say what credits earned counts, as Marketing's overview does, with friends still to pay on a line of their own", () => {
     const tab = source("../src/features/marketing/Referrals.tsx");
-    expect(tab).toContain('export const EARNED_HINT = "Not on an invoice yet";');
+    expect(tab).toContain('export const EARNED_HINT = msg("Not on an invoice yet");');
     // In the credits bar's key, with friends still to pay as a key of their own.
-    expect(tab).toContain('label: `Earned, ${EARNED_HINT.toLowerCase()}`');
-    expect(tab).toContain('label: `Once ${waiting}`');
-    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={EARNED_HINT} />");
+    expect(tab).toContain('label: t("Earned, not on an invoice yet")');
+    expect(tab).toContain('label: t("Once {waiting}", { waiting })');
+    expect(source("../src/features/marketing/MarketingResults.tsx")).toContain("note={t(EARNED_HINT)} />");
   });
 
   it("say a paid invoice a referral credit covered whole is covered, not paid in full with no payments", () => {
@@ -126,7 +126,7 @@ describe("campaigns", () => {
   it("preview the subject in fixed dark colours on the always-white sheet, in both themes", () => {
     const editor = source("../src/features/marketing/EmailEditor.tsx");
     expect(editor).not.toContain("var(--ink)");
-    expect(editor).toContain('<div className="email-subject small" style={{ marginBottom: 6 }}>Subject: <strong>');
+    expect(editor).toContain('<div className="email-subject small" style={{ marginBottom: 6 }}>{t("Subject:")} <strong>');
     const css = source("../src/styles/features.css");
     expect(css).toContain(".email-preview .sheet-inner .email-subject, .email-preview .sheet-inner .email-placeholder { color: #5f6f76; }");
     expect(css).toContain(".email-preview .sheet-inner .email-subject strong { color: #0f2a35; }");
@@ -226,7 +226,7 @@ describe("social posts", () => {
   it("check a post before the public-post confirm, and bring a refusal into view", () => {
     const composer = source("../src/features/marketing/SocialComposer.tsx");
     expect(composer).toContain('api.post<{ ok: true; warnings: string[] }>("/social/posts/check", body("now"))');
-    expect(composer.indexOf("await dryRun.mutateAsync();")).toBeLessThan(composer.indexOf('confirm({ title: "Post this now?"'));
+    expect(composer.indexOf("await dryRun.mutateAsync();")).toBeLessThan(composer.indexOf('confirm({ title: t("Post this now?")'));
     expect(composer).toContain('errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" })');
     expect(source("../../api/src/routes/social.ts")).toContain('social.post("/social/posts/check"');
   });
@@ -265,7 +265,7 @@ describe("social posts", () => {
     expect(INSTAGRAM_CAROUSEL_PADDED).toBe("Instagram shows a carousel's photos square, so they're padded to fit, never cropped.");
     expect(GOOGLE_FIRST_PHOTO).toBe("Google Business Profile shows only the first photo.");
     const composer = source("../src/features/marketing/SocialComposer.tsx");
-    expect(composer).toContain('{networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{GOOGLE_FIRST_PHOTO}</span>}');
+    expect(composer).toContain('{networks.includes("google") && pickedPhotos.length > 1 && <span className="muted small">{t(GOOGLE_FIRST_PHOTO)}</span>}');
     expect(composer).toContain('pickedReviewRef.current.scrollIntoView({ block: "nearest" });');
   });
 

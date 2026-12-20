@@ -4,6 +4,7 @@
  * and phone, with buttons to message them directly (DirectMessages.tsx) and to @mention them.
  */
 import { STAFF } from "@crewtavo/core/roles";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { useQuery } from "@tanstack/react-query";
 import { Face } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -29,7 +30,7 @@ export function groupMembers(members: ChatMember[], online: Set<string>) {
     const on = isOn(m);
     const key = !on ? "offline" : m.show_separately ? `role:${m.role_key}` : "online";
     const order = !on ? 1000 : m.show_separately ? (LEVEL_ORDER.indexOf(m.role_key) >= 0 ? LEVEL_ORDER.indexOf(m.role_key) : 50) : 900;
-    const title = !on ? t("Offline", { context: "member" }) : m.show_separately ? m.role_label : t("Online", { context: "member" });
+    const title = !on ? t("Offline", { context: "member" }) : m.show_separately ? starterWords(m.role_label, t) : t("Online", { context: "member" });
     const group = groups.get(key) ?? { title, order, people: [] };
     group.people.push(m);
     groups.set(key, group);
@@ -59,14 +60,14 @@ export function MembersPanel({ members, onPerson, onClose, onMessage }: {
             {g.people.map((m) => {
               const on = m.online || live.online.has(m.id);
               const row = (
-                <button key={m.id} type="button" className={s.member} data-offline={!on || undefined} onClick={() => onPerson(m.id)} aria-label={on ? `${m.name}, ${m.role_label}` : `${m.name}, ${t("{role} · offline", { role: m.role_label })}`}>
+                <button key={m.id} type="button" className={s.member} data-offline={!on || undefined} onClick={() => onPerson(m.id)} aria-label={on ? `${m.name}, ${starterWords(m.role_label, t)}` : `${m.name}, ${t("{role} · offline", { role: starterWords(m.role_label, t) })}`}>
                   <span className={s.memberAvatar} style={{ background: m.avatar_color || "var(--avatar)" }} aria-hidden="true">
                     <Face name={m.name} photo={m.avatar_url} />
                     {on && <span className={s.presence} />}
                   </span>
                   <span className={s.memberName}>{m.name}</span>
                   {/* A status takes the role's place: the row has room for one, and the group and the card say the role. */}
-                  {statuses.get(m.id) ? <StatusChip status={statuses.get(m.id)} className={s.memberRole} /> : <span className={s.memberRole}>{m.role_label}</span>}
+                  {statuses.get(m.id) ? <StatusChip status={statuses.get(m.id)} className={s.memberRole} /> : <span className={s.memberRole}>{starterWords(m.role_label, t)}</span>}
                 </button>
               );
               if (!onMessage || m.id === userId) return row;
@@ -120,7 +121,7 @@ export function PersonDialog({ person, onClose, onMention, onMessage }: {
           <div className={s.profileHead}>
             <Avatar name={person.name} color={person.avatar_color} photo={person.avatar_url} size={56} className={s.profileAvatar} />
             <div className="stack-sm" style={{ gap: 2 }}>
-              <span className={s.roleLine}><span className={s.roleDot} style={{ background: roleColor(person.color) }} />{person.role_label}</span>
+              <span className={s.roleLine}><span className={s.roleDot} style={{ background: roleColor(person.color) }} />{starterWords(person.role_label, t)}</span>
               <span className="muted small">{person.id === userId ? t("You") : on ? t("Online now") : t("Offline")}</span>
             </div>
           </div>

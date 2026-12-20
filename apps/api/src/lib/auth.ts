@@ -1,4 +1,5 @@
 import { isRole, memberPermissions, STAFF, type Permission, type Role } from "@crewtavo/core";
+import { msg } from "@crewtavo/core/i18n";
 import { AuthClient } from "@supabase/supabase-js";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
@@ -23,7 +24,7 @@ export function bearerToken(header: string | undefined): string | null {
  */
 export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   const token = bearerToken(c.req.header("authorization"));
-  if (!token) throw new HttpError(401, "Sign in to continue.");
+  if (!token) throw new HttpError(401, msg("Sign in to continue."));
   const db = userClient(c.env, token);
   const { data, error } = await db.auth.getClaims(token);
   const sub = data?.claims?.sub;
@@ -67,7 +68,7 @@ export function membershipPermissions(membership: { role: Role; role_id: string 
 export function requireCompany(roles: readonly Role[] = STAFF, permission?: Permission) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const companyId = c.req.header("x-company-id");
-    if (!companyId || !uuid.safeParse(companyId).success) throw new HttpError(400, "Choose a company first.");
+    if (!companyId || !uuid.safeParse(companyId).success) throw new HttpError(400, msg("Choose a company first."));
     const { data, error } = await c.var.db
       .from("memberships")
       .select(`${MEMBERSHIP_ROLE}, subcontractor_id`)
@@ -76,7 +77,7 @@ export function requireCompany(roles: readonly Role[] = STAFF, permission?: Perm
       .eq("active", true)
       .maybeSingle();
     if (error) throw dbError(error);
-    if (!data || !isRole(data.role)) throw new HttpError(403, "You're not a member of this company.");
+    if (!data || !isRole(data.role)) throw new HttpError(403, msg("You're not a member of this company."));
     const permissions = membershipPermissions({ ...data, role: data.role });
     if (!roles.includes(data.role) || (permission && !permissions.includes(permission))) {
       throw new HttpError(403, "You don't have permission to do that. Ask an admin if you need it.");
@@ -106,13 +107,13 @@ export async function emailAuthLink(env: Env, tokenHash: string, type: "invite" 
 }
 
 /** A password that isn't the account's. */
-export const WRONG_PASSWORD = "That password isn't right.";
+export const WRONG_PASSWORD = msg("That password isn't right.");
 /** Someone who only signs in with Google may never have chosen a password. */
 export const NO_PASSWORD =
-  "You sign in with Google, so your account may not have a Crewtavo password yet. Set one under Settings → Profile → Change password, then try again.";
+  msg("You sign in with Google, so your account may not have a Crewtavo password yet. Set one under Settings → Profile → Change password, then try again.");
 
 /** Auth itself counted too many sign-ins for this account (not the tries counted here). */
-export const TOO_MANY_SIGN_INS = "Too many sign-in attempts for this account. Try again in 15 minutes.";
+export const TOO_MANY_SIGN_INS = msg("Too many sign-in attempts for this account. Try again in 15 minutes.");
 
 /**
  * Where Auth itself answers: in an instance, its own service on the private network, not this
@@ -145,7 +146,7 @@ export async function confirmPassword(c: Context<AppEnv>, password: string, limi
   const check = new AuthClient({ url: authService(c.env), headers: { Authorization: `Bearer ${key}`, apikey: key }, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false });
   const { error: wrong } = await check.signInWithPassword({ email: profile.email, password });
   if (wrong?.status === 429) throw new HttpError(429, TOO_MANY_SIGN_INS);
-  if (wrong && (!wrong.status || wrong.status >= 500)) throw new HttpError(503, "Couldn't check your password. Try again in a moment.");
+  if (wrong && (!wrong.status || wrong.status >= 500)) throw new HttpError(503, msg("Couldn't check your password. Try again in a moment."));
   if (wrong) {
     const providers = c.var.appMetadata.providers;
     throw new HttpError(400, Array.isArray(providers) && providers.length && !providers.includes("email") ? NO_PASSWORD : WRONG_PASSWORD);

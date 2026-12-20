@@ -6,6 +6,8 @@
  * visit), is the setup checklist instead.
  */
 import { monthFirst } from "@crewtavo/core/regional";
+import { slotLabel } from "@crewtavo/core/slots";
+import { arrivalWindowMin } from "@crewtavo/core/time";
 import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
@@ -25,10 +27,12 @@ import { companyCountry, dateLocale, formatMoney, formatMoneyCompact, formatTime
 import { installApp, useInstallHint } from "@/lib/install";
 import { useListAnimation } from "@/lib/motion";
 import { can, hasRole, useSession } from "@/lib/session";
+import { visitTitleText } from "@/lib/visitText";
 import { groupByEquipment, managesEquipment, nextUp, useEquipmentDue, usePaperwork } from "../equipment/equipmentData";
 import { seesWebsite } from "../marketing/website";
 import { InstallAppCard } from "../field/InstallAppCard";
-import { askedFor, changeLink, usePendingChanges } from "../schedule/changeRequests";
+import { changeLink, usePendingChanges, type ChangeRequest } from "../schedule/changeRequests";
+import { weatherRiskText } from "../paving/weatherText";
 import { ChangeLine } from "./ChangeLine";
 import { collectedHistory, collectedSince } from "./collected";
 import styles from "./Home.module.css";
@@ -38,13 +42,26 @@ import type { Dashboard } from "./types";
 import { WebsiteSection } from "./WebsiteCard";
 import type { Week } from "./weeks";
 import { WorkflowStrip } from "./WorkflowStrip";
+import { translateLine } from "@crewtavo/core/i18n/patterns";
+import { getLocale, msg, t } from "@/lib/i18n";
 
-function greeting(timeZone: string) {
+function greeting(timeZone: string, name: string) {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone }));
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  if (h < 12) return name ? t("Good morning, {name}", { name }) : t("Good morning, there");
+  if (h < 17) return name ? t("Good afternoon, {name}", { name }) : t("Good afternoon, there");
+  return name ? t("Good evening, {name}", { name }) : t("Good evening, there");
 }
 
 type Attention = Dashboard["attention"][number];
+
+/** A client's request to move or cancel a visit, as one line of Needs attention. */
+function askedTitle(r: ChangeRequest, timeZone: string, settings: unknown): string {
+  const client = r.client?.display_name ?? t("A client");
+  if (r.kind === "cancel") return t("{client} asked to cancel it", { client });
+  if (!r.scheduled_on) return t("{client} asked to move it", { client });
+  const when = slotLabel({ date: r.scheduled_on, starts_at: r.starts_at }, timeZone, arrivalWindowMin(settings), companyCountry(), getLocale());
+  return t("{client} asked to move it to {when}", { client, when });
+}
 
 const ATTENTION_ICON: Record<string, IconName> = { quote: "quote", visit: "cloud", invoice: "invoice", equipment: "truck", autopay_failed: "card", autopay_approval: "card", visit_change: "calendar", request: "requests", roof: "roofing" };
 
@@ -101,20 +118,20 @@ export function HomePage() {
     );
     const items: Dashboard["attention"] = rows.slice(0, 3).map(({ id, n, machine }) => ({
       kind: "equipment",
-      title: `${n.name} ${n.paper ? (n.state === "overdue" ? "expired" : "expiring") : n.state === "overdue" ? "overdue" : "coming due"}`,
+      title: n.paper ? (n.state === "overdue" ? t("{name} expired", { name: n.name }) : t("{name} expiring", { name: n.name })) : n.state === "overdue" ? t("{name} overdue", { name: n.name }) : t("{name} coming due", { name: n.name }),
       detail: `${machine} · ${n.summary}`,
       link: `/equipment/${id}`,
     }));
-    if (rows.length > 3) items.push({ kind: "equipment", title: `${rows.length - 3} more equipment ${rows.length === 4 ? "reminder" : "reminders"}`, detail: null, link: "/equipment?show=due" });
+    if (rows.length > 3) items.push({ kind: "equipment", title: t.plural(rows.length - 3, { one: "{count} more equipment reminder", other: "{count} more equipment reminders" }), detail: null, link: "/equipment?show=due" });
     const asks: Dashboard["attention"] = (changes.data ?? []).slice(0, 5).map((r) => ({
       kind: "visit_change",
-      title: `${r.client?.display_name ?? "A client"} asked ${askedFor(r, tz, session.company.settings)}`,
-      detail: r.visit?.title ?? null,
+      title: askedTitle(r, tz, session.company.settings),
+      detail: r.visit?.title ? visitTitleText(r.visit.title) : null,
       link: changeLink(r),
     }));
     return [...asks, ...(data?.attention ?? []), ...items];
   }, [data?.attention, gear.data, gearPapers.data, changes.data, tz, session.company.settings]);
-  const firstName = session.profile.full_name.split(" ")[0] || "there";
+  const firstName = session.profile.full_name.split(" ")[0] ?? "";
   const today = new Date().toLocaleDateString(dateLocale(), { weekday: "long", month: "long", day: "numeric", timeZone: tz });
 
   // A first visit: setup is still to do and there's nothing else to show yet. While setup's own read
@@ -128,20 +145,20 @@ export function HomePage() {
     <>
       {fresh && setup.state === "ready" ? (
         <PageHeader
-          title={`Welcome, ${firstName}`}
-          documentTitle="Home"
-          lede="A few things make Crewtavo yours. Most take a couple of minutes."
-          actions={<Button icon="x" onClick={setup.hide}>Hide checklist</Button>}
+          title={firstName ? t("Welcome, {name}", { name: firstName }) : t("Welcome, there")}
+          documentTitle={t("Home")}
+          lede={t("A few things make Crewtavo yours. Most take a couple of minutes.")}
+          actions={<Button icon="x" onClick={setup.hide}>{t("Hide checklist")}</Button>}
         />
       ) : (
         <PageHeader
-          title={`${greeting(tz)}, ${firstName}`}
-          documentTitle="Home"
+          title={greeting(tz, firstName)}
+          documentTitle={t("Home")}
           actions={
             isOffice && (
               <>
-                <Link className="btn" to="/requests?new=1"><Icon name="requests" size={16} />New request</Link>
-                <Link className="btn btn-primary" to="/quotes?new=1"><Icon name="plus" size={16} />New quote</Link>
+                <Link className="btn" to="/requests?new=1"><Icon name="requests" size={16} />{t("New request")}</Link>
+                <Link className="btn btn-primary" to="/quotes?new=1"><Icon name="plus" size={16} />{t("New quote")}</Link>
               </>
             )
           }
@@ -154,7 +171,7 @@ export function HomePage() {
       {!isOffice && <InstallAppCard />}
 
       {waiting && <HomeSkeleton office={isOffice} figures={seesMoney ? 4 : 3} />}
-      {error && <ErrorState error={error} onRetry={() => refetch()} title="Couldn't load your dashboard" />}
+      {error && <ErrorState error={error} onRetry={() => refetch()} title={t("Couldn't load your dashboard")} />}
 
       {data && !waiting && (
         <div ref={page} className={styles.contents}>
@@ -208,25 +225,25 @@ function AttentionSection({ items }: { items: Attention[] }) {
   const { shown, folds } = shownAttention(items, all);
   return (
     <Section
-      title="Needs attention"
+      title={t("Needs attention")}
       count={items.length || undefined}
       flush={items.length > 0}
-      action={folds && <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${items.length}`}</button>}
+      action={folds && <button type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? t("Show fewer") : t("Show all {count}", { count: items.length })}</button>}
     >
       {items.length === 0 ? (
-        <EmptyState inline title="All clear" />
+        <EmptyState inline title={t("All clear")} />
       ) : (
         // Things handled elsewhere leave the list as it refreshes.
-        <InboxList label="Needs attention" inset className={styles.attention}>
-          <ul className="il-rows" role="list" aria-label="Needs attention" ref={rows}>
+        <InboxList label={t("Needs attention")} inset className={styles.attention}>
+          <ul className="il-rows" role="list" aria-label={t("Needs attention")} ref={rows}>
             {shown.map((item, i) => {
               const look = attentionLook(item);
               return (
                 <InboxRow
                   key={`${item.link}-${i}`}
                   to={item.link}
-                  title={item.title}
-                  meta={item.detail ? [item.detail] : undefined}
+                  title={translateLine(t.locale, item.title)}
+                  meta={item.detail ? [translateLine(t.locale, item.detail)] : undefined}
                   avatar={<span className="rel-icon" data-tone={look.tone}><Icon name={look.icon} size={16} /></span>}
                   aside={<span className={styles.go} aria-hidden="true"><Icon name="chevronRight" size={16} /></span>}
                 />
@@ -245,18 +262,18 @@ function TodaySection({ today, office }: { today: Dashboard["today"]; office: bo
   const time = (iso: string) => formatTime(iso, company.timezone);
   const done = today.by_status.completed ?? 0;
   const going = today.by_status.in_progress ?? 0;
-  const count = today.total > 0 ? `${done} of ${today.total} done${going ? ` · ${going} ${statusText("visit", "in_progress").toLowerCase()}` : ""}` : undefined;
+  const count = today.total > 0 ? (going ? t("{done} of {total} done · {going} in progress", { done, total: today.total, going }) : t("{done} of {total} done", { done, total: today.total })) : undefined;
   return (
     <Section
-      title={<>Today<span className="hide-mobile">'s appointments</span></>}
+      title={<><span className="hide-mobile">{t("Today's appointments")}</span><span className="mobile-inline">{t("Today")}</span></>}
       count={count}
-      action={<Link to={office ? "/schedule" : "/field"}>{office ? "View schedule" : "My day"}</Link>}
+      action={<Link to={office ? "/schedule" : "/field"}>{office ? t("View schedule") : t("My day")}</Link>}
       className={styles.today}
     >
       {today.visits.length === 0 ? (
-        <EmptyState inline title="Nothing on the schedule today" action={office ? <Link className="btn" to="/schedule?new=1">Schedule a visit</Link> : undefined} />
+        <EmptyState inline title={t("Nothing on the schedule today")} action={office ? <Link className="btn" to="/schedule?new=1">{t("Schedule a visit")}</Link> : undefined} />
       ) : (
-        <RelatedList label="Today's appointments">
+        <RelatedList label={t("Today's appointments")}>
           {today.visits.map((v) => {
             const where = [v.client, v.address, v.crew].filter(Boolean);
             return (
@@ -265,13 +282,13 @@ function TodaySection({ today, office }: { today: Dashboard["today"]; office: bo
                 to={office && v.job_id ? `/jobs/${v.job_id}` : `/field/visits/${v.id}`}
                 lead={
                   <>
-                    <span className="tabular">{v.starts_at ? time(v.starts_at) : "Anytime"}</span>
+                    <span className="tabular">{v.starts_at ? time(v.starts_at) : t("Anytime")}</span>
                     <span className={styles.crew} style={v.crew_color ? { background: v.crew_color } : undefined} aria-hidden="true" />
                   </>
                 }
-                title={v.title}
+                title={visitTitleText(v.title)}
                 sub={[
-                  v.hold_reason && <span className={styles.hold}><Icon name="cloud" size={13} />Weather: {v.hold_reason.split(";")[0]}</span>,
+                  v.hold_reason && <span className={styles.hold}><Icon name="cloud" size={13} />{t("Weather: {reason}", { reason: weatherRiskText(v.hold_reason.split(";")[0]!) })}</span>,
                   ...(where.length ? where : [statusLabel(v.kind)]),
                 ]}
                 end={<StatusPill label={statusText("visit", v.status)} tone={visitTone(v.status)} />}
@@ -289,9 +306,9 @@ function SetupSection({ setup }: { setup: Extract<Setup, { state: "ready" }> }) 
   return (
     // Its check usually lands after the rest of Home, so it fades in rather than popping in.
     <Section
-      title="Set up Crewtavo"
-      count={`${setup.done} of ${setup.steps.length} done`}
-      action={<button type="button" onClick={setup.hide}>Hide</button>}
+      title={t("Set up Crewtavo")}
+      count={t("{done} of {total} done", { done: setup.done, total: setup.steps.length })}
+      action={<button type="button" onClick={setup.hide}>{t("Hide")}</button>}
       className={styles.fadeIn}
       flush
     >
@@ -308,12 +325,12 @@ function FirstVisit({ setup }: { setup: Extract<Setup, { state: "ready" }> }) {
     <DetailColumns
       grouped
       side={
-        <Section title="Bring your work over">
+        <Section title={t("Bring your work over")}>
           <RelatedList>
-            <RelatedRow to="/clients" title="Import clients" sub="From a spreadsheet, or add them one at a time" />
-            {session.role === "owner" && <RelatedRow to="/settings?tab=data" title="Bring your open work from Jobber" sub="Clients, quotes, jobs and invoices" />}
-            {install === "prompt" && <RelatedRow onClick={() => void installApp().catch(() => undefined)} title="Get the app" sub="Crewtavo on this device, opened like any other app" />}
-            <RelatedRow onClick={openHelp} title="Ask about Crewtavo" sub="Claude or ChatGPT, from Help" />
+            <RelatedRow to="/clients" title={t("Import clients")} sub={t("From a spreadsheet, or add them one at a time")} />
+            {session.role === "owner" && <RelatedRow to="/settings?tab=data" title={t("Bring your open work from Jobber")} sub={t("Clients, quotes, jobs and invoices")} />}
+            {install === "prompt" && <RelatedRow onClick={() => void installApp().catch(() => undefined)} title={t("Get the app")} sub={t("Crewtavo on this device, opened like any other app")} />}
+            <RelatedRow onClick={openHelp} title={t("Ask about Crewtavo")} sub={t("Claude or ChatGPT, from Help")} />
           </RelatedList>
         </Section>
       }
@@ -328,16 +345,16 @@ function CollectedSection({ month, history }: { month: Dashboard["month"]; histo
   const session = useSession();
   const seesFinance = hasRole(session, "admin", "office") && can(session, "reports") && can(session, "invoices");
   return (
-    <Section title="Collected this month" action={seesFinance ? <Link to="/finance">Finance</Link> : undefined}>
+    <Section title={t("Collected this month")} action={seesFinance ? <Link to="/finance">{t("Finance")}</Link> : undefined}>
       <div className={styles.panel}>
         <div className={styles.figure}><AnimatedNumber value={month.collected} format={MONEY} className={styles.big} /></div>
         {history && (
-          <ChangeLine now={month.collected} before={history.sameDaysLastMonth} compared="the same days last month" same="Same as last month" vs={sameDaysLastMonth(todayIn(session.company.timezone))} />
+          <ChangeLine now={month.collected} before={history.sameDaysLastMonth} compared={msg("the same days last month")} same={t("Same as last month")} vs={sameDaysLastMonth(todayIn(session.company.timezone))} />
         )}
         {history && history.weeks.length >= MIN_WEEKS && <WeekBars weeks={history.weeks} />}
         <dl className={styles.lines}>
-          <div><dt>Invoiced this month</dt><dd><AnimatedNumber value={month.invoiced} format={MONEY} /></dd></div>
-          <div><dt>Quotes won, {month.won_count}</dt><dd><AnimatedNumber value={month.won} format={MONEY} /></dd></div>
+          <div><dt>{t("Invoiced this month")}</dt><dd><AnimatedNumber value={month.invoiced} format={MONEY} /></dd></div>
+          <div><dt>{t("Quotes won, {count}", { count: month.won_count })}</dt><dd><AnimatedNumber value={month.won} format={MONEY} /></dd></div>
         </dl>
       </div>
     </Section>
@@ -352,7 +369,7 @@ export function sameDaysLastMonth(today: string): string {
   const name = last.toLocaleDateString(dateLocale(), { month: "short", timeZone: "UTC" });
   const end = Math.min(d, days);
   const span = end === 1 ? "1" : `1–${end}`;
-  return monthFirst(companyCountry()) ? `${name} ${span}` : `${span} ${name}`;
+  return monthFirst(companyCountry()) && getLocale() !== "es" ? `${name} ${span}` : `${span} ${name}`;
 }
 
 /** Who owes money, most first, and how much in all. */
@@ -360,14 +377,14 @@ function ReceivablesSection({ receivables }: { receivables: Dashboard["receivabl
   const owing = receivables.clients_owing;
   return (
     <Section
-      title="Receivables"
-      count={owing > 0 ? `${owing} ${owing === 1 ? "client owes" : "clients owe"} you ${formatMoney(receivables.total)}` : undefined}
-      action={<Link to="/invoices">All invoices</Link>}
+      title={t("Receivables")}
+      count={owing > 0 ? t.plural(owing, { one: "{count} client owes you {amount}", other: "{count} clients owe you {amount}" }, { amount: formatMoney(receivables.total) }) : undefined}
+      action={<Link to="/invoices">{t("All invoices")}</Link>}
     >
       {receivables.top.length === 0 ? (
-        <EmptyState inline title="Nobody owes you anything" />
+        <EmptyState inline title={t("Nobody owes you anything")} />
       ) : (
-        <RelatedList label="Clients who owe you" className={styles.owing}>
+        <RelatedList label={t("Clients who owe you")} className={styles.owing}>
           {receivables.top.map((row) => (
             <RelatedRow key={row.client_id} to={`/clients/${row.client_id}`} title={row.client} end={<b>{formatMoney(row.owed)}</b>} />
           ))}
@@ -437,9 +454,9 @@ function useWorkflowTrends(enabled: boolean) {
 /** A bar a week, its date under it; the latest week's amount over its green bar, another week's on hover. */
 function WeekBars({ weeks }: { weeks: Week[] }) {
   const max = Math.max(0, ...weeks.map((w) => w.total));
-  const said = weeks.map((w, i) => `${i === weeks.length - 1 ? "this week so far" : `week of ${w.label}`} ${formatMoney(w.total)}`).join(", ");
+  const said = weeks.map((w, i) => `${i === weeks.length - 1 ? t("this week so far") : t("week of {date}", { date: w.label })} ${formatMoney(w.total)}`).join(", ");
   return (
-    <figure className={styles.bars} role="img" aria-label={`Collected by week: ${said}`}>
+    <figure className={styles.bars} role="img" aria-label={t("Collected by week: {weeks}", { weeks: said })}>
       {weeks.map((w, i) => (
         <div key={w.from} className={styles.week} data-latest={i === weeks.length - 1 || undefined} aria-hidden="true">
           <span className={styles.track}>
@@ -456,7 +473,7 @@ function WeekBars({ weeks }: { weeks: Week[] }) {
 /** The page's shape while the dashboard loads: the figures, then the sections, flat like the page. */
 function HomeSkeleton({ office, figures }: { office: boolean; figures: number }) {
   return (
-    <Loading label="Loading your day" className={styles.skeleton}>
+    <Loading label={t("Loading your day")} className={styles.skeleton}>
       {office && <StatsSkeleton count={figures} />}
       <div className={office ? "detail-cols m-grouped" : `detail-cols detail-cols-one m-grouped ${styles.narrow}`}>
         <div className="detail-main">

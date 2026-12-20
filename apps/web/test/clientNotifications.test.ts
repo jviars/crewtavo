@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { evaluateConditions, type Action, type Condition } from "@crewtavo/core/automations";
 import { describe, expect, it } from "vitest";
-import { channelsOf, CLIENT_NOTIFICATIONS, otherVisitRules, ruleFor } from "../src/features/settings/clientNotifications";
+import { channelsOf, CLIENT_NOTIFICATIONS, noteText, otherVisitRules, ruleFor } from "../src/features/settings/clientNotifications";
 import { settingsGroups } from "../src/features/settings/sections";
 
 const notification = (label: string) => CLIENT_NOTIFICATIONS.find((n) => n.label === label)!;
@@ -48,7 +48,7 @@ describe("what a client hears about a visit", () => {
   });
 
   it("says when a booking, a move and a cancelling go, and what a move is", () => {
-    const note = (label: string) => notification(label).note ?? "";
+    const note = (label: string) => noteText(notification(label));
     for (const label of ["Visit booked", "Visit moved", "Visit cancelled"]) expect(note(label)).toContain("Goes 10 minutes after the change");
     expect(note("Visit booked")).toContain("Not for the visits a recurring job makes");
     expect(note("Visit moved")).toContain("its start time changes by an hour or more");

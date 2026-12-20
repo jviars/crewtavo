@@ -6,12 +6,14 @@
  * lines of the timeline.
  */
 
+import { msg, t } from "./i18n";
+
 const URL_PATTERN = /https?:\/\/[^\s<>"]+/g;
 
 const TRACKED: Array<{ path: RegExp; label: string }> = [
-  { path: /^\/api\/public\/r\//, label: "Review link" },
-  { path: /^\/api\/public\/c\//, label: "Tracked link" },
-  { path: /^\/(u|api\/public\/unsubscribe)\//, label: "Unsubscribe link" },
+  { path: /^\/api\/public\/r\//, label: msg("Review link") },
+  { path: /^\/api\/public\/c\//, label: msg("Tracked link") },
+  { path: /^\/(u|api\/public\/unsubscribe)\//, label: msg("Unsubscribe link") },
 ];
 
 export type MessagePart = { text: string } | { label: string; host: string };
@@ -31,7 +33,7 @@ export function messageParts(body: string | null | undefined): MessagePart[] {
     const tracked = url ? TRACKED.find((t) => t.path.test(url!.pathname)) : undefined;
     if (!url || !tracked) continue;
     if (match.index > last) parts.push({ text: text.slice(last, match.index) });
-    parts.push({ label: tracked.label, host: url.host });
+    parts.push({ label: t(tracked.label), host: url.host });
     last = match.index + match[0].length;
   }
   if (last < text.length || !parts.length) parts.push({ text: text.slice(last) });

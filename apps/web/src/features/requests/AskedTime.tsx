@@ -11,13 +11,14 @@ import { confirm } from "@/components/ui/Confirm";
 import { api } from "@/lib/api";
 import { companyCountry } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { t } from "@/lib/i18n";
 
 export interface AskedRequest { id: string; status: string; asked_starts_at?: string | null; asked_ends_at?: string | null }
 type Booked = { booked: true; visit_id: string; emailed: boolean; texted: boolean } | { booked: false; taken: true };
 
 /** The time asked for that still waits for an answer, as the office reads it; null when there's none. */
 export function askedFor(request: AskedRequest, timeZone: string): string | null {
-  return request.status === "new" && request.asked_starts_at ? bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, companyCountry()) : null;
+  return request.status === "new" && request.asked_starts_at ? bookingSpan(request.asked_starts_at, request.asked_ends_at ?? null, timeZone, companyCountry(), t) : null;
 }
 
 export function BookAskedTime({ request, size, className, onBooked }: { request: AskedRequest; size?: "sm"; className?: string; onBooked?: () => void }) {
@@ -25,14 +26,14 @@ export function BookAskedTime({ request, size, className, onBooked }: { request:
   const queryClient = useQueryClient();
   const when = askedFor(request, session.company.timezone);
   const book = useMutation({
-    meta: { tone: "request", success: (r: Booked | null) => (r?.booked ? (r.emailed || r.texted ? "Booked, and the client was told" : "Booked") : undefined) },
+    meta: { tone: "request", success: (r: Booked | null) => (r?.booked ? (r.emailed || r.texted ? t("Booked, and the client was told") : t("Booked")) : undefined) },
     mutationFn: async () => {
       const first = await api.post<Booked>(`/requests/${request.id}/book-asked-time`, {});
       if (first.booked) return first;
       const anyway = await confirm({
-        title: "That time has been taken since",
-        body: `Something else is on the schedule ${when} now. Book this one then too, or schedule the assessment for another time.`,
-        confirmLabel: "Book it anyway",
+        title: t("That time has been taken since"),
+        body: t("Something else is on the schedule {when} now. Book this one then too, or schedule the assessment for another time.", { when }),
+        confirmLabel: t("Book it anyway"),
       });
       return anyway ? api.post<Booked>(`/requests/${request.id}/book-asked-time`, { force: true }) : null;
     },
@@ -45,8 +46,8 @@ export function BookAskedTime({ request, size, className, onBooked }: { request:
   if (!when) return null;
   const passed = Date.parse(request.asked_starts_at!) <= Date.now();
   return (
-    <Button size={size} className={className} variant="primary" icon="calendar" loading={book.isPending} disabled={passed} title={passed ? "That time has passed" : undefined} onClick={(e) => { e.stopPropagation(); book.mutate(); }}>
-      Book it
+    <Button size={size} className={className} variant="primary" icon="calendar" loading={book.isPending} disabled={passed} title={passed ? t("That time has passed") : undefined} onClick={(e) => { e.stopPropagation(); book.mutate(); }}>
+      {t("Book it")}
     </Button>
   );
 }

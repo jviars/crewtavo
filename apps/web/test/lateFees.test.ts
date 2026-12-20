@@ -52,9 +52,9 @@ describe("late fees on the invoice page", () => {
   it("is on the page: the menu item asks first and calls the database's function, and the tick saves no_late_fee", () => {
     const page = source("../src/features/invoices/InvoicePage.tsx");
     expect(page).toContain(`supabase().rpc("remove_late_fee", { p_invoice: id })`);
-    expect(page).toContain(`label: "Remove late fee",`);
+    expect(page).toContain(`label: t("Remove late fee"),`);
     expect(page).toContain("hidden: !fees.remove || charging,");
-    expect(page).toContain("onChange={(e) => saveField({ no_late_fee: e.target.checked })} /> No late fee on this invoice");
+    expect(page).toContain("onChange={(e) => saveField({ no_late_fee: e.target.checked })} /> {t(\"No late fee on this invoice\")}");
     expect(page).toContain("{fees.note && <span className=\"muted small\">{fees.note}</span>}");
     // The lines come with their kind, so the fee line is found.
     expect(page).toMatch(/lines:invoice_line_items\([^)]*\bkind\)/);

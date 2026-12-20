@@ -5,6 +5,7 @@
  * in supabase/tests/subcontractors_test.sql.)
  */
 import { addDays } from "@crewtavo/core";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
@@ -57,6 +58,11 @@ interface World {
   dayUsed?: boolean;
   /** companies.country (the US unless a test says). */
   country?: string;
+  /** The sub's own sign-in at the business, when they have one, and the language its profile holds. */
+  login?: { user_id: string; active: boolean };
+  profileLocale?: string | null;
+  /** The business's starting language (companies.settings.locale). */
+  businessLocale?: string | null;
 }
 
 const apex = { id: SUB, company_id: CO, name: "Apex Roofing LLC", contact_name: "Al Apex", email: "al@apex.test", phone: "+15405550101", active: true };
@@ -95,6 +101,8 @@ function serve(world: World = {}) {
       case "rpc/rate_limit_spend":
         return !world.dayUsed;
       case "memberships": {
+        // A sub's own sign-in (services/subAccess.ts subLogin), found by the sub it's for.
+        if (url.searchParams.has("subcontractor_id")) return world.login ? [{ ...world.login, role: "subcontractor" }] : [];
         // With its custom role's areas, as requireCompany reads it (lib/auth.ts MEMBERSHIP_ROLE).
         const member = world.member ?? { role: "office", role_id: null };
         return [{ ...member, custom_role: member.role_id ? { permissions: world.custom ?? [] } : null }];
@@ -108,7 +116,9 @@ function serve(world: World = {}) {
         return sub && wanted && (!eq("company_id") || eq("company_id") === sub.company_id) ? [sub] : [];
       }
       case "companies":
-        return [{ ...company, country: world.country ?? "US" }];
+        return [{ ...company, settings: { ...company.settings, ...(world.businessLocale ? { locale: world.businessLocale } : {}) }, country: world.country ?? "US" }];
+      case "profiles":
+        return [{ locale: world.profileLocale ?? null }];
       case "sub_paperwork":
         return world.paperwork ?? [
           { requirement: "w9", state: "missing", expires_on: null, verified: null },
@@ -126,7 +136,10 @@ function serve(world: World = {}) {
   const texts = () => calls.filter((c) => c.url.host === "api.twilio.com").map((c) => Object.fromEntries(new URLSearchParams(c.body as string)));
   return { calls, limits, emails, texts };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  setLanguageChoice(true);
+});
 
 const tokenFor = async (link: { t: "sub" | "client" | "quote"; id: string; c?: string }) =>
   (await clientLink(env, "https://ops.example.com", { c: link.c ?? CO, t: link.t, id: link.id })).split(/\/(?:paperwork|hub)\//)[1]!;
@@ -143,6 +156,7 @@ describe("a sub's paperwork page", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({
+      language: "en",
       company: { name: "Uniform Roofing", logo: `/api/public/logo/${CO}/00000000-0000-4000-8000-0000000000c1.png`, color: null, country: "US" },
       sub: { name: "Apex Roofing LLC" },
       needed: [
@@ -483,5 +497,95 @@ describe("reminding subs before a certificate runs out", () => {
     expect(await remindSubs(env, adminClient(env), [alert({ remind_sub: false })])).toEqual({ subs: 0, email: 0, sms: 0, failed: 0 });
     expect(await remindSubs({ ...env, APP_URL: undefined }, adminClient(env), [alert()])).toEqual({ subs: 0, email: 0, sms: 0, failed: 0 });
     expect(none.calls).toEqual([]);
+  });
+});
+
+// ===== The sub's language ======================================================================
+
+const AL = "00000000-0000-4000-8000-000000000005";
+/** A sub who signs in at the business, with a language of their own on their profile, or none. */
+const signedIn = (profileLocale: string | null, extra: Partial<World> = {}): World => ({ login: { user_id: AL, active: true }, profileLocale, ...extra });
+const asOffice = (path: string, body: unknown, locale?: string) =>
+  app.request(`/api${path}`, { method: body === undefined ? "GET" : "POST", headers: { Authorization: `Bearer ${session}`, "X-Company-Id": CO, "Content-Type": "application/json", ...(locale && { "x-crewtavo-locale": locale }) }, body: body === undefined ? undefined : JSON.stringify(body) }, env);
+
+describe("a sub who uses Spanish", () => {
+  it("is written to in their own language first, then the business's, then English", async () => {
+    const language = async (world: World) => {
+      serve(world);
+      return (await (await asOffice(`/subs/${SUB}/language`, undefined)).json()) as { language: string };
+    };
+    expect(await language(signedIn("es"))).toEqual({ language: "es" });
+    // Their own choice beats the business's, either way.
+    expect(await language(signedIn("en", { businessLocale: "es" }))).toEqual({ language: "en" });
+    expect(await language(signedIn(null, { businessLocale: "es" }))).toEqual({ language: "es" });
+    // No sign-in at all: the business's, else English.
+    expect(await language({ businessLocale: "es" })).toEqual({ language: "es" });
+    expect(await language({})).toEqual({ language: "en" });
+    expect(await language(signedIn(null))).toEqual({ language: "en" });
+    // English for everyone while nobody may choose a language.
+    setLanguageChoice(false);
+    expect(await language(signedIn("es", { businessLocale: "es" }))).toEqual({ language: "en" });
+  });
+
+  it("opens their paperwork page in the language the server decided", async () => {
+    serve(signedIn("es"));
+    expect((await (await page(await tokenFor({ t: "sub", id: SUB }))).json()).language).toBe("es");
+    serve(signedIn(null, { businessLocale: "es" }));
+    expect((await (await page(await tokenFor({ t: "sub", id: SUB }))).json()).language).toBe("es");
+    serve(signedIn(null));
+    expect((await (await page(await tokenFor({ t: "sub", id: SUB }))).json()).language).toBe("en");
+  });
+
+  it("gets the upload link's email and text in Spanish, and the office's own words as typed", async () => {
+    const db = serve(signedIn("es"));
+    const res = await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email", "sms"] });
+    const body = (await res.json()) as { link: string };
+    const [email] = db.emails();
+    expect(email.subject).toBe("Documentos para Uniform Roofing");
+    expect(email.text).toBe(`Hola, Al:\n\nPor favor, envíanos tu W-9 y seguro de responsabilidad civil. Puedes subir los archivos desde tu celular o tu computadora aquí:\n\n${body.link}\n\nEl enlace sirve por 30 días.\n\nGracias,\nUniform Roofing`);
+    expect(email.html).toContain('lang="es-US"');
+    expect(db.texts()[0]!.Body).toBe(`Uniform Roofing: Por favor, envíanos tu W-9 y seguro de responsabilidad civil. Puedes subir los archivos desde tu celular o tu computadora aquí: ${body.link}`);
+    const typed = serve(signedIn("es"));
+    await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"], message: "Need your new COI before Monday." });
+    expect(typed.emails()[0].text).toContain("Hola, Al:\n\nNeed your new COI before Monday.\n\n");
+  });
+
+  it("falls back to the business's language, then English, with the English exactly as before", async () => {
+    const business = serve({ businessLocale: "es" });
+    await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"] });
+    expect(business.emails()[0].subject).toBe("Documentos para Uniform Roofing");
+    const none = serve(signedIn(null));
+    await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"] });
+    expect(none.emails()[0].subject).toBe("Paperwork for Uniform Roofing");
+    expect(none.emails()[0].text).toContain("Hi Al,\n\nPlease send us your W-9 and liability insurance. You can upload them");
+    setLanguageChoice(false);
+    const off = serve(signedIn("es", { businessLocale: "es" }));
+    await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"] });
+    expect(off.emails()[0].subject).toBe("Paperwork for Uniform Roofing");
+  });
+
+  it("tells the office why it couldn't send in the office person's language, not the sub's", async () => {
+    serve({ ...signedIn("es"), sub: { ...apex, email: null } });
+    expect(await (await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"] }, "en")).json()).toMatchObject({ email: { reason: "Add an email address for this sub first." } });
+    serve({ ...signedIn("en"), sub: { ...apex, email: null } });
+    expect(await (await asOffice(`/subs/${SUB}/send-upload-link`, { channels: ["email"] }, "es")).json()).toMatchObject({ email: { reason: "Agrega primero un correo para este subcontratista." } });
+  });
+
+  it("is reminded in Spanish before a certificate runs out, with the date written that way", async () => {
+    const db = serve(signedIn("es"));
+    const reminder = { company_id: CO, subcontractor_id: SUB, document_id: "d1", kind: "liability", expires_on: "2026-11-24", days_left: 30, alert: "d30", remind_sub: true };
+    expect(await remindSubs(env, adminClient(env), [reminder])).toEqual({ subs: 1, email: 1, sms: 1, failed: 0 });
+    const [email] = db.emails();
+    expect(email.subject).toBe("Tu seguro de responsabilidad civil que tiene Uniform Roofing está por vencer");
+    expect(email.text).toMatch(/^Hola, Al:\n\nEl documento \(seguro de responsabilidad civil\) que tenemos de Apex Roofing LLC está por vencer:\n\nSeguro de responsabilidad civil vence el \d{1,2} nov 2026\n\nPor favor, envíanos el documento nuevo aquí:\n\nhttps:\/\/ops\.example\.com\/paperwork\/\S+\n\nGracias,\nUniform Roofing$/);
+    expect(db.texts()[0]!.Body).toMatch(/^Uniform Roofing: Seguro de responsabilidad civil vence el \d{1,2} nov 2026\. Por favor, envíanos el documento nuevo: https:\/\/ops\.example\.com\/paperwork\//);
+    // With nothing chosen anywhere, the same reminder is English as ever.
+    const plain = serve(signedIn(null));
+    await remindSubs(env, adminClient(env), [reminder]);
+    expect(plain.emails()[0].subject).toBe("Your liability insurance on file with Uniform Roofing is running out");
+    // The business's language reaches a sub who never signed in.
+    const business = serve({ businessLocale: "es" });
+    await remindSubs(env, adminClient(env), [reminder]);
+    expect(business.emails()[0].subject).toBe("Tu seguro de responsabilidad civil que tiene Uniform Roofing está por vencer");
   });
 });

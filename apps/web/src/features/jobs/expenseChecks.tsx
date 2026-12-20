@@ -2,9 +2,10 @@
  * What Add expense shows the office about a supplier invoice's lines (expenseMaterials.ts has the
  * rule): under a line whose material the crew already logged, that it's there and isn't logged
  * again; and before saving, how the expense will count in the job's costs. The office's alone
- * (people who see job costs), so these lines are in English for now: see docs/spanish-support-plan.md.
+ * (people who see job costs).
  */
 import { Icon } from "@/components/ui/Icon";
+import { t } from "@/lib/i18n";
 import styles from "./jobMoney.module.css";
 import { alreadyLoggedNote, planWords, type LinePlan, type MaterialsPlan } from "./expenseMaterials";
 
@@ -15,7 +16,7 @@ export function LineAlreadyLogged({ plan, again, onAgain }: { plan: LinePlan | u
   return (
     <div className={styles.logged}>
       <span className={styles.note}>{note}</span>
-      <label className="checkbox"><input type="checkbox" checked={again} onChange={(e) => onAgain(e.target.checked)} /> Log it too</label>
+      <label className="checkbox"><input type="checkbox" checked={again} onChange={(e) => onAgain(e.target.checked)} /> {t("Log it too")}</label>
     </div>
   );
 }

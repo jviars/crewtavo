@@ -20,16 +20,10 @@ import styles from "./flow.module.css";
 import { personName, salesPeople } from "./model";
 import { SalespersonSelect } from "./RangeCard";
 import { RoofReportButton } from "./RoofReport";
+import { t } from "@/lib/i18n";
+import { MEASURE_ON_SITE_REASONS as REASONS, localizedOnSiteReason, onSiteReason, OTHER_MEASURE_ON_SITE_REASON as OTHER } from "./onSiteReason";
 
-const REASONS = ["Trees cover the roof", "The aerial is old or blurry", "Too cut up to trace", "Something else"] as const;
-const OTHER = REASONS[3];
-
-/** "Trees cover the roof. The back half is under the oaks", or just the note for something else. */
-export function onSiteReason(choice: string, note: string): string {
-  const said = note.trim();
-  if (choice === OTHER) return said;
-  return said ? `${choice}. ${said}` : choice;
-}
+export { onSiteReason } from "./onSiteReason";
 
 /** Flag the roof to measure on site (with why, and who goes), or take the flag off with null. */
 function useMeasureOnSite(quoteId: string) {
@@ -53,7 +47,7 @@ export function CantMeasureButton({ quote, disabled }: { quote: EstimateQuote; d
   return (
     <>
       <button type="button" className={styles.linkBtn} disabled={disabled} onClick={() => setOpen(true)}>
-        Can't measure it from the air?
+        {t("Can't measure it from the air?")}
       </button>
       {open && <MeasureOnSiteDialog quote={quote} onClose={() => setOpen(false)} />}
     </>
@@ -70,7 +64,7 @@ export function MeasureOnSiteDialog({ quote, onClose }: { quote: EstimateQuote; 
   const reason = onSiteReason(choice, note);
   const zip = quote.property?.postal_code?.trim();
   return (
-    <Dialog open size="sm" onClose={onClose} title="Measure it on site instead?" description="A salesperson goes out and measures the roof by hand. Whoever goes gets a notification with the address and why.">
+    <Dialog open size="sm" onClose={onClose} title={t("Measure it on site instead?")} description={t("A salesperson goes out and measures the roof by hand. Whoever goes gets a notification with the address and why.")}>
       <form
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
@@ -78,29 +72,29 @@ export function MeasureOnSiteDialog({ quote, onClose }: { quote: EstimateQuote; 
         }}
       >
         <fieldset className={styles.leaning}>
-          <legend>Why can't it be measured from the air?</legend>
+          <legend>{t("Why can't it be measured from the air?")}</legend>
           {REASONS.map((r) => (
             <label key={r} className={styles.lean} data-on={choice === r || undefined}>
               <input type="radio" name={group} value={r} checked={choice === r} onChange={() => setChoice(r)} />
-              <span className={styles.leanText}><strong>{r}</strong></span>
+              <span className={styles.leanText}><strong>{t(r)}</strong></span>
             </label>
           ))}
         </fieldset>
-        <Field label={choice === OTHER ? "What's in the way" : "Anything to add"} optional={choice !== OTHER} requiredMessage="Say what's in the way.">
-          <textarea className={`textarea ${styles.agreedNote}`} value={note} maxLength={400} required={choice === OTHER} placeholder="Like “The back half is under the oaks”" onChange={(e) => setNote(e.target.value)} />
+        <Field label={choice === OTHER ? t("What's in the way") : t("Anything to add")} optional={choice !== OTHER} requiredMessage={t("Say what's in the way.")}>
+          <textarea className={`textarea ${styles.agreedNote}`} value={note} maxLength={400} required={choice === OTHER} placeholder={t("Like “The back half is under the oaks”")} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        <Field label="Who goes out to measure">
+        <Field label={t("Who goes out to measure")}>
           <Select className="select" value={who} disabled={team.isPending} onChange={(e) => setWho(e.target.value)}>
-            <option value="">{zip ? `Whoever covers ${zip}` : "Whoever covers the area"}</option>
+            <option value="">{zip ? t("Whoever covers {zip}", { zip }) : t("Whoever covers the area")}</option>
             {salesPeople(team.data ?? [], quote.salesperson_id).map((p) => (
-              <option key={p.id} value={p.id}>{p.name}{!p.active ? " (no longer on the team)" : ""}</option>
+              <option key={p.id} value={p.id}>{!p.active ? t("{name} (no longer on the team)", { name: p.name }) : p.name}</option>
             ))}
           </Select>
         </Field>
         <FormError error={flag.error} />
         <div className="form-actions">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" icon="user" loading={flag.isPending} disabled={!reason}>Measure on site</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" icon="user" loading={flag.isPending} disabled={!reason}>{t("Measure on site")}</Button>
         </div>
       </form>
     </Dialog>
@@ -125,21 +119,21 @@ export function MeasureOnSiteCard({ quote, measureLink, canSell, primary = true,
       {!band && <div className="callout callout-warning" role="status">
         <Icon name="user" size={16} />
         <div className="grow">
-          <div>{who ? `${who} measures it on site` : "To be measured on site"}</div>
-          {quote.measure_on_site_reason ? `Not from the air: ${quote.measure_on_site_reason.replace(/[.!?]+$/, "")}.` : "It can't be measured from the air."}
+          <div>{who ? t("{who} measures it on site", { who }) : t("To be measured on site")}</div>
+          {quote.measure_on_site_reason ? t("Not from the air: {reason}.", { reason: localizedOnSiteReason(quote.measure_on_site_reason) }) : t("It can't be measured from the air.")}
         </div>
       </div>}
       <p className={styles.note}>
-        {who ? "Once it's measured, draw the roof on the map with the pitch found on site, or type in the measurements, and the estimate prices from it." : "Nobody covers this address. Pick who goes out."}
+        {who ? t("Once it's measured, draw the roof on the map with the pitch found on site, or type in the measurements, and the estimate prices from it.") : t("Nobody covers this address. Pick who goes out.")}
       </p>
-      <SalespersonSelect quoteId={quote.id} value={quote.salesperson_id} disabled={!canSell} label="Who goes out to measure" />
+      <SalespersonSelect quoteId={quote.id} value={quote.salesperson_id} disabled={!canSell} label={t("Who goes out to measure")} />
       <div className={styles.tools}>
         {/* The first step is the one the project is at until the roof is drawn, so its way on is the page's green button. */}
-        {measureLink && !band && <Link className={primary ? "btn btn-primary" : "btn"} to={measureLink}><Icon name="area" size={16} />Draw the roof</Link>}
-        {canSell && !band && <RoofReportButton quote={quote} label="Enter measurements from a report" button />}
+        {measureLink && !band && <Link className={primary ? "btn btn-primary" : "btn"} to={measureLink}><Icon name="area" size={16} />{t("Draw the roof")}</Link>}
+        {canSell && !band && <RoofReportButton quote={quote} label={t("Enter measurements from a report")} button />}
         {canSell && (
           <button type="button" className={styles.linkBtn} disabled={unflag.isPending} onClick={() => unflag.mutate(null)}>
-            Measure it from the air after all
+            {t("Measure it from the air after all")}
           </button>
         )}
       </div>

@@ -4,10 +4,11 @@
  * unsubscribe page. Nothing when the business has set none.
  */
 import { PRIVACY_LINK_LABEL } from "@crewtavo/core/privacyPolicy";
+import { t } from "@/lib/i18n";
 
 export function PrivacyLink({ url, className }: { url: string | null | undefined; className?: string }) {
   if (!url) return null;
-  return <a href={url} target="_blank" rel="noopener noreferrer" className={className}>{PRIVACY_LINK_LABEL}</a>;
+  return <a href={url} target="_blank" rel="noopener noreferrer" className={className}>{t(PRIVACY_LINK_LABEL)}</a>;
 }
 
 /** A footer line of its own, for the pages that end with their card. */

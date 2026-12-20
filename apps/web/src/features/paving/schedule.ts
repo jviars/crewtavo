@@ -7,6 +7,7 @@
 import { weatherRisks, type DayOutlook, type WeatherRule } from "@crewtavo/core/weather";
 import { daysOff } from "@crewtavo/core/slots";
 import { addDaysIso } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 /** The next `count` days after `today` that are working days (0 Sunday … 6 Saturday). */
 export function nextWorkdays(today: string, days: readonly number[], count: number): string[] {
@@ -67,12 +68,13 @@ export interface DayPlan {
 
 /** A risk from core weatherRisks in two or three words. */
 export function riskWord(risk: string): string {
-  if (/below/.test(risk)) return "Too cold";
-  if (/above/.test(risk)) return "Too hot";
-  if (/dry time/.test(risk)) return "Rain in the dry time";
-  if (/rain/.test(risk)) return "Rain likely";
-  if (/wind/.test(risk)) return "Too windy";
-  return "Weather";
+  // weatherRisks is canonical English here; the short office words are what translate.
+  if (/below/.test(risk)) return t("Too cold");
+  if (/above/.test(risk)) return t("Too hot");
+  if (/dry time/.test(risk)) return t("Rain in the dry time");
+  if (/rain/.test(risk)) return t("Rain likely");
+  if (/wind/.test(risk)) return t("Too windy");
+  return t("Weather");
 }
 
 /** Each day's plan, from the crew's bookings (`crew` is its name) and the forecast (null: none for the lot). */
@@ -84,15 +86,18 @@ export function planDays(dates: readonly string[], bookings: ReadonlyMap<string,
     const booked = bookings.get(date) ?? [];
     const risks = day && rules.length ? weatherRisks([...rules], date, [...(outlook ?? [])]) : [];
     const weatherOk = !risks.length;
-    const fine = [checks.warm && "warm", checks.dry && "dry"].filter(Boolean).join(" and ");
     // A day card is narrow: its note stays a few short words, and what's booked goes in its title.
     const note = booked.length
-      ? "Booked"
+      ? t("Booked")
       : !weatherOk
         ? riskWord(risks[0]!)
-        : day && fine
-          ? `${fine[0]!.toUpperCase()}${fine.slice(1)}, crew free`
-          : "Crew free";
+        : day && checks.warm && checks.dry
+          ? t("Warm and dry, crew free")
+          : day && checks.warm
+            ? t("Warm, crew free")
+            : day && checks.dry
+              ? t("Dry, crew free")
+              : t("Crew free");
     return {
       date,
       bookings: booked,

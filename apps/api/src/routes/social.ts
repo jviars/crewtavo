@@ -50,6 +50,7 @@ import {
   suggestCaption,
   type PostBody,
 } from "../services/social";
+import { msg } from "@crewtavo/core/i18n";
 
 export const social = new Hono<AppEnv>();
 
@@ -157,7 +158,7 @@ social.get("/social/image/:attachmentId", requireUser, requireCompany(OFFICE, "m
   const admin = adminClient(c.env);
   const [fact] = await photoFacts(admin, c.var.companyId, [id]);
   if (!fact || !fact.shareable) throw new HttpError(404, "That photo isn't OK to share.");
-  if (fact.problem) throw new HttpError(400, CANT_SHARE[fact.problem as CantShare] ?? "That photo can't be posted.");
+  if (fact.problem) throw new HttpError(400, CANT_SHARE[fact.problem as CantShare] ?? msg("That photo can't be posted."));
   const bytes = await storedFile(admin, fact.path, 40_000_000);
   if (!bytes) throw new HttpError(404, "That photo couldn't be read.");
   try {
@@ -247,8 +248,8 @@ social.post("/social/posts", requireUser, requireCompany(OFFICE, "marketing"), a
   return c.json({ post: data, warnings }, 201);
 });
 
-const STARTED = "This post has started posting, so it can't be changed.";
-const KEEPS_REVIEW = "An automatic post keeps its review. Cancel it and make a new post to share another one.";
+const STARTED = msg("This post has started posting, so it can't be changed.");
+const KEEPS_REVIEW = msg("An automatic post keeps its review. Cancel it and make a new post to share another one.");
 
 /** Changes a draft or scheduled post: its caption, networks, photos, time, or draft and scheduled. */
 social.patch("/social/posts/:id", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {

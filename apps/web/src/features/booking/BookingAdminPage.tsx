@@ -31,8 +31,9 @@ import { areaWords } from "../settings/salesAreas";
 import { EmbedDialog } from "./EmbedDialog";
 import ui from "./BookingAdmin.module.css";
 import { Select } from "@/components/ui/Select";
+import { msg, T, t } from "@/lib/i18n";
 
-const KIND: Record<string, string> = { request: "Request form", assessment: "Book an estimate", booking: "Book a service" };
+const KIND: Record<string, string> = { request: msg("Request form"), assessment: msg("Book an estimate"), booking: msg("Book a service") };
 /** What each kind of form looks like in the list: a request, or a time on the calendar. */
 const KIND_ICON: Record<string, IconName> = { request: "requests", assessment: "calendarCheck", booking: "calendar" };
 type QType = "text" | "long_text" | "number" | "yes_no" | "choice" | "multi_choice" | "files" | "photos";
@@ -54,15 +55,15 @@ const currencySymbol = () => formatMoneyCents(0).replace(/[\d.,\s]/g, "") || "$"
 export function offeredWords(b: { unit: string | null; unit_price: number | string; book_every_weeks: number | null }): string {
   const one = measuredUnit(b.unit);
   return [
-    `${formatMoneyCents(Number(b.unit_price))}${b.unit && !["ea", "each"].includes(b.unit) ? ` / ${b.unit}` : ""}`,
+    b.unit && !["ea", "each"].includes(b.unit) ? t("{price} / {unit}", { price: formatMoneyCents(Number(b.unit_price)), unit: b.unit }) : formatMoneyCents(Number(b.unit_price)),
     b.book_every_weeks ? repeatWords(b.book_every_weeks)!.toLowerCase() : null,
-    one ? `booked as 1 ${one}` : null,
+    one ? t("booked as 1 {unit}", { unit: one }) : null,
   ].filter(Boolean).join(", ");
 }
 /** How long a visit booked online can be, as the form offers them. */
-const LENGTHS: Array<[number, string]> = [[30, "30 minutes"], [45, "45 minutes"], [60, "1 hour"], [90, "1 hour 30 minutes"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"]];
+const LENGTHS: Array<[number, string]> = [[30, msg("30 minutes")], [45, msg("45 minutes")], [60, msg("1 hour")], [90, msg("1 hour 30 minutes")], [120, msg("2 hours")], [180, msg("3 hours")], [240, msg("4 hours")]];
 // Files and Photos: what people send go in Plans and files on the request (and on to its quote and job).
-const QTYPES: Array<[QType, string]> = [["text", "Short answer"], ["long_text", "Paragraph"], ["number", "Number"], ["yes_no", "Yes / no"], ["choice", "Pick one"], ["multi_choice", "Pick any"], ["files", "Files (plans, PDFs)"], ["photos", "Photos"]];
+const QTYPES: Array<[QType, string]> = [["text", msg("Short answer")], ["long_text", msg("Paragraph")], ["number", msg("Number")], ["yes_no", msg("Yes / no")], ["choice", msg("Pick one")], ["multi_choice", msg("Pick any")], ["files", msg("Files (plans, PDFs)")], ["photos", msg("Photos")]];
 
 export function BookingAdminPage() {
   const session = useSession();
@@ -89,7 +90,7 @@ export function BookingAdminPage() {
     },
   });
   const toggle = useMutation({
-    meta: { success: (_: unknown, v: { active: boolean }) => (v.active ? "Form is live" : "Form turned off") },
+    meta: { success: (_: unknown, v: { active: boolean }) => (v.active ? t("Form is live") : t("Form turned off")) },
     mutationFn: async ({ id, active }: { id: string; active: boolean }) => unwrap(await supabase().from("intake_forms").update({ active }).eq("id", id)),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["intake-forms", company.id] }),
   });
@@ -102,7 +103,7 @@ export function BookingAdminPage() {
   const deleteForm = (form: FormRow) => {
     const key = ["intake-forms", company.id];
     undoable({
-      title: "Form deleted",
+      title: t("Form deleted"),
       hide: () => {
         void queryClient.cancelQueries({ queryKey: key, exact: true });
         queryClient.setQueryData<FormRow[]>(key, (old) => old?.filter((f) => f.id !== form.id));
@@ -118,35 +119,34 @@ export function BookingAdminPage() {
 
   /** A form's links: copy, open, or the code for a website. Grouped under Share in its More menu. */
   const share = (f: FormRow): MenuEntry[] => [
-    { label: "Copy link", icon: "copy", kbd: "C", onSelect: () => copyText(link(f.slug), "Link copied") },
-    { label: "Open the form", icon: "external", kbd: "O", onSelect: () => window.open(link(f.slug), "_blank", "noopener,noreferrer") },
-    { label: "Put it on your website", icon: "code", kbd: "W", onSelect: () => setEmbedding(f) },
+    { label: t("Copy link"), icon: "copy", kbd: "C", onSelect: () => copyText(link(f.slug), t("Link copied")) },
+    { label: t("Open the form"), icon: "external", kbd: "O", onSelect: () => window.open(link(f.slug), "_blank", "noopener,noreferrer") },
+    { label: t("Put it on your website"), icon: "code", kbd: "W", onSelect: () => setEmbedding(f) },
   ];
   const more = (f: FormRow): MenuEntry[] =>
     canEdit
       ? [
-          { label: "Edit form", icon: "edit", kbd: "E", onSelect: () => openForm(f.id) },
-          { label: "Share", icon: "share", items: share(f) },
-          { label: f.active ? "Turn off" : "Turn on", icon: f.active ? "pause" : "play", onSelect: () => toggle.mutate({ id: f.id, active: !f.active }) },
+          { label: t("Edit form"), icon: "edit", kbd: "E", onSelect: () => openForm(f.id) },
+          { label: t("Share"), icon: "share", items: share(f) },
+          { label: f.active ? t("Turn off") : t("Turn on"), icon: f.active ? "pause" : "play", onSelect: () => toggle.mutate({ id: f.id, active: !f.active }) },
           { separator: true },
-          { label: "Delete form", icon: "trash", danger: true, onSelect: () => deleteForm(f) },
+          { label: t("Delete form"), icon: "trash", danger: true, onSelect: () => deleteForm(f) },
         ]
       : share(f);
 
   return (
     <>
-      <BackLink to="/settings">Settings</BackLink>
+      <BackLink to="/settings">{t("Settings")}</BackLink>
       <PageHeader
-        title="Online booking"
-        lede="Forms clients use to ask for work or book a time. Share a form's link, or put the form on your website."
-        actions={canEdit && <Button variant="primary" icon="plus" onClick={() => openForm("new")}>New form</Button>}
+        title={t("Online booking")}
+        lede={t("Forms clients use to ask for work or book a time. Share a form's link, or put the form on your website.")}
+        actions={canEdit && <Button variant="primary" icon="plus" onClick={() => openForm("new")}>{t("New form")}</Button>}
       />
       {/* For the people who can add it (Settings → Company is the owners' and admins'), while there's none. */}
       {hasRole(session, "admin") && !privacyUrl(company.settings) && (
         <div className="callout callout-info">
           <Icon name="info" size={16} />
-          <div className="grow" style={{ fontWeight: 400 }}>
-            Forms that collect personal details should link your privacy policy. <Link to="/settings?tab=company">Add the link in Settings → Company</Link> and it shows under every form.
+          <div className="grow" style={{ fontWeight: 400 }}><T text="Forms that collect personal details should link your privacy policy. <link>Add the link in Settings → Company</link> and it shows under every form." link={(x) => <Link to="/settings?tab=company">{x}</Link>} />
           </div>
         </div>
       )}
@@ -155,14 +155,14 @@ export function BookingAdminPage() {
       ) : forms.error ? (
         <ErrorState error={forms.error} onRetry={() => forms.refetch()} />
       ) : !rows.length ? (
-        <EmptyState icon="globe" title="No booking forms yet" action={canEdit && <Button icon="plus" onClick={() => openForm("new")}>Create a form</Button>}>
-          A form gets its own link to share, and code to put it on your website. What people send comes in under Requests.
+        <EmptyState icon="globe" title={t("No booking forms yet")} action={canEdit && <Button icon="plus" onClick={() => openForm("new")}>{t("Create a form")}</Button>}>
+          {t("A form gets its own link to share, and code to put it on your website. What people send comes in under Requests.")}
         </EmptyState>
       ) : (
         <InboxList
-          label="Booking forms"
+          label={t("Booking forms")}
           className={ui.list}
-          foot={<ListFoot end={counts.data ? <><b>{total}</b> {total === 1 ? "request" : "requests"} in the last 30 days</> : undefined}>{rows.length === 1 ? "1 form" : `${rows.length} forms`}</ListFoot>}
+          foot={<ListFoot end={counts.data ? <><b>{total}</b> {t.plural(total, { one: "request in the last 30 days", other: "requests in the last 30 days" })}</> : undefined}>{t.plural(rows.length, { one: "{count} form", other: "{count} forms" }, { count: rows.length })}</ListFoot>}
         >
           <InboxGroup>
             {rows.map((f) => {
@@ -178,21 +178,21 @@ export function BookingAdminPage() {
                   square
                   subject={<span className={ui.link}>{link(f.slug).replace(/^https?:\/\//, "")}</span>}
                   meta={[
-                    <StatusPill key="status" label={f.active ? "Live" : "Off"} tone={f.active ? "good" : "muted"} />,
-                    KIND[f.kind] ?? f.kind,
-                    asked === 1 ? "1 question" : `${asked} questions`,
+                    <StatusPill key="status" label={f.active ? t("Live") : t("Off")} tone={f.active ? "good" : "muted"} />,
+                    KIND[f.kind] ? t(KIND[f.kind]!) : f.kind,
+                    t.plural(asked, { one: "{count} question", other: "{count} questions" }, { count: asked }),
                     // Where it takes requests from and how times are set: a line of its own on a phone.
                     <span key="where" className="meta-break">
-                      {f.service_area_zips.length ? `${f.service_area_zips.length} service area${f.service_area_zips.length === 1 ? "" : "s"}` : "Any area"}
-                      {f.pick_time && f.kind !== "request" && <><span className="meta-dot" aria-hidden="true"> · </span>{f.requires_approval ? "Clients ask for a time" : "Clients book a time"}</>}
-                      {f.pick_time && f.kind !== "request" && f.offers_services && <><span className="meta-dot" aria-hidden="true"> · </span>{f.deposit_kind === "none" ? "Priced services" : "Priced services, deposit"}</>}
+                      {f.service_area_zips.length ? t.plural(f.service_area_zips.length, { one: "{count} service area", other: "{count} service areas" }, { count: f.service_area_zips.length }) : t("Any area")}
+                      {f.pick_time && f.kind !== "request" && <><span className="meta-dot" aria-hidden="true"> · </span>{f.requires_approval ? t("Clients ask for a time") : t("Clients book a time")}</>}
+                      {f.pick_time && f.kind !== "request" && f.offers_services && <><span className="meta-dot" aria-hidden="true"> · </span>{f.deposit_kind === "none" ? t("Priced services") : t("Priced services, deposit")}</>}
                     </span>,
                   ]}
-                  aside={count !== undefined && <><span className="il-money">{count}</span><span className="il-sub">{count === 1 ? "request" : "requests"}<span className="hide-mobile"> · 30 days</span></span></>}
+                  aside={count !== undefined && <><span className="il-money">{count}</span><span className="il-sub">{t.plural(count, { one: "request", other: "requests" })}<span className="hide-mobile"> · {t.plural(30, { one: "{count} day", other: "{count} days" })}</span></span></>}
                   actions={
                     <>
-                      <Button size="sm" icon="copy" onClick={() => copyText(link(f.slug), "Link copied")}>Copy link</Button>
-                      <Menu label={`More actions for ${f.name}`} title={f.name} triggerClassName="btn btn-sm btn-icon" items={more(f)} />
+                      <Button size="sm" icon="copy" onClick={() => copyText(link(f.slug), t("Link copied"))}>{t("Copy link")}</Button>
+                      <Menu label={t("More actions for {name}", { name: f.name })} title={f.name} triggerClassName="btn btn-sm btn-icon" items={more(f)} />
                     </>
                   }
                 />
@@ -223,7 +223,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
   const { company } = useSession();
   const words = areaWords(businessCountry(company));
   const queryClient = useQueryClient();
-  const [name, setName] = useState(form?.name ?? "Request a quote");
+  const [name, setName] = useState(form?.name ?? "Request a quote"); // i18n-ignore: starter words for the business's clients, as a rule's starter message is;
   const [slug, setSlug] = useState(form?.slug ?? "");
   const [kind, setKind] = useState(form?.kind ?? "request");
   const [zips, setZips] = useState((form?.service_area_zips ?? []).join(", "));
@@ -259,7 +259,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
     enabled: books,
     queryFn: async () => unwrap(await supabase().from("crews").select("id, name").eq("company_id", company.id).eq("active", true).order("name").limit(200)),
   });
-  const [questions, setQuestions] = useState<Question[]>(form?.questions.filter((q) => q.type !== "address") ?? [{ key: "details", label: "What do you need done?", type: "long_text", required: true }]);
+  const [questions, setQuestions] = useState<Question[]>(form?.questions.filter((q) => q.type !== "address") ?? [{ key: "details", label: "What do you need done?", type: "long_text", required: true }]); // i18n-ignore: starter words for the business's clients
   const finalSlug = slug.trim() ? slugify(slug) : slugify(name);
   const clash = taken.filter((s) => s !== form?.slug).includes(finalSlug);
   // Not split on spaces, which postal codes like "SW1A 1AA" have.
@@ -273,7 +273,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
   };
 
   const save = useMutation({
-    meta: { inline: true, success: form ? "Form saved" : "Form created" },
+    meta: { inline: true, success: form ? t("Form saved") : t("Form created") },
     mutationFn: async () => {
       // Checked and tidied the way an AI assistant's are too (packages/core/src/forms.ts).
       const clean = normalizeIntakeForm({ name, slug, zips: zipList, questions }, taken.filter((s) => s !== form?.slug));
@@ -294,58 +294,58 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
   });
 
   return (
-    <Dialog open onClose={onClose} title={form ? "Edit booking form" : "New booking form"} size="lg">
+    <Dialog open onClose={onClose} title={form ? t("Edit booking form") : t("New booking form")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <div className="form-grid">
-          <Field label="Form name"><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></Field>
-          <Field label="Type">
+          <Field label={t("Form name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required /></Field>
+          <Field label={t("Type")}>
             <Select className="select" value={kind} onChange={(e) => setKind(e.target.value)}>
-              {Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              {Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
             </Select>
           </Field>
         </div>
-        <Field label="Link" error={clash ? "Another form uses this link" : null} hint={`${window.location.origin}/book/${company.slug}/${finalSlug}`}>
+        <Field label={t("Link")} error={clash ? t("Another form uses this link") : null} hint={`${window.location.origin}/book/${company.slug}/${finalSlug}`} /* i18n-ignore: a web address, not words */>
           <input className="input" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugify(name)} maxLength={50} />
         </Field>
-        <Field label={words.serviceLabel} optional error={badZips.length ? `Not a ${words.code}: ${badZips.slice(0, 3).join(", ")}` : null} hint={`Separate them with commas. A code covers every one that starts with it, ${words.serviceExample}. Leave empty to accept any area.`}>
-          <textarea className="textarea" style={{ minHeight: 60 }} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={words.servicePlaceholder} />
+        <Field label={t(words.serviceLabel)} optional error={badZips.length ? t("Not a {code}: {codes}", { code: t(words.code), codes: badZips.slice(0, 3).join(", ") }) : null} hint={t("Separate them with commas. A code covers every one that starts with it, {example}. Leave empty to accept any area.", { example: t(words.serviceExample) })}>
+          <textarea className="textarea" style={{ minHeight: 60 }} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={t(words.servicePlaceholder)} />
         </Field>
         {form && (
           <label className={ui.switchRow}>
             <input type="checkbox" className="switch" checked={active} onChange={(e) => setActive(e.target.checked)} />
             <span className="grow">
-              <strong>Live</strong>
-              <span>{active ? "Its link and the form on your website take requests." : "Off, its link and the form on your website say it isn't available."}</span>
+              <strong>{t("Live")}</strong>
+              <span>{active ? t("Its link and the form on your website take requests.") : t("Off, its link and the form on your website say it isn't available.")}</span>
             </span>
           </label>
         )}
         {books && (
-          <Section level={3} title="Booking a time">
+          <Section level={3} title={t("Booking a time")}>
             <div className={ui.stack}>
               <label className={ui.switchRow}>
                 <input type="checkbox" className="switch" checked={pickTime} onChange={(e) => setPickTime(e.target.checked)} />
                 <span className="grow">
-                  <strong>Let clients pick a time</strong>
-                  <span>After the questions they choose a day and a time your schedule has open. Off, the form sends a request and you set the time.</span>
+                  <strong>{t("Let clients pick a time")}</strong>
+                  <span>{t("After the questions they choose a day and a time your schedule has open. Off, the form sends a request and you set the time.")}</span>
                 </span>
               </label>
               {pickTime && (
                 <>
                   <div className={ui.grid2}>
-                    <Field label="Visit length" hint="How much time each booking takes on the schedule.">
+                    <Field label={t("Visit length")} hint={t("How much time each booking takes on the schedule.")}>
                       <Select className="select" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-                        {(LENGTHS.some(([m]) => m === minutes) ? LENGTHS : [...LENGTHS, [minutes, `${minutes} minutes`] as [number, string]]).map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+                        {(LENGTHS.some(([m]) => m === minutes) ? LENGTHS : [...LENGTHS, [minutes, ""] as [number, string]]).map(([m, l]) => <option key={m} value={m}>{l ? t(l) : t.plural(m, { one: "{count} minute", other: "{count} minutes" })}</option>)}
                       </Select>
                     </Field>
-                    <Field label="Earliest booking, in days" hint="How many days ahead the first time offered is. 0 lets people book today.">
+                    <Field label={t("Earliest booking, in days")} hint={t("How many days ahead the first time offered is. 0 lets people book today.")}>
                       <input className="input" inputMode="numeric" value={leadDays} onChange={(e) => setLeadDays(e.target.value.replace(/\D/g, "").slice(0, 2))} />
                     </Field>
-                    <Field label="Most a day" optional hint="The most bookings this form takes for one day. Empty is no limit.">
+                    <Field label={t("Most a day")} optional hint={t("The most bookings this form takes for one day. Empty is no limit.")}>
                       <input className="input" inputMode="numeric" value={mostADay} onChange={(e) => setMostADay(e.target.value.replace(/\D/g, "").slice(0, 2))} />
                     </Field>
-                    <Field label="Who it books" hint={crewId ? "Times are offered when this crew is free." : "A time is offered only when nothing else on the schedule has it, so nobody is double-booked."}>
+                    <Field label={t("Who it books")} hint={crewId ? t("Times are offered when this crew is free.") : t("A time is offered only when nothing else on the schedule has it, so nobody is double-booked.")}>
                       <Select className="select" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
-                        <option value="">No crew: the whole schedule</option>
+                        <option value="">{t("No crew: the whole schedule")}</option>
                         {(crews.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </Select>
                     </Field>
@@ -353,8 +353,8 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
                   <label className={ui.switchRow}>
                     <input type="checkbox" className="switch" checked={needsOk} onChange={(e) => setNeedsOk(e.target.checked)} />
                     <span className="grow">
-                      <strong>Needs our OK before it's booked</strong>
-                      <span>{needsOk ? "The time is held and shows on the request, where you book it with one press. The client is told it isn't confirmed yet." : "The visit goes straight onto the schedule, and the client is told it's booked."}</span>
+                      <strong>{t("Needs our OK before it's booked")}</strong>
+                      <span>{needsOk ? t("The time is held and shows on the request, where you book it with one press. The client is told it isn't confirmed yet.") : t("The visit goes straight onto the schedule, and the client is told it's booked.")}</span>
                     </span>
                   </label>
                   <NextOpenings formId={form?.id} minutes={minutes} leadDays={lead} mostADay={most} crewId={crewId || null} />
@@ -364,26 +364,28 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
           </Section>
         )}
         {kind === "booking" && pickTime && (
-          <Section level={3} title="Priced services">
+          <Section level={3} title={t("Priced services")}>
             <div className={ui.stack}>
               <label className={ui.switchRow}>
                 <input type="checkbox" className="switch" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
                 <span className="grow">
-                  <strong>Clients pick services and see the price</strong>
-                  <span>They choose from your price list's Book online items, see what it comes to with tax, and book the time at that price. It makes the job and its first visit{needsOk ? " once you OK it" : ""}.</span>
+                  <strong>{t("Clients pick services and see the price")}</strong>
+                  <span>{needsOk
+                      ? t("They choose from your price list's Book online items, see what it comes to with tax, and book the time at that price. It makes the job and its first visit once you OK it.")
+                      : t("They choose from your price list's Book online items, see what it comes to with tax, and book the time at that price. It makes the job and its first visit.")}</span>
                 </span>
               </label>
               {offers && (
                 <>
                   <fieldset className={ui.picks}>
-                    <legend className="field-label">Services offered</legend>
+                    <legend className="field-label">{t("Services offered")}</legend>
                     {bookable.isPending ? (
-                      <span className="muted small">Reading your price list…</span>
+                      <span className="muted small">{t("Reading your price list…")}</span>
                     ) : !bookable.data?.length ? (
-                      <p className={ui.note}>Nothing in your price list is marked Book online yet. In <Link to="/settings?tab=prices">Settings → Price list</Link>, open an item's menu and turn on Book online.</p>
+                      <p className={ui.note}><T text="Nothing in your price list is marked Book online yet. In <link>Settings → Price list</link>, open an item's menu and turn on Book online." link={(x) => <Link to="/settings?tab=prices">{x}</Link>} /></p>
                     ) : (
                       <>
-                        <span className={ui.note}>{serviceIds.length ? "Only the ones ticked." : "None ticked offers every one."} Prices come from your price list.</span>
+                        <span className={ui.note}>{serviceIds.length ? t("Only the ones ticked.") : t("None ticked offers every one.")} {t("Prices come from your price list.")}</span>
                         {bookable.data.map((b) => (
                           <label key={b.id} className="checkbox">
                             <input type="checkbox" checked={serviceIds.includes(b.id)} onChange={(e) => setServiceIds(e.target.checked ? [...serviceIds, b.id] : serviceIds.filter((id) => id !== b.id))} />
@@ -395,15 +397,15 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
                     )}
                   </fieldset>
                   <div className={ui.grid2}>
-                    <Field label="Deposit to book" hint={canDeposit ? "Paid by card on Stripe's page before the time is booked. It's taken off the first visit's invoice." : undefined}>
+                    <Field label={t("Deposit to book")} hint={canDeposit ? t("Paid by card on Stripe's page before the time is booked. It's taken off the first visit's invoice.") : undefined}>
                       <Select className="select" value={canDeposit ? depositKind : "none"} disabled={!canDeposit} onChange={(e) => setDepositKind(e.target.value as DepositKind)}>
-                        <option value="none">No deposit</option>
-                        <option value="fixed">A set amount</option>
-                        <option value="percent">A percent of the first visit</option>
+                        <option value="none">{t("No deposit")}</option>
+                        <option value="fixed">{t("A set amount")}</option>
+                        <option value="percent">{t("A percent of the first visit")}</option>
                       </Select>
                     </Field>
                     {canDeposit && depositKind !== "none" && (
-                      <Field label={depositKind === "percent" ? "Percent" : "Amount"} error={badDeposit && depositValue !== "" ? (depositKind === "percent" ? "Between 1 and 100." : "More than 0.") : null}>
+                      <Field label={depositKind === "percent" ? t("Percent") : t("Amount")} error={badDeposit && depositValue !== "" ? (depositKind === "percent" ? t("Between 1 and 100.") : t("More than 0.")) : null}>
                         <div className={ui.affix}>
                           {depositKind === "fixed" && <span aria-hidden="true">{currencySymbol()}</span>}
                           <input className="input" inputMode="decimal" value={depositValue} onChange={(e) => setDepositValue(e.target.value.replace(/[^0-9.]/g, "").slice(0, 9))} aria-invalid={(badDeposit && depositValue !== "") || undefined} />
@@ -413,7 +415,7 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
                     )}
                   </div>
                   {!canDeposit && !stripe.isPending && (
-                    <p className={ui.note}>To take a deposit, connect Stripe in <Link to="/settings?tab=payments">Settings → Payments</Link>. Until then, times are booked with nothing to pay.</p>
+                    <p className={ui.note}><T text="To take a deposit, connect Stripe in <link>Settings → Payments</link>. Until then, times are booked with nothing to pay." link={(x) => <Link to="/settings?tab=payments">{x}</Link>} /></p>
                   )}
                 </>
               )}
@@ -422,36 +424,36 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
         )}
         <Section
           level={3}
-          title="Questions"
+          title={t("Questions")}
           count={questions.length}
-          action={<button type="button" disabled={questions.length >= 30} onClick={() => setQuestions([...questions, { key: "", label: "", type: "text", required: false }])}><Icon name="plus" size={14} />Add question</button>}
+          action={<button type="button" disabled={questions.length >= 30} onClick={() => setQuestions([...questions, { key: "", label: "", type: "text", required: false }])}><Icon name="plus" size={14} />{t("Add question")}</button>}
         >
-          <p className={ui.note}>Name, email, phone and address are always asked. Files people send (plans, photos) show on the request under Plans and files.</p>
+          <p className={ui.note}>{t("Name, email, phone and address are always asked. Files people send (plans, photos) show on the request under Plans and files.")}</p>
           {questions.length > 0 && (
             <ol className={ui.questions}>
               {questions.map((q, i) => (
                 <li key={i} className={ui.question}>
                   <span className={ui.num} aria-hidden="true">{i + 1}</span>
-                  <input className="input" value={q.label} onChange={(e) => setQ(i, { label: e.target.value })} placeholder="Question" maxLength={200} aria-label={`Question ${i + 1}`} />
-                  <Select className={`select ${ui.qType}`} value={q.type} onChange={(e) => setQ(i, { type: e.target.value as QType, options: ["choice", "multi_choice"].includes(e.target.value) ? q.options ?? ["Option 1"] : undefined })} aria-label={`Answer type for question ${i + 1}`}>
-                    {QTYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  <input className="input" value={q.label} onChange={(e) => setQ(i, { label: e.target.value })} placeholder={t("Question")} maxLength={200} aria-label={t("Question {number}", { number: i + 1 })} />
+                  <Select className={`select ${ui.qType}`} value={q.type} onChange={(e) => setQ(i, { type: e.target.value as QType, options: ["choice", "multi_choice"].includes(e.target.value) ? q.options ?? ["Option 1"] : undefined })} aria-label={t("Answer type for question {number}", { number: i + 1 })}>
+                    {QTYPES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
                   </Select>
                   <span className={ui.qMore}>
                     <Menu
-                      label={`More actions for question ${i + 1}`}
-                      title={q.label.trim() || `Question ${i + 1}`}
+                      label={t("More actions for question {number}", { number: i + 1 })}
+                      title={q.label.trim() || t("Question {number}", { number: i + 1 })}
                       triggerClassName="btn btn-icon btn-ghost"
                       items={[
-                        { label: "Move up", icon: "chevronUp", disabled: i === 0, onSelect: () => move(i, -1) },
-                        { label: "Move down", icon: "chevronDown", disabled: i === questions.length - 1, onSelect: () => move(i, 1) },
+                        { label: t("Move up"), icon: "chevronUp", disabled: i === 0, onSelect: () => move(i, -1) },
+                        { label: t("Move down"), icon: "chevronDown", disabled: i === questions.length - 1, onSelect: () => move(i, 1) },
                         { separator: true },
-                        { label: "Remove question", icon: "trash", danger: true, onSelect: () => setQuestions(questions.filter((_, j) => j !== i)) },
+                        { label: t("Remove question"), icon: "trash", danger: true, onSelect: () => setQuestions(questions.filter((_, j) => j !== i)) },
                       ]}
                     />
                   </span>
                   <div className={ui.qSub}>
-                    <label className="checkbox small"><input type="checkbox" checked={q.required} onChange={(e) => setQ(i, { required: e.target.checked })} />Required</label>
-                    {(q.type === "choice" || q.type === "multi_choice") && <input className="input input-sm grow" value={(q.options ?? []).join(", ")} onChange={(e) => setQ(i, { options: e.target.value.split(",") })} placeholder="Options, separated by commas" aria-label={`Options for question ${i + 1}`} />}
+                    <label className="checkbox small"><input type="checkbox" checked={q.required} onChange={(e) => setQ(i, { required: e.target.checked })} />{t("Required")}</label>
+                    {(q.type === "choice" || q.type === "multi_choice") && <input className="input input-sm grow" value={(q.options ?? []).join(", ")} onChange={(e) => setQ(i, { options: e.target.value.split(",") })} placeholder={t("Options, separated by commas")} aria-label={t("Options for question {number}", { number: i + 1 })} />}
                   </div>
                 </li>
               ))}
@@ -459,21 +461,21 @@ function FormEditor({ form, taken, link, onEmbed, onDelete, onClose }: { form: F
           )}
         </Section>
         {form && link && (
-          <Section level={3} title="Share">
+          <Section level={3} title={t("Share")}>
             <div className={ui.share}>
               <code className="code-pill grow">{link}</code>
-              <Button size="sm" icon="copy" onClick={() => copyText(link, "Link copied")}>Copy link</Button>
-              <a className="btn btn-sm" href={link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Open</a>
-              {onEmbed && <Button size="sm" icon="code" onClick={onEmbed}>Put it on your website</Button>}
+              <Button size="sm" icon="copy" onClick={() => copyText(link, t("Link copied"))}>{t("Copy link")}</Button>
+              <a className="btn btn-sm" href={link} target="_blank" rel="noreferrer"><Icon name="external" size={14} />{t("Open")}</a>
+              {onEmbed && <Button size="sm" icon="code" onClick={onEmbed}>{t("Put it on your website")}</Button>}
             </div>
           </Section>
         )}
         <FormError error={save.error} />
         <div className="form-actions">
-          {onDelete && <Button variant="danger" icon="trash" className={`btn-ghost ${ui.delete}`} onClick={onDelete}>Delete form</Button>}
+          {onDelete && <Button variant="danger" icon="trash" className={`btn-ghost ${ui.delete}`} onClick={onDelete}>{t("Delete form")}</Button>}
           <FormChecks />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={clash || badZips.length > 0 || badDeposit}>{form ? "Save form" : "Create form"}</Button>
+          <Button onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" loading={save.isPending} disabled={clash || badZips.length > 0 || badDeposit}>{form ? t("Save form") : t("Create form")}</Button>
         </div>
       </form>
     </Dialog>
@@ -499,17 +501,17 @@ function NextOpenings({ formId, minutes, leadDays, mostADay, crewId }: { formId?
   });
   return (
     <div className={ui.openings} aria-live="polite">
-      <strong>The next times a client would see</strong>
+      <strong>{t("The next times a client would see")}</strong>
       {next.isPending ? (
-        <span className="muted small">Looking at your schedule…</span>
+        <span className="muted small">{t("Looking at your schedule…")}</span>
       ) : next.error || !next.data ? (
-        <span className="muted small">The open times couldn't be read just now. They'll show here once they can.</span>
+        <span className="muted small">{t("The open times couldn't be read just now. They'll show here once they can.")}</span>
       ) : next.data.slots.length === 0 ? (
-        <span className="muted small">Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Company, and what's on the schedule.</span>
+        <span className="muted small">{t("Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Company, and what's on the schedule.")}</span>
       ) : (
         <>
           <div className={ui.chips}>{next.data.slots.map((slot) => <span key={slot.starts_at} className="chip">{slotLabel(slot, next.data.timezone, next.data.window_min, companyCountry())}</span>)}</div>
-          <span className="muted small">In {next.data.timezone_label}, from your working hours and what's already on the schedule.</span>
+          <span className="muted small">{t("In {zone}, from your working hours and what's already on the schedule.", { zone: next.data.timezone_label })}</span>
         </>
       )}
     </div>

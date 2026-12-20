@@ -15,6 +15,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ApiError, loadConfig, supabase } from "@/lib/api";
 import { friendlyDbError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { resumableUpload, sendWhole, TooLargeError, type Upload } from "@/lib/resumable";
 
 export { isAbort, TooLargeError, type Upload } from "@/lib/resumable";
@@ -75,7 +76,7 @@ export const savesData = () => typeof navigator !== "undefined" && (navigator as
 /** "C-101 Site Plan rev B.pdf" -> "C-101 Site Plan rev B". */
 export function titleFromFileName(name: string): string {
   const base = name.replace(/\.[a-z0-9]{1,8}$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
-  return (base || "Plan").slice(0, 200);
+  return (base || "Plan").slice(0, 200); // i18n-ignore: canonical saved English when a file has no usable name
 }
 
 export function fileSize(bytes: number | null | undefined): string {
@@ -88,9 +89,9 @@ export function fileSize(bytes: number | null | undefined): string {
 /** What kind of file, in a word or two. */
 export function fileKind(f: Pick<PlanFile, "content_type" | "file_name">): string {
   if (isPdf(f)) return "PDF";
-  if (isImage(f)) return "Picture";
+  if (isImage(f)) return t("Picture");
   const ext = f.file_name.match(/\.([a-z0-9]{1,8})$/i)?.[1];
-  return ext ? ext.toUpperCase() : "File";
+  return ext ? ext.toUpperCase() : t("File");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -128,8 +129,8 @@ export function planEntries(rows: PlanFile[]): PlanEntry[] {
 /** "Version 2 · Rev B · 12 MB · PDF · Oct 19", or "Rev B · 12 MB · PDF · updated Oct 19" for a crew. */
 export function planMeta(entry: PlanEntry): string {
   const f = entry.file;
-  const when = entry.hiddenHistory || entry.version > 1 ? `updated ${formatDate(f.created_at)}` : formatDate(f.created_at);
-  return [entry.version > 1 && `Version ${entry.version}`, f.revision?.trim(), fileSize(f.size_bytes), fileKind(f), when].filter(Boolean).join(" · ");
+  const when = entry.hiddenHistory || entry.version > 1 ? t("updated {date}", { date: formatDate(f.created_at) }) : formatDate(f.created_at);
+  return [entry.version > 1 && t("Version {number}", { number: entry.version }), f.revision?.trim(), fileSize(f.size_bytes), fileKind(f), when].filter(Boolean).join(" · ");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -206,7 +207,7 @@ export function usePlanLinks(files: Array<Pick<PlanFile, "path" | "file_name">>)
 
 export async function planLink(path: string, seconds = 3600): Promise<string> {
   const { data, error } = await supabase().storage.from("files").createSignedUrl(path, seconds);
-  if (error || !data?.signedUrl) throw new Error(error?.message ?? "Couldn't open that file.");
+  if (error || !data?.signedUrl) throw new Error(error?.message ?? t("Couldn't open that file."));
   return data.signedUrl;
 }
 
@@ -226,8 +227,8 @@ const refused = (error: unknown): Upload => {
 
 /** Over 200 MB, or empty: never sent. */
 function unsendable(size: number, name: string): Error | null {
-  if (size > PLAN_MAX_BYTES) return new TooLargeError(`${name} is larger than ${fileSize(PLAN_MAX_BYTES)}.`);
-  if (size === 0) return new Error(`${name} is empty.`);
+  if (size > PLAN_MAX_BYTES) return new TooLargeError(t("{name} is larger than {size}.", { name, size: fileSize(PLAN_MAX_BYTES) }));
+  if (size === 0) return new Error(t("{name} is empty.", { name }));
   return null;
 }
 

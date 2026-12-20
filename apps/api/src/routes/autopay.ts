@@ -21,6 +21,7 @@ import { adminClient } from "../lib/supabase";
 import { autopayStatus, INVITE_LIMIT_DETAIL, sendAutopayInvite } from "../services/autopay";
 import { runAutopay } from "../services/bankLimit";
 import { cents } from "../services/stripe";
+import { msg } from "@crewtavo/core/i18n";
 
 export const autopay = new Hono<AppEnv>();
 
@@ -197,7 +198,7 @@ autopay.post("/clients/autopay/vouch", requireUser, requireCompany(["owner"], "i
 
 /** The charge, if it's this company's (through the person's own client). */
 async function ownCharge(c: Context<AppEnv>, chargeId: string) {
-  return must(await c.var.db.from("autopay_charges").select("id").eq("company_id", c.var.companyId).eq("id", chargeId).maybeSingle(), "Charge not found.");
+  return must(await c.var.db.from("autopay_charges").select("id").eq("company_id", c.var.companyId).eq("id", chargeId).maybeSingle(), msg("Charge not found."));
 }
 
 /**
@@ -294,7 +295,7 @@ autopay.post("/payments/:id/refund", requireUser, requireCompany(OFFICE, "invoic
   if (!(await allow(c.env, `refund:${companyId}`, 30, 3600))) throw new HttpError(429, "That's a lot of refunds this hour. Try again later.");
   const body = await readJson(c, z.object({ amount: z.number().positive().max(100_000), write_off: z.boolean().default(true) }));
   const admin = adminClient(c.env);
-  const payment = must(await admin.from("payments").select("id, invoice_id, amount, processor_ref").eq("company_id", companyId).eq("id", id).maybeSingle(), "Payment not found.");
+  const payment = must(await admin.from("payments").select("id, invoice_id, amount, processor_ref").eq("company_id", companyId).eq("id", id).maybeSingle(), msg("Payment not found."));
 
   // A refund comes off the invoice's part of the payment first, then the tip (integrations/stripe.ts
   // refunded): what's left of the invoice's part is what this refund can put back on the invoice.

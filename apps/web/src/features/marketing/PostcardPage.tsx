@@ -44,6 +44,7 @@ import { PostcardAudienceDialog } from "./PostcardAudience";
 import { ASK_ADMIN_WORDS, blockStyle, deletableFrom, draftAsSaved, duplicateQuestion, needsAdmin, pickablePhotos, proofLink, proofQuestion, waitForSave } from "./postcardForm";
 import { PostcardProofs } from "./PostcardProofs";
 import { LobMode } from "../apps/LobPanel";
+import { msg, t } from "@/lib/i18n";
 
 interface Draft {
   name: string;
@@ -78,11 +79,11 @@ interface Summary {
 const FIELDS = "id, name, size, message, audience, front_attachment_id, front_marked, front_path, status, mode, started_at, finished_at, stopped_reason, recipients_count, made_count, failed_count, created_at";
 
 /** "Lob charges per card; see your Lob account": Lob's API doesn't say what a card costs. */
-export const PRICE_WORDS = "Lob charges per card; see your Lob account.";
+export const PRICE_WORDS = msg("Lob charges per card; see your Lob account.");
 
 export function PostcardPage() {
   const session = useSession();
-  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title="Postcard" />;
+  if (!hasRole(session, "admin", "office") || !can(session, "marketing")) return <NoAccess title={t("Postcard")} />;
   if (!featureOn(session.company.settings, "marketing")) return <MarketingPage />;
   return <PostcardScreen />;
 }
@@ -99,7 +100,7 @@ function PostcardScreen() {
   const campaign = useQuery({
     queryKey: ["postcard", id],
     refetchInterval: (q) => ((q.state.data as { status?: string } | undefined)?.status === "sending" ? 3000 : false),
-    queryFn: async () => unwrapOne(await supabase().from("postcard_campaigns").select(FIELDS).eq("id", id).maybeSingle(), "This postcard campaign"),
+    queryFn: async () => unwrapOne(await supabase().from("postcard_campaigns").select(FIELDS).eq("id", id).maybeSingle(), t("This postcard campaign")),
   });
   const c = campaign.data;
   const editable = c?.status === "draft";
@@ -123,7 +124,7 @@ function PostcardScreen() {
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async (d: Draft) => {
-      const row = { name: d.name.trim() || "Untitled postcard", size: d.size, message: d.message, audience: audienceKeys(d.audience) as never, front_attachment_id: d.front_attachment_id, front_marked: d.front_marked, front_path: d.front_path };
+      const row = { name: d.name.trim() || t("Untitled postcard"), size: d.size, message: d.message, audience: audienceKeys(d.audience) as never, front_attachment_id: d.front_attachment_id, front_marked: d.front_marked, front_path: d.front_path };
       unwrap(await supabase().from("postcard_campaigns").update(row).eq("id", id));
       return d;
     },
@@ -159,7 +160,7 @@ function PostcardScreen() {
     void queryClient.invalidateQueries({ queryKey: ["postcard-campaigns", session.company.id] });
   };
   const send = useMutation({
-    meta: { success: (r: { recipients: number; mode: string }) => (r.mode === "live" ? `Mailing ${r.recipients.toLocaleString("en-US")} postcards` : `Making ${r.recipients.toLocaleString("en-US")} test postcards`) },
+    meta: { success: (r: { recipients: number; mode: string }) => (r.mode === "live" ? t("Mailing {count} postcards", { count: r.recipients.toLocaleString("en-US") }) : t("Making {count} test postcards", { count: r.recipients.toLocaleString("en-US") })) },
     // `mode` is the kind of key this page said it is: the server sends nothing if the key on file is the other kind.
     // `draft` is the card as this page shows it: the server sends nothing if that isn't what's saved.
     mutationFn: (sent: { count: number; mode: "test" | "live"; draft: ReturnType<typeof draftAsSaved> }) => api.post<{ recipients: number; mode: string }>(`/postcards/${id}/send`, { confirm: sent.count, mode: sent.mode, draft: sent.draft }),
@@ -167,17 +168,17 @@ function PostcardScreen() {
   });
   // One card of the draft to the company's own address, before the campaign goes out.
   const proof = useMutation({
-    meta: { success: (r: { mode: string; address: string }) => (r.mode === "live" ? `One card is on its way to ${r.address}` : "One test card made. Lob's picture of it is below.") },
+    meta: { success: (r: { mode: string; address: string }) => (r.mode === "live" ? t("One card is on its way to {address}", { address: r.address }) : t("One test card made. Lob's picture of it is below.")) },
     mutationFn: (sent: { mode: "test" | "live"; draft: ReturnType<typeof draftAsSaved> }) => api.post<{ mode: string; address: string }>(`/postcards/${id}/proof`, { confirm: 1, mode: sent.mode, draft: sent.draft }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["postcard-proofs", id] }),
   });
   const stop = useMutation({
-    meta: { success: "Mailing stopped" },
+    meta: { success: t("Mailing stopped") },
     mutationFn: () => api.post(`/postcards/${id}/stop`),
     onSuccess: refresh,
   });
   const duplicate = useMutation({
-    meta: { success: "Copied as a new draft" },
+    meta: { success: t("Copied as a new draft") },
     mutationFn: async () =>
       unwrap(
         await supabase()
@@ -193,7 +194,7 @@ function PostcardScreen() {
     },
   });
   const remove = useMutation({
-    meta: { success: "Postcard campaign deleted" },
+    meta: { success: t("Postcard campaign deleted") },
     mutationFn: async () => unwrap(await supabase().from("postcard_campaigns").delete().eq("id", id)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["postcard-campaigns", session.company.id] });
@@ -202,7 +203,7 @@ function PostcardScreen() {
   });
 
   if (campaign.isPending || (c && !draft)) return <DetailSkeleton />;
-  if (campaign.error || !c || !draft || !shown) return <PageError error={campaign.error} onRetry={() => campaign.refetch()} back={<BackLink to="/marketing?tab=campaigns">Marketing</BackLink>} />;
+  if (campaign.error || !c || !draft || !shown) return <PageError error={campaign.error} onRetry={() => campaign.refetch()} back={<BackLink to="/marketing?tab=campaigns">{t("Marketing")}</BackLink>} />;
 
   const set = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const s = setup.data;
@@ -210,7 +211,7 @@ function PostcardScreen() {
   const sample = summary.data?.sample[0]?.name;
   // {{link}} as the server prints it: the booking form's address, else the website.
   const vars = {
-    client: { first_name: sample ? greetingName(sample) : "Jordan", name: sample ?? "Jordan Rivera" },
+    client: { first_name: sample ? greetingName(sample) : "Jordan", name: sample ?? t("Jordan Rivera") },
     company: { name: session.company.name, phone: session.company.phone ?? "" },
     link: s?.link ?? "",
   };
@@ -221,15 +222,15 @@ function PostcardScreen() {
   const unsaved = waitForSave(saving.status);
   // What stands in the way of making any card at all, one to ourselves included.
   const cardProblems = [
-    !s?.lob && "Lob isn't connected.",
+    !s?.lob && t("Lob isn't connected."),
     s?.lob?.problem,
-    s && !s.public_address && "Crewtavo's address isn't public, so Lob can't fetch the front picture.",
-    s && !s.return_address && (s.return_address_problem ?? "Add your company's full address in Settings → Company. Lob prints it on each card as the return address."),
-    !draft.front_attachment_id && !draft.front_path && "Pick a picture for the front.",
+    s && !s.public_address && t("Crewtavo's address isn't public, so Lob can't fetch the front picture."),
+    s && !s.return_address && (s.return_address_problem ?? t("Add your company's full address in Settings → Company. Lob prints it on each card as the return address.")),
+    !draft.front_attachment_id && !draft.front_path && t("Pick a picture for the front."),
     messageProblem(message, draft.size),
     editable && unsaved.problem,
   ].filter(Boolean) as string[];
-  const problems = [...cardProblems, editable && summary.data && !count && "No one in this audience has a complete mailing address."].filter(Boolean) as string[];
+  const problems = [...cardProblems, editable && summary.data && !count && t("No one in this audience has a complete mailing address.")].filter(Boolean) as string[];
   const mode = c.status === "draft" ? s?.lob?.mode : (c.mode as "test" | "live");
   // A live key spends the company's money: an owner or admin sends. The office gets the campaign ready.
   const askAdmin = needsAdmin(mode, s?.can_send_live);
@@ -237,69 +238,79 @@ function PostcardScreen() {
   // A copy of a campaign that's been mailed goes to the same people again: said before it's made.
   const askToDuplicate = async () => {
     const question = duplicateQuestion({ status: c.status, mode: c.mode, made: c.made_count });
-    if (!question || (await confirm({ title: question.title, body: question.body, confirmLabel: "Make the copy" }))) duplicate.mutate();
+    if (!question || (await confirm({ title: question.title, body: question.body, confirmLabel: t("Make the copy") }))) duplicate.mutate();
   };
 
   const askForProof = async () => {
     if (!mode) return;
     const question = proofQuestion(mode, s?.return_address ?? "your company's address");
-    if (await confirm({ title: question.title, body: `${question.body}${mode === "live" ? ` ${PRICE_WORDS}` : ""}`, confirmLabel: question.confirmLabel })) proof.mutate({ mode, draft: draftAsSaved(draft) });
+    if (await confirm({ title: question.title, body: `${question.body}${mode === "live" ? ` ${t(PRICE_WORDS)}` : ""}`, confirmLabel: question.confirmLabel })) proof.mutate({ mode, draft: draftAsSaved(draft) });
   };
 
   const askToSend = async () => {
     const n = count.toLocaleString("en-US");
-    const cards = count === 1 ? "postcard" : "postcards";
+    const cards = t.plural(count, { one: "{count} postcard", other: "{count} postcards" }, { count: n });
     const ok = mode === "live"
       ? await confirm({
-          title: `Mail ${n} ${cards}?`,
-          body: <>Lob prints and mails {n} {cards} to the clients in this audience, and charges your Lob account for each one. {PRICE_WORDS} Cards Lob has made can't be called back from here.</>,
-          confirmLabel: `Mail ${n} ${cards}`,
+          title: t("Mail {cards}?", { cards }),
+          body: <>{t("Lob prints and mails {cards} to the clients in this audience, and charges your Lob account for each one.", { cards })} {t(PRICE_WORDS)} {t("Cards Lob has made can't be called back from here.")}</>,
+          confirmLabel: t("Mail {cards}", { cards }),
           typeToConfirm: String(count),
         })
-      : await confirm({ title: `Make ${n} test ${cards}?`, body: "This is a test key: Lob makes each card so you can see it in your Lob dashboard, but nothing is printed or mailed, and nothing is charged.", confirmLabel: `Make ${n} test ${cards}` });
+      : await confirm({
+          title: t.plural(count, { one: "Make {count} test postcard?", other: "Make {count} test postcards?" }, { count: n }),
+          body: t("This is a test key: Lob makes each card so you can see it in your Lob dashboard, but nothing is printed or mailed, and nothing is charged."),
+          confirmLabel: t.plural(count, { one: "Make {count} test postcard", other: "Make {count} test postcards" }, { count: n }),
+        });
     if (ok && mode) send.mutate({ count, mode, draft: draftAsSaved(draft) });
   };
 
-  const askToStop = async () => (await confirm({ title: "Stop mailing?", body: "Cards Lob has already made are still mailed. Lob can cancel them for a short while from your Lob dashboard.", confirmLabel: "Stop", danger: true })) && stop.mutate();
+  const askToStop = async () => (await confirm({ title: t("Stop mailing?"), body: t("Cards Lob has already made are still mailed. Lob can cancel them for a short while from your Lob dashboard."), confirmLabel: t("Stop"), danger: true })) && stop.mutate();
   const askToDelete = async () => {
     // Lob may still fetch the front's picture, which deleting the campaign takes down.
     const wait = deletableFrom(c);
-    if (wait) return void (await confirm({ title: "This campaign can't be deleted yet", body: `Lob fetches the picture on the front from Crewtavo while it draws the cards, and deleting the campaign takes the picture down. It can be deleted from ${formatDate(wait.toISOString())}, ${POSTCARD_KEEP_DAYS} days after its last card.`, confirmLabel: "OK" }));
-    if (await confirm({ title: "Delete this postcard campaign?", body: c.status === "draft" ? undefined : "Its list of who was mailed goes too. Cards already mailed aren't affected.", confirmLabel: "Delete", danger: true })) remove.mutate();
+    if (wait) return void (await confirm({ title: t("This campaign can't be deleted yet"), body: t("Lob fetches the picture on the front from Crewtavo while it draws the cards, and deleting the campaign takes the picture down. It can be deleted from {when}, {days} days after its last card.", { when: formatDate(wait.toISOString()), days: POSTCARD_KEEP_DAYS }), confirmLabel: "OK" }));
+    if (await confirm({ title: t("Delete this postcard campaign?"), body: c.status === "draft" ? undefined : t("Its list of who was mailed goes too. Cards already mailed aren't affected."), confirmLabel: t("Delete"), danger: true })) remove.mutate();
   };
 
   return (
     <>
       <DetailHeader
-        crumb={{ to: "/marketing?tab=campaigns", label: "Marketing" }}
-        title={editable ? <h1 className="page-title"><NameInput value={draft.name} onChange={(name) => set({ name })} label="Campaign name" /></h1> : c.name}
+        crumb={{ to: "/marketing?tab=campaigns", label: t("Marketing") }}
+        title={editable ? <h1 className="page-title"><NameInput value={draft.name} onChange={(name) => set({ name })} label={t("Campaign name")} /></h1> : c.name}
         documentTitle={c.name}
         status={<EntityStatus kind="campaign" status={c.status} />}
         meta={[
-          `Postcard · ${POSTCARD_SIZE_INFO[shown.size].label}`,
+          t("Postcard · {size}", { size: t(POSTCARD_SIZE_INFO[shown.size].label) }),
           editable && <SaveStatus status={saving.status} />,
-          c.status !== "draft" && `${c.made_count.toLocaleString("en-US")} of ${c.recipients_count.toLocaleString("en-US")} ${c.mode === "live" ? "mailed" : "made in test mode"}${c.failed_count ? ` · ${c.failed_count} failed` : ""}`,
+          c.status !== "draft" && (c.mode === "live"
+        ? c.failed_count
+          ? t("{made} of {total} mailed · {failed} failed", { made: c.made_count.toLocaleString("en-US"), total: c.recipients_count.toLocaleString("en-US"), failed: c.failed_count })
+          : t("{made} of {total} mailed", { made: c.made_count.toLocaleString("en-US"), total: c.recipients_count.toLocaleString("en-US") })
+        : c.failed_count
+          ? t("{made} of {total} made in test mode · {failed} failed", { made: c.made_count.toLocaleString("en-US"), total: c.recipients_count.toLocaleString("en-US"), failed: c.failed_count })
+          : t("{made} of {total} made in test mode", { made: c.made_count.toLocaleString("en-US"), total: c.recipients_count.toLocaleString("en-US") })),
         ]}
         actions={
           <>
-            {editable && !askAdmin && <Button icon="mail" loading={proof.isPending} disabled={cardProblems.length > 0 || unsaved.blocked || !mode} onClick={askForProof}>{mode === "test" ? "Make one test card first" : "Mail one to us first"}</Button>}
-            {editable && !askAdmin && <Button variant="primary" icon="send" loading={send.isPending} disabled={problems.length > 0 || summary.isFetching || !count || unsaved.blocked} onClick={askToSend}>{mode === "test" ? "Make test cards" : "Send"}</Button>}
-            {c.status === "sending" && <Button variant="danger" icon="x" loading={stop.isPending} onClick={askToStop}>Stop</Button>}
+            {editable && !askAdmin && <Button icon="mail" loading={proof.isPending} disabled={cardProblems.length > 0 || unsaved.blocked || !mode} onClick={askForProof}>{mode === "test" ? t("Make one test card first") : t("Mail one to us first")}</Button>}
+            {editable && !askAdmin && <Button variant="primary" icon="send" loading={send.isPending} disabled={problems.length > 0 || summary.isFetching || !count || unsaved.blocked} onClick={askToSend}>{mode === "test" ? t("Make test cards") : t("Send")}</Button>}
+            {c.status === "sending" && <Button variant="danger" icon="x" loading={stop.isPending} onClick={askToStop}>{t("Stop")}</Button>}
           </>
         }
         moreTitle={c.name}
         more={[
-          { label: c.status === "draft" ? "Duplicate" : "Duplicate (mails everyone again)", icon: "copy", kbd: "D", onSelect: askToDuplicate },
+          { label: c.status === "draft" ? t("Duplicate") : t("Duplicate (mails everyone again)"), icon: "copy", kbd: "D", onSelect: askToDuplicate },
           { separator: true, hidden: c.status === "sending" },
-          { label: "Delete", icon: "trash", danger: true, hidden: c.status === "sending", onSelect: askToDelete },
+          { label: t("Delete"), icon: "trash", danger: true, hidden: c.status === "sending", onSelect: askToDelete },
         ]}
       />
       {c.stopped_reason && c.stopped_reason !== "Stopped" && <div className="callout callout-warning"><Icon name="alert" size={16} /><div className="grow">{c.stopped_reason}</div></div>}
-      {editable && askAdmin && <div className="callout callout-info" role="note"><Icon name="lock" size={16} /><div className="grow"><div>Ask an owner or admin to send it</div>{ASK_ADMIN_WORDS}</div></div>}
+      {editable && askAdmin && <div className="callout callout-info" role="note"><Icon name="lock" size={16} /><div className="grow"><div>{t("Ask an owner or admin to send it")}</div>{ASK_ADMIN_WORDS}</div></div>}
       {setup.error ? <ErrorState compact error={setup.error} onRetry={() => setup.refetch()} /> : s && !s.lob && editable ? (
         <div className="callout callout-info">
           <Icon name="info" size={16} />
-          <div className="grow">Postcards are printed and mailed by Lob, through your own Lob account. {s.can_connect ? <Link to="/apps/lob">Connect Lob in Apps</Link> : "Ask an owner or admin to connect Lob in Apps."}</div>
+          <div className="grow">{t("Postcards are printed and mailed by Lob, through your own Lob account.")} {s.can_connect ? <Link to="/apps/lob">{t("Connect Lob in Apps")}</Link> : t("Ask an owner or admin to connect Lob in Apps.")}</div>
         </div>
       ) : (
         <LobMode mode={mode} />
@@ -311,21 +322,21 @@ function PostcardScreen() {
         grouped
         side={
           <>
-            <Section title="Audience" count={editable ? (summary.isFetching ? "…" : count.toLocaleString("en-US")) : undefined} flush={editable}>
+            <Section title={t("Audience")} count={editable ? (summary.isFetching ? "…" : count.toLocaleString("en-US")) : undefined} flush={editable}>
               {editable ? (
                 <div className="stack">
-                  <AudienceFields audience={draft.audience} onChange={(a) => set({ audience: a })} choices={choices.data} statusHint="None selected means every status. Archived clients never get a card." />
+                  <AudienceFields audience={draft.audience} onChange={(a) => set({ audience: a })} choices={choices.data} statusHint={t("None selected means every status. Archived clients never get a card.")} />
                   <div className="stack-sm">
-                    <p className={styles.count}><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "client" : "clients"} will get a card.</p>
+                    <p className={styles.count}><b>{count.toLocaleString("en-US")}</b> {t.plural(count, { one: "client will get a card.", other: "clients will get a card." })}</p>
                     {summary.data && leftOutLine(summary.data.left_out) && <p className={styles.fine}>{leftOutLine(summary.data.left_out)}.</p>}
                     {Boolean(summary.data?.sample.length) && (
-                      <ul className={styles.sample} aria-label="Who gets a card">
+                      <ul className={styles.sample} aria-label={t("Who gets a card")}>
                         {summary.data!.sample.map((r) => <li key={r.client_id}><span>{r.name}</span><span>{[r.city, r.region].filter(Boolean).join(", ")}</span></li>)}
                       </ul>
                     )}
-                    {count > 5 && <p className={styles.fine}>and {(count - 5).toLocaleString("en-US")} more</p>}
-                    {summary.data && <div><Button size="sm" icon="users" onClick={() => setListing(true)}>See everyone and their addresses</Button></div>}
-                    <p className={styles.fine}>Each card goes to the client's billing address, or their first property's when that one can't be mailed to. {ONE_PER_ADDRESS} {PRICE_WORDS}</p>
+                    {count > 5 && <p className={styles.fine}>{t("and {count} more", { count: (count - 5).toLocaleString("en-US") })}</p>}
+                    {summary.data && <div><Button size="sm" icon="users" onClick={() => setListing(true)}>{t("See everyone and their addresses")}</Button></div>}
+                    <p className={styles.fine}>{t("Each card goes to the client's billing address, or their first property's when that one can't be mailed to.")} {t(ONE_PER_ADDRESS)} {t(PRICE_WORDS)}</p>
                   </div>
                 </div>
               ) : (
@@ -344,32 +355,34 @@ function PostcardScreen() {
         }
       >
         {editable ? (
-          <Section title="The card" flush>
+          <Section title={t("The card")} flush>
             <div className="stack">
               <div className="field">
-                <span>Size</span>
-                <div className="segmented" role="group" aria-label="Size">
-                  {POSTCARD_SIZES.map((size) => <button key={size} type="button" aria-pressed={draft.size === size} onClick={() => set({ size })}>{POSTCARD_SIZE_INFO[size].label}</button>)}
+                <span>{t("Size")}</span>
+                <div className="segmented" role="group" aria-label={t("Size")}>
+                  {POSTCARD_SIZES.map((size) => <button key={size} type="button" aria-pressed={draft.size === size} onClick={() => set({ size })}>{t(POSTCARD_SIZE_INFO[size].label)}</button>)}
                 </div>
               </div>
               <div className="field">
-                <span>Front</span>
+                <span>{t("Front")}</span>
                 <div className={styles.frontPick}>
-                  <Button icon="image" onClick={() => setPicking(true)}>Pick a job photo</Button>
+                  <Button icon="image" onClick={() => setPicking(true)}>{t("Pick a job photo")}</Button>
                   <UploadFront campaignId={c.id} onUploaded={(path) => set({ front_path: path, front_attachment_id: null })} />
                 </div>
                 {front.data?.marked && draft.front_attachment_id && (
                   <label className="check-row small" style={{ marginTop: 6 }}>
                     <input type="checkbox" checked={!draft.front_marked} onChange={(e) => set({ front_marked: !e.target.checked })} />
-                    Use the photo as taken, without the drawing
+                    {t("Use the photo as taken, without the drawing")}
                   </label>
                 )}
-                <span className="hint">The picture fills the front, past the edges, so keep what matters away from them.</span>
+                <span className="hint">{t("The picture fills the front, past the edges, so keep what matters away from them.")}</span>
                 {soft && <div className="callout callout-warning" role="note" style={{ marginTop: 8 }}><Icon name="alert" size={16} /><div className="grow">{soft}</div></div>}
               </div>
-              <MessageField value={draft.message} onChange={(m) => set({ message: m })} tokens={[...POSTCARD_TOKENS]} hint={`The back of the card. About ${POSTCARD_SIZE_INFO[draft.size].maxMessage.toLocaleString("en-US")} characters fit, fewer with many short lines. Lob prints your return address beside the client's. Booking link is your booking form's address.`} />
+              <MessageField value={draft.message} onChange={(m) => set({ message: m })} tokens={[...POSTCARD_TOKENS]} hint={t("The back of the card. About {max} characters fit, fewer with many short lines. Lob prints your return address beside the client's. Booking link is your booking form's address.", { max: POSTCARD_SIZE_INFO[draft.size].maxMessage.toLocaleString("en-US") })} />
               <p className={fit.fits ? styles.fine : styles.autoNote} data-tone={fit.fits ? undefined : "danger"}>
-                {message.length.toLocaleString("en-US")} characters, {fit.fits ? "which fits" : `about ${fit.over} ${fit.over === 1 ? "line" : "lines"} too long for this size`}. Every client's card is checked with their own name when you send.
+                {fit.fits
+                  ? t("{count} characters, which fits. Every client's card is checked with their own name when you send.", { count: message.length.toLocaleString("en-US") })
+                  : t("{count} characters, about {lines} too long for this size. Every client's card is checked with their own name when you send.", { count: message.length.toLocaleString("en-US"), lines: t.plural(fit.over, { one: "{count} line", other: "{count} lines" }) })}
               </p>
               <FormError error={save.error} />
             </div>
@@ -410,7 +423,7 @@ function pictureSize(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const picture = new Image();
     picture.onload = () => resolve({ width: picture.naturalWidth, height: picture.naturalHeight });
-    picture.onerror = () => reject(new Error("The picture couldn't be read."));
+    picture.onerror = () => reject(new Error(t("The picture couldn't be read.")));
     picture.src = url;
   });
 }
@@ -422,11 +435,11 @@ function UploadFront({ campaignId, onUploaded }: { campaignId: string; onUploade
   const upload = useMutation({
     meta: { inline: true },
     mutationFn: async (file: File) => {
-      if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error("Pick a JPEG or PNG picture.");
+      if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error(t("Pick a JPEG or PNG picture."));
       const body = await uploadBody(file, (f) => compressImage(f, 3400, 0.9));
       const path = `${session.company.id}/postcards/${campaignId}/${crypto.randomUUID()}.${storedExtension(file, body)}`;
       const { error } = await supabase().storage.from("files").upload(path, body, { contentType: body.type || file.type, upsert: false });
-      if (error) throw new Error("The picture couldn't be uploaded. Try again.");
+      if (error) throw new Error(t("The picture couldn't be uploaded. Try again."));
       return path;
     },
     onSuccess: onUploaded,
@@ -434,7 +447,7 @@ function UploadFront({ campaignId, onUploaded }: { campaignId: string; onUploade
   return (
     <>
       <input ref={input} type="file" accept="image/jpeg,image/png" hidden onChange={(e: ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ""; }} />
-      <Button icon="upload" loading={upload.isPending} onClick={() => input.current?.click()}>Upload a picture</Button>
+      <Button icon="upload" loading={upload.isPending} onClick={() => input.current?.click()}>{t("Upload a picture")}</Button>
       <FormError error={upload.error} />
     </>
   );
@@ -463,25 +476,25 @@ function FrontPhotoPicker({ onClose, onPick }: { onClose: () => void; onPick: (i
   });
   const all = photos.data?.pages.flatMap((page) => page.rows) ?? [];
   return (
-    <Dialog open onClose={onClose} title="Pick a photo for the front" size="lg">
+    <Dialog open onClose={onClose} title={t("Pick a photo for the front")} size="lg">
       {photos.isPending ? (
         <div className="thumbs">{[0, 1, 2, 3].map((i) => <Skeleton key={i} height={110} radius={8} />)}</div>
       ) : photos.error ? (
         <ErrorState compact error={photos.error} onRetry={() => photos.refetch()} />
       ) : !all.length && !photos.hasNextPage ? (
-        <EmptyState icon="image" title="No photos marked OK to share">Only photos marked OK to share on their job can go on a postcard, and never a client's who asked that photos of their property not be posted. Mark one on its job, or upload a picture instead.</EmptyState>
+        <EmptyState icon="image" title={t("No photos marked OK to share")}>{t("Only photos marked OK to share on their job can go on a postcard, and never a client's who asked that photos of their property not be posted. Mark one on its job, or upload a picture instead.")}</EmptyState>
       ) : (
         <div className="stack">
           <div className="thumbs" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))" }}>
             {all.map((p) => (
               <div key={p.id} className="thumb">
                 {p.url ? <img src={p.url} alt="" loading="lazy" /> : <Skeleton height={110} radius={8} />}
-                <button type="button" className="thumb-pick" aria-label={`Photo from ${formatDate(p.created_at)}${p.marked_path ? ", drawn on" : ""}`} onClick={() => onPick(p.id)} />
+                <button type="button" className="thumb-pick" aria-label={p.marked_path ? t("Photo from {when}, drawn on", { when: formatDate(p.created_at) }) : t("Photo from {when}", { when: formatDate(p.created_at) })} onClick={() => onPick(p.id)} />
               </div>
             ))}
           </div>
-          {photos.hasNextPage && <Button loading={photos.isFetchingNextPage} onClick={() => photos.fetchNextPage()}>Show more</Button>}
-          <span className="muted small">Photos marked OK to share. A client's who asked that photos of their property not be posted are never here.</span>
+          {photos.hasNextPage && <Button loading={photos.isFetchingNextPage} onClick={() => photos.fetchNextPage()}>{t("Show more")}</Button>}
+          <span className="muted small">{t("Photos marked OK to share. A client's who asked that photos of their property not be posted are never here.")}</span>
         </div>
       )}
     </Dialog>
@@ -498,21 +511,21 @@ export function PostcardPreview({ size, frontUrl, back }: { size: PostcardSize; 
         {html ? (
           <iframe title={label} srcDoc={html} sandbox="" style={{ position: "absolute", left: `-${BLEED_IN}in`, top: `-${BLEED_IN}in`, width: `${width + 2 * BLEED_IN}in`, height: `${height + 2 * BLEED_IN}in`, border: 0, pointerEvents: "none" }} />
         ) : (
-          <div className={styles.cardEmpty}>Pick a picture for the front</div>
+          <div className={styles.cardEmpty}>{t("Pick a picture for the front")}</div>
         )}
         {zone && (
           <div className={styles.zone} style={blockStyle(size)}>
-            Lob prints your return address, the client's address, the barcode and postage here
+            {t("Lob prints your return address, the client's address, the barcode and postage here")}
           </div>
         )}
       </div>
     </figure>
   );
   return (
-    <Section title="Preview" count={`Real size, ${POSTCARD_SIZE_INFO[size].label}`} flush>
+    <Section title={t("Preview")} count={t("Real size, {size}", { size: t(POSTCARD_SIZE_INFO[size].label) })} flush>
       <div className={styles.sides}>
-        {side("Front", frontUrl ? frontHtml(size, frontUrl) : null, false)}
-        {side("Back", back, true)}
+        {side(t("Front"), frontUrl ? frontHtml(size, frontUrl) : null, false)}
+        {side(t("Back"), back, true)}
       </div>
     </Section>
   );
@@ -540,22 +553,22 @@ function PostcardStats({ id, mode, live }: { id: string; mode: "test" | "live"; 
   if (results.error) return <ErrorState compact error={results.error} onRetry={() => results.refetch()} />;
   return (
     <>
-      <StatStrip label="What it made">
-        <Stat label={mode === "live" ? "Mailed" : "Made in test mode"} value={(r?.made ?? 0).toLocaleString("en-US")} note={mode === "live" ? "Accepted by Lob to print and mail" : "Not printed or mailed"} />
-        <Stat label="Failed" value={(r?.failed ?? 0).toLocaleString("en-US")} tone={r?.failed ? "danger" : undefined} note="Lob refused them or couldn't print them" />
-        <Stat label="Skipped" value={(r?.skipped ?? 0).toLocaleString("en-US")} note="Stopped, opted out or archived" />
+      <StatStrip label={t("What it made")}>
+        <Stat label={mode === "live" ? t("Mailed") : t("Made in test mode")} value={(r?.made ?? 0).toLocaleString("en-US")} note={mode === "live" ? t("Accepted by Lob to print and mail") : t("Not printed or mailed")} />
+        <Stat label={t("Failed")} value={(r?.failed ?? 0).toLocaleString("en-US")} tone={r?.failed ? "danger" : undefined} note={t("Lob refused them or couldn't print them")} />
+        <Stat label={t("Skipped")} value={(r?.skipped ?? 0).toLocaleString("en-US")} note={t("Stopped, opted out or archived")} />
         {/* Someone without the Invoices area has no revenue to see. */}
         {r?.revenue != null && (
           <Stat
-            label="Revenue"
+            label={t("Revenue")}
             value={formatMoneyCents(r.revenue)}
-            note={mode === "test" ? "Test cards weren't mailed" : `${(r?.clients_paid ?? 0).toLocaleString("en-US")} ${r?.clients_paid === 1 ? "client" : "clients"} paid, before tax`}
+            note={mode === "test" ? t("Test cards weren't mailed") : t.plural(r?.clients_paid ?? 0, { one: "{count} client paid, before tax", other: "{count} clients paid, before tax" }, { count: (r?.clients_paid ?? 0).toLocaleString("en-US") })}
           />
         )}
       </StatStrip>
       <div className="stack-sm">
-        <p className={styles.fine}>Lob draws each card after it accepts it. For {POSTCARD_KEEP_DAYS} days after the last card, Crewtavo asks Lob every hour whether any failed, and marks those failed below with Lob's reason.</p>
-        {mode === "live" && <p className={styles.fine}>Revenue is paid invoices from clients this was mailed to, made after their card and within 90 days of it, before tax. A postcard has no link to follow, so it counts work they'd have booked anyway too.</p>}
+        <p className={styles.fine}>{t("Lob draws each card after it accepts it. For {days} days after the last card, Crewtavo asks Lob every hour whether any failed, and marks those failed below with Lob's reason.", { days: POSTCARD_KEEP_DAYS })}</p>
+        {mode === "live" && <p className={styles.fine}>{t("Revenue is paid invoices from clients this was mailed to, made after their card and within 90 days of it, before tax. A postcard has no link to follow, so it counts work they'd have booked anyway too.")}</p>}
       </div>
     </>
   );
@@ -591,32 +604,35 @@ function PostcardRecipients({ id, mode, live }: { id: string; mode: "test" | "li
   });
   const rows = list.data?.pages.flat() ?? [];
   const words = (r: Recipient) =>
-    r.status === "made" ? (mode === "live" ? `Mailed${r.expected_delivery ? `, expected ${formatDate(r.expected_delivery)}` : ""}` : "Made in test mode")
-      : r.status === "failed" ? `Failed: ${r.error ?? "Lob couldn't make it"}`
-      : r.status === "skipped" ? `Skipped: ${r.error ?? "not mailed"}`
-      : "Waiting";
+    r.status === "made"
+      ? mode === "live"
+        ? r.expected_delivery ? t("Mailed, expected {when}", { when: formatDate(r.expected_delivery) }) : t("Mailed")
+        : t("Made in test mode")
+      : r.status === "failed" ? t("Failed: {error}", { error: r.error ?? t("Lob couldn't make it") })
+      : r.status === "skipped" ? t("Skipped: {error}", { error: r.error ?? t("not mailed") })
+      : t("Waiting");
   return (
-    <Section title="Who it went to" flush>
+    <Section title={t("Who it went to")} flush>
       <div className={styles.filters}>
-        <FilterTabs label="Show" value={failedOnly ? "failed" : "all"} onChange={(v) => setFailedOnly(v === "failed")} options={[{ value: "all", label: "Everyone" }, { value: "failed", label: "Failed" }]} />
+        <FilterTabs label={t("Show")} value={failedOnly ? "failed" : "all"} onChange={(v) => setFailedOnly(v === "failed")} options={[{ value: "all", label: t("Everyone") }, { value: "failed", label: t("Failed") }]} />
       </div>
       {list.isPending ? <SectionSkeleton rows={3} /> : list.error ? <ErrorState compact error={list.error} onRetry={() => list.refetch()} /> : !rows.length ? (
-        <EmptyState inline title={failedOnly ? "None failed" : "No one yet"} />
+        <EmptyState inline title={failedOnly ? t("None failed") : t("No one yet")} />
       ) : (
         <>
-          <ul className="rel" aria-label="Who it went to">
+          <ul className="rel" aria-label={t("Who it went to")}>
             {rows.map((r) => (
               <li key={r.id} className={styles.recipient}>
                 <div className={styles.recipientBody}>
                   <span className={styles.recipientName}>{r.name}</span>
                   <div className={styles.recipientMeta}>{r.address?.line1 ? addressLine({ line1: r.address.line1, line2: r.address.line2, city: r.address.city ?? "", region: r.address.region ?? "", postal_code: r.address.postal_code ?? "" }) : ""}{r.lob_id ? ` · ${r.lob_id}` : ""}</div>
-                  {proofLink(r) && <a className={styles.recipientMeta} href={proofLink(r)!} target="_blank" rel="noreferrer">See the card as Lob drew it <Icon name="external" size={12} /></a>}
+                  {proofLink(r) && <a className={styles.recipientMeta} href={proofLink(r)!} target="_blank" rel="noreferrer">{t("See the card as Lob drew it")} <Icon name="external" size={12} /></a>}
                 </div>
                 <span className={styles.recipientEnd} data-tone={r.status === "failed" ? "danger" : undefined}>{words(r)}</span>
               </li>
             ))}
           </ul>
-          {list.hasNextPage && <ListFoot more={{ onClick: () => void list.fetchNextPage(), loading: list.isFetchingNextPage, label: "Show more" }}>{rows.length.toLocaleString("en-US")} shown</ListFoot>}
+          {list.hasNextPage && <ListFoot more={{ onClick: () => void list.fetchNextPage(), loading: list.isFetchingNextPage, label: t("Show more") }}>{t("{count} shown", { count: rows.length.toLocaleString("en-US") })}</ListFoot>}
         </>
       )}
     </Section>

@@ -13,11 +13,11 @@ describe("resetting a client's links from their page", () => {
   it("is in the client's menu for the office only, with the risky ones before Delete, saying what it breaks", () => {
     expect(RESET_LINKS_LABEL).toBe("Reset this client's links");
     expect(RESET_LINKS_NOTE).toBe("Links already sent stop working");
-    const merge = page.indexOf('label: "Merge into another client"');
-    const reset = page.indexOf("{ label: RESET_LINKS_LABEL, description: RESET_LINKS_NOTE, icon: \"refresh\", onSelect: resetClientLinks, hidden: !isOffice }");
+    const merge = page.indexOf('label: t("Merge into another client")');
+    const reset = page.indexOf("{ label: t(RESET_LINKS_LABEL), description: t(RESET_LINKS_NOTE), icon: \"refresh\", onSelect: resetClientLinks, hidden: !isOffice }");
     expect(merge).toBeGreaterThan(-1);
     expect(reset).toBeGreaterThan(merge);
-    expect(page.indexOf('label: "Delete client"')).toBeGreaterThan(reset);
+    expect(page.indexOf('label: t("Delete client")')).toBeGreaterThan(reset);
     expect(page).toContain('const isOffice = hasRole(session, "admin", "office");');
   });
 
@@ -25,7 +25,7 @@ describe("resetting a client's links from their page", () => {
     expect(RESET_LINKS_BODY.match(/[.!?](\s|$)/g)).toHaveLength(1);
     expect(RESET_LINKS_BODY).toMatch(/quote, invoice and Client Hub link/);
     expect(RESET_LINKS_BODY).toMatch(/stops opening/);
-    expect(page).toContain("if (await confirm({ title: `Reset ${c.display_name}'s links?`, body: RESET_LINKS_BODY, confirmLabel: \"Reset links\", danger: true })) resetLinks.mutate();");
+    expect(page).toContain("if (await confirm({ title: t(\"Reset {name}'s links?\", { name: c.display_name }), body: t(RESET_LINKS_BODY), confirmLabel: t(\"Reset links\"), danger: true })) resetLinks.mutate();");
   });
 
   it("asks the server, which ends the links and notes it on the timeline", () => {

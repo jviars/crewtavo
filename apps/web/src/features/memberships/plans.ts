@@ -6,6 +6,7 @@
  */
 import { formatMoneyCents } from "@/lib/format";
 import { supabase, unwrap } from "@/lib/api";
+import { t } from "@/lib/i18n";
 
 export interface PlanItem {
   service_id: string;
@@ -55,17 +56,24 @@ export const plansQuery = (companyId: string) => ({
   },
 });
 
-/** "a year", "a month", "2 years", "6 months". */
-export const termWords = (months: number) =>
-  months === 12 ? "a year" : months === 1 ? "a month" : months % 12 === 0 ? `${months / 12} years` : `${months} months`;
+/** "$45.00 a month", "$300.00 a year". Spanish needs the price and its period as one phrase ("$45.00 al mes"). */
+export const planPriceWords = (price: number, billing: string, termMonths: number) => {
+  const money = formatMoneyCents(price);
+  if (billing === "monthly" || termMonths === 1) return t("{price} a month", { price: money });
+  if (termMonths === 12) return t("{price} a year", { price: money });
+  return termMonths % 12 === 0
+    ? t.plural(termMonths / 12, { one: "{price} {count} year", other: "{price} {count} years" }, { price: money, count: termMonths / 12 })
+    : t.plural(termMonths, { one: "{price} {count} month", other: "{price} {count} months" }, { price: money, count: termMonths });
+};
 
-/** "$45.00 a month", "$300.00 a year". */
-export const planPriceWords = (price: number, billing: string, termMonths: number) =>
-  `${formatMoneyCents(price)} ${billing === "monthly" ? "a month" : termWords(termMonths)}`;
+/** A plan's name as typed, or the generated fallback in the reader's language when its plan row is gone. */
+export const membershipPlanName = (name: string | null | undefined) => name ?? t("Plan", { context: "membership" });
 
 /** A plan's term and what happens at its end: "12-month term, renews". */
-export const planTermWords = (plan: Pick<Plan, "term_months" | "renewal">) =>
-  `${plan.term_months}-month term, ${plan.renewal === "auto" ? "renews" : "then ends"}`;
+export const planTermWords = (plan: Pick<Plan, "term_months" | "renewal">) => {
+  const term = t.plural(plan.term_months, { one: "{count}-month term", other: "{count}-month term" });
+  return plan.renewal === "auto" ? t("{term}, renews", { term }) : t("{term}, then ends", { term });
+};
 
 /** How many visits a term includes (each included item's count). */
 export const includedCount = (items: Pick<PlanItem, "included">[]) => items.reduce((n, i) => n + i.included, 0);
@@ -74,7 +82,7 @@ export const includedCount = (items: Pick<PlanItem, "included">[]) => items.redu
 export interface ClientMembership {
   id: string;
   plan_id: string;
-  plan: string;
+  plan: string | null;
   property_id: string | null;
   job_id: string | null;
   quote_id: string | null;
@@ -111,7 +119,7 @@ export const clientMembershipsQuery = (clientId: string) => ({
       const u = usage.find((x) => x.membership_id === r.id);
       return {
         ...r,
-        plan: r.plan?.name ?? "Plan",
+        plan: r.plan?.name ?? null,
         discount_percent: r.plan?.discount_percent == null ? null : Number(r.plan.discount_percent),
         status: r.status as ClientMembership["status"],
         billing: r.billing as ClientMembership["billing"],

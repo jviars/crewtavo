@@ -21,8 +21,9 @@ import { areaWords, parseZips, type AreaWords } from "./salesAreas";
 import styles from "./settings.module.css";
 import type { Member } from "./TeamSettings";
 import { Select } from "@/components/ui/Select";
+import { t } from "@/lib/i18n";
 
-const nameOf = (m: Member) => m.profile?.full_name || m.profile?.email || "Team member";
+const nameOf = (m: Member) => m.profile?.full_name || m.profile?.email || t("Team member");
 
 export function SalesAreaSettings() {
   const { company } = useSession();
@@ -57,7 +58,7 @@ export function SalesAreaSettings() {
     onSettled: refresh,
   });
 
-  if (data.isPending) return <Loading label="Loading your sales areas"><SectionSkeleton rows={4} /></Loading>;
+  if (data.isPending) return <Loading label={t("Loading your sales areas")}><SectionSkeleton rows={4} /></Loading>;
   if (data.error) return <ErrorState error={data.error} onRetry={() => data.refetch()} />;
 
   const { areas, team } = data.data;
@@ -71,15 +72,15 @@ export function SalesAreaSettings() {
   const words = areaWords(businessCountry(company));
 
   return (
-    <Section level={3} title="Who covers where" action={<SaveStatus status={saving.status} />}>
-      <p className="set-note">{words.note}</p>
+    <Section level={3} title={t("Who covers where")} action={<SaveStatus status={saving.status} />}>
+      <p className="set-note">{t(words.note)}</p>
       <div className={styles.zips}>
         {people.map((m) => (
           <ZipField
             key={`${m.user_id}:${zipsOf(m.user_id).join()}`}
             person={m}
             words={words}
-            label={`${nameOf(m)}${m.active ? "" : " (no longer on the team)"}`}
+            label={m.active ? nameOf(m) : t("{name} (no longer on the team)", { name: nameOf(m) })}
             zips={zipsOf(m.user_id)}
             takenBy={(zip) => {
               const owner = ownerOf(zip);
@@ -88,9 +89,9 @@ export function SalesAreaSettings() {
             onSave={(add, drop) => void saving.track(setZips.mutateAsync({ userId: m.user_id, add, drop }))}
           />
         ))}
-        <Field label="Everywhere else" hint={`A request from a ${words.code} nobody covers, or with no address.`} className={styles.zip}>
+        <Field label={t("Everywhere else")} hint={t("A request from a {code} nobody covers, or with no address.", { code: t(words.code) })} className={styles.zip}>
           <Select className="select" value={elseUser} onChange={(e) => void saving.track(setElse.mutateAsync(e.target.value))}>
-            <option value="">Nobody: leave it unassigned</option>
+            <option value="">{t("Nobody: leave it unassigned")}</option>
             {people.map((m) => <option key={m.user_id} value={m.user_id}>{nameOf(m)}</option>)}
           </Select>
         </Field>
@@ -108,12 +109,12 @@ function ZipField({ person, words, label, zips, takenBy, onSave }: { person: Mem
       <input
         className="input"
         defaultValue={zips.join(", ")}
-        placeholder={words.placeholder}
+        placeholder={t(words.placeholder)}
         onBlur={(e) => {
           const typed = parseZips(e.target.value);
-          if (typed.bad.length) return setProblem(`${typed.bad.join(", ")} ${typed.bad.length === 1 ? `isn't a ${words.code}` : `aren't ${words.codes}`}.`);
+          if (typed.bad.length) return setProblem(typed.bad.length === 1 ? t("{bad} isn't a {code}.", { bad: typed.bad.join(", "), code: t(words.code) }) : t("{bad} aren't {codes}.", { bad: typed.bad.join(", "), codes: t(words.codes) }));
           const taken = typed.zips.find((z) => takenBy(z));
-          if (taken) return setProblem(`${taken} is ${takenBy(taken)}'s already. Take it off them first.`);
+          if (taken) return setProblem(t("{zip} is {name}'s already. Take it off them first.", { zip: taken, name: takenBy(taken)! }));
           setProblem(null);
           const add = typed.zips.filter((z) => !zips.includes(z));
           const drop = zips.filter((z) => !typed.zips.includes(z));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isPlaceholderEmail } from "../src/email";
+import { translator } from "../src/i18n";
 import { adminLevel, canMakeResetLink, EVERYONE, isStaff, LEVEL_PERMISSIONS, LEVEL_SUMMARY, memberPermissions, ROLE_LABELS, ROLES, seesPayRates, STAFF, WITH_SUBS } from "../src/roles";
 import { isSubLogin, signInLinkMessages, smsLink, subAccessText, subLoginEmail, subLoginMark } from "../src/subs";
 
@@ -55,7 +56,7 @@ describe("a sub's sign-in", () => {
   });
 
   it("writes the text and email that send the link", () => {
-    const m = signInLinkMessages({ companyName: "Oscar Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", link: "https://ops.test/?token_hash=t&type=magiclink" });
+    const m = signInLinkMessages({ companyName: "Oscar Roofing", subName: "Apex Roofing LLC", contactName: "Al Apex", link: "https://ops.test/?token_hash=t&type=magiclink" }, translator("en"));
     expect(m.subject).toBe("Your sign-in for Oscar Roofing");
     expect(m.sms).toBe("Oscar Roofing: here's your link to sign in and see your jobs with us. It works once, within a day: https://ops.test/?token_hash=t&type=magiclink");
     expect(m.text).toMatch(/^Hi Al,\n\nHere's your link to sign in to Oscar Roofing on Crewtavo/);

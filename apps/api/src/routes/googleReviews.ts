@@ -9,6 +9,7 @@ import { ADMINS, OFFICE } from "@crewtavo/core";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { isFresh, projectNumber, REPLY_MAX, reviewsFreshSince, SIGNIN_MESSAGE, type ReviewProblem } from "@crewtavo/core/reviews";
 import { Hono } from "hono";
+import { formatter } from "@crewtavo/core/format";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { catalogEntry } from "../integrations/registry";
@@ -32,6 +33,7 @@ import {
   syncCompany,
   type BusinessSettings,
 } from "../services/googleReviews";
+import { msg } from "@crewtavo/core/i18n";
 
 export const googleReviews = new Hono<AppEnv>();
 
@@ -119,19 +121,19 @@ googleReviews.post("/reviews/google/sync", requireUser, requireCompany(OFFICE, "
   ]);
   // Signed in, but Google turned the sign-in down since: it needs Reconnect, as replies say.
   if (row.data?.status === "error") throw new HttpError(409, SIGNIN_MESSAGE);
-  if (row.data?.status !== "connected") throw new HttpError(409, "Connect Google Business Profile in Apps first.");
+  if (row.data?.status !== "connected") throw new HttpError(409, msg("Connect Google Business Profile in Apps first."));
   if (sync.data?.problem === "approval" || sync.data?.problem === "not_enabled") {
-    throw new HttpError(409, "Google isn't letting Crewtavo in yet, so there's nothing to bring in. Crewtavo checks again every 6 hours.");
+    throw new HttpError(409, msg("Google isn't letting Crewtavo in yet, so there's nothing to bring in. Crewtavo checks again every 6 hours."));
   }
-  if (sync.data?.locked_until && Date.parse(sync.data.locked_until) > Date.now()) throw new HttpError(409, "Reviews are being brought in right now.");
-  if (!(await allow(c.env, `review-sync:${c.var.companyId}`, 1, 120))) throw new HttpError(429, "Google was checked a moment ago. Try again in a couple of minutes.");
+  if (sync.data?.locked_until && Date.parse(sync.data.locked_until) > Date.now()) throw new HttpError(409, msg("Reviews are being brought in right now."));
+  if (!(await allow(c.env, `review-sync:${c.var.companyId}`, 1, 120))) throw new HttpError(429, msg("Google was checked a moment ago. Try again in a couple of minutes."));
   // A problem that waits for someone (a location to pick or fix) is asked about again first.
   const waiting = sync.data?.problem === "location" || sync.data?.problem === "pick";
   runInBackground(c, (waiting ? checkAccess(c.env, admin, c.var.companyId) : Promise.resolve(null)).then(() => syncCompany(c.env, admin, c.var.companyId)));
   return c.json({ status: "running" }, 202);
 });
 
-const reply = z.object({ comment: z.string().trim().min(1, "Write a reply first.").max(REPLY_MAX, `Google takes replies of up to ${REPLY_MAX.toLocaleString("en-US")} characters.`) });
+const reply = z.object({ comment: z.string().trim().min(1, "Write a reply first.").max(REPLY_MAX, `Google takes replies of up to ${formatter("en").number(REPLY_MAX)} characters.`) });
 
 /** Posts or replaces the reply on Google, where everyone can read it. */
 googleReviews.put("/reviews/:id/reply", requireUser, requireCompany(OFFICE, "marketing"), async (c) => {
@@ -175,7 +177,7 @@ googleReviews.put("/reviews/:id/client", requireUser, requireCompany(OFFICE, "ma
   const admin = adminClient(c.env);
   const { data, error } = await admin.rpc("set_review_client", { p_company: c.var.companyId, p_review: id, p_client: body.client_id as string, p_by: c.var.userId });
   if (error) {
-    if (error.code === "P0002") throw new HttpError(404, error.message.includes("client") ? "That client isn't here." : "That review isn't here. It may have been removed from Google.");
+    if (error.code === "P0002") throw new HttpError(404, error.message.includes("client") ? msg("That client isn't here.") : "That review isn't here. It may have been removed from Google.");
     throw dbError(error);
   }
   const lifted = (data as { lifted_client?: string | null } | null)?.lifted_client ?? null;

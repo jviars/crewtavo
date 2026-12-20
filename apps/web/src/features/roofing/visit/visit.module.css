@@ -72,6 +72,13 @@
 .tileLogo { background: #fff; box-shadow: inset 0 0 0 1px var(--divider); }
 .tileLogo img { width: 100%; height: 100%; object-fit: contain; }
 .me { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-14); font-weight: 600; }
+.langSwitch {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px;
+  background: var(--track); color: var(--ink); font: inherit; font-size: var(--fs-14); font-weight: 600;
+  cursor: pointer; white-space: nowrap;
+}
+.langSwitch:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .meFace { width: 34px; height: 34px; font-size: var(--fs-12); }
 .meName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loadingTitle { display: grid; justify-items: start; gap: 6px; }
@@ -216,12 +223,12 @@
 .moneyField { position: relative; display: block; }
 .moneyField > span { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: var(--fs-20); font-weight: 600; color: var(--text-3); pointer-events: none; }
 /* 16px and up keeps iPad Safari from zooming in when it's tapped. */
-.page .moneyInput {
+.page .moneyField > .moneyInput {
   width: 100%; height: 56px; padding: 0 16px 0 34px; border: 0; border-radius: 14px; background: var(--m-card); box-shadow: inset 0 0 0 1.5px var(--border);
   font-size: var(--fs-22); font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.page .moneyInput:focus { box-shadow: inset 0 0 0 2px var(--brand-text); }
-.page .moneyInput:disabled { background: transparent; box-shadow: inset 0 0 0 1.5px var(--divider); color: var(--text-2); }
+.page .moneyField > .moneyInput:focus { box-shadow: inset 0 0 0 2px var(--brand-text); }
+.page .moneyField > .moneyInput:disabled { background: transparent; box-shadow: inset 0 0 0 1.5px var(--divider); color: var(--text-2); }
 .priceHint { font-size: var(--fs-13); line-height: 1.45; color: var(--text-3); }
 .priceError { font-size: var(--fs-13); line-height: 1.45; font-weight: 600; color: var(--danger); }
 
@@ -338,7 +345,7 @@
   background: var(--track); color: var(--ink); cursor: pointer; touch-action: manipulation; transition: transform var(--dur-fast);
 }
 .qtyStep:active { transform: scale(0.92); }
-.page .qtyInput { height: 52px; border-radius: 14px; text-align: center; font-size: var(--fs-22); font-weight: 700; font-variant-numeric: tabular-nums; }
+.page .qtyRow > .qtyInput { height: 52px; border-radius: 14px; text-align: center; font-size: var(--fs-22); font-weight: 700; font-variant-numeric: tabular-nums; }
 .page .lineWords { min-height: 80px; border-radius: 14px; font-size: var(--fs-16); }
 .lineAmount { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding-top: 12px; border-top: 1px solid var(--divider); font-size: var(--fs-14); color: var(--text-3); }
 .lineAmount strong { font-size: var(--fs-22); color: var(--ink); font-variant-numeric: tabular-nums; }

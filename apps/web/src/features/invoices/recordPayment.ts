@@ -12,6 +12,7 @@
 import { paymentProblem } from "@crewtavo/core/money";
 import { supabase, unwrap } from "@/lib/api";
 import { formatMoneyCents } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 export type PaymentMethod = "check" | "cash" | "card" | "ach" | "other";
 
@@ -50,7 +51,7 @@ export async function recordPayment(p: PaymentRecord) {
   if (sent.error?.code === "23505") {
     const { data: recorded } = await supabase().from("payments").select("amount").eq("id", p.id).maybeSingle();
     if (recorded && Number(recorded.amount) !== amount) {
-      throw new Error(`This payment is already recorded, as ${formatMoneyCents(Number(recorded.amount))}. Close this and check the invoice.`);
+      throw new Error(t("This payment is already recorded, as {amount}. Close this and check the invoice.", { amount: formatMoneyCents(Number(recorded.amount)) }));
     }
     return;
   }

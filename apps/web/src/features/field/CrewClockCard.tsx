@@ -19,6 +19,7 @@ import { supabase, unwrap } from "@/lib/api";
 import { FIELD_SCOPE } from "@/lib/offline";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { visitTitleText } from "@/lib/visitText";
 import { useMyCrews } from "../schedule/myCrews";
 import { useDispatchOptions } from "../schedule/VisitDialog";
 import { clockChange, clockSaved, crewAfter, showClockTap, waitingClockTaps, type ClockChange, type ClockTarget, type CrewClockRow } from "./clockTaps";
@@ -95,7 +96,7 @@ export function CrewClockCard({ visits }: { visits: VisitTarget[] }) {
   const off = people.filter((p) => !entryOf(p));
   const on = people.filter((p) => entryOf(p));
   const targets: Array<{ label: string; icon: IconName; target: ClockTarget }> = [
-    ...visits.filter((v) => !["completed", "cancelled"].includes(v.status)).map((v) => ({ label: v.title, icon: "job" as const, target: { category: "visit" as const, visit: { id: v.id, jobId: v.job?.id ?? null, title: v.title } } })),
+    ...visits.filter((v) => !["completed", "cancelled"].includes(v.status)).map((v) => ({ label: visitTitleText(v.title), icon: "job" as const, target: { category: "visit" as const, visit: { id: v.id, jobId: v.job?.id ?? null, title: v.title } } })),
     { label: t(CATEGORY_LABELS.drive), icon: CATEGORY_ICONS.drive, target: { category: "drive" } },
     { label: t(CATEGORY_LABELS.shop), icon: CATEGORY_ICONS.shop, target: { category: "shop" } },
     // Lunch for the whole crew; clock them back onto the visit after.
@@ -140,7 +141,7 @@ export function CrewClockCard({ visits }: { visits: VisitTarget[] }) {
               key={id}
               lead={<span className="crew-face" data-on={entry ? true : undefined}>{initials(name)}</span>}
               title={<>{name}{id === session.userId ? t(" (you)") : ""}</>}
-              sub={entry ? [visit?.title ?? t(CATEGORY_LABELS[entry.category as TimerCategory] ?? msg("Working")), formatDuration(Date.now() - Date.parse(entry.started_at))] : t("Clock is off")}
+              sub={entry ? [visitTitleText(visit?.title) ?? t(CATEGORY_LABELS[entry.category as TimerCategory] ?? msg("Working")), formatDuration(Date.now() - Date.parse(entry.started_at))] : t("Clock is off")}
               actions={
                 entry ? (
                   <Button icon="pause" className="crew-clock-out" aria-label={t("Clock out {name}", { name })} title={t("Clock out {name}", { name })} loading={going?.target === null && going.who.length === 1 && going.who[0] === id} onClick={() => void tap([id], null)} />

@@ -9,6 +9,7 @@
  * takeoff item, to check before pricing.
  */
 import { lineLengthM, polygonAreaM2, SQFT_PER_SQM, type Position } from "@crewtavo/core/geo";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type RefObject } from "react";
 import { Link } from "react-router-dom";
@@ -23,6 +24,7 @@ import { anyOf, centers, findSummary, GRID, maskGrid, outlines } from "./detect"
 import type { ImageryId } from "./imagery";
 import type { MeasureMapHandle } from "./MeasureMap";
 import { areasAndCutouts, LAWN_TAP, lawnShape } from "./TapOutline";
+import { msg, t, T } from "@/lib/i18n";
 
 /** What the server asks SAM 3 for (DETECT_TARGETS in integrations/fal.ts). */
 type Ask = "asphalt" | "concrete" | "stalls" | "lawn" | "trees" | "trampolines" | "playsets";
@@ -30,19 +32,19 @@ interface Result { target: Ask; masks: string[]; scores: number[] }
 /** Something fal.ai didn't answer for, with the server's reason (`failed` in routes/paving.ts). */
 interface Unread { target: Ask; error: string }
 /** Each thing asked for, as the toast names one fal didn't answer for. */
-const ASKED: Record<Ask, string> = { asphalt: "asphalt", concrete: "concrete", stalls: "stalls", lawn: "the lawn", trees: "trees", trampolines: "trampolines", playsets: "play sets" };
+const ASKED: Record<Ask, string> = { asphalt: msg("asphalt", "find"), concrete: msg("concrete", "find"), stalls: msg("stalls", "find"), lawn: msg("the lawn", "find"), trees: msg("trees", "find"), trampolines: msg("trampolines", "find"), playsets: msg("play sets", "find") };
 /** A choice in the dialog: what it asks for, and how what comes back lands on the map. */
 interface Target { id: string; label: string; detail: string; ask: Ask[]; item: string; as: "area" | "points"; word: [string, string] }
 
 const PAVING_TARGETS: Target[] = [
-  { id: "asphalt", label: "Asphalt", detail: "Lots, drives and lanes, with islands and buildings cut out", ask: ["asphalt"], item: "asphalt", as: "area", word: ["asphalt area", "asphalt areas"] },
-  { id: "concrete", label: "Concrete", detail: "Sidewalks, pads and aprons", ask: ["concrete"], item: "concrete", as: "area", word: ["concrete area", "concrete areas"] },
-  { id: "stalls", label: "Stalls", detail: "Counts the striped spaces it can see, up to 32 a run. Best on sharp state imagery.", ask: ["stalls"], item: "stall", as: "points", word: ["stall", "stalls"] },
+  { id: "asphalt", label: msg("Asphalt"), detail: msg("Lots, drives and lanes, with islands and buildings cut out"), ask: ["asphalt"], item: "asphalt", as: "area", word: [msg("asphalt area", "find-count"), msg("asphalt areas", "find-count")] },
+  { id: "concrete", label: msg("Concrete"), detail: msg("Sidewalks, pads and aprons"), ask: ["concrete"], item: "concrete", as: "area", word: [msg("concrete area", "find-count"), msg("concrete areas", "find-count")] },
+  { id: "stalls", label: msg("Stalls"), detail: msg("Counts the striped spaces it can see, up to 32 a run. Best on sharp state imagery."), ask: ["stalls"], item: "stall", as: "points", word: [msg("stall", "find-count"), msg("stalls", "find-count")] },
 ];
 const LAWN_TARGETS: Target[] = [
-  { id: "lawn", label: "Lawn", detail: "The grass, with the buildings cut out and the shade under trees kept in", ask: ["lawn"], item: LAWN_TAP, as: "area", word: ["lawn", "lawns"] },
-  { id: "trees", label: "Trees", detail: "Marks each tree on the lawn to trim around, up to 32 a run", ask: ["trees"], item: "tree", as: "points", word: ["tree", "trees"] },
-  { id: "play", label: "Trampolines and play sets", detail: "Marked as obstacles to trim around", ask: ["trampolines", "playsets"], item: "obstacle", as: "points", word: ["obstacle", "obstacles"] },
+  { id: "lawn", label: msg("Lawn"), detail: msg("The grass, with the buildings cut out and the shade under trees kept in"), ask: ["lawn"], item: LAWN_TAP, as: "area", word: [msg("lawn", "find-count"), msg("lawns", "find-count")] },
+  { id: "trees", label: msg("Trees"), detail: msg("Marks each tree on the lawn to trim around, up to 32 a run"), ask: ["trees"], item: "tree", as: "points", word: [msg("tree", "find-count"), msg("trees", "find-count")] },
+  { id: "play", label: msg("Trampolines and play sets"), detail: msg("Marked as obstacles to trim around"), ask: ["trampolines", "playsets"], item: "obstacle", as: "points", word: [msg("obstacle", "find-count"), msg("obstacles", "find-count")] },
 ];
 /** The picture sent to fal: the middle square of the map, this many pixels across. */
 const SIZE = 1024;
@@ -92,15 +94,15 @@ export function FindInView({
   const targets = offered.filter((t) => !off.includes(t.id));
   const notAerial = imagery === "street" || imagery === "terrain";
   const tooFar = zoom < 16;
-  const place = paving && !lawn ? "lot" : lawn && !paving ? "yard" : "property";
+  const place = paving && !lawn ? t("lot", { context: "measure-place" }) : lawn && !paving ? t("yard", { context: "measure-place" }) : t("property", { context: "measure-place" });
 
   const run = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
       const handle = map.current;
-      if (!handle) throw new Error("The map isn't ready yet.");
+      if (!handle) throw new Error(t("The map isn't ready yet."));
       const view = await handle.viewImage(SIZE, imagery === "google" ? { imagery: await pictureImagery() } : {});
-      if (!view) throw new Error("Couldn't take a picture of the map. Try again.");
+      if (!view) throw new Error(t("Couldn't take a picture of the map. Try again."));
       const image = view.canvas.toDataURL("image/jpeg", 0.9);
       const wantsLawn = targets.some((t) => t.id === "lawn");
       // The buildings in view come out of a lawn, asked while fal looks.
@@ -162,26 +164,30 @@ export function FindInView({
     },
     onSuccess: ({ found, failed }) => {
       setOpen(false);
-      const words = found.map(({ target, count }) => `${count} ${target.word[count === 1 ? 0 : 1]}`);
-      const { kind, title, description } = findSummary(words, failed.map((f) => ({ what: ASKED[f.target] ?? f.target, error: f.error })), place);
+      const words = found.map(({ target, count }) => t("{count} {word}", { count, word: t(target.word[count === 1 ? 0 : 1]) }));
+      const { kind, title, description } = findSummary(words, failed.map((f) => ({ what: ASKED[f.target] ? t(ASKED[f.target]) : f.target, error: translateError(t.locale, f.error) })), place);
       // One that names what wasn't looked for stays up long enough to read.
       toast[kind](title, description ? { description, duration: 12_000 } : {});
     },
   });
 
   const toggle = (id: string, on: boolean) => setOff((t) => (on ? t.filter((x) => x !== id) : [...t, id]));
-  const blocked = notAerial ? `Switch to aerial imagery first: this needs a photo of the ${place}.` : tooFar ? `Zoom in closer to the ${place} first.` : null;
-  const what = [paving && "all the asphalt and concrete, and the stalls counted", lawn && "the lawn, with its trees and play sets marked"].filter(Boolean).join("; or ");
+  const blocked = notAerial ? t("Switch to aerial imagery first: this needs a photo of the {place}.", { place }) : tooFar ? t("Zoom in closer to the {place} first.", { place }) : null;
+  const description = paving && lawn
+    ? t("With fal.ai, on the aerial at once: all the asphalt and concrete, and the stalls counted; or the lawn, with its trees and play sets marked.")
+    : paving
+      ? t("With fal.ai, on the aerial at once: all the asphalt and concrete, and the stalls counted.")
+      : t("With fal.ai, on the aerial at once: the lawn, with its trees and play sets marked.");
 
   return (
     <>
       <div className="measure-row">
         <Icon name="sparkle" size={17} />
-        <span className="grow">Find everything in view <span className="measure-row-meta">· fal.ai</span></span>
-        <button type="button" className="link-btn" disabled={!ready} onClick={() => setOpen(true)}>Open</button>
+        <span className="grow">{t("Find everything in view")} <span className="measure-row-meta">· fal.ai</span>{/* i18n-ignore: fal.ai is a product name. */}</span>
+        <button type="button" className="link-btn" disabled={!ready} onClick={() => setOpen(true)}>{t("Open")}</button>
       </div>
       {open && (
-        <Dialog open onClose={() => !run.isPending && setOpen(false)} title="Find everything in view" description={`With fal.ai, on the aerial at once: ${what}.`} size="md">
+        <Dialog open onClose={() => !run.isPending && setOpen(false)} title={t("Find everything in view")} description={description} size="md">
           <form
             className="dialog-body stack"
             onSubmit={(e) => {
@@ -192,13 +198,13 @@ export function FindInView({
             {connected ? (
               <>
                 <fieldset className="stack-sm" style={{ border: 0, padding: 0, margin: 0 }}>
-                  <legend className="small strong" style={{ marginBottom: 6 }}>What to find</legend>
-                  {offered.map((t) => (
-                    <label key={t.id} className="check-row">
-                      <input type="checkbox" checked={!off.includes(t.id)} onChange={(e) => toggle(t.id, e.target.checked)} disabled={run.isPending} />
+                  <legend className="small strong" style={{ marginBottom: 6 }}>{t("What to find")}</legend>
+                  {offered.map((target) => (
+                    <label key={target.id} className="check-row">
+                      <input type="checkbox" checked={!off.includes(target.id)} onChange={(e) => toggle(target.id, e.target.checked)} disabled={run.isPending} />
                       <span className="grow" style={{ display: "grid", gap: 1 }}>
-                        <strong>{t.label}</strong>
-                        <span className="muted small">{t.detail}</span>
+                        <strong>{t(target.label)}</strong>
+                        <span className="muted small">{t(target.detail)}</span>
                       </span>
                     </label>
                   ))}
@@ -206,26 +212,41 @@ export function FindInView({
                 <div className="callout" role="note">
                   <Icon name="info" size={16} />
                   <span className="small" style={{ fontWeight: 400 }}>
-                    It looks at the map as it is now, so zoom until the {place} fills it. Each thing it looks for costs about half a cent on your fal.ai account{targets.length ? `: ${cents(targets.flatMap((t) => t.ask).length)} for this` : ""}.
-                    {imagery === "google" ? " Google's imagery can't be sent on, so it looks at the free imagery here instead." : ""}
+                    {t("It looks at the map as it is now, so zoom until the {place} fills it.", { place })}{" "}
+                    {targets.length
+                      ? t("Each thing it looks for costs about half a cent on your fal.ai account: {cost} for this.", { cost: cents(targets.flatMap((target) => target.ask).length) })
+                      : t("Each thing it looks for costs about half a cent on your fal.ai account.")}
+                    {imagery === "google" && <>{" "}{t("Google's imagery can't be sent on, so it looks at the free imagery here instead.")}</>}
                   </span>
                 </div>
               </>
             ) : (
               <p className="muted small" style={{ margin: 0 }}>
-                It uses Meta's Segment Anything model (SAM 3) through <strong>fal.ai</strong>, on your own fal.ai account: about half a cent for each thing it looks for. The free way (<strong>Find</strong> in the dock: a box round the {place}, then <strong>Outline</strong>) needs none of this, but it outlines one surface at a time{lawn ? " and can't pick out trees or play sets" : ""}.{" "}
-                {isAdmin ? "Installing fal.ai takes about two minutes: make an account, add a few dollars of credit and paste your key." : "Ask an owner or admin to install fal.ai on the Apps page. It takes about two minutes."}
+                <T
+                  text="It uses Meta's Segment Anything model (SAM 3) through <strong>fal.ai</strong>, on your own fal.ai account: about half a cent for each thing it looks for."
+                  strong={(inner) => <strong>{inner}</strong>}
+                />{" "}
+                <T
+                  text={lawn
+                    ? "The free way (<strong>{find}</strong> in the dock: a box round the {place}, then <strong>{outline}</strong>) needs none of this, but it outlines one surface at a time and can't pick out trees or play sets."
+                    : "The free way (<strong>{find}</strong> in the dock: a box round the {place}, then <strong>{outline}</strong>) needs none of this, but it outlines one surface at a time."}
+                  strong={(inner) => <strong>{inner}</strong>}
+                  find={t("Find")}
+                  outline={t("Outline")}
+                  place={place}
+                />{" "}
+                {isAdmin ? t("Installing fal.ai takes about two minutes: make an account, add a few dollars of credit and paste your key.") : t("Ask an owner or admin to install fal.ai on the Apps page. It takes about two minutes.")}
               </p>
             )}
             {connected && blocked && <div className="field-error" role="alert">{blocked}</div>}
-            {run.isPending && <span className="muted small row" style={{ gap: 8 }} role="status"><span className="spinner" style={{ width: 14, height: 14 }} /> Looking at the aerial. This takes about 10 to 30 seconds.</span>}
+            {run.isPending && <span className="muted small row" style={{ gap: 8 }} role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{" "}{t("Looking at the aerial. This takes about 10 to 30 seconds.")}</span>}
             <FormError error={run.error} />
             <div className="form-actions">
-              <Button onClick={() => setOpen(false)} disabled={run.isPending}>{connected ? "Cancel" : "Not now"}</Button>
+              <Button onClick={() => setOpen(false)} disabled={run.isPending}>{connected ? t("Cancel") : t("Not now")}</Button>
               {connected ? (
-                <Button type="submit" variant="primary" icon="sparkle" loading={run.isPending} disabled={!targets.length || Boolean(blocked)}>Find</Button>
+                <Button type="submit" variant="primary" icon="sparkle" loading={run.isPending} disabled={!targets.length || Boolean(blocked)}>{t("Find")}</Button>
               ) : (
-                isAdmin && <Link className="btn btn-primary" to="/apps/fal">Set up fal.ai</Link>
+                isAdmin && <Link className="btn btn-primary" to="/apps/fal">{t("Set up fal.ai")}</Link>
               )}
             </div>
           </form>

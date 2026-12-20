@@ -4,6 +4,7 @@
  * the scheduler adds the visit's start time in that zone.
  */
 import { RRule } from "rrule";
+import { intlLocaleOf, msg, t as currentText, translator, type Translate } from "./i18n";
 import { isIsoDate } from "./time";
 
 export interface RecurringJob {
@@ -38,22 +39,22 @@ const utcMidnight = (date: string) => {
 };
 
 /** Throws if the rule can't be parsed or isn't one jobs can use. Returns a normalized rule string. */
-export function parseRule(rule: string): string {
+export function parseRule(rule: string, t: Translate = translator("en")): string {
   const text = rule.trim().replace(/^RRULE:/i, "").toUpperCase();
-  if (!/^FREQ=/.test(text) && !/;FREQ=/.test(text)) throw new RangeError("Recurrence rule needs a FREQ");
-  if (/DTSTART/.test(text)) throw new RangeError("Leave DTSTART out; the job's start date is used");
+  if (!/^FREQ=/.test(text) && !/;FREQ=/.test(text)) throw new RangeError(t("Recurrence rule needs a FREQ"));
+  if (/DTSTART/.test(text)) throw new RangeError(t("Leave DTSTART out; the job's start date is used"));
   const parts = new Map<string, string>();
   for (const part of text.split(";")) {
     // One line of NAME=VALUE parts; a second line would let rrule read another rule.
-    if (!/^[A-Z]+=[A-Z0-9,+-]+$/.test(part)) throw new RangeError(`Recurrence rule has "${part.slice(0, 40)}", which isn't a rule part`);
+    if (!/^[A-Z]+=[A-Z0-9,+-]+$/.test(part)) throw new RangeError(t('Recurrence rule has "{part}", which isn\'t a rule part', { part: part.slice(0, 40) }));
     const [name, value] = part.split("=");
-    if (!PARTS.has(name)) throw new RangeError(`${name} isn't supported in a job's schedule`);
+    if (!PARTS.has(name)) throw new RangeError(t("{name} isn't supported in a job's schedule", { name }));
     parts.set(name, value);
   }
-  if (!FREQUENCIES.includes(parts.get("FREQ")!)) throw new RangeError("Jobs repeat daily, weekly, monthly or yearly");
+  if (!FREQUENCIES.includes(parts.get("FREQ")!)) throw new RangeError(t("Jobs repeat daily, weekly, monthly or yearly"));
   const interval = parts.get("INTERVAL");
   if (interval !== undefined && !(/^\d+$/.test(interval) && Number(interval) >= 1 && Number(interval) <= 52)) {
-    throw new RangeError("INTERVAL must be a whole number from 1 to 52");
+    throw new RangeError(t("INTERVAL must be a whole number from 1 to 52"));
   }
   RRule.parseString(text); // throws on bad input
   return text;
@@ -140,15 +141,6 @@ export function lastDate(job: RecurringJob): string | null {
   return occurrenceDates({ ...job, ends_on: null }, job.starts_on, `${Number(job.starts_on.slice(0, 4)) + 100}-12-31`).at(-1) ?? null;
 }
 
-/** Human summary for the UI, e.g. "every 2 weeks on Tuesday". */
-export function describeRule(rule: string): string {
-  try {
-    return RRule.fromString(parseRule(rule)).toText();
-  } catch {
-    return rule;
-  }
-}
-
 /**
  * The repeats the job screen offers: every N days, weekly on some days, or monthly on a day of the
  * month or a weekday in it ("the last Friday"); and an end after a number of visits.
@@ -195,73 +187,161 @@ export function ruleDay(date: string): string {
   return WEEKDAYS[(utcMidnight(date).getUTCDay() + 6) % 7];
 }
 
-const DAY_NAMES: Record<string, string> = { MO: "Monday", TU: "Tuesday", WE: "Wednesday", TH: "Thursday", FR: "Friday", SA: "Saturday", SU: "Sunday" };
-const NTH: Record<string, string> = { "1": "first", "2": "second", "3": "third", "4": "fourth", "5": "fifth", "-1": "last" };
+const DAY_NAMES: Record<string, string> = { MO: msg("Monday"), TU: msg("Tuesday"), WE: msg("Wednesday"), TH: msg("Thursday"), FR: msg("Friday"), SA: msg("Saturday"), SU: msg("Sunday") };
+const NTH: Record<string, string> = { "1": msg("first", "ordinal weekday"), "2": msg("second", "ordinal weekday"), "3": msg("third", "ordinal weekday"), "4": msg("fourth", "ordinal weekday"), "5": msg("fifth", "ordinal weekday"), "-1": msg("last", "ordinal weekday") };
+const MONTH_NAMES = [msg("January"), msg("February"), msg("March"), msg("April"), msg("May"), msg("June"), msg("July"), msg("August"), msg("September"), msg("October"), msg("November"), msg("December")];
 
 const ordinal = (n: number) => {
   const tens = n % 100;
   const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
   return `${n}${suffix}`;
 };
-const joined = (items: string[]) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+const joined = (items: string[], t: Translate) =>
+  t.locale === "en"
+    ? items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`
+    : new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(items);
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const lowercased = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** How often a rule repeats, in its parts, or null for one only RRule can word. */
-function cadenceText(parts: Record<string, string | undefined>): string | null {
+/** How often a rule repeats, in its parts, or null for one jobs don't have plain words for. */
+function cadenceText(parts: Record<string, string | undefined>, t: Translate): string | null {
   const interval = Math.max(1, Number(parts.INTERVAL ?? 1) || 1);
-  const every = (unit: string, once: string) => (interval === 1 ? once : `Every ${interval} ${unit}s`);
   const days = parts.BYDAY ? parts.BYDAY.split(",") : [];
   const plainDays = days.every((d) => WEEKDAYS.includes(d));
 
   if (parts.BYMONTH || parts.BYHOUR) return null;
-  if (parts.FREQ === "DAILY" && !days.length) return every("day", "Daily");
+  if (parts.FREQ === "DAILY" && !days.length) return interval === 1 ? t("Daily") : t("Every {count} days", { count: interval });
   if (parts.FREQ === "WEEKLY" && plainDays) {
     const ordered = WEEKDAYS.filter((d) => days.includes(d));
-    if (interval === 1 && ordered.join() === "MO,TU,WE,TH,FR") return "Every weekday";
-    return [every("week", "Weekly"), joined(ordered.map((d) => DAY_NAMES[d]!))].filter(Boolean).join(", ");
+    if (interval === 1 && ordered.join() === "MO,TU,WE,TH,FR") return t("Every weekday");
+    const names = joined(ordered.map((d) => t(DAY_NAMES[d]!)), t);
+    if (!names) return interval === 1 ? t("Weekly") : t("Every {count} weeks", { count: interval });
+    return interval === 1 ? t("Weekly, {days}", { days: names }) : t("Every {count} weeks, {days}", { count: interval, days: names });
   }
   if (parts.FREQ === "MONTHLY") {
-    const head = every("month", "Monthly");
-    if (!days.length && !parts.BYMONTHDAY) return head;
+    const head = () => (interval === 1 ? t("Monthly") : t("Every {count} months", { count: interval }));
+    if (!days.length && !parts.BYMONTHDAY) return head();
     if (!days.length && !parts.BYSETPOS) {
       const day = Number(parts.BYMONTHDAY);
-      if (Number.isInteger(day) && day >= 1 && day <= 31) return `${head}, the ${ordinal(day)}`;
-      if (day === -1) return `${head}, the last day`;
+      const monthDay = t.locale === "es" ? String(Math.abs(day)) : ordinal(day);
+      if (Number.isInteger(day) && day >= 1 && day <= 31) {
+        return interval === 1 ? t("Monthly, the {day}", { day: monthDay }) : t("Every {count} months, the {day}", { count: interval, day: monthDay });
+      }
+      if (day === -1) return interval === 1 ? t("Monthly, the last day") : t("Every {count} months, the last day", { count: interval });
     }
     // "1MO", or "MO" with BYSETPOS=1: the first Monday.
     const nth = days.length === 1 && !parts.BYMONTHDAY ? /^([+-]?\d)?([A-Z]{2})$/.exec(days[0]!) : null;
     const position = nth ? String(Number(nth[1] ?? parts.BYSETPOS)) : "";
-    if (nth && DAY_NAMES[nth[2]!] && NTH[position]) return `${head}, ${NTH[position]} ${DAY_NAMES[nth[2]!]}`;
+    if (nth && DAY_NAMES[nth[2]!] && NTH[position]) {
+      const week = t(NTH[position]!);
+      const day = t(DAY_NAMES[nth[2]!]!);
+      return interval === 1 ? t("Monthly, {week} {day}", { week, day }) : t("Every {count} months, {week} {day}", { count: interval, week, day });
+    }
   }
-  if (parts.FREQ === "YEARLY" && !days.length && !parts.BYMONTHDAY) return every("year", "Yearly");
+  if (parts.FREQ === "YEARLY" && !days.length && !parts.BYMONTHDAY) return interval === 1 ? t("Yearly") : t("Every {count} years", { count: interval });
   return null;
 }
 
-/**
- * How a recurring job's repeat reads on the job page, in sentence case: "Weekly, Monday and Thursday",
- * "Every 2 weeks, Tuesday, 12 visits", "Monthly, first Monday", "Monthly, the 15th", "Every 3 days".
- * RRule's own wording ("every month on the 1st Monday") is for rules this doesn't know, capitalized.
- */
-export function repeatText(rule: string): string {
-  const parts: Record<string, string | undefined> = Object.fromEntries(rule.replace(/^RRULE:/i, "").split(";").map((p) => p.split("=")));
-  const text = cadenceText(parts);
-  if (text === null) return capitalized(describeRule(rule));
-  const count = Number(parts.COUNT);
-  return parts.COUNT !== undefined && Number.isInteger(count) ? `${text}, ${count} ${count === 1 ? "visit" : "visits"}` : text;
+/** RRule's familiar English shape, written ourselves so a reader's language can shape it too. */
+function describeCadence(parts: Record<string, string | undefined>, t: Translate): string | null {
+  const interval = Math.max(1, Number(parts.INTERVAL ?? 1) || 1);
+  const days = parts.BYDAY ? parts.BYDAY.split(",") : [];
+  const plainDays = days.every((d) => WEEKDAYS.includes(d));
+
+  if (parts.BYMONTH || parts.BYHOUR) return null;
+  if (parts.FREQ === "DAILY" && !days.length) return interval === 1 ? t("every day") : t("every {count} days", { count: interval });
+  if (parts.FREQ === "WEEKLY" && plainDays) {
+    const ordered = WEEKDAYS.filter((d) => days.includes(d));
+    const names = joined(ordered.map((d) => t(DAY_NAMES[d]!)), t);
+    if (!names) return interval === 1 ? t("every week") : t("every {count} weeks", { count: interval });
+    return interval === 1 ? t("every week on {days}", { days: names }) : t("every {count} weeks on {days}", { count: interval, days: names });
+  }
+  if (parts.FREQ === "MONTHLY") {
+    const head = () => (interval === 1 ? t("every month") : t("every {count} months", { count: interval }));
+    if (!days.length && !parts.BYMONTHDAY) return head();
+    if (!days.length && !parts.BYSETPOS) {
+      const day = Number(parts.BYMONTHDAY);
+      const monthDay = t.locale === "es" ? String(Math.abs(day)) : ordinal(day);
+      if (Number.isInteger(day) && day >= 1 && day <= 31) {
+        return interval === 1 ? t("every month on the {day}", { day: monthDay }) : t("every {count} months on the {day}", { count: interval, day: monthDay });
+      }
+      if (day === -1) return interval === 1 ? t("every month on the last day") : t("every {count} months on the last day", { count: interval });
+    }
+    const nth = days.length === 1 && !parts.BYMONTHDAY ? /^([+-]?\d)?([A-Z]{2})$/.exec(days[0]!) : null;
+    const position = nth ? String(Number(nth[1] ?? parts.BYSETPOS)) : "";
+    if (nth && DAY_NAMES[nth[2]!] && NTH[position]) {
+      const week = t.locale === "es" ? t(NTH[position]!) : position === "-1" ? "last" : ordinal(Number(position));
+      const day = t(DAY_NAMES[nth[2]!]!);
+      return interval === 1 ? t("every month on the {week} {day}", { week, day }) : t("every {count} months on the {week} {day}", { count: interval, week, day });
+    }
+  }
+  if (parts.FREQ === "YEARLY" && !days.length && !parts.BYMONTHDAY) return interval === 1 ? t("every year") : t("every {count} years", { count: interval });
+  return null;
 }
 
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The repeat's words for a normalized rule. */
+function repeatBody(rule: string, t: Translate): string {
+  const parts: Record<string, string | undefined> = Object.fromEntries(rule.replace(/^RRULE:/i, "").split(";").map((p) => p.split("=")));
+  let text = cadenceText(parts, t);
+  if (text === null) {
+    try {
+      text = t("Custom repeat: {rule}", { rule: parseRule(rule) });
+    } catch {
+      return rule;
+    }
+  }
+  const count = Number(parts.COUNT);
+  return parts.COUNT !== undefined && Number.isInteger(count) ? t.plural(count, { one: "{schedule}, {count} visit", other: "{schedule}, {count} visits" }, { schedule: text }) : text;
+}
+
+/**
+ * How a recurring job's repeat reads on the job page, in the reader's language: "Weekly, Monday and
+ * Thursday", "Every 2 weeks, Tuesday, 12 visits", "Monthly, first Monday", "Monthly, the 15th",
+ * "Every 3 days". Rules outside the editor's patterns say they are custom rather than leaning on
+ * RRule's English-only wording.
+ */
+export function repeatText(rule: string, t: Translate = currentText): string {
+  try {
+    return capitalized(repeatBody(rule, t));
+  } catch {
+    return capitalized(rule);
+  }
+}
+
+/** The same repeat where a sentence already introduces it ("Repeats every week on Tuesday"). */
+export function describeRule(rule: string, t: Translate = currentText): string {
+  const parts: Record<string, string | undefined> = Object.fromEntries(rule.replace(/^RRULE:/i, "").split(";").map((p) => p.split("=")));
+  let text = describeCadence(parts, t);
+  if (text === null) {
+    try {
+      text = lowercased(t("Custom repeat: {rule}", { rule: parseRule(rule) }));
+    } catch {
+      return rule;
+    }
+  }
+  const count = Number(parts.COUNT);
+  // As repeatBody counts them: "every week, 1 visit", never "for 1 times".
+  return parts.COUNT !== undefined && Number.isInteger(count) ? t.plural(count, { one: "{schedule}, {count} visit", other: "{schedule}, {count} visits" }, { schedule: text }) : text;
+}
 
 /** A season as it reads: "April to October" for months in a row, else "June, July and December"; null for all year. */
-export function seasonText(months: readonly number[] | null | undefined): string | null {
+export function seasonText(months: readonly number[] | null | undefined, t: Translate = currentText): string | null {
   const sorted = [...new Set(months ?? [])].sort((a, b) => a - b);
   if (!sorted.length || sorted.length === 12) return null;
+  const names = sorted.map((m) => t(MONTH_NAMES[m - 1]!));
   const inRow = sorted.every((m, i) => i === 0 || m === sorted[i - 1]! + 1);
-  if (inRow && sorted.length > 2) return `${MONTH_NAMES[sorted[0]! - 1]} to ${MONTH_NAMES[sorted.at(-1)! - 1]}`;
-  return joined(sorted.map((m) => MONTH_NAMES[m - 1]!));
+  if (inRow && sorted.length > 2) return capitalized(t("{from} to {to}", { from: names[0]!, to: names.at(-1)!, context: "season" }));
+  return capitalized(joined(names, t));
 }
 
 /** How often recurring work is done, as a quote tells the client: "Every 2 weeks, Tuesday, April to October". */
-export function scheduleText(rule: string, months?: readonly number[] | null): string {
-  return [repeatText(rule), seasonText(months)].filter(Boolean).join(", ");
+export function scheduleText(rule: string, months?: readonly number[] | null, t: Translate = currentText): string {
+  const repeat = repeatText(rule, t);
+  const season = seasonText(months, t);
+  return season ? t("{repeat}, {season}", { repeat, season: t.locale === "es" ? lowercased(season) : season }) : repeat;
+}
+
+/** The same schedule where a sentence already introduces it ("$95 a visit, every week, Tuesday"). */
+export function describeSchedule(rule: string, months?: readonly number[] | null, t: Translate = currentText): string {
+  return lowercased(scheduleText(rule, months, t));
 }

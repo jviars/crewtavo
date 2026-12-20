@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 import { CHAT_MAX_CHARS, chatBlocks, chatPlainText, fromEditable, TAVO_NAME, toEditable, type ChatBlock, type ChatInline, type Mentionable, type NamedPart } from "@crewtavo/core/chat";
 import { chatFileKind, chatMessageLink } from "@crewtavo/core/chatContent";
 import { orderReactions } from "@crewtavo/core/chatEmoji";
+import { starterWords } from "@crewtavo/core/starterWords";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Face } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -366,7 +367,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
             ) : (
               <span className={s.name} style={{ cursor: "default" }}>{senderName(message)}</span>
             )}
-            <span className={s.role}>{author ? author.role_label : tavo ? t("AI assistant, answering {name}", { name: ctx.personName(tavo.for) }) : t("App")}</span>
+            <span className={s.role}>{author ? starterWords(author.role_label, t) : tavo ? t("AI assistant, answering {name}", { name: ctx.personName(tavo.for) }) : t("App")}</span>
             <time className={s.time} dateTime={message.created_at} title={new Date(message.created_at).toLocaleString(browserOrSpanish())}>{timeLabel(message.created_at)}</time>
             {message.pinned_at && <span className={s.time} title={t("Pinned")}><Icon name="pushpin" size={11} />{t("Pinned")}</span>}
             {saved.saved && <span className={s.time} title={t("Saved for later")}><Icon name="bookmark" size={11} filled />{t("Saved")}</span>}
