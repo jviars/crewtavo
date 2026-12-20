@@ -20,7 +20,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { browsableModels, carryOn, chatModelFor, chatModels, routerMessages, serviceOf } = await import("../src/services/assistantChat");
+const { browsableModels, carryOn, chatModelFor, chatModels, MALFORMED_ARGS, routerMessages, serviceOf } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -104,6 +104,20 @@ describe("the AI chat on an OpenRouter model", () => {
     expect(state.requests[0]).not.toHaveProperty("reasoning");
     expect(state.ran).toEqual([]);
     expect(t.answer).toMatchObject({ state: "waiting", changes: [{ id: "c9", tool: "add_note", state: "waiting" }] });
+  });
+
+  it("runs nothing for a tool call whose arguments aren't readable JSON, and tells the model so", async () => {
+    state.replies = [
+      { body: { choices: [{ finish_reason: "tool_calls", message: { content: "I'll note that.", tool_calls: [{ id: "bad-json", type: "function", function: { name: "add_note", arguments: '{"text":"Gut' } }] } }], usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0 } } },
+      { body: { choices: [{ finish_reason: "stop", message: { content: "I couldn't make that note as written." } }], usage: { prompt_tokens: 12, completion_tokens: 6, cost: 0 } } },
+    ];
+    const t = turn([]);
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(t.answer.changes).toEqual([]);
+    const results = (state.requests[1]!.messages as Array<{ role?: string; content?: unknown }>).filter((m) => m.role === "tool");
+    expect(results).toEqual([{ role: "tool", tool_call_id: "bad-json", content: MALFORMED_ARGS }]);
+    expect(t.answer).toMatchObject({ state: "done", text: "I'll note that.\n\nI couldn't make that note as written." });
   });
 
   it("says what's wrong in the person's terms: no credit, a key that stopped working, a model that's down", async () => {

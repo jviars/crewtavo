@@ -494,6 +494,8 @@ const APPROVED: AssistantAccess = { level: "full", areas: [] };
 const LOOK_ONLY = "Look only is on in this chat, so nothing was changed. If the person wants it changed, they can choose Ask first or more in the menu beside the message box.";
 /** A tool the person's role isn't offered (toolsFor), which the AI named anyway: it doesn't run. */
 export const NOT_OFFERED = "That isn't one of the tools here: the person's role can't do that in Crewtavo, so it wasn't done.";
+/** A tool call whose arguments weren't readable JSON: nothing ran, and the model is told to write them again. */
+export const MALFORMED_ARGS = "The tool call's arguments weren't readable JSON, so nothing ran. Make the call again with valid JSON.";
 const COMPANY_LOOK_ONLY = "Here the AI can only look things up, not make changes: the company keeps it to that, for everyone or for the person's role. An owner or admin can change this in Crewtavo, under Settings → AI assistants.";
 const SKIPPED = "The person chose not to make this change, so it wasn't made.";
 const STOPPED = "The person stopped the answer before this ran, so it wasn't done.";
@@ -650,6 +652,8 @@ interface Call {
   id: string;
   name: string;
   input: unknown;
+  /** The service wrote arguments that weren't readable JSON: the call is answered with MALFORMED_ARGS and never runs. */
+  malformed?: boolean;
 }
 /** A round that stopped for an OK: every call it made, in order, and what those that ran returned. */
 interface Pending {
@@ -716,27 +720,24 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
 export async function carryOn(turn: Turn): Promise<void> {
   const service = provider(turn);
   const base = conversation(service, turn.history, turn.model, await filesFor(turn));
+  const write = (text: string, block: boolean) => {
+    const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
+    turn.answer.text += piece;
+    if (piece) turn.emit({ type: "text", text: piece });
+  };
+  const think = (text: string, block: boolean, ms: number) => {
+    const was = turn.answer.thought ?? { text: "", ms: 0 };
+    const piece = block && was.text.trim() ? `\n\n${text}` : text;
+    turn.answer.thought = { text: was.text + piece, ms: was.ms + ms };
+    if (piece || ms) turn.emit({ type: "thinking", text: piece, ms });
+  };
   // Where this round's words begin, for keeping what it had said if it's stopped partway.
   let said = turn.answer.text.length;
   try {
     for (let round = 0; round < MOST_ROUNDS; round++) {
       if (turn.stopped?.aborted) return await stop(turn, service);
       said = turn.answer.text.length;
-      const out = await service.step(
-        turn,
-        [...base, ...turn.answer.transcript],
-        (text, block) => {
-          const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
-          turn.answer.text += piece;
-          if (piece) turn.emit({ type: "text", text: piece });
-        },
-        (text, block, ms) => {
-          const was = turn.answer.thought ?? { text: "", ms: 0 };
-          const piece = block && was.text.trim() ? `\n\n${text}` : text;
-          turn.answer.thought = { text: was.text + piece, ms: was.ms + ms };
-          if (piece || ms) turn.emit({ type: "thinking", text: piece, ms });
-        },
-      );
+      const out = await service.step(turn, [...base, ...turn.answer.transcript], write, think);
       turn.answer.transcript.push(...out.entries);
       if (out.stop === "refused") return await fail(turn, DECLINED);
       if (!out.calls.length) {
@@ -750,6 +751,7 @@ export async function carryOn(turn: Turn): Promise<void> {
       for (const call of out.calls) {
         const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
         if (turn.stopped?.aborted) results[call.id] = { ok: false, text: STOPPED };
+        else if (call.malformed) results[call.id] = { ok: false, text: MALFORMED_ARGS };
         else if (t && !offered(turn, call.name)) results[call.id] = { ok: false, text: NOT_OFFERED };
         else if (t?.area && turn.readOnly) results[call.id] = { ok: false, text: COMPANY_LOOK_ONLY };
         else if (t?.area && turn.access.level === "read") results[call.id] = { ok: false, text: LOOK_ONLY };
@@ -769,7 +771,12 @@ export async function carryOn(turn: Turn): Promise<void> {
       turn.answer.transcript.push(...service.results(out.calls.map((c) => ({ id: c.id, ...results[c.id]! }))));
       await save(turn);
     }
-    turn.answer.text += "\n\n_That took more steps than I take in one go, so I stopped here. Say “keep going” and I'll carry on._";
+    // At the most tool rounds: one last answer with no tools, so the person hears what is done and what is left.
+    const closingNote = service.note("Crewtavo: this answer has reached the most tool steps it may take. Use no more tools. In a short answer, say what is already done and what is still left to do.");
+    const closing = await service.step(turn, [...base, ...turn.answer.transcript, closingNote], write, think, true);
+    turn.answer.transcript.push(closingNote, ...closing.entries);
+    if (closing.stop === "refused") return await fail(turn, DECLINED);
+    if (closing.stop === "cut_off") turn.answer.text += `\n\n_${CUT_OFF}_`;
     await finish(turn, "done");
   } catch (error) {
     // Stopped while it was writing: what it had said of this round is kept as its words.
@@ -929,7 +936,7 @@ interface StepResult {
 
 interface Provider {
   /** `think` takes what it thought (a new block of it, or more of the last) and how many more milliseconds it thought for. */
-  step(turn: Turn, messages: unknown[], write: (text: string, newBlock: boolean) => void, think: (text: string, newBlock: boolean, ms: number) => void): Promise<StepResult>;
+  step(turn: Turn, messages: unknown[], write: (text: string, newBlock: boolean) => void, think: (text: string, newBlock: boolean, ms: number) => void, closing?: boolean): Promise<StepResult>;
   results(results: Array<{ id: string } & ToolRun>): unknown[];
   /** A question, with what was sent with it: photos and PDFs as the service takes them, a file of words inside the question's own. */
   user(text: string, files?: Sent): unknown;
@@ -1037,9 +1044,28 @@ const shownTo = (sent?: Sent) => (sent?.files ?? []).filter((f) => f.kind !== "t
 const dataUrl = (f: LoadedFile) => `data:${f.type};base64,${f.data}`;
 
 /**
+ * An answer's record of its work for another model of the same service: the tool calls and results
+ * stay, but the last model's thinking doesn't. Claude ties its thinking blocks to the model that
+ * wrote them, OpenAI's sealed reasoning is a model's own, and Ollama writes its thinking in words.
+ */
+function withoutOtherThinking(service: ChatModel["service"], transcript: unknown[]): unknown[] {
+  return transcript.flatMap((entry) => {
+    const item = entry as { role?: string; type?: string; content?: unknown; thinking?: unknown };
+    if ((service === "chatgpt" || service === "plan") && item.type === "reasoning") return [];
+    if (service === "ollama" && item.role === "assistant" && item.thinking !== undefined) {
+      const { thinking: _thinking, ...rest } = item;
+      return [rest];
+    }
+    if (service !== "claude" || item.role !== "assistant" || !Array.isArray(item.content)) return [entry];
+    const content = item.content.filter((block) => !["thinking", "redacted_thinking"].includes((block as { type?: string }).type ?? ""));
+    return content.length ? [{ ...item, content }] : [];
+  });
+}
+
+/**
  * The conversation before this answer, as the service takes it: each question with its note, then
- * the answer it's carrying on from. An earlier answer by the same service goes back exactly as it was
- * (tool calls and all); one by another service, or one that failed, goes back as its words. So does
+ * the answer it's carrying on from. An earlier answer by the same service goes back with its tool
+ * calls and results; one by another service, or one that failed, goes back as its words. So does
  * one by another of OpenRouter's models: a model's own record of its reasoning is only its own.
  */
 function conversation(service: Provider, rows: MessageRow[], model: ChatModel, files: Map<string, Sent> = new Map()): unknown[] {
@@ -1052,7 +1078,7 @@ function conversation(service: Provider, rows: MessageRow[], model: ChatModel, f
     const answer = rows.find((r) => r.reply_to === q.id && r.current);
     const by = answer ? serviceOf(answer.model) : null;
     const same = answer && answer.state === "done" && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
-    if (same) out.push(...answer.transcript);
+    if (same) out.push(...(answer.model === model.id ? answer.transcript : withoutOtherThinking(model.service, answer.transcript)));
     else out.push(service.said(answer?.text || "(No answer.)"));
   });
   return out;
@@ -1060,17 +1086,27 @@ function conversation(service: Provider, rows: MessageRow[], model: ChatModel, f
 
 const EFFORT: Record<ChatThinking, "low" | "medium" | "high"> = { off: "low", standard: "medium", extended: "high" };
 
+/** A service's tool arguments, read as JSON where it writes them as text. Anything unreadable marks the call, which never runs. */
+function toolArguments(raw: unknown): { input: unknown; malformed?: boolean } {
+  if (typeof raw !== "string") return { input: raw ?? {} };
+  try {
+    return { input: JSON.parse(raw || "{}") };
+  } catch {
+    return { input: {}, malformed: true };
+  }
+}
+
 const claudeTools = new WeakMap<ToolDef[], Anthropic.Beta.BetaTool[]>();
 
 const CLAUDE: Provider = {
-  async step(turn, messages, write, think) {
+  async step(turn, messages, write, think, closing = false) {
     const client = new Anthropic({ apiKey: turn.services.claude!.apiKey, baseURL: claudeApi(turn.env), maxRetries: 2 });
     const tools = shaped(claudeTools, toolsFor(turn.ctx), (d) => ({ name: d.name, description: d.description, input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema }));
     const stream = client.beta.messages.stream({
       model: turn.model.id,
       max_tokens: 32_000,
       system: SYSTEM,
-      tools,
+      ...(closing ? {} : { tools }),
       messages: messages as Anthropic.Beta.BetaMessageParam[],
       output_config: { effort: EFFORT[turn.thinking] },
       // A saved chat goes back with the thinking of its earlier answers, which Claude ties to the
@@ -1150,14 +1186,14 @@ interface OpenAiItem {
 }
 
 const OPENAI: Provider = {
-  async step(turn, input, write, think) {
+  async step(turn, input, write, think, closing = false) {
     const { apiKey, settings } = turn.services.chatgpt!;
     const tools = shaped(openaiTools, toolsFor(turn.ctx), openaiTool);
     const body = (effort: string | null, summary = true) => ({
       model: turn.model.id,
       instructions: SYSTEM,
       input,
-      tools,
+      ...(closing ? {} : { tools }),
       store: false,
       max_output_tokens: 32_000,
       // A reasoning model's reasoning goes back with the conversation, sealed, since OpenAI keeps none of it.
@@ -1201,13 +1237,8 @@ const OPENAI: Provider = {
     if (text) write(text, true);
     const calls = output.flatMap((item) => {
       if (item.type !== "function_call" || !item.call_id || !item.name) return [];
-      let parsed: unknown = {};
-      try {
-        parsed = JSON.parse(item.arguments || "{}");
-      } catch {
-        parsed = {};
-      }
-      return [{ id: item.call_id, name: item.name, input: parsed }];
+      const parsed = toolArguments(item.arguments);
+      return [{ id: item.call_id, name: item.name, input: parsed.input, ...(parsed.malformed ? { malformed: true } : {}) }];
     });
     const refused = output.some((item) => item.type === "message" && item.content?.some((p) => p.type === "refusal")) && !text;
     const incomplete = response?.status === "incomplete" ? response.incomplete_details?.reason : null;
@@ -1234,14 +1265,14 @@ const OPENAI: Provider = {
  * plan pays, so it's recorded at no cost to the company.
  */
 const PLAN: Provider = {
-  async step(turn, input, write, think) {
+  async step(turn, input, write, think, closing = false) {
     const plan = turn.services.plan!;
     const tools = shaped(openaiTools, toolsFor(turn.ctx), openaiTool);
     const body = (effort: string | null, summary = true) => ({
       model: turn.model.id.slice(PLAN_MODEL.length),
       instructions: SYSTEM,
       input,
-      tools,
+      ...(closing ? {} : { tools }),
       store: false,
       ...(effort ? { reasoning: { effort, ...(summary ? { summary: "auto" } : {}) }, include: ["reasoning.encrypted_content"] } : {}),
     });
@@ -1286,13 +1317,8 @@ const PLAN: Provider = {
     if (text && wroteAt === null) write(text, true);
     const calls = output.flatMap((item) => {
       if (item.type !== "function_call" || !item.call_id || !item.name) return [];
-      let parsed: unknown = {};
-      try {
-        parsed = JSON.parse(item.arguments || "{}");
-      } catch {
-        parsed = {};
-      }
-      return [{ id: item.call_id, name: item.name, input: parsed }];
+      const parsed = toolArguments(item.arguments);
+      return [{ id: item.call_id, name: item.name, input: parsed.input, ...(parsed.malformed ? { malformed: true } : {}) }];
     });
     const refused = output.some((item) => item.type === "message" && item.content?.some((p) => p.type === "refusal")) && !text;
     return {
@@ -1343,7 +1369,7 @@ function routerEffort(takes: string[] | null, wanted: "low" | "medium" | "high")
 }
 
 const OPENROUTER: Provider = {
-  async step(turn, messages, write, think) {
+  async step(turn, messages, write, think, closing = false) {
     const service = turn.services.openrouter;
     if (!service) throw new HttpError(409, "OpenRouter isn't installed anymore. Pick another model.");
     const tools = shaped(routerTools, toolsFor(turn.ctx), functionTool);
@@ -1356,7 +1382,7 @@ const OPENROUTER: Provider = {
     const request = {
       model: turn.model.id,
       messages: [{ role: "system", content: SYSTEM }, ...sent],
-      tools,
+      ...(closing ? {} : { tools }),
       ...(effort ? { reasoning: { effort } } : {}),
       ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
     };
@@ -1393,13 +1419,8 @@ const OPENROUTER: Provider = {
     if (text) write(text, true);
     const calls = (message.tool_calls ?? []).flatMap((call) => {
       if (!call.id || !call.function?.name) return [];
-      let parsed: unknown = {};
-      try {
-        parsed = JSON.parse(call.function.arguments || "{}");
-      } catch {
-        parsed = {};
-      }
-      return [{ id: call.id, name: call.function.name, input: parsed }];
+      const parsed = toolArguments(call.function.arguments);
+      return [{ id: call.id, name: call.function.name, input: parsed.input, ...(parsed.malformed ? { malformed: true } : {}) }];
     });
     const cutOff = choice.finish_reason === "length";
     return {
@@ -1472,13 +1493,13 @@ function toolHelp(input: unknown): string {
 }
 
 const OLLAMA: Provider = {
-  async step(turn, messages, write, think) {
+  async step(turn, messages, write, think, closing = false) {
     const service = turn.services.ollama;
     if (!service) throw new HttpError(409, "Ollama isn't installed anymore. Pick another model.");
     const name = turn.model.id.slice(OLLAMA_MODEL.length);
     const listed = service.models.find((m) => m.name === name);
     const local = !isOllamaCloud(service) && !listed?.remote;
-    const kit = local ? ollamaLocalKit(toolsFor(turn.ctx)) : { system: SYSTEM, tools: shaped(ollamaTools, toolsFor(turn.ctx), functionTool) };
+    const kit = closing ? { system: SYSTEM, tools: [] as unknown[] } : local ? ollamaLocalKit(toolsFor(turn.ctx)) : { system: SYSTEM, tools: shaped(ollamaTools, toolsFor(turn.ctx), functionTool) };
     const sent = [{ role: "system", content: kit.system }, ...routerMessages(messages)] as Array<{ images?: unknown[] }>;
     // On their own computer, the model is given room for what's sent and an answer (about three and a half characters a token, a
     // thousand tokens a photo), in a few sizes so it isn't loaded again for every question. A model on Ollama's cloud has its own.
@@ -1503,15 +1524,8 @@ const OLLAMA: Provider = {
       const made = (message.tool_calls ?? []).flatMap((call) => {
         const tool = call.function?.name;
         if (typeof tool !== "string" || !tool) return [];
-        let input: unknown = call.function?.arguments ?? {};
-        if (typeof input === "string") {
-          try {
-            input = JSON.parse(input || "{}");
-          } catch {
-            input = {};
-          }
-        }
-        return [{ tool, input }];
+        const parsed = toolArguments(call.function?.arguments);
+        return [{ tool, input: parsed.input, malformed: parsed.malformed === true }];
       });
       if (thought) {
         think(thought, true, 0);
@@ -1532,15 +1546,14 @@ const OLLAMA: Provider = {
       const calls = cutOff ? [] : run.map((c) => {
         const use = local && c.tool === USE_TOOL ? (c.input as { name?: unknown; arguments?: unknown } | null) : null;
         let input = use ? (use.arguments ?? {}) : c.input;
+        let malformed = c.malformed;
         // Some models write the arguments out as text.
         if (use && typeof input === "string") {
-          try {
-            input = JSON.parse(input || "{}");
-          } catch {
-            input = {};
-          }
+          const parsed = toolArguments(input);
+          input = parsed.input;
+          malformed ||= parsed.malformed === true;
         }
-        return { id: `${crypto.randomUUID()}:${c.tool}`, name: use ? String(use.name ?? "") : c.tool, input };
+        return { id: `${crypto.randomUUID()}:${c.tool}`, name: use ? String(use.name ?? "") : c.tool, input, ...(malformed ? { malformed: true } : {}) };
       });
       return { entries, calls, stop: cutOff ? "cut_off" : calls.length ? "tools" : "end" };
     }

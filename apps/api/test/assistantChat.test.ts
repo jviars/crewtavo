@@ -243,6 +243,46 @@ describe("the AI chat answering", () => {
     expect(done.answer.thought).toEqual(t.answer.thought);
   });
 
+  it("carries an earlier answer's tool history to another Claude model without the last model's thinking", async () => {
+    state.replies = [{ content: [{ type: "text", text: "Carried on." }], stop_reason: "end_turn" }];
+    const t = turn("ask", []);
+    const earlier = row({
+      id: "a0",
+      reply_to: "q0",
+      text: "Smith has one open job.",
+      state: "done",
+      model: "claude-haiku-4-5",
+      transcript: [
+        { role: "assistant", content: [{ type: "thinking", thinking: "Smith first.", signature: "secret-thinking" }, { type: "text", text: "Smith has one open job." }, toolUse("t0", "list_jobs", {})] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "t0", content: '[{"id":"j1"}]' }] },
+      ],
+    });
+    t.history = [row({ id: "q0", role: "user", reply_to: null, text: "What's open for Smith?", note: null }), earlier, row({ id: "q1", role: "user", reply_to: null, text: "Add a note to it", note: null })];
+    await carryOn(t);
+    const messages = state.requests[0]!.messages as Array<{ role: string; content: any }>;
+    expect(messages[1]!.role).toBe("assistant");
+    expect(messages[1]!.content.map((block: { type: string }) => block.type)).toEqual(["text", "tool_use"]);
+    expect(JSON.stringify(messages[1])).not.toContain("secret-thinking");
+    expect(messages[2]).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "t0", content: '[{"id":"j1"}]' }] });
+  });
+
+  it("at the most tool rounds asks for a summary with no tools, instead of ending on fixed words", async () => {
+    state.replies = [
+      ...Array.from({ length: 16 }, (_, i) => ({ content: [toolUse(`round-${i}`, "list_jobs", {})], stop_reason: "tool_use" })),
+      { content: [{ type: "text", text: "I checked every job. Three notes are on; two are still left." }], stop_reason: "end_turn" },
+    ];
+    const t = turn("ask", []);
+    await carryOn(t);
+    expect(state.ran).toHaveLength(16);
+    expect(state.requests).toHaveLength(17);
+    expect(state.requests[16]).not.toHaveProperty("tools");
+    const closing = (state.requests[16]!.messages as Array<{ role: string; content: string }>).at(-1)!;
+    expect(closing.role).toBe("system");
+    expect(closing.content).toContain("what is already done and what is still left");
+    expect(t.answer).toMatchObject({ state: "done", text: "I checked every job. Three notes are on; two are still left." });
+    expect(t.answer.text).not.toContain("keep going");
+  });
+
   it("looks things up straight away, waits for an OK on a change, then carries on from it", async () => {
     state.replies = [
       { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
@@ -260,6 +300,7 @@ describe("the AI chat answering", () => {
     ]);
     expect(state.requests[0]!.cache_control).toEqual({ type: "ephemeral" });
     expect(state.requests[0]!.output_config).toEqual({ effort: "medium" });
+    expect(state.requests[0]!.system).toContain("the OK card is that confirmation");
     expect(state.ran.map((r) => r.tool)).toEqual(["list_jobs"]);
     expect(t.answer.state).toBe("waiting");
     expect(t.answer.changes).toEqual([
