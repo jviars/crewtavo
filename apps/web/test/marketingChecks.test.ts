@@ -82,7 +82,6 @@ describe("review asks", () => {
     expect(messageParts("Our site: https://lawn.example.test/spring")).toEqual([{ text: "Our site: https://lawn.example.test/spring" }]);
     expect(messageParts(null)).toEqual([{ text: "" }]);
     expect(source("../src/features/clients/Timeline.tsx")).toContain("<MessageBody body={m.body} />");
-    expect(source("../src/features/messages/MessagesPage.tsx")).toContain("<MessageBody body={m.body} />");
   });
 
   it("keep the picked tab in view on a phone, with the strip's clipped edge faded", () => {

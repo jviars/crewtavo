@@ -82,6 +82,8 @@ const ICONS = {
   mower: MOWER,
   gauge: "gauge",
   globe: "globe-simple",
+  /** Translating someone's words into your language (lib/translateMessage.tsx). */
+  translate: "translate",
   book: "book-open-text",
   apps: "squares-four",
   search: "magnifying-glass",

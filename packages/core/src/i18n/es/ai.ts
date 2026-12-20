@@ -1,6 +1,6 @@
 /**
  * The AI in the person's language (milestone 9): translating a message to Spanish from the Español
- * tab, and what the server answers when it can't. The prompts the model reads stay English.
+ * tab, Translate on someone's words, and what the server answers when it can't. The prompts the model reads stay English.
  * GLOSSARY.md first.
  */
 import type { Catalog } from "../index";
@@ -10,6 +10,16 @@ export default {
   "I couldn't find a guide that covers that. Try different words, or ask the office.": "No encontré ninguna guía que cubra eso. Prueba con otras palabras o pregunta en la oficina.",
   "The AI's translation came back in an unexpected shape. Try again.": "La traducción de la IA llegó en un formato inesperado. Inténtalo de nuevo.",
   "The translation changed the message's placeholders, so it wasn't used. Try again.": "La traducción cambió los campos combinados del mensaje, así que no se usó. Inténtalo de nuevo.",
+
+  // Translate on someone's words (lib/translateMessage.tsx, /ai/translate/read): team chat and a client's texts, in the reader's language
+  "Translate": "Traducir",
+  "See translation": "Ver traducción",
+  "Translating…": "Traduciendo…",
+  "Couldn't translate it. {reason}": "No se pudo traducir. {reason}",
+  "It's already in your language.": "Ya está en tu idioma.",
+  "Translated by AI": "Traducido con IA",
+  "Show original": "Ver original",
+  "The translation changed who the message mentions, so it wasn't used. Try again.": "La traducción cambió a quién menciona el mensaje, así que no se usó. Inténtalo de nuevo.",
 
   // services/ai.ts: what any AI feature answers when the AI can't (the key, the plan, a busy or cut-off answer)
   "AI isn't turned on yet. An admin can add a Claude or OpenAI key on the Apps page.": "La IA todavía no está activada. Un administrador puede agregar una clave de Claude o de OpenAI en la página de Aplicaciones.",

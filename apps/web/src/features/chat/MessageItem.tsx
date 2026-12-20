@@ -4,7 +4,9 @@
  * photos, a linked job, the message it replies to, and reactions. Hovering (or tapping, on a phone)
  * shows what you can do with it: react, reply, reply in a thread, edit or delete your own, pin if you
  * manage the channel. A message with a thread says how many replies it has (ThreadSummary.tsx). A long
- * message folds after about fifteen lines, with Show more.
+ * message folds after about fifteen lines, with Show more. Someone else's words can be shown in your
+ * language (Translate in the menu, or See translation under one that looks like the other language:
+ * lib/translateMessage.tsx) when there's an AI to ask.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
@@ -39,6 +41,7 @@ import { useRemindMe } from "./Reminders";
 import s from "./chat.module.css";
 import panels from "./panels.module.css";
 import { browserOrSpanish, t } from "@/lib/i18n";
+import { otherLanguage, TranslationLine, useAiReady, useTranslation } from "@/lib/translateMessage";
 
 export const REACTION_ICONS: Record<string, IconName> = { thumbs_up: "thumbsUp", on_it: "onIt", seen: "eye" };
 
@@ -235,6 +238,10 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   // Tavo's words aren't the message's: read as this person, and only if they may (TavoReply.tsx).
   const tavoWords = useTavoWords(message);
   const words = tavo ? (tavoWords.data ?? "") : message.body;
+  // In your language, asked of the AI: offered under someone else's words that look like the other language.
+  const aiReady = useAiReady();
+  const translation = useTranslation(`chat:${message.id}:${message.edited_at ?? ""}`, words);
+  const offerTranslation = aiReady && !mine && !tavo && otherLanguage(words);
   // Tavo's reply to you: you may take it down, as you may your own messages.
   const yoursToRemove = mine || tavo?.for === ctx.me;
   const mentioned = message.mention_all || message.mention_users.includes(ctx.me) || message.mention_roles.includes(ctx.myRoleKey);
@@ -388,7 +395,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           words && (
             <Folding>
               <MessageText
-                body={words}
+                body={translation.text ?? words}
                 ctx={ctx}
                 after={message.edited_at && <span className={s.edited} title={t("Edited {when}", { when: new Date(message.edited_at).toLocaleString(browserOrSpanish()) })}>{t("(edited)")}</span>}
               />
@@ -396,6 +403,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
           )
         )}
 
+        {editing === null && words && <TranslationLine translation={translation} offer={offerTranslation} />}
         {tavo && tavoWords.isSuccess && tavoWords.data === null && tavo.state !== "working" && <TavoPrivate asker={ctx.personName(tavo.for)} />}
         {tavo && <TavoStatus message={message} tavo={tavo} asker={ctx.personName(tavo.for)} said={Boolean(words)} />}
 
@@ -457,6 +465,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
               { label: t("Edit"), icon: "edit", kbd: "E", onSelect: startEdit, hidden: !mine || !ctx.canPost },
               { label: message.pinned_at ? t("Unpin") : t("Pin to the channel"), icon: message.pinned_at ? "unpin" : "pushpin", kbd: "P", onSelect: () => pin.mutate(!message.pinned_at), hidden: !ctx.canManage },
               { label: t("Copy text"), icon: "copy", kbd: "C", onSelect: () => copyText(toEditable(words, nameFor), "Copied"), hidden: !words },
+              { label: t("Translate"), icon: "translate", onSelect: translation.show, hidden: !aiReady || !words || mine || translation.showing },
               remind.entry,
               // The people who may change jobs (the API and the database decide again).
               { label: t("Add to a job"), icon: "job", kbd: "J", onSelect: () => setToJob(true), hidden: !hasRole(session, "admin", "office", "estimator") },

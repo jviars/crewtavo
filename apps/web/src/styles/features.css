@@ -796,6 +796,10 @@ a.who-name:hover { color: var(--ink); text-decoration: underline; text-underline
 .msg[data-note] .msg-bubble { background: var(--note); box-shadow: inset 0 0 0 1px var(--note-border); color: var(--ink); }
 .msg[data-failed] .msg-bubble { opacity: 0.75; box-shadow: inset 0 0 0 1px var(--danger); }
 .msg-subject { display: block; margin-bottom: 2px; font-size: var(--fs-13); font-weight: 600; }
+.msg .msg-translate { margin-top: 0; padding: 0 4px; font-size: var(--fs-11); }
+/* Translate on a client's message that doesn't look like the other language: as quiet as the line it sits on. */
+.msg-meta .msg-translate-quiet { font: inherit; font-weight: 500; color: var(--text-3); }
+.msg-meta .msg-translate-quiet:hover { color: var(--ink); }
 .msg-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 4px; color: var(--quiet); font-size: var(--fs-11); }
 .msg-meta > svg { color: var(--quiet); }
 @media (prefers-reduced-motion: reduce) { .msg { animation: none; } }

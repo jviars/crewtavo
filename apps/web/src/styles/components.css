@@ -202,6 +202,13 @@ label.btn:focus-within { box-shadow: var(--ring); }
 .link-btn:hover { color: var(--green-dark); text-decoration: underline; }
 .link-btn:disabled { color: var(--text-4); cursor: not-allowed; text-decoration: none; }
 
+/* Under someone's message (lib/translateMessage.tsx): See translation; Translated by AI · Show original. */
+.translate-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--fs-12); line-height: 1.35; color: var(--text-3); }
+.translate-line .link-btn { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; }
+.translate-line .translate-offer { color: var(--text-2); }
+.translate-line .translate-offer:hover { color: var(--ink); }
+.translate-failed { color: var(--danger); }
+
 .spinner { display: inline-block; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; opacity: 0.9; flex: none; }
 
 /* ---------- Status, chips, tags, counts ---------- */

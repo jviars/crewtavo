@@ -1,12 +1,14 @@
 /**
  * Message center: conversations by client (emails, texts, notes, and calls on a business's Quo
  * number), with replies by email or text, and texts and calls from unknown numbers to attach to a
- * client. Calls only get their own filter once there are some.
+ * client. Calls only get their own filter once there are some. With an AI to ask, a client's words
+ * can be read in your language: See translation under those that look like the other language, and a
+ * quiet Translate beside the time on the rest (lib/translateMessage.tsx).
  */
 import { translateLine } from "@crewtavo/core/i18n/patterns";
 import { textsOff, textsOffReason } from "@crewtavo/core/marketing";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -22,6 +24,7 @@ import { dateLocale, formatDateTime } from "@/lib/format";
 import { T, msg, t } from "@/lib/i18n";
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
+import { otherLanguage, TranslationLine, useAiReady, useTranslation } from "@/lib/translateMessage";
 import { CallNotes } from "../clients/CallNotes";
 import { callIcon, callPreview, callView } from "../clients/callWords";
 import { ClientPicker, type PickedClient } from "../clients/ClientForm";
@@ -191,6 +194,23 @@ const dayLabel = (iso: string) => {
 };
 
 /** "Email from Ana to Lee", as whole sentences: where a message came from and who it went to. */
+/**
+ * A message's bubble and the line under it (`meta`), and for a client's words, when `translate`:
+ * See translation under them if they look like the other language, else Translate on that line.
+ */
+function Words({ message, translate, meta }: { message: { id: string; subject: string | null; body: string }; translate: boolean; meta: (translateButton: ReactNode) => ReactNode }) {
+  const translation = useTranslation(`message:${message.id}`, message.body);
+  const suggest = translate && otherLanguage(message.body);
+  const quiet = translate && !suggest && !translation.showing && Boolean(message.body);
+  return (
+    <>
+      <div className="msg-bubble">{message.subject && <span className="msg-subject">{translateLine(t.locale, message.subject)}</span>}<MessageBody body={translation.text ?? message.body} /></div>
+      <TranslationLine translation={translation} offer={suggest} className="msg-translate" />
+      {meta(quiet && <span>· <button type="button" className="link-btn msg-translate-quiet" onClick={translation.show}>{t("Translate")}</button></span>)}
+    </>
+  );
+}
+
 function Who({ kind, from, to, toFull }: { kind: string; from: string | null; to: string | null; toFull: string | null }) {
   const toPart = to ? <span title={toFull ?? undefined}>{to}</span> : null;
   if (from && to) return <T text="{kind} from {from} to {to}" kind={kind} from={from} to={toPart} />;
@@ -201,6 +221,7 @@ function Who({ kind, from, to, toFull }: { kind: string; from: string | null; to
 
 function Thread({ clientId, onBack }: { clientId: string; onBack: () => void }) {
   const session = useSession();
+  const aiReady = useAiReady();
   const queryClient = useQueryClient();
   const marks = useDoneMarks().data;
   const markDone = useMarkDone();
@@ -264,25 +285,30 @@ function Thread({ clientId, onBack }: { clientId: string; onBack: () => void }) 
               {showDay && <span className="thread-day">{day}</span>}
               <div className="msg" data-mine={mine || undefined} data-note={note || undefined} data-failed={m.status === "failed" || undefined}>
                 {call ? (
-                  <div className="msg-bubble"><span className="msg-subject">{call.title}</span><CallNotes view={call} /></div>
+                  <>
+                    <div className="msg-bubble"><span className="msg-subject">{call.title}</span><CallNotes view={call} /></div>
+                    <span className="msg-meta">
+                      <Icon name={callIcon(call.outcome)} size={12} />
+                      {t("Call", { context: "noun" })} · {time}
+                      {m.origin === "quo_import" && <span title={t("Brought in from Quo's history")}>· {t("From Quo")}</span>}
+                    </span>
+                  </>
                 ) : (
-                  <div className="msg-bubble">{m.subject && <span className="msg-subject">{translateLine(t.locale, m.subject)}</span>}<MessageBody body={m.body} /></div>
-                )}
-                {call ? (
-                  <span className="msg-meta">
-                    <Icon name={callIcon(call.outcome)} size={12} />
-                    {t("Call", { context: "noun" })} · {time}
-                    {m.origin === "quo_import" && <span title={t("Brought in from Quo's history")}>· {t("From Quo")}</span>}
-                  </span>
-                ) : (
-                  <span className="msg-meta">
-                    <Icon name={ICON[m.channel] ?? "messages"} size={12} />
-                    <Who kind={note ? t("Internal note") : m.channel === "email" ? t("Email") : m.channel === "sms" ? (m.origin === "quo" && mine ? t("Text sent from Quo") : t("Text")) : t("Call", { context: "noun" })} from={from} to={sent.to} toFull={sent.toFull} /> · {time}
-                    {m.origin === "quo_import" && <span title={t("Brought in from Quo's history")}>· {t("From Quo")}</span>}
-                    {m.status === "failed" && <span className="text-danger strong">· {t("Not delivered")}</span>}
-                    {sent.missed && <span className="text-danger">· {t("Didn't reach {who}", { who: sent.missed })}</span>}
-                    {sent.why && <span className="text-danger">· {sent.why}</span>}
-                  </span>
+                  <Words
+                    message={m}
+                    translate={aiReady && m.direction === "in"}
+                    meta={(translateButton) => (
+                      <span className="msg-meta">
+                        <Icon name={ICON[m.channel] ?? "messages"} size={12} />
+                        <Who kind={note ? t("Internal note") : m.channel === "email" ? t("Email") : m.channel === "sms" ? (m.origin === "quo" && mine ? t("Text sent from Quo") : t("Text")) : t("Call", { context: "noun" })} from={from} to={sent.to} toFull={sent.toFull} /> · {time}
+                        {m.origin === "quo_import" && <span title={t("Brought in from Quo's history")}>· {t("From Quo")}</span>}
+                        {m.status === "failed" && <span className="text-danger strong">· {t("Not delivered")}</span>}
+                        {sent.missed && <span className="text-danger">· {t("Didn't reach {who}", { who: sent.missed })}</span>}
+                        {sent.why && <span className="text-danger">· {sent.why}</span>}
+                        {translateButton}
+                      </span>
+                    )}
+                  />
                 )}
               </div>
             </Fragment>
