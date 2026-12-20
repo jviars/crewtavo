@@ -51,7 +51,7 @@ import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import type { ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
-import type { Env } from "../env";
+import { tavoBeta, type Env } from "../env";
 import { loadPlan, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
 import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
@@ -298,13 +298,14 @@ const byAreas = new Map<string, ToolDef[]>();
  * can ever change (core areasForRole), so a field crew's question doesn't carry the pay and marketing
  * tools. A few lists in all, each always the same, so the services keep each cached between asks.
  */
-export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions">): ToolDef[] {
+export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions" | "env">): ToolDef[] {
   const areas = areasForRole(ctx.role, ctx.permissions);
-  const key = areas.join(",");
+  const beta = tavoBeta(ctx.env);
+  const key = `${beta ? "beta" : "main"}:${areas.join(",")}`;
   let defs = byAreas.get(key);
   // The chat's own photo tool is everyone's: a photo goes where the person may file one, which a crew lead may
   // anywhere and field crew on the visits and jobs they see (private.may_file_under), whatever their areas.
-  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => !TOOLS[d.name]!.area || areas.includes(TOOLS[d.name]!.area!) || Object.hasOwn(chatFileTools, d.name))));
+  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS[d.name]!.beta) && (!TOOLS[d.name]!.area || areas.includes(TOOLS[d.name]!.area!) || Object.hasOwn(chatFileTools, d.name)))));
   return defs;
 }
 

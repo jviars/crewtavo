@@ -21,7 +21,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 import { rows, TOOLS, type ToolContext } from "./assistant-tools";
-import type { AppEnv, Env } from "./env";
+import { tavoBeta, type AppEnv, type Env } from "./env";
 import { ownOrigin } from "./lib/address";
 import { ASSISTANT_INSTRUCTIONS, assistantsLookOnly, assistantsNoMoney, summarizeCall, assistantsOff, companySwitch, connectionAccess, NO_ASSISTANTS_FOR_SUBS } from "./lib/assistants";
 import { authMetadata } from "./lib/authMetadata";
@@ -76,8 +76,9 @@ mcp.get("/.well-known/openid-configuration/auth/v1", authServerMetadata);
 // Tools (assistant-tools/)
 // ---------------------------------------------------------------------------------------------
 
-function toolList() {
-  return Object.entries(TOOLS).map(([name, t]) => ({
+function toolList(env: Env) {
+  const beta = tavoBeta(env);
+  return Object.entries(TOOLS).filter(([, t]) => beta || !t.beta).map(([name, t]) => ({
     name,
     description: t.description,
     inputSchema: z.toJSONSchema(t.input, { target: "draft-2020-12", io: "input" }),
@@ -141,13 +142,13 @@ mcp.post("/mcp", async (c) => {
       // A read-only company only lists the tools that read. Otherwise every tool is listed, so one
       // this assistant may not use yet can say how to allow it.
       const ctx = await toolContext(c.env, db, userId, "", null).catch(() => null);
-      const tools = toolList().filter((t) => !ctx?.assistants.read_only || t.annotations.readOnlyHint);
+      const tools = toolList(c.env).filter((t) => !ctx?.assistants.read_only || t.annotations.readOnlyHint);
       return c.json(result(id, { tools }));
     }
     case "tools/call": {
       const name = message.params?.name;
       const t = typeof name === "string" && Object.hasOwn(TOOLS, name) ? TOOLS[name] : undefined;
-      if (!t) return c.json(failure(id, -32602, `Unknown tool: ${String(name)}`));
+      if (!t || (t.beta && !tavoBeta(c.env))) return c.json(failure(id, -32602, `Unknown tool: ${String(name)}`));
       const parsed = t.input.safeParse(message.params?.arguments ?? {});
       if (!parsed.success) {
         // Every problem, with the field it's in, so the assistant can fix them all at once.

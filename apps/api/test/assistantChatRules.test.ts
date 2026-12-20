@@ -76,9 +76,11 @@ describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
 
   it("offers each role the tools that look things up, and only those that change what it can change", () => {
-    const owner = toolsFor({ role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] });
-    expect(owner).toHaveLength(defs.length);
-    const crew = toolsFor({ role: "field_crew", permissions: [] }).map((d) => d.name);
+    const owner = toolsFor({ env: {} as Env, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] });
+    expect(owner).toHaveLength(defs.length - Object.values(TOOLS).filter((tool) => tool.beta).length);
+    expect(owner.map((d) => d.name)).not.toContain("read_booking_embed");
+    expect(toolsFor({ env: { CREWTAVO_TAVO_BETA: "1" } as Env, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] }).map((d) => d.name)).toContain("read_booking_embed");
+    const crew = toolsFor({ env: {} as Env, role: "field_crew", permissions: [] }).map((d) => d.name);
     expect(crew).toContain("list_jobs");
     // Their clock, the parts on their truck (moved, added, taken off and counted), and a photo from the chat onto a
     // visit or job they're on: the database lets them file one there.
@@ -86,8 +88,8 @@ describe("the tools the chat offers", () => {
     // Parts orders carry costs: not theirs.
     expect(crew).not.toContain("create_purchase_order");
     // The same list each time for the same role, so the services' caches hold.
-    expect(toolsFor({ role: "field_crew", permissions: [] })).toBe(toolsFor({ role: "field_crew", permissions: [] }));
-    expect(toolsFor({ role: "office", permissions: ["sales"] }).map((d) => d.name)).toContain("attach_chat_photo");
+    expect(toolsFor({ env: {} as Env, role: "field_crew", permissions: [] })).toBe(toolsFor({ env: {} as Env, role: "field_crew", permissions: [] }));
+    expect(toolsFor({ env: {} as Env, role: "office", permissions: ["sales"] }).map((d) => d.name)).toContain("attach_chat_photo");
   });
 
   it("counts the apps a business has on as the Apps page does", () => {

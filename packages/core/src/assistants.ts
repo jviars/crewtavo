@@ -311,6 +311,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   list_weather_rules: msg("Looked at weather rules"),
   set_weather_rules: msg("Changed weather rules"),
   list_booking_forms: msg("Looked at booking forms"),
+  read_booking_embed: msg("Read a booking form's embed code"),
   save_booking_form: msg("Saved a booking form"),
   delete_booking_form: msg("Deleted a booking form"),
   list_guide_categories: msg("Looked at guide categories"),

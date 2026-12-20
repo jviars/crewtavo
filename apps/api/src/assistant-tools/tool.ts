@@ -63,6 +63,8 @@ export interface Tool<S extends z.ZodType> {
   area?: AssistantArea;
   /** It deletes something: only an assistant with full access may. */
   destructive?: boolean;
+  /** Unfinished Tavo work: offered only while the server's hidden beta switch is on. */
+  beta?: boolean;
   run: (ctx: ToolContext, args: z.infer<S>) => Promise<unknown>;
 }
 export const tool = <S extends z.ZodType>(t: Tool<S>) => t;

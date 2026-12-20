@@ -45,6 +45,7 @@
     "./routing": "./src/routing.ts",
     "./slots": "./src/slots.ts",
     "./bookOnline": "./src/bookOnline.ts",
+    "./bookingEmbed": "./src/bookingEmbed.ts",
     "./snow": "./src/snow.ts",
     "./weather": "./src/weather.ts",
     "./visitPeople": "./src/visitPeople.ts",

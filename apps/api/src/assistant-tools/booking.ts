@@ -1,5 +1,6 @@
 /** Online booking (Settings → Online booking): the public forms clients fill in to ask for work. */
 import { INTAKE_FORM_KINDS, INTAKE_QUESTION_TYPES, normalizeIntakeForm } from "@crewtavo/core";
+import { embedCode, nextEmbedCode } from "@crewtavo/core/bookingEmbed";
 import { z } from "zod";
 import { changed, companyArg, one, rows, tool, type ToolContext } from "./tool";
 
@@ -25,6 +26,30 @@ export const bookingTools = {
         companySlug(ctx),
       ]);
       return forms.map((f) => ({ ...f, link: `${ctx.origin}/book/${slug}/${f.slug}` }));
+    },
+  }),
+  read_booking_embed: tool({
+    description:
+      "The exact code that puts one of the company's booking forms on its website, with the form's public link. Use list_booking_forms first to choose the form. The answer is the ordinary HTML unless the person says the site is built with Next.js.",
+    input: z.object({
+      form_id: z.uuid(),
+      nextjs: z.boolean().default(false).describe("True only for a site built with Next.js, which needs the component version."),
+      ...companyArg,
+    }),
+    beta: true,
+    run: async (ctx, a) => {
+      const [form, slug] = await Promise.all([
+        one(ctx.db.from("intake_forms").select("id, slug, name, active").eq("company_id", ctx.companyId).eq("id", a.form_id).maybeSingle(), "That booking form"),
+        companySlug(ctx),
+      ]);
+      const link = `${ctx.origin}/book/${slug}/${form.slug}`;
+      return {
+        form_id: form.id,
+        name: form.name,
+        active: form.active,
+        link,
+        ...(a.nextjs ? { nextjs_component: nextEmbedCode(link, form.name) } : { embed_code: embedCode(link, form.name) }),
+      };
     },
   }),
   save_booking_form: tool({

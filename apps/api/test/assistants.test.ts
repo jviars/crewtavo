@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, assistantRefusal } from "@crewtavo/core";
+import { embedCode } from "@crewtavo/core/bookingEmbed";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import { TOOLS } from "../src/assistant-tools";
@@ -113,7 +114,7 @@ function supabase(company: { settings?: object; held?: object; role?: string; lo
         return Response.json([]);
       case "/rest/v1/intake_forms":
         if (method === "POST") return Response.json({ id: "form-1" }, { status: 201 });
-        return Response.json([{ id: "form-0", slug: "quote" }]);
+        return Response.json([{ id: FORM, company_id: "company-1", slug: "quote", name: "Get a quote", active: true }]);
       // As the database tidies them (20261105000200_weather_rules.sql).
       case "/rest/v1/rpc/set_weather_rules":
         return Response.json(body.p_rules);
@@ -131,6 +132,7 @@ function supabase(company: { settings?: object; held?: object; role?: string; lo
 afterEach(() => vi.unstubAllGlobals());
 
 const SERVICE = "6f4cc1b2-7e43-4c1d-9a8e-3c2f1d0b9a87";
+const FORM = "6f4cc1b2-7e43-4c1d-9a8e-3c2f1d0b9a88";
 const note = { client_id: SERVICE, text: "Gate code is 4410" };
 const service = { items: [{ name: "Mulch install", unit: "yd", unit_price: 85 }] };
 
@@ -229,7 +231,8 @@ describe("MCP tools", () => {
   it("are all listed, so a refusal can say how to allow it, and say which delete", async () => {
     supabase();
     const tools = (await (await rpc(reading, "tools/list")).json()).result.tools as Array<{ name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }>;
-    expect(tools.map((t) => t.name)).toEqual(Object.keys(TOOLS));
+    expect(tools.map((t) => t.name)).toEqual(Object.entries(TOOLS).filter(([, tool]) => !tool.beta).map(([name]) => name));
+    expect(tools.map((t) => t.name)).not.toContain("read_booking_embed");
     const hints = Object.fromEntries(tools.map((t) => [t.name, t.annotations]));
     expect(hints.list_services).toMatchObject({ readOnlyHint: true, destructiveHint: false });
     expect(hints.add_services).toMatchObject({ readOnlyHint: false, destructiveHint: false });
@@ -238,6 +241,29 @@ describe("MCP tools", () => {
     const destructive = tools.filter((t) => t.annotations.destructiveHint).map((t) => t.name);
     expect(destructive.filter((n) => !n.startsWith("delete_"))).toEqual(["merge_clients", "void_invoice", "write_off_invoice", "remove_review_reply"]);
     expect(tools.filter((t) => t.name.startsWith("delete_")).every((t) => t.annotations.destructiveHint)).toBe(true);
+  });
+
+  it("keep Tavo's beta tools hidden while the server switch is off, and give a form's real embed code while it's on", async () => {
+    supabase();
+    const offTools = ((await (await rpc(full, "tools/list")).json()).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(offTools).not.toContain("read_booking_embed");
+    const refused = await (await rpc(full, "tools/call", { name: "read_booking_embed", arguments: { form_id: FORM } })).json();
+    expect(refused.error).toMatchObject({ message: "Unknown tool: read_booking_embed" });
+
+    const betaEnv = { ...env, CREWTAVO_TAVO_BETA: "1" };
+    const betaRpc = (method: string, params?: object) =>
+      app.request(
+        "/mcp",
+        { method: "POST", headers: { Authorization: `Bearer ${full}`, "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) },
+        betaEnv,
+      );
+    const onTools = ((await (await betaRpc("tools/list")).json()).result.tools as Array<{ name: string }>).map((t) => t.name);
+    expect(onTools).toContain("read_booking_embed");
+    const res = (await (await betaRpc("tools/call", { name: "read_booking_embed", arguments: { form_id: FORM } })).json()).result.structuredContent.result;
+    const link = "https://ops.example.com/book/kilo/quote";
+    expect(res).toMatchObject({ form_id: FORM, name: "Get a quote", active: true, link });
+    expect(res.embed_code).toBe(embedCode(link, "Get a quote"));
+    expect(res.embed_code).toContain("data-crewtavo-form");
   });
 
   it("each have a label for the activity log", () => {

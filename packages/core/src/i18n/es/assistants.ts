@@ -337,6 +337,7 @@ export default {
   "Looked at weather rules": "Vio las reglas del clima",
   "Changed weather rules": "Cambió las reglas del clima",
   "Looked at booking forms": "Vio los formularios de reservas",
+  "Read a booking form's embed code": "Leyó el código para insertar el formulario de reservas",
   "Saved a booking form": "Guardó un formulario de reservas",
   "Deleted a booking form": "Eliminó un formulario de reservas",
   "Looked at guide categories": "Vio las categorías de guías",
