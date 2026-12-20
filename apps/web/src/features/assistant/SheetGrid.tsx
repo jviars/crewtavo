@@ -62,6 +62,13 @@ export default function SheetGrid({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    // Each grid draws in an element of its own, and is put away a moment after React lets it go: the grid
+    // runs its own React inside, which can't be taken down while React is still busy here. Taken down at
+    // once in the same element, it wiped the next grid as it was drawn (as React does in development, which
+    // starts each screen twice), and the sheet stayed blank.
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;inset:0";
+    el.append(host);
     const worker = new GridWorker();
     // The grid's own words (menus, the formula bar, errors) in the app's language: without a locale
     // the grid doesn't start at all. Changing the app's language reloads the page, so once is enough.
@@ -71,7 +78,7 @@ export default function SheetGrid({
       locales: spanish ? { [LocaleType.ES_ES]: mergeLocales(sheetsSpanish) } : { [LocaleType.EN_US]: mergeLocales(sheetsEnglish) },
       presets: [
         UniverSheetsCorePreset({
-          container: el,
+          container: host,
           workerURL: worker,
           header: false,
           toolbar: false,
@@ -101,9 +108,13 @@ export default function SheetGrid({
     return () => {
       handle.current = null;
       for (const listener of listeners) listener?.dispose();
-      univer.dispose();
-      worker.terminate();
       univerRef.current = null;
+      host.style.display = "none";
+      setTimeout(() => {
+        univer.dispose();
+        worker.terminate();
+        host.remove();
+      });
     };
     // The grid is made once for the book it opened with; a new book is a new grid (the screen re-keys it).
     // eslint-disable-next-line react-hooks/exhaustive-deps
