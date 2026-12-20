@@ -1,6 +1,7 @@
 export * from "./address";
 export * from "./assistants";
 export * from "./api";
+export * from "./answerChart";
 export * from "./automations";
 export * from "./automationStarters";
 export * from "./autopay";

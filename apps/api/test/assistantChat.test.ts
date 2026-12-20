@@ -100,10 +100,11 @@ const row = (fields: Partial<Row>): Row => ({
 });
 
 function turn(level: Turn["access"]["level"], events: ChatEvent[], answer = row({})): Turn {
+  const env = {} as Env;
   return {
-    env: {} as Env,
+    env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
+    ctx: { env, userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level, areas: [] },
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
@@ -281,6 +282,21 @@ describe("the AI chat answering", () => {
     expect(closing.content).toContain("what is already done and what is still left");
     expect(t.answer).toMatchObject({ state: "done", text: "I checked every job. Three notes are on; two are still left." });
     expect(t.answer.text).not.toContain("keep going");
+  });
+
+  it("only asks for diagrams, charts, tables and code in the richer way while the beta is on", async () => {
+    state.replies = [
+      { content: [{ type: "text", text: "Plain." }], stop_reason: "end_turn" },
+      { content: [{ type: "text", text: "Rich." }], stop_reason: "end_turn" },
+    ];
+    await carryOn(turn("ask", []));
+    const beta = turn("ask", []);
+    beta.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    beta.ctx.env = beta.env;
+    await carryOn(beta);
+    expect(state.requests[0]!.system).not.toContain("```chart");
+    expect(state.requests[1]!.system).toContain("```chart");
+    expect(state.requests[1]!.system).toContain("```mermaid");
   });
 
   it("looks things up straight away, waits for an OK on a change, then carries on from it", async () => {

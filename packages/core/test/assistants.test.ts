@@ -19,11 +19,13 @@ import {
   timeEntryProblem,
   type CostedTime,
   describeAssistantAccess,
+  markdownAnswerParts,
   markdownToGuide,
   mayChange,
   memberPermissions,
   normalizeChecklist,
   normalizeIntakeForm,
+  parseAnswerChart,
   inServiceArea,
   isPostalCode,
   postalInArea,
@@ -213,6 +215,57 @@ describe("guides from Markdown", () => {
     const began = Date.now();
     markdownToGuide("[".repeat(60_000), { chat: true });
     expect(Date.now() - began).toBeLessThan(1500);
+  });
+
+  it("splits an answer where a table or fenced block begins, keeping the rest as the same HTML", () => {
+    const parts = markdownAnswerParts("Here you go:\n\n| Crew | After |\n|---|---|\n| [Marco](/jobs/1) | **2 pm** |\n\n```html\n<iframe src=\"x\"></iframe>\n```\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nDone.");
+    expect(parts.map((part) => part.type)).toEqual(["html", "table", "code", "code", "html"]);
+    expect(parts[0]).toEqual({ type: "html", html: "<p>Here you go:</p>" });
+    expect(parts[1]).toMatchObject({
+      head: [{ html: "Crew", text: "Crew" }, { html: "After", text: "After" }],
+      rows: [[{ html: '<a href="/jobs/1">Marco</a>', text: "Marco" }, { html: "<strong>2 pm</strong>", text: "2 pm" }]],
+    });
+    expect(parts[2]).toEqual({ type: "code", language: "html", code: '<iframe src="x"></iframe>' });
+    expect(parts[3]).toEqual({ type: "code", language: "mermaid", code: "flowchart LR\n  A --> B" });
+    expect(parts[4]).toEqual({ type: "html", html: "<p>Done.</p>" });
+  });
+
+  it("keeps an unclosed fence as its code so an answer still streaming doesn't lose it", () => {
+    expect(markdownAnswerParts("Try this:\n\n```sql\nselect 1")).toEqual([
+      { type: "html", html: "<p>Try this:</p>" },
+      { type: "code", language: "sql", code: "select 1" },
+    ]);
+  });
+
+  it("reads only the chart JSON it can draw safely", () => {
+    expect(parseAnswerChart(JSON.stringify({
+      type: "bar",
+      title: "Revenue by month",
+      x: "month",
+      y: ["revenue", "cost"],
+      labels: { revenue: "Revenue" },
+      format: "money",
+      stacked: true,
+      data: [{ month: "Jan", revenue: 1200, cost: 700 }, { month: "Feb", revenue: 900, cost: null, ignored: "x" }],
+    }))).toEqual({
+      type: "bar",
+      title: "Revenue by month",
+      x: "month",
+      series: [{ key: "revenue", label: "Revenue" }, { key: "cost", label: "Cost" }],
+      data: [{ month: "Jan", revenue: 1200, cost: 700 }, { month: "Feb", revenue: 900, cost: null }],
+      format: "money",
+      stacked: true,
+    });
+    expect(parseAnswerChart(JSON.stringify({ type: "pie", x: "name", y: "hours", data: [{ name: "Mowing", hours: 8 }] }))).toMatchObject({ type: "pie", series: [{ key: "hours", label: "Hours" }] });
+  });
+
+  it("infers simple numeric chart series, and refuses code, scripts and malformed data", () => {
+    expect(parseAnswerChart('{"x":"day","data":[{"day":"Mon","jobs":3},{"day":"Tue","jobs":4}]}')).toMatchObject({ type: "bar", series: [{ key: "jobs", label: "Jobs" }] });
+    expect(parseAnswerChart("not json")).toBeNull();
+    expect(parseAnswerChart('{"type":"line","data":[]}')).toBeNull();
+    expect(parseAnswerChart('{"type":"pie","x":"name","y":["a","b"],"data":[{"name":"x","a":1,"b":2}]}')).toBeNull();
+    expect(parseAnswerChart('{"type":"pie","x":"name","y":"a","data":[{"name":"x","a":-1}]}')).toBeNull();
+    expect(parseAnswerChart('{"type":"bar","x":"__proto__","y":"a","data":[{"__proto__":"x","a":1}]}')).toBeNull();
   });
 
   it("makes checklists and callouts like the editor's", () => {

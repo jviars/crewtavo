@@ -38,16 +38,25 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
-const cell = (value: unknown) => {
+/** `value` made safe for a spreadsheet cell: leading = + - @ (or a tab/CR) would run as a formula; plain numbers like -250.5 are fine. */
+export const sheetCell = (value: unknown) => {
   const s = value == null ? "" : String(value);
-  // Leading = + - @ (or a tab/CR) would run as formulas in spreadsheets; plain numbers like -250.5 are fine.
   const isNumber = typeof value === "number" || /^-?\d+(\.\d+)?$/.test(s);
-  const safe = !isNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  return !isNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+};
+
+const cell = (value: unknown) => {
+  const safe = sheetCell(value);
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
+/** Rows of cells as CSV, the first usually their headings. */
+export function rowsToCsv(rows: unknown[][]): string {
+  return rows.map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
 export function toCsv(rows: Array<Record<string, unknown>>, columns: Array<{ key: string; label: string }>): string {
-  return [columns.map((c) => cell(c.label)).join(","), ...rows.map((r) => columns.map((c) => cell(r[c.key])).join(","))].join("\r\n");
+  return rowsToCsv([columns.map((c) => c.label), ...rows.map((r) => columns.map((c) => r[c.key]))]);
 }
 
 export function downloadCsv(filename: string, csv: string) {

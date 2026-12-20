@@ -47,6 +47,69 @@ function inlineMarks(source: string, appLinks = false): { html: string; text: st
   return { html, text };
 }
 
+/** One cell of a chat answer's table: its formatted HTML and the plain words copies and CSV use. */
+export interface MarkdownTableCell {
+  html: string;
+  text: string;
+}
+
+/** An answer's ordinary Markdown, a fenced block, or a table, for a screen that draws the rich kinds itself. */
+export type MarkdownAnswerPart =
+  | { type: "html"; html: string }
+  | { type: "code"; language: string; code: string }
+  | { type: "table"; head: MarkdownTableCell[] | null; rows: MarkdownTableCell[][] };
+
+const tableRow = (line: string, inline: (source: string) => { html: string; text: string }): MarkdownTableCell[] =>
+  line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => inline(cell.trim()));
+
+/** The rows a run of Markdown table lines makes; a row of dashes under the first says it's the header. */
+function markdownTable(lines: string[], inline: (source: string) => { html: string; text: string }): { head: MarkdownTableCell[] | null; rows: MarkdownTableCell[][] } {
+  const rows = lines.map((line) => tableRow(line, inline));
+  const head = rows.length > 1 && rows[1]!.every((cell) => /^:?-{2,}:?$/.test(cell.text)) ? rows.splice(0, 2)[0]! : null;
+  return { head, rows };
+}
+
+/**
+ * A chat answer split where a fenced block or table begins. The pieces between them go through
+ * markdownToGuide exactly as they do there, so answers read the same; the screen decides whether a
+ * fenced block is code to highlight, a diagram or a chart, and gives a table its copy actions.
+ */
+export function markdownAnswerParts(markdown: string): MarkdownAnswerPart[] {
+  const inline = (source: string) => inlineMarks(source, true);
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const parts: MarkdownAnswerPart[] = [];
+  let start = 0;
+  const plain = (end: number) => {
+    const chunk = lines.slice(start, end).join("\n");
+    if (!chunk.trim()) return;
+    const html = markdownToGuide(chunk, { chat: true }).html;
+    if (html) parts.push({ type: "html", html });
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const fence = /^\s*```\s*([\w.#+-]*)/.exec(lines[i]);
+    if (fence) {
+      plain(i);
+      const code: string[] = [];
+      while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
+      parts.push({ type: "code", language: (fence[1] ?? "").toLowerCase(), code: code.join("\n") });
+      start = i + 1;
+      continue;
+    }
+    if (/^\s*\|/.test(lines[i])) {
+      plain(i);
+      const tableLines: string[] = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) tableLines.push(lines[i]);
+      const table = markdownTable(tableLines, inline);
+      parts.push({ type: "table", ...table });
+      i--;
+      start = i + 1;
+    }
+  }
+  plain(lines.length);
+  return parts;
+}
+
 /** A guide's body_html and body_text from Markdown. `note`: a typed note's, each line break kept and no video shown. `chat`: an AI chat answer's, with app links and tables. */
 export function markdownToGuide(markdown: string, { note = false, chat = false }: { note?: boolean; chat?: boolean } = {}): { html: string; text: string } {
   const inline = (source: string) => inlineMarks(source, chat);
@@ -116,14 +179,13 @@ export function markdownToGuide(markdown: string, { note = false, chat = false }
     }
     if (chat && /^\s*\|/.test(line)) {
       flush();
-      const rows: string[][] = [];
-      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) rows.push(lines[i].trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim()));
+      const tableLines: string[] = [];
+      for (; i < lines.length && /^\s*\|/.test(lines[i]); i++) tableLines.push(lines[i]);
       i--;
-      // A row of dashes under the first says it's the header.
-      const head = rows.length > 1 && rows[1].every((cell) => /^:?-{2,}:?$/.test(cell)) ? rows.splice(0, 2)[0] : null;
-      const cells = (row: string[], tag: "th" | "td") => row.map((cell) => `<${tag}>${inline(cell).html}</${tag}>`).join("");
-      html.push(`<table>${head ? `<thead><tr>${cells(head, "th")}</tr></thead>` : ""}<tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`);
-      text.push(...[head, ...rows].filter((row): row is string[] => Boolean(row)).map((row) => row.map((cell) => inline(cell).text).join("  ")));
+      const table = markdownTable(tableLines, inline);
+      const cells = (row: MarkdownTableCell[], tag: "th" | "td") => row.map((cell) => `<${tag}>${cell.html}</${tag}>`).join("");
+      html.push(`<table>${table.head ? `<thead><tr>${cells(table.head, "th")}</tr></thead>` : ""}<tbody>${table.rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`);
+      text.push(...[table.head, ...table.rows].filter((row): row is MarkdownTableCell[] => Boolean(row)).map((row) => row.map((cell) => cell.text).join("  ")));
       continue;
     }
     const heading = line.match(/^\s*(#{1,6})\s+(.*?)\s*#*\s*$/);

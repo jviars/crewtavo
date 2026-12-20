@@ -155,6 +155,16 @@ export default {
   "Skipped: {what}": "Omitido: {what}",
   "{what} didn't work.": "{what} no funcionó.",
 
+  // apps/web/src/features/assistant/RichAnswer.tsx and its blocks (the beta's richer answers)
+  "{language} code": "Código {language}",
+  "Show all {count} lines": { one: "Mostrar {count} línea", other: "Mostrar las {count} líneas" },
+  "Copy table": "Copiar tabla",
+  "Download as CSV": "Descargar como CSV",
+  "Chart": "Gráfica",
+  "Drawing the chart": "Dibujando la gráfica",
+  "Diagram": "Diagrama",
+  "Copy diagram code": "Copiar el código del diagrama",
+
   // apps/web/src/features/assistant/data.ts
   "{name} is larger than {mb} MB.": "{name} pesa más de {mb} MB.",
   "The connection dropped. If it was still answering, the answer shows here when it's done.": "Se cortó la conexión. Si todavía estaba respondiendo, la respuesta aparece aquí cuando termine.",

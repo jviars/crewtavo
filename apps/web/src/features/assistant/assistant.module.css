@@ -92,6 +92,45 @@
 .prose th { font-weight: 600; color: var(--text-2); border-bottom-color: var(--divider); }
 .prose blockquote { padding-left: 12px; border-left: 2px solid var(--divider); color: var(--text-2); }
 
+.htmlPart > :first-child { margin-top: 0; }
+
+/* A code block: dark whatever the app's mode, as the canvas draws it; folded after its first lines. */
+.codeBlock { --code-bg: #0d2936; --code-bg-deep: #081f2a; --code-line: rgb(255 255 255 / 0.13); --code-ink: #e6f0f2; --code-quiet: #a9c0c7; margin: 4px 0 14px; overflow: hidden; border-radius: 16px; background: var(--code-bg-deep); color: var(--code-ink); box-shadow: inset 0 0 0 1px rgb(15 42 53 / 0.16); }
+.codeHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 43px; padding: 5px 8px 5px 18px; background: var(--code-bg); color: var(--code-quiet); font-size: var(--fs-13); font-weight: 650; letter-spacing: 0.01em; }
+.codeAction, .codeFold { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; background: none; color: var(--code-ink); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.codeAction { min-height: 32px; padding: 0 9px; }
+.codeAction:hover, .codeFold:hover { background: rgb(255 255 255 / 0.08); }
+.codeAction:focus-visible, .codeFold:focus-visible { outline: 2px solid #9fd0dd; outline-offset: 1px; }
+.codeScroll { overflow-x: auto; }
+.codeScroll[data-folded] { max-height: 216px; overflow-x: auto; overflow-y: hidden; }
+.plainCode, .highlighted pre { box-sizing: border-box; min-width: 100%; margin: 0; padding: 17px 20px 18px; background: transparent; color: var(--code-ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; white-space: pre; tab-size: 2; }
+.plainCode code, .highlighted code { padding: 0; border-radius: 0; background: none; font-size: inherit; }
+.highlighted pre { outline: none; }
+.highlighted pre:focus-visible { box-shadow: inset 0 0 0 2px #9fd0dd; }
+.codeFold { box-sizing: border-box; width: 100%; min-height: 38px; padding: 0 18px; border-top: 1px solid var(--code-line); border-radius: 0; color: var(--code-quiet); }
+.codeFold svg { transition: transform var(--dur-fast) var(--ease-out); }
+.codeFold[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+/* Tables, diagrams and charts: quiet cards in the answer, their actions in a small top bar. */
+.tableBlock, .diagramBlock, .chartBlock { margin: 4px 0 14px; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.visualHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 4px 7px 4px 14px; border-bottom: 1px solid var(--divider); color: var(--text-2); font-size: var(--fs-13); font-weight: 650; }
+.visualActions { display: inline-flex; align-items: center; gap: 2px; }
+.visualAction { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer; }
+.visualAction:hover { background: var(--fill-2); color: var(--ink); }
+.tableScroll { overflow-x: auto; }
+.tableBlock .tableScroll table { display: table; width: 100%; margin: 0; border-collapse: collapse; font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
+.tableBlock table th, .tableBlock table td { padding: 9px 14px; border-bottom: 1px solid var(--row-divider); text-align: left; vertical-align: top; }
+.tableBlock table tbody tr:last-child td { border-bottom: 0; }
+.tableBlock table th { color: var(--text-2); font-weight: 600; background: var(--fill); }
+.diagram { padding: 18px 14px; overflow-x: auto; }
+.diagram > div { min-width: 0; }
+.diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+.chartDraw { padding: 8px 12px 0; }
+.chartLegend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 8px 16px 12px; list-style: none; color: var(--text-2); font-size: var(--fs-12); }
+.chartLegend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.chartLegend i { width: 8px; height: 8px; flex: none; border-radius: 2px; }
+.visualLoading { display: grid; place-items: center; height: 170px; color: var(--text-3); }
+
 .working { margin: 0 0 12px; font-size: var(--fs-14); color: var(--text-3); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .working { animation: none; } }

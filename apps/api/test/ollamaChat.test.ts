@@ -37,10 +37,11 @@ const SEES: OllamaModel = { name: "qwen3:8b", size: "8B", context: 0, vision: tr
 const BLIND: OllamaModel = { name: "gpt-oss:20b", size: "20B", context: 131072, vision: false, thinking: true, remote: false };
 
 function turn(events: ChatEvent[], fields: Partial<Turn> = {}, url = OLLAMA_CLOUD): Turn {
+  const env = { CREWTAVO_OLLAMA_PRIVATE_HOSTS: "localhost, 192.168.1.20" } as Env;
   return {
-    env: { CREWTAVO_OLLAMA_PRIVATE_HOSTS: "localhost, 192.168.1.20" } as Env,
+    env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
+    ctx: { env, userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level: "ask", areas: [] },
     readOnly: false,
     model: { id: "ollama:qwen3:8b", service: "ollama", name: "qwen3:8b", about: "", cant: ["pdfs"] },

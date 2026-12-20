@@ -5,34 +5,25 @@
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
 import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel } from "@crewtavo/core/assistantChat";
-import { useMemo, useState, type MouseEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
 import { FileViewer } from "@/features/files/FileViewer";
-import { isAppPath, sanitizeHtml } from "@/lib/html";
+import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
+import { useAppLinks } from "./appLinks";
+import RichAnswer from "./RichAnswer";
 import { useFailure, useFileLinks } from "./data";
 import { changeWords, detailName, detailValue, stepWords, summaryWords } from "./changeWords";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
 
+
 export interface ThreadActions {
   retry: (answer: ChatMessage) => void;
   decide: (answer: ChatMessage, approve: string[]) => void;
   show: (answer: ChatMessage) => void;
-}
-
-/** A link to a screen in Crewtavo opens it here, without reloading the app; ⌘-click still opens a tab. */
-function useAppLinks() {
-  const navigate = useNavigate();
-  return (e: MouseEvent) => {
-    const href = (e.target as Element).closest("a")?.getAttribute("href");
-    if (!href || !isAppPath(href) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    navigate(href);
-  };
 }
 
 /** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
@@ -118,7 +109,8 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
   const working = answer.state === "working" && !stale;
   const waiting = answer.changes.filter((c) => c.state === "waiting");
   const settled = answer.changes.filter((c) => c.state !== "waiting");
-  const html = useMemo(() => (answer.text ? sanitizeHtml(markdownToGuide(answer.text, { chat: true }).html) : ""), [answer.text]);
+  const rich = useSession().config?.features?.tavoBeta === true;
+  const html = useMemo(() => (!rich && answer.text ? sanitizeHtml(markdownToGuide(answer.text, { chat: true }).html) : ""), [answer.text, rich]);
   const at = tries.indexOf(answer);
   // An answer records the real model; the menu may offer it under the company's name for it.
   const model = models.find((m) => m.id === answer.model || m.target?.id === answer.model)?.name ?? answer.model;
@@ -130,7 +122,7 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
       <div className={styles.say}>
         <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
-        {html && <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
+        {answer.text && (rich ? <RichAnswer text={answer.text} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
         {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>

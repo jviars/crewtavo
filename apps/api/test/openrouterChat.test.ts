@@ -35,10 +35,11 @@ const QUICK: RouterModel = { id: "acme/quick-1", name: "Quick 1", maker: "Acme",
 const PLAIN: RouterModel = { id: "other/plain:free", name: "Plain (free)", maker: "Other", context: 32_000, price: { in: 0, out: 0 }, efforts: null, photos: false, files: false };
 
 function turn(events: ChatEvent[], fields: Partial<Turn> = {}): Turn {
+  const env = {} as Env;
   return {
-    env: {} as Env,
+    env,
     admin: admin as unknown as Turn["admin"],
-    ctx: { userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
+    ctx: { env, userId: "u1", companyId: "co1", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] } as unknown as Turn["ctx"],
     access: { level: "ask", areas: [] },
     readOnly: false,
     model: { id: "acme/quick-1", service: "openrouter", name: "Quick 1", about: "" },
