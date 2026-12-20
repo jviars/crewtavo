@@ -6,6 +6,7 @@
  */
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
+import { checkZipBudget } from "./zipBudget";
 
 /** The most rows read in one sheet, and cells in one row, before the rest is summed up. */
 const MOST_ROWS = 300;
@@ -35,6 +36,7 @@ function cellText(cell: ExcelJS.Cell): string {
 
 /** A spreadsheet's bytes as its sheets of rows in words. Throws when it isn't one. */
 export async function xlsxWords(bytes: Uint8Array): Promise<string> {
+  checkZipBudget(bytes);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   const out: string[] = [];
@@ -67,6 +69,7 @@ export async function xlsxWords(bytes: Uint8Array): Promise<string> {
 
 /** A Word document's bytes as its plain text. Throws when it isn't one. */
 export async function docxWords(bytes: Uint8Array): Promise<string> {
+  checkZipBudget(bytes);
   const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
   const text = result.value.replace(/\n{3,}/g, "\n\n").trim();
   if (!text) throw new Error("That document is empty.");

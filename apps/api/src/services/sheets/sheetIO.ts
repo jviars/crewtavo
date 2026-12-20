@@ -12,6 +12,7 @@
  */
 import ExcelJS from "exceljs";
 import type { ICellData, IStyleData, IWorkbookData, IWorksheetData } from "@univerjs/core";
+import { checkZipBudget } from "../files/zipBudget";
 
 /** What a workbook is to the rest of Crewtavo: Univer's snapshot shape, minus what we never write. */
 export type SheetBook = IWorkbookData;
@@ -19,6 +20,32 @@ export type SheetBook = IWorkbookData;
 /** A sheet never holds more than this, so a hostile or broken file can't eat the memory. */
 export const SHEET_ROWS_MOST = 5_000;
 export const SHEET_COLS_MOST = 200;
+/** The most cells a workbook's merges may cover in all: a sheet's whole grid. Past it they're dropped or refused. */
+const MERGED_CELLS_MOST = SHEET_ROWS_MOST * SHEET_COLS_MOST;
+
+type Merge = { startRow: number; endRow: number; startColumn: number; endColumn: number };
+
+/**
+ * The merges a sheet can hold: each inside the grid's caps and well formed, and together covering no
+ * more than one whole grid. Merging walks every cell it covers, so these bounds keep it quick.
+ */
+function mergesWithin(merges: readonly unknown[]): Merge[] {
+  const kept: Merge[] = [];
+  let covered = 0;
+  for (const merge of merges) {
+    const m = merge as Partial<Merge> | null;
+    const parts = [m?.startRow, m?.endRow, m?.startColumn, m?.endColumn];
+    if (!parts.every((n) => Number.isInteger(n) && (n as number) >= 0)) continue;
+    const { startRow, endRow, startColumn, endColumn } = m as Merge;
+    if (endRow < startRow || endColumn < startColumn || endRow >= SHEET_ROWS_MOST || endColumn >= SHEET_COLS_MOST) continue;
+    const cells = (endRow - startRow + 1) * (endColumn - startColumn + 1);
+    if (covered + cells > MERGED_CELLS_MOST) continue;
+    covered += cells;
+    kept.push({ startRow, endRow, startColumn, endColumn });
+  }
+  return kept;
+}
+
 /** The biggest workbook file the sheet tools read or write. */
 export const SHEET_BYTES_MOST = 20 * 1024 * 1024;
 
@@ -167,6 +194,17 @@ function mergeRange(text: string): { startRow: number; endRow: number; startColu
  */
 export async function xlsxToSheetBook(bytes: Uint8Array, name: string): Promise<SheetBook> {
   if (bytes.byteLength > SHEET_BYTES_MOST) throw new Error("workbook too big");
+  // This runs on the server's own thread: a file that unpacks too big, or merges more cells than a
+  // sheet holds (opening walks every merged cell), is refused before it's opened.
+  let merged = 0;
+  checkZipBudget(bytes, (part, data) => {
+    if (!/^xl\/worksheets\/[^/]+\.xml$/.test(part)) return;
+    for (const m of new TextDecoder().decode(data).matchAll(/<mergeCell\b[^>]*\bref="([A-Z]+\d+:[A-Z]+\d+)"/g)) {
+      const range = mergeRange(m[1]!);
+      if (range) merged += (Math.abs(range.endRow - range.startRow) + 1) * (Math.abs(range.endColumn - range.startColumn) + 1);
+    }
+  });
+  if (merged > MERGED_CELLS_MOST) throw new Error("That spreadsheet merges more cells than a sheet holds.");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   const styles: Record<string, IStyleData> = {};
@@ -221,7 +259,7 @@ export async function xlsxToSheetBook(bytes: Uint8Array, name: string): Promise<
       cellData,
       rowData: rowData as IWorksheetData["rowData"],
       columnData: columnData as IWorksheetData["columnData"],
-      mergeData: merges,
+      mergeData: mergesWithin(merges),
       defaultColumnWidth: 88,
       defaultRowHeight: 24,
     };
@@ -292,13 +330,14 @@ export async function sheetBookToXlsx(book: SheetBook): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Crewtavo";
   wb.created = new Date();
-  for (const id of book.sheetOrder) {
+  // As many sheets as a file read in keeps.
+  for (const id of (book.sheetOrder ?? []).slice(0, 40)) {
     const sheet = book.sheets[id];
     if (!sheet) continue;
     const ws = wb.addWorksheet((sheet.name ?? id).slice(0, 31));
     const cols = Object.entries((sheet.columnData ?? {}) as Record<string, { w?: number }>)
       .map(([c, d]) => ({ c: Number(c), w: d?.w }))
-      .filter((x) => x.w);
+      .filter((x) => x.w && Number.isInteger(x.c) && x.c >= 0 && x.c < SHEET_COLS_MOST);
     if (cols.length) {
       const top = Math.max(...cols.map((x) => x.c));
       ws.columns = Array.from({ length: top + 1 }, (_, i) => {
@@ -308,13 +347,13 @@ export async function sheetBookToXlsx(book: SheetBook): Promise<Uint8Array> {
     }
     for (const [rText, cells] of Object.entries((sheet.cellData ?? {}) as Record<string, Record<string, ICellData>>)) {
       const r = Number(rText);
-      if (r >= SHEET_ROWS_MOST) continue;
+      if (!Number.isInteger(r) || r < 0 || r >= SHEET_ROWS_MOST) continue;
       const row = ws.getRow(r + 1);
       const rowStyle = (sheet.rowData as Record<string, { h?: number }> | undefined)?.[rText];
       if (rowStyle?.h) row.height = rowStyle.h;
       for (const [cText, cell] of Object.entries(cells)) {
         const c = Number(cText);
-        if (c >= SHEET_COLS_MOST) continue;
+        if (!Number.isInteger(c) || c < 0 || c >= SHEET_COLS_MOST) continue;
         const x = row.getCell(c + 1);
         if (cell.f) {
           const formula = cell.f.replace(/^=/, "");
@@ -335,7 +374,8 @@ export async function sheetBookToXlsx(book: SheetBook): Promise<Uint8Array> {
       }
       row.commit?.();
     }
-    for (const merge of (sheet.mergeData as Array<{ startRow: number; endRow: number; startColumn: number; endColumn: number }> | undefined) ?? []) {
+    // The book comes from the browser: only merges a sheet can hold, so a huge one can't hold the server up.
+    for (const merge of mergesWithin((sheet.mergeData as unknown[] | undefined) ?? [])) {
       try {
         ws.mergeCells(merge.startRow + 1, merge.startColumn + 1, merge.endRow + 1, merge.endColumn + 1);
       } catch {

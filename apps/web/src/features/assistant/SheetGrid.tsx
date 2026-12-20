@@ -9,8 +9,11 @@
  * lands so it can put it away. `save` hands the grid's whole workbook back, for writing out.
  */
 import { useEffect, useRef } from "react";
-import { createUniver, type FUniver } from "@univerjs/presets";
+import { createUniver, LocaleType, mergeLocales, type FUniver } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
+import sheetsEnglish from "@univerjs/preset-sheets-core/locales/en-US";
+import sheetsSpanish from "@univerjs/preset-sheets-core/locales/es-ES";
+import { getLocale } from "@/lib/i18n";
 import type { IWorkbookData, IRange } from "@univerjs/core";
 import "@univerjs/preset-sheets-core/lib/index.css";
 import GridWorker from "./gridWorker?worker";
@@ -60,7 +63,12 @@ export default function SheetGrid({
     const el = box.current;
     if (!el) return;
     const worker = new GridWorker();
+    // The grid's own words (menus, the formula bar, errors) in the app's language: without a locale
+    // the grid doesn't start at all. Changing the app's language reloads the page, so once is enough.
+    const spanish = getLocale() === "es";
     const { univer, univerAPI } = createUniver({
+      locale: spanish ? LocaleType.ES_ES : LocaleType.EN_US,
+      locales: spanish ? { [LocaleType.ES_ES]: mergeLocales(sheetsSpanish) } : { [LocaleType.EN_US]: mergeLocales(sheetsEnglish) },
       presets: [
         UniverSheetsCorePreset({
           container: el,
