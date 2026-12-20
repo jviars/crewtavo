@@ -81,6 +81,8 @@ img, svg { flex-shrink: 0; }
 [data-icon="quote"] { --stage: var(--quote); }
 [data-icon="job"] { --stage: var(--job); }
 [data-icon="invoice"] { --stage: var(--invoice); }
+/* Support Crewtavo's heart in the account menu: red, the same in light and dark (Radix red 9). */
+[data-icon="heart"] { --stage: #e5484d; }
 
 /* ---------- App shell ---------- */
 /*

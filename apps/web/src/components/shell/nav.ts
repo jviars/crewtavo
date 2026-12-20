@@ -17,7 +17,7 @@ export interface NavItem {
   keywords?: string; // other words people search for it by
   feature?: "team_chat" | "website" | "careers" | "drive" | "marketing" | "paving_app" | "roofing_app" | "snow_app" | "inventory_app"; // only while the business has this app on (Apps)
   countries?: string[]; // only for a business in one of these countries (companies.country, core countries.ts businessCountry)
-  foot?: boolean; // kept with Settings at the sidebar's foot, in view however long the list is
+  foot?: boolean; // kept at the sidebar's foot, in view however long the list is (Settings is in the account menu)
   go?: string; // G then this key opens it from anywhere (shown in search beside it)
   ai?: boolean; // the Assistant: listed once the business has an AI for it (features/assistant useAssistantOffered), and not for a role AI is off for (Settings → AI assistants)
 }

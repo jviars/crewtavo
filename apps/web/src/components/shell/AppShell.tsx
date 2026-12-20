@@ -432,18 +432,21 @@ export function AppShell() {
             </div>
           ))}
         </nav>
-        <nav className="nav nav-bottom" aria-label={t("Settings")}>
-          {[...foot, settings].map((item) => (
-            <NavLink key={item.to} to={item.to} className={navClass(item)} title={icons ? t(item.label) : undefined} viewTransition>
-              {({ isActive }) => (
-                <>
-                  <Icon name={item.icon} size={18} filled={active(item, isActive)} />
-                  <span className="nav-text">{t(item.label)}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+        {/* Settings isn't here: it's in the account menu (your picture, top right), on its own. */}
+        {foot.length > 0 && (
+          <div className="nav nav-bottom">
+            {foot.map((item) => (
+              <NavLink key={item.to} to={item.to} className={navClass(item)} title={icons ? t(item.label) : undefined} viewTransition>
+                {({ isActive }) => (
+                  <>
+                    <Icon name={item.icon} size={18} filled={active(item, isActive)} />
+                    <span className="nav-text">{t(item.label)}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
+        )}
       </aside>
 
       <div className="main">
