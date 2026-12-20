@@ -1047,6 +1047,8 @@ export interface Turn {
   helper?: boolean;
   /** This answer's web use (assistant-tools/web.ts ChatWeb), or null where the web is off: the chat's pill, the person's role, or the beta switch. */
   web?: ChatWeb | null;
+  /** Web content is already in this conversation (an earlier answer, or this one before an OK, read the web): changes wait for an OK, web on or off. */
+  webRead?: boolean;
   /** The chat's saved shortened beginning, read once for this turn; null when read and absent. */
   compaction?: ChatCompaction | null;
   /** The last model step's whole prompt size in tokens (cached tokens included), which starts shortening. */
@@ -1386,7 +1388,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       }
     } else if (t?.area) {
       const repeated = turn.run ? await changeAlreadyRan(turn, call) : false;
-      const mustAsk = turn.web?.read === true || chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true);
+      const mustAsk = turn.web?.read === true || turn.webRead === true || chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true);
       if (mustAsk || repeated) {
         const change = await changeOf(turn, call);
         if (repeated) change.details = [["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."], ...change.details];
@@ -1725,6 +1727,18 @@ export function awaitsDecision(answer: Pick<MessageRow, "pending" | "changes" | 
   if (!answer.pending) return false;
   const open = new Set([...answer.changes.filter((c) => c.state === "waiting").map((c) => c.id), ...(answer.questions ?? []).filter((q) => q.state === "waiting").map((q) => q.call_id)]);
   return answer.pending.calls.some((call) => open.has(call.id));
+}
+
+/** The tools whose use means web content is in an answer, whether Crewtavo's or the service's own. */
+export const WEB_STEPS: ReadonlySet<string> = new Set(["search_web", "read_web_page", "web_search", "web_fetch"]);
+
+/**
+ * Whether web content is already in the conversation an answer carries on: an earlier answer of the
+ * chat, or this one before an OK, read the web. What it changes then waits for an OK (decision 7),
+ * whether or not the web is on for this question, since what it read is still in what Tavo is given.
+ */
+export function webAlreadyRead(history: ReadonlyArray<Pick<MessageRow, "role" | "steps">>, answer: Pick<MessageRow, "steps">): boolean {
+  return [...history.filter((r) => r.role === "assistant"), answer].some((r) => (r.steps ?? []).some((s) => WEB_STEPS.has(s.tool)));
 }
 
 /**

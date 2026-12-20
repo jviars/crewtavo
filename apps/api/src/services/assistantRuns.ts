@@ -26,7 +26,7 @@ import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
 import { assistantSkillCatalog, businessFacts, companyOf } from "./assistantShared";
-import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, serviceOf, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
+import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
 /** The person need only reopen Crewtavo; the run picks up where it paused. */
@@ -485,7 +485,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const access = chatAccessFor(payload.access as ChatAccess, member.role, member.permissions, company.readOnly, limit);
   const webAllowed = webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, member.role);
   const backend = payload.web && webAllowed ? await searchBackendFor(env, admin, row.company_id).catch(() => null) : null;
-  const alreadyRead = (answer.steps ?? []).some((s) => ["search_web", "read_web_page", "web_search", "web_fetch"].includes(s.tool));
+  const alreadyRead = webAlreadyRead(history, answer);
   const web =
     payload.web && webAllowed
       ? {
@@ -535,6 +535,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
     ...(payload.plan ? { plan: true } : {}),
     ...(/^\/compact(?:\s+|$)/i.test((history.at(-1)?.text ?? "").trim()) ? { compactNow: true } : {}),
     web,
+    webRead: alreadyRead,
   };
   turn.ctx.chatProject = chatProjectFor(turn.ctx, row.chat_id, answer.id, row.id);
 

@@ -50,3 +50,5 @@ GRANT ALL ON TABLE public.assistant_chats TO service_role;
 GRANT UPDATE(title) ON TABLE public.assistant_chats TO authenticated;
 
 GRANT UPDATE(pinned) ON TABLE public.assistant_chats TO authenticated;
+
+GRANT UPDATE(web) ON TABLE public.assistant_chats TO authenticated;

@@ -71,7 +71,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { awaitsDecision, carryOn, decide, NOT_OFFERED } = await import("../src/services/assistantChat");
+const { awaitsDecision, carryOn, decide, NOT_OFFERED, webAlreadyRead } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -622,6 +622,21 @@ describe("a resumable run's journal", () => {
     expect(state.ran).toHaveLength(2);
     expect(state.ran[1]).toMatchObject({ tool: "list_jobs", args: { status: "done" } });
     expect(next.answer).toMatchObject({ state: "done", text: "One open, one done." });
+  });
+
+  it("asks before a change once an earlier answer in the chat read the web, with the web off now", async () => {
+    state.replies = [{ content: [toolUse("t1", "add_note", { text: "From the page", change_summary: "Add the note" })], stop_reason: "tool_use" }];
+    const t = turn("full", []);
+    const earlier = [row({ id: "q0", role: "user", reply_to: null, text: "What does example.com say?" }), row({ id: "a0", reply_to: "q0", steps: [{ tool: "read_web_page", label: "Read a page", ok: true }] })];
+    expect(webAlreadyRead(t.history, t.answer)).toBe(false);
+    t.history = [...earlier, ...t.history];
+    t.webRead = webAlreadyRead(t.history, t.answer);
+    expect(t.webRead).toBe(true);
+    expect(t.web).toBeUndefined();
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(t.answer.state).toBe("waiting");
+    expect(t.answer.changes).toHaveLength(1);
   });
 
   it("knows a run started by an OK has nothing left to decide once its OKs were applied", () => {

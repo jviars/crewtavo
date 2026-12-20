@@ -51,6 +51,9 @@ select tachat.check((select count(*) from public.assistant_chats) = 1, 'Ada sees
 select tachat.check((select count(*) from public.assistant_messages) = 2, 'and its messages');
 update public.assistant_chats set title = 'Smith job', pinned = true where id = 'ca7c1000-0000-0000-0000-000000000001';
 select tachat.check((select pinned from public.assistant_chats where id = 'ca7c1000-0000-0000-0000-000000000001'), 'she renames and pins it');
+-- Its Web pill too (20261221200000_assistant_chats_web_grant.sql): turned off, it stays off.
+update public.assistant_chats set web = false where id = 'ca7c1000-0000-0000-0000-000000000001';
+select tachat.check((select not web from public.assistant_chats where id = 'ca7c1000-0000-0000-0000-000000000001'), 'she turns its web search off');
 update public.assistant_chats set title = 'mine now' where id = 'ca7c1000-0000-0000-0000-000000000002';
 delete from public.assistant_chats where id = 'ca7c1000-0000-0000-0000-000000000002';
 select tachat.expect_error(format('update public.assistant_chats set user_id = %L', 'ca7c0000-0000-0000-0000-000000000002'), 'she can''t hand a chat to someone else');

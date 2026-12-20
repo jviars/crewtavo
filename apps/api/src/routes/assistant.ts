@@ -27,7 +27,7 @@ import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { chatProjectFor } from "../assistant-tools/projectFiles";
-import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type MessageRow, type Turn } from "../services/assistantChat";
+import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, type AssistantCompany } from "../services/assistantShared";
 import { activeRun, createRun, listenToRun, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
 import { sheetBookToXlsx, xlsxToSheetBook } from "../services/sheets/sheetIO";
@@ -333,13 +333,11 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
 }
 export type Prepared = Awaited<ReturnType<typeof prepare>>;
 
-/** The web tools whose use means web content is in the answer, whether Crewtavo's or the service's own. */
-const WEB_STEPS = new Set(["search_web", "read_web_page", "web_search", "web_fetch"]);
-
 export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal, webOn = false, plan = false): Turn {
   // The answer's web use starts empty but for the links the person typed, which alone the reader opens.
-  // Carrying on after an OK, the web it already read is still in it: what it changes still waits (decision 7).
-  const alreadyRead = (answer.steps ?? []).some((s) => WEB_STEPS.has(s.tool));
+  // Web an earlier answer read, or this one before an OK, is still in the conversation: what it
+  // changes still waits (decision 7), with the web on or off for this question.
+  const alreadyRead = webAlreadyRead(history, answer);
   const web =
     webOn && p.webAllowed
       ? {
@@ -385,6 +383,7 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
     ...(plan ? { plan } : {}),
     ...(compactNow ? { compactNow } : {}),
     web,
+    webRead: alreadyRead,
   };
   turn.ctx.chatProject = chatProjectFor(turn.ctx, answer.chat_id, answer.id);
   return turn;
