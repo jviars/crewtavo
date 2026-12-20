@@ -75,6 +75,14 @@ describe("project file tools", () => {
     expect(result[PROJECT_FILE_EDIT]).toMatchObject({ action: "edit", version: 2, added: 1, removed: 1 });
   });
 
+  it("writes a $ in the new text as it is, prices and code alike", async () => {
+    const world = worldWithProjectRpc();
+    const ctx = ctxFor(world);
+    await projectFileTools.write_file.run(ctx, { path: "index.html", content: "<p>PRICE</p>\n" });
+    await projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "PRICE", new_text: "From $95 a visit ($&, $', $1)", version: 1 });
+    expect(world.tables.assistant_project_files![0]!.content).toBe("<p>From $95 a visit ($&, $', $1)</p>\n");
+  });
+
   it("refuses text that is absent or twice, and a version behind the file", async () => {
     const world = worldWithProjectRpc();
     const ctx = ctxFor(world);

@@ -222,11 +222,12 @@ export const projectFileTools = {
       const content = file.content ?? "";
       const exact = content.split(a.old_text).length - 1;
       let next: string | null = null;
-      if (exact === 1) next = content.replace(a.old_text, a.new_text);
+      // Function replacements, so a $ in the new text ($&, $', $1) is written as it is, not read as a pattern.
+      if (exact === 1) next = content.replace(a.old_text, () => a.new_text);
       else {
         const forgiving = content.replace(/\r\n/g, "\n");
         const wanted = a.old_text.replace(/\r\n/g, "\n");
-        if (forgiving.split(wanted).length - 1 === 1) next = forgiving.replace(wanted, a.new_text.replace(/\r\n/g, "\n"));
+        if (forgiving.split(wanted).length - 1 === 1) next = forgiving.replace(wanted, () => a.new_text.replace(/\r\n/g, "\n"));
       }
       if (next === null) {
         const count = content.split(a.old_text).length - 1;
