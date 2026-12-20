@@ -129,6 +129,11 @@ Work is merged into `staging` first, where CI runs, then into `main`. Releases a
 nothing reaches `main` without passing CI. Every commit is the owner's (CONTRIBUTING.md): CI rejects
 other authors and co-author lines.
 
+Whatever goes to `main` goes to the public demo too, in the same release: merge `main` into
+`live-demo` (only `main`, never work that is only on `staging`), check that nothing new reaches
+outside the demo (`docs/demo.md` and `apps/api/src/lib/demoMode.ts`, both only on `live-demo`), and
+push it. Pushing `live-demo` redeploys demo.crewtavo.com.
+
 ## Things that have bitten before
 
 - Two files in one folder whose names differ only in capitals (`Outbox.tsx` and `outbox.ts`) broke the
