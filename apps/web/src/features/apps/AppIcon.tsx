@@ -20,6 +20,9 @@ import metaLogo from "@/assets/apps/meta.svg";
 import outlookLogo from "@/assets/apps/outlook.svg";
 import quickbooksLogo from "@/assets/apps/quickbooks.svg";
 import quoLogo from "@/assets/apps/quo.png";
+import braveSearchLogo from "@/assets/apps/brave-search.svg";
+import searxngLogo from "@/assets/apps/searxng.svg";
+import tavilyLogo from "@/assets/apps/tavily.svg";
 import stripeLogo from "@/assets/apps/stripe.svg";
 import sveltiaLogo from "@/assets/apps/sveltia.svg";
 import twilioLogo from "@/assets/apps/twilio.svg";
@@ -62,6 +65,9 @@ const LOGOS: Record<string, string> = {
   openrouter: openRouterLogo,
   ollama: ollamaLogo,
   sveltia: sveltiaLogo,
+  tavily: tavilyLogo,
+  brave: braveSearchLogo,
+  searxng: searxngLogo,
 };
 /** Wordmark-shaped logos get more width. */
 const WIDE = new Set(["zoho_calendar", "zoho_books", "abc_supply", "lob"]);

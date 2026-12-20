@@ -55,6 +55,15 @@ for Zoho Mail and outlook.svg for Microsoft 365 / Outlook:
 - icloud.svg: iCloud's cloud, Simple Icons 16.35.0 (CC0), in iCloud blue.
 - resend.svg: Resend's R, Simple Icons 16.35.0 (CC0), in black.
 
+Tavo's own web search apps, each logo as the brand's own site shows it, unchanged (downloaded 2026-12-20):
+
+- tavily.svg: Tavily's app icon, the arrows on its dark rounded square, from tavily.com (icon.svg, the
+  site's own icon). It sits on the white tile like the rest, so it stays clear in dark mode.
+- brave-search.svg: the Brave lion, as Brave Search shows it (search.brave.com, cdn.search.brave.com/
+  serp/v3/_app/immutable/assets/favicon.CVXAaejQ.svg), for the Brave Search app.
+- searxng.svg: SearXNG's magnifier, from its own documentation site (docs.searxng.org/_static/
+  searxng-wordmark.svg), for the SearXNG app.
+
 "Another email provider" has no file: it keeps the mail icon.
 
 Settings → API and webhooks shows the tools a business most often points its keys and webhooks at
