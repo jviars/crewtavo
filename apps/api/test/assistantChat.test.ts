@@ -288,7 +288,7 @@ describe("the AI chat answering", () => {
     expect(messages[2]).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "t0", content: '[{"id":"j1"}]' }] });
   });
 
-  it("at the most tool rounds asks for a summary with no tools, instead of ending on fixed words", async () => {
+  it("at the most tool rounds asks for a summary with tools turned off, instead of ending on fixed words", async () => {
     state.replies = [
       ...Array.from({ length: 16 }, (_, i) => ({ content: [toolUse(`round-${i}`, "list_jobs", {})], stop_reason: "tool_use" })),
       { content: [{ type: "text", text: "I checked every job. Three notes are on; two are still left." }], stop_reason: "end_turn" },
@@ -297,12 +297,26 @@ describe("the AI chat answering", () => {
     await carryOn(t);
     expect(state.ran).toHaveLength(16);
     expect(state.requests).toHaveLength(17);
-    expect(state.requests[16]).not.toHaveProperty("tools");
+    // The tools stay as they were, so the answer's thinking and cache hold; Claude is told not to use them.
+    expect(state.requests[16]!.tools).toEqual(state.requests[15]!.tools);
+    expect(state.requests[16]!.tool_choice).toEqual({ type: "none" });
+    expect(state.requests[15]).not.toHaveProperty("tool_choice");
     const closing = (state.requests[16]!.messages as Array<{ role: string; content: string }>).at(-1)!;
     expect(closing.role).toBe("system");
     expect(closing.content).toContain("what is already done and what is still left");
     expect(t.answer).toMatchObject({ state: "done", text: "I checked every job. Three notes are on; two are still left." });
     expect(t.answer.text).not.toContain("keep going");
+  });
+
+  it("ends on the fixed words, not a failure, when the closing ask itself fails", async () => {
+    // Sixteen rounds and no seventeenth reply: the closing ask throws.
+    state.replies = Array.from({ length: 16 }, (_, i) => ({ content: [toolUse(`round-${i}`, "list_jobs", {})], stop_reason: "tool_use" }));
+    const t = turn("ask", []);
+    await carryOn(t);
+    expect(state.ran).toHaveLength(16);
+    expect(state.requests).toHaveLength(17);
+    expect(t.answer.state).toBe("done");
+    expect(t.answer.text).toContain("keep going");
   });
 
   it("only asks for diagrams, charts, tables and code in the richer way while the beta is on", async () => {

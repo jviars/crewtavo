@@ -254,6 +254,7 @@ export default {
   "You're offline. Check your connection and try again.": "No tienes conexión. Revisa tu conexión e intenta de nuevo.",
 
   // apps/api/src/services/assistantChat.ts and assistantRuns.ts: what a durable answer says when it can't go on
+  "That took more steps than I take in one go, so I stopped here. Say “keep going” and I'll carry on.": "Eso llevó más pasos de los que doy de una vez, así que me detuve aquí. Di «sigue» y continúo.",
   "Tavo stopped after three empty or cut-off answers in a row. Try again.": "Tavo se detuvo después de tres respuestas vacías o cortadas seguidas. Inténtalo de nuevo.",
   "There's no AI budget left for this answer.": "No queda presupuesto de IA para esta respuesta.",
   "You're not a member of this company anymore.": "Ya no eres parte de esta empresa.",

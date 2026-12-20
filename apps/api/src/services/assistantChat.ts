@@ -1064,6 +1064,9 @@ const EMPTY_RETRY_NOTE = "Crewtavo: your last answer was empty. Carry on with th
 const CUT_OFF_RETRY_NOTE = "Crewtavo: your last answer was cut off before it finished. Carry on from exactly where it stopped; don't repeat what is already written.";
 const EMPTY_ROUNDS = msg("Tavo stopped after three empty or cut-off answers in a row. Try again.");
 
+/** How an answer at the most tool rounds ends when its closing ask fails. */
+const STOPPED_AT_MOST = msg("That took more steps than I take in one go, so I stopped here. Say “keep going” and I'll carry on.");
+
 /** Crewtavo's note closing an answer that reached them, kept in the answer's pieces as what it is: a note, not the AI's words. */
 const CLOSING_NOTE = "Crewtavo: this answer has reached the most tool steps it may take. Use no more tools. In a short answer, say what is already done and what is still left to do.";
 
@@ -1532,8 +1535,19 @@ export async function carryOn(turn: Turn): Promise<void> {
       if (turn.run?.noteRound) await turn.run.noteRound(round + 1).catch((error) => reportError(error, { feature: "assistant_run", run: turn.run?.id }));
     }
     // At the most tool rounds: one last answer with no tools, so the person hears what is done and what is left.
+    // The rounds before it are all saved, so a last ask that fails (busy, a dropped connection) doesn't fail
+    // the answer: it ends as every answer at the most rounds did before this one.
     const closingNote = service.note(CLOSING_NOTE);
-    const closing = await service.step(turn, [...(await base()), ...turn.answer.transcript, closingNote], write, think, true);
+    said = turn.answer.text.length;
+    let closing: StepResult;
+    try {
+      closing = await service.step(turn, [...(await base()), ...turn.answer.transcript, closingNote], write, think, true);
+    } catch (error) {
+      if (turn.run?.halted || turn.stopped?.aborted) throw error;
+      reportError(error, { feature: "assistant_chat", step: "closing" });
+      turn.answer.text = `${turn.answer.text.trim()}\n\n_${STOPPED_AT_MOST}_`;
+      return await finish(turn, "done");
+    }
     turn.answer.transcript.push(closingNote, ...closing.entries);
     turn.answer.parts.push({ type: "note", text: CLOSING_NOTE }, ...closing.parts);
     if (closing.stop === "refused") return await fail(turn, DECLINED);
@@ -2297,7 +2311,10 @@ const CLAUDE: Provider = {
       model: turn.model.id,
       max_tokens: 32_000,
       system: systemFor(turn.env),
-      ...(closing ? {} : { tools }),
+      // The closing ask keeps the tools it was offered and is told not to use them: dropping them would
+      // undo the answer's thinking and its cached prefix, and Claude wants tools wherever tool calls are.
+      tools,
+      ...(closing ? { tool_choice: { type: "none" as const } } : {}),
       messages: msgs as Anthropic.Beta.BetaMessageParam[],
       output_config: { effort: EFFORT[turn.thinking] },
       // A saved chat goes back with the thinking of its earlier answers, which Claude ties to the
@@ -2487,7 +2504,8 @@ const OPENAI: Provider = {
       model: turn.model.id,
       instructions: systemFor(turn.env),
       input,
-      ...(closing ? {} : { tools }),
+      tools,
+      ...(closing ? { tool_choice: "none" } : {}),
       store: false,
       max_output_tokens: 32_000,
       // A reasoning model's reasoning goes back with the conversation, sealed, since OpenAI keeps none of it.
@@ -2746,7 +2764,8 @@ const OPENROUTER: Provider = {
     const request = {
       model: turn.model.id,
       messages: [{ role: "system", content: systemFor(turn.env) }, ...sent],
-      ...(closing ? {} : { tools }),
+      tools,
+      ...(closing ? { tool_choice: "none" } : {}),
       ...(effort ? { reasoning: { effort } } : {}),
       ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
     };
