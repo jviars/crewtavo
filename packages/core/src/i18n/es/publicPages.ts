@@ -16,11 +16,11 @@ export default {
   "Address where you need the work": "Dirección donde necesita el trabajo",
 
   // ReportStopPage: a team member stopping the Metric reports Crewtavo emails them (tú, as Crewtavo
-  // speaks with its team). Metrics and Saved are the app's own screens, so their names stay as the
-  // office shows them.
+  // speaks with its team). Metrics and Saved are the app's own screens, so they're named as the menu
+  // and the tab show them in Spanish: Métricas → Guardado.
   "Report emails": "Correos de informes",
   "You won't get this report anymore": "Ya no recibirás este informe",
-  "{report} won't be emailed to you. You can still open it in Crewtavo, in Metrics → Saved.": "{report} ya no se te enviará por correo. Todavía puedes abrirlo en Crewtavo, en Metrics → Saved.",
+  "{report} won't be emailed to you. You can still open it in Crewtavo, in Metrics → Saved.": "{report} ya no se te enviará por correo. Todavía puedes abrirlo en Crewtavo, en Métricas → Guardado.",
   "Email it to me again": "Enviármelo de nuevo",
   "You get this report": "Recibes este informe",
   "{report} is emailed to you.": "{report} se te envía por correo.",

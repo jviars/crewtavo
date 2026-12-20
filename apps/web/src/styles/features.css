@@ -1144,8 +1144,9 @@ a.who-name:hover { color: var(--ink); text-decoration: underline; text-underline
 .app-card:active { transform: none; }
 .app-card > .app-icon { grid-row: 1; }
 .app-card-head { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
-/* A long name ("Facebook & Instagram") takes a second line rather than being cut. */
-.app-card-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; font-size: var(--fs-15); font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+/* A long name ("Facebook & Instagram", "Formularios web") takes a second line rather than being cut, between
+   words; only a word longer than the line is split, with a hyphen. */
+.app-card-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; font-size: var(--fs-15); font-weight: 650; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
 .app-card-name .app-beta { margin-left: 6px; }
 .app-card-from { font-size: var(--fs-12); color: var(--quiet); }
 .app-card-tag { grid-column: 1 / -1; font-size: var(--fs-13); line-height: 1.45; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1194,7 +1195,8 @@ a.who-name:hover { color: var(--ink); text-decoration: underline; text-underline
 
 @media (max-width: 1240px) {
   .app-store { grid-template-columns: 168px minmax(0, 1fr); gap: 28px; }
-  .app-grid, .app-collections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The app cards keep their 280px (.app-grid), so a name has room beside Get: one a row when the sidebar leaves less. */
+  .app-collections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .app-feature { grid-template-columns: minmax(0, 1fr); padding-right: 32px; }
   .app-feature-shot { margin-right: -32px; }
 }

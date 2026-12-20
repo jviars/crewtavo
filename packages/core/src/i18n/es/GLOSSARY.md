@@ -98,6 +98,7 @@ Read the line in its screen before writing it: the same English can need differe
 | Offline / no signal | Sin conexión / sin señal | |
 | Waiting to send | Pendiente de enviar | |
 | Install (the app) | Instalar | |
+| Crewtavo's own apps | Chat del equipo, Analítica web, Formularios web, Empleos, Drive, Marketing, Pavimento, Techos, Nieve, Inventario | Named as the menu names them, on the Apps page and in every sentence. Another company's product (Stripe, QuickBooks) keeps its name |
 | Roofing square | Cuadrado de techo | Roof measurement unit; not "cuadrado" alone where it can be unclear |
 | Roofing square, as a quantity | cuadrado / cuadrados | "24.2 cuadrados"; the concept stays "cuadrado de techo" |
 | Steep roof | Techo empinado | |

@@ -43,7 +43,7 @@ import { CalendarFeedCard } from "../settings/CalendarFeedCard";
 import { AbcSupplyPanel } from "./AbcSupplyPanel";
 import { AiServiceChoice, OpenAiModelCard } from "./AiPanels";
 import { AnalyticsPanel, useAnalyticsSwitch } from "./AnalyticsPanel";
-import { AppCard, AppIcon, shortName } from "./AppIcon";
+import { AppCard, AppIcon, appName, shortName } from "./AppIcon";
 import { AppKeysCard } from "./AppKeysCard";
 import { ChatGptPlanCard, TeamPlansSwitch, useChatGptPlan } from "./ChatGptPlan";
 import { CalendarList, GoogleCalendarPanel, LinkCalendarsPanel, AddCalendarForm, useCalendars, type CalendarSource } from "./CalendarPanels";
@@ -185,7 +185,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   // Stripe decides where clients' payments go: uninstalling it asks for the person's password.
   const [askPassword, setAskPassword] = useState(false);
   const uninstall = useMutation({
-    meta: { success: t("{app} uninstalled", { app: app.name }), inline: askPassword },
+    meta: { success: t("{app} uninstalled", { app: appName(app) }), inline: askPassword },
     mutationFn: async (options: { remove_reviews?: boolean; password?: string } = {}) => {
       // What didn't happen at the other end, said once the uninstall is through (onSuccess).
       let note: string | null = null;
@@ -224,11 +224,11 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
     if (app.id === "google_business") {
       const choice = { remove: false };
       const body = <UninstallReviews count={app.google_business?.review_count ?? 0} onChange={(remove) => (choice.remove = remove)} />;
-      if (await confirm({ title: t("Uninstall {app}?", { app: app.name }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({ remove_reviews: choice.remove });
+      if (await confirm({ title: t("Uninstall {app}?", { app: appName(app) }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({ remove_reviews: choice.remove });
       return;
     }
     const body = uninstallBody(app, { calendars: sources.length, teamPlans: app.team_plans || plan.data?.team_plans });
-    if (await confirm({ title: t("Uninstall {app}?", { app: app.name }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({});
+    if (await confirm({ title: t("Uninstall {app}?", { app: appName(app) }), body, confirmLabel: t("Uninstall"), danger: true })) uninstall.mutate({});
   };
 
   const install = () => {
@@ -290,7 +290,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
   const removing = uninstall.isPending || (installed && builtinSwitch.toggle.isPending);
   let actions: ReactNode;
   if (phase) {
-    actions = <InstallRing phase={phase} name={app.name} onStop={() => setPhase(null)} />;
+    actions = <InstallRing phase={phase} name={appName(app)} onStop={() => setPhase(null)} />;
   } else if (removing) {
     actions = <Button loading>{t("Uninstalling")}</Button>;
   } else if (installed) {
@@ -386,7 +386,7 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
         <div className={`callout ${callbackGood ? "callout-good" : "callout-warning"}`} role={callback.ok ? "status" : "alert"}>
           <Icon name={callbackGood ? "check" : "alert"} size={16} />
           <div className="grow">
-            <div>{callback.ok ? (signedInNotReady(callback.pending, app) ? signedInWaiting(callback.pending) : t("{app} is installed.", { app: app.name })) : (callback.message ? translateError(getLocale(), callback.message) : t("{app} couldn't be installed. Try again.", { app: app.name }))}</div>
+            <div>{callback.ok ? (signedInNotReady(callback.pending, app) ? signedInWaiting(callback.pending) : t("{app} is installed.", { app: appName(app) })) : (callback.message ? translateError(getLocale(), callback.message) : t("{app} couldn't be installed. Try again.", { app: appName(app) }))}</div>
             {callbackGood && (
               app.id === "google_calendar" ? t("Now pick the calendars to show on your schedule.")
                 : app.id === "google_business" ? googleBusinessNext(callback.pending, app)
@@ -679,7 +679,7 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
 function UninstallWithPassword({ app, busy, error, onUninstall, onClose }: { app: AppRow; busy: boolean; error: unknown; onUninstall: (password: string) => void; onClose: () => void }) {
   const [password, setPassword] = useState("");
   return (
-    <Dialog open onClose={onClose} title={t("Uninstall {app}?", { app: app.name })} size="sm">
+    <Dialog open onClose={onClose} title={t("Uninstall {app}?", { app: appName(app) })} size="sm">
       <form
         className="stack-sm"
         onSubmit={(e: FormEvent) => {
@@ -756,7 +756,7 @@ function AccountCard({ app, onChanged }: { app: AppRow; onChanged: () => void })
         <div className={`callout ${broken ? "callout-danger" : "callout-warning"}`} role="alert">
           <Icon name="alert" size={16} />
           <div className="grow">
-            <div>{broken ? t("{app} needs to be reconnected", { app: app.name }) : app.last_error}</div>
+            <div>{broken ? t("{app} needs to be reconnected", { app: appName(app) }) : app.last_error}</div>
             {broken ? app.last_error : null}
           </div>
           {app.last_error && app.status === "connected" && app.category === "Accounting" && (
@@ -778,7 +778,7 @@ function NotAvailable({ app }: { app: AppRow }) {
       <Icon name="info" size={16} />
       <div className="grow">
         <div>{t("Not available yet")}</div>
-        {t("Ask whoever set up Crewtavo to turn on {app}.", { app: app.name })}
+        {t("Ask whoever set up Crewtavo to turn on {app}.", { app: appName(app) })}
         <Fold summary={t("Setup details")}>
           <a href={app.docs} target="_blank" rel="noreferrer">{t("Setup guide")} <Icon name="external" size={12} /></a>
           {app.redirect_uri && <span>{t("Redirect address:")} <button type="button" className="link-btn small" onClick={() => copyText(app.redirect_uri!, "Copied")}>{app.redirect_uri}</button></span>}
@@ -796,7 +796,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   // Stripe decides where clients' payments go: changing its key asks for the person's password too.
   const [password, setPassword] = useState("");
   const save = useMutation({
-    meta: { inline: true, success: stripe ? t("Stripe connected") : app.id === "chatgpt" ? t("OpenAI key saved") : t("{app} key saved", { app: app.name }) },
+    meta: { inline: true, success: stripe ? t("Stripe connected") : app.id === "chatgpt" ? t("OpenAI key saved") : t("{app} key saved", { app: appName(app) }) },
     mutationFn: () => api.put(`/apps/${app.id}/key`, stripe ? { api_key: key.trim(), password } : { api_key: key.trim() }),
     onSuccess: () => {
       setKey("");
@@ -831,7 +831,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
   return (
     <Section className={kit.panel}
       id="app-setup"
-      title={app.id === "anthropic" ? t("Anthropic API key") : openai ? (openaiSteps ? t("Use an OpenAI API key") : t("OpenAI key")) : stripe ? (app.stripe?.own ? t("Stripe key") : app.stripe ? t("Use your own Stripe account") : t("Connect your Stripe account")) : fal ? (falSteps ? t("Connect your fal.ai account") : t("fal.ai key")) : t("{app} key", { app: app.name })}
+      title={app.id === "anthropic" ? t("Anthropic API key") : openai ? (openaiSteps ? t("Use an OpenAI API key") : t("OpenAI key")) : stripe ? (app.stripe?.own ? t("Stripe key") : app.stripe ? t("Use your own Stripe account") : t("Connect your Stripe account")) : fal ? (falSteps ? t("Connect your fal.ai account") : t("fal.ai key")) : t("{app} key", { app: appName(app) })}
     >
       {stripeSteps && (
         <>
@@ -878,7 +878,7 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
       <form className="stack-sm" onSubmit={submit}>
         <div className="row" style={{ gap: 8 }}>
           <div className="input-group grow">
-            <input className="input" type={show ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder={(stripe ? app.stripe?.own : app.status === "connected") ? t("Paste a new key to replace it") : stripe ? t("Paste the key from Stripe") : t("Paste your key")} value={key} onChange={(e) => { setKey(e.target.value); save.reset(); }} aria-label={stripe ? t("Key from Stripe") : openai ? t("OpenAI API key") : t("{app} API key", { app: app.name })} style={{ paddingLeft: 12, paddingRight: 36 }} />
+            <input className="input" type={show ? "text" : "password"} autoComplete="off" spellCheck={false} placeholder={(stripe ? app.stripe?.own : app.status === "connected") ? t("Paste a new key to replace it") : stripe ? t("Paste the key from Stripe") : t("Paste your key")} value={key} onChange={(e) => { setKey(e.target.value); save.reset(); }} aria-label={stripe ? t("Key from Stripe") : openai ? t("OpenAI API key") : t("{app} API key", { app: appName(app) })} style={{ paddingLeft: 12, paddingRight: 36 }} />
             <button type="button" className="icon-btn addon-right" style={{ position: "absolute", right: 2, pointerEvents: "auto" }} aria-label={show ? t("Hide key") : t("Show key")} onClick={() => setShow(!show)}><Icon name={show ? "eye" : "lock"} size={14} /></button>
           </div>
           {!stripe && saveButton}

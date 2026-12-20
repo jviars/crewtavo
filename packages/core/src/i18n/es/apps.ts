@@ -1,13 +1,26 @@
 /**
  * Apps: the list of apps and each app's page (features/apps: AppsPage, AppDetailPage, catalog.ts for each
  * app's tagline, description and what it does, screenshots.ts' captions), and what the server tells owners
- * about them (routes/apps.ts and integrations/registry.ts). Office screens, so tú. App and brand names stay as
- * they are, and so do another company's own button labels when a step quotes them ("Create key",
- * "Secret address in iCal format"): the steps around them are Spanish.
+ * about them (routes/apps.ts and integrations/registry.ts). Office screens, so tú. Another company's app and
+ * brand names stay as they are, and so do its own button labels when a step quotes them ("Create key",
+ * "Secret address in iCal format"): the steps around them are Spanish. Crewtavo's own apps are named in
+ * plain words, so they read in Spanish as the menu names them (Roofing is Techos in both), and so do
+ * Other calendars and Open-Meteo (commercial): the ones the menu has are in common.ts, the rest are here.
  */
 import type { Catalog } from "../index";
 
 export default {
+  // Crewtavo's own apps (features/apps/catalog.ts' PLAIN_NAMES) the menu doesn't name.
+  "Team Chat": "Chat del equipo",
+  "Website Analytics": "Analítica web",
+  "Website Forms": "Formularios web",
+  "Careers": "Empleos",
+  // The directory's categories (catalog.ts' CATEGORY_LABELS) the rest of the app doesn't already name.
+  "AI": "IA",
+  "Accounting": "Contabilidad",
+  "Messaging": "Mensajería",
+  "iCloud calendars on your schedule": "Calendarios de iCloud en tu agenda",
+
   "Not syncing": "Sin sincronizar",
   "Not Live yet": "Aún no está Live",
   "{count} calendars": { one: "{count} calendario", other: "{count} calendarios" },

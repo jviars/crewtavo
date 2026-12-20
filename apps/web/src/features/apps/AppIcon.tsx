@@ -24,7 +24,7 @@ import stripeLogo from "@/assets/apps/stripe.svg";
 import sveltiaLogo from "@/assets/apps/sveltia.svg";
 import twilioLogo from "@/assets/apps/twilio.svg";
 import zohoLogo from "@/assets/apps/zoho.svg";
-import { APP_INFO, categoryName, infoFor, type AppRow } from "./catalog";
+import { APP_INFO, categoryName, infoFor, PLAIN_NAMES, type AppRow } from "./catalog";
 import { dateLocale } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
@@ -106,8 +106,17 @@ export function AppIcon({ id, name, size = "md" }: { id: string; name: string; s
   );
 }
 
-/** An app's name where Crewtavo is already said around it: "Team Chat", not "Team Chat - Crewtavo". */
-export const shortName = (app: Pick<AppRow, "name">) => app.name.replace(/\s+-\s+Crewtavo$/, "");
+/**
+ * An app's name where Crewtavo is already said around it: "Team Chat", not "Team Chat - Crewtavo". A name
+ * in plain words reads in the office's language (Techos for Roofing), as the menu names it (PLAIN_NAMES).
+ */
+export function shortName(app: Pick<AppRow, "id" | "name">): string {
+  const own = PLAIN_NAMES[app.id];
+  return own ? t(own) : app.name.replace(/\s+-\s+Crewtavo$/, "");
+}
+
+/** An app's whole name, as a sentence about it says it: "Roofing - Crewtavo" (in Spanish "Techos - Crewtavo"), "Stripe". */
+export const appName = (app: Pick<AppRow, "id" | "name">) => (PLAIN_NAMES[app.id] ? app.name.replace(app.name.replace(/\s+-\s+Crewtavo$/, ""), () => shortName(app)) : app.name);
 
 /** Installed (or how many calendars), or needs attention: said on the right of the app's row. */
 export function appState(app: AppRow, installed: boolean): { tone: "good" | "danger"; label: string } | null {

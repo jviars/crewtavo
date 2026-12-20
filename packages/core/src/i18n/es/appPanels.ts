@@ -21,8 +21,8 @@ export default {
   "OpenAI model": "Modelo de OpenAI",
 
   // Website Analytics (AnalyticsPanel.tsx)
-  "Website Analytics uninstalled": "Website Analytics desinstalado",
-  "Uninstall Website Analytics?": "¿Desinstalar Website Analytics?",
+  "Website Analytics uninstalled": "Analítica web se desinstaló",
+  "Uninstall Website Analytics?": "¿Desinstalar Analítica web?",
   "Crewtavo stops counting visits to your website right away. Everything counted so far is kept, and shows in Marketing again if you install it again. The line on your website does nothing until then.": "Crewtavo deja de contar las visitas a tu sitio web de inmediato. Todo lo contado hasta ahora se conserva y vuelve a verse en Marketing si lo instalas de nuevo. Mientras tanto, la línea en tu sitio web no hace nada.",
   "Wix": "Wix",
   "Squarespace": "Squarespace",
@@ -231,10 +231,10 @@ export default {
   "Everyone on your team has <strong>Team chat</strong> in the menu. Crewtavo started you with <strong>Announcements</strong>, <strong>#general</strong>, a channel for each crew and one for the office. Set up channels and who sees each one in Chat settings: field crew start with only their own crew's.": "Todo tu equipo tiene <strong>Chat del equipo</strong> en el menú. Crewtavo te empezó con <strong>Announcements</strong>, <strong>#general</strong>, un canal para cada cuadrilla y uno para la oficina. Configura los canales y quién ve cada uno en Configuración del chat: el personal de campo empieza viendo solo el de su propia cuadrilla.",
 
   // Website Forms and Careers (WebsiteFormsPanel.tsx)
-  "Careers uninstalled": "Careers desinstalado",
-  "Website Forms uninstalled": "Website Forms desinstalado",
-  "Uninstall Careers?": "¿Desinstalar Careers?",
-  "Uninstall Website Forms?": "¿Desinstalar Website Forms?",
+  "Careers uninstalled": "Empleos se desinstaló",
+  "Website Forms uninstalled": "Formularios web se desinstaló",
+  "Uninstall Careers?": "¿Desinstalar Empleos?",
+  "Uninstall Website Forms?": "¿Desinstalar Formularios web?",
   "Your website's Apply form stops sending to Crewtavo right away, and people who fill it in are told it wasn't sent. Applicants leaves the sidebar, but every applicant and résumé is kept and every form keeps its address, so installing it again picks up where you left off.": "El formulario de solicitud de tu sitio web deja de enviar a Crewtavo de inmediato, y a quienes lo llenen se les avisa que no se envió. Solicitantes de empleo sale de la barra lateral, pero se conservan todos los solicitantes y currículums y cada formulario conserva su dirección, así que al instalarlo de nuevo todo sigue donde lo dejaste.",
   "Forms on your website stop sending to Crewtavo right away, and people who fill one in are told it wasn't sent. Every form keeps its address and its messages stay in Requests, so installing it again picks up where you left off.": "Los formularios de tu sitio web dejan de enviar a Crewtavo de inmediato, y a quienes llenen uno se les avisa que no se envió. Cada formulario conserva su dirección y sus mensajes se quedan en Solicitudes, así que al instalarlo de nuevo todo sigue donde lo dejaste.",
   "Form added": "Formulario agregado",

@@ -282,15 +282,35 @@ export function useApps() {
 
 export const CATEGORY_LABELS: Record<AppRow["category"], string> = {
   Team: msg("Built by Crewtavo"),
-  Marketing: "Marketing",
-  Calendar: "Calendars",
-  AI: "AI",
-  Accounting: "Accounting",
-  Payments: "Payments",
+  Marketing: msg("Marketing"),
+  Calendar: msg("Calendars"),
+  AI: msg("AI"),
+  Accounting: msg("Accounting"),
+  Payments: msg("Payments"),
   Pricing: msg("Material prices"),
-  Messaging: "Messaging",
+  Messaging: msg("Messaging"),
   Website: msg("Your website"),
-  Weather: "Weather",
+  Weather: msg("Weather"),
+};
+
+/**
+ * The apps whose names are plain words, by id: Crewtavo's own, Other calendars and Open-Meteo (commercial).
+ * They read in the office's language, as the menu and Settings name them (Roofing is Techos in both);
+ * another company's product keeps its own name.
+ */
+export const PLAIN_NAMES: Record<string, string> = {
+  team_chat: msg("Team Chat"),
+  website_analytics: msg("Website Analytics"),
+  website_forms: msg("Website Forms"),
+  careers: msg("Careers"),
+  drive: msg("Drive"),
+  marketing: msg("Marketing"),
+  paving: msg("Paving"),
+  roofing: msg("Roofing"),
+  snow: msg("Snow"),
+  inventory: msg("Inventory"),
+  ics_calendar: msg("Other calendars"),
+  open_meteo: msg("Open-Meteo (commercial)"),
 };
 
 /** An app's category on its own page: the built-in ones are simply Crewtavo's. */
@@ -661,7 +681,7 @@ export const APP_INFO: Record<string, AppInfo> = {
   },
   apple_calendar: {
     developer: "Apple",
-    tagline: "iCloud calendars on your schedule",
+    tagline: msg("iCloud calendars on your schedule"),
     about:
       msg("Show calendars from iPhone, iPad and Mac (iCloud) next to your crews' visits. Turn on Public Calendar for the calendar and add its link here. Anyone with that link can see the calendar, so Crewtavo keeps it encrypted."),
     highlights: CALENDAR_HIGHLIGHTS,

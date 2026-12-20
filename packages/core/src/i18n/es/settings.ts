@@ -103,7 +103,7 @@ export default {
   "Enter a late fee between 0 and 100%.": "Escribe un recargo por pago tardío entre 0 y 100%.",
   "Enter the late fee amount.": "Escribe el monto del recargo por pago tardío.",
   "Enter the days after the due date, 0 to 365.": "Escribe los días después del vencimiento, de 0 a 365.",
-  "Picks your starter prices and terms. Paving and Roofing are apps: turn on either or both in Apps.": "Elige tus precios y términos iniciales. Pavimentación y Techos son aplicaciones: activa una o las dos en Aplicaciones.",
+  "Picks your starter prices and terms. Paving and Roofing are apps: turn on either or both in Apps.": "Elige tus precios y términos iniciales. Pavimento y Techos son aplicaciones: activa una o las dos en Aplicaciones.",
   "Privacy policy link": "Enlace de la política de privacidad",
   "Shown at the bottom of your booking forms, Client Hub, referral, showcase and unsubscribe pages. Pages that collect personal details should link one.": "Aparece al pie de tus formularios de reservas y de las páginas del Portal del cliente, de referidos, de muestra de trabajos y de cancelar la suscripción. Las páginas que piden datos personales deberían enlazar una.",
   "Logo": "Logotipo",
@@ -881,7 +881,7 @@ export default {
   "The same forecasts from Open-Meteo's paid service, with your own key, for business use.": "Los mismos pronósticos del servicio de pago de Open-Meteo, con tu propia clave, para uso comercial.",
   "Forecasts now come from {source}": "Los pronósticos ahora vienen de {source}",
   "Forecast source": "Fuente de los pronósticos",
-  "Used for the weather warnings on visits and for Snow. Official winter storm alerts on the Snow page always come from the National Weather Service.": "Se usa para los avisos de clima en las visitas y para Snow. Las alertas oficiales de tormentas de invierno en la página de Snow siempre vienen del National Weather Service.",
+  "Used for the weather warnings on visits and for Snow. Official winter storm alerts on the Snow page always come from the National Weather Service.": "Se usa para los avisos de clima en las visitas y para Nieve. Las alertas oficiales de tormentas de invierno en la página de Nieve siempre vienen del Servicio Meteorológico Nacional.",
   "A business that wants Open-Meteo's forecasts needs its paid service, which becomes a choice here once you add the <link>Open-Meteo (commercial) app</link>.": "Un negocio que quiera los pronósticos de Open-Meteo necesita su servicio de pago, que se vuelve una opción aquí cuando agregas la <link>app Open-Meteo (commercial)</link>.",
 
   "price list::An item": "Un artículo",

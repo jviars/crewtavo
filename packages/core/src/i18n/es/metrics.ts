@@ -246,7 +246,7 @@ export default {
   // Metrics → Saved (features/metrics/SavedReports.tsx): the views the office keeps and emails.
   "Save view": "Guardar vista",
   "{view}, {range}": "{view}, {range}",
-  "Saved. It's in Metrics → Saved.": "Guardado. Está en Métricas → Guardados.",
+  "Saved. It's in Metrics → Saved.": "Guardado. Está en Métricas → Guardado.",
   "Metrics → {view}": "Métricas → {view}",
   "the whole team": "todo el equipo",
   "Edit saved report": "Editar informe guardado",
@@ -254,7 +254,7 @@ export default {
   "Only when I send it": "Solo cuando yo lo envíe",
   "Every month": "Cada mes",
   "On the": "El día",
-  "Send it when you like from Metrics → Saved. It holds {range} as of the day it's sent.": "Envíalo cuando quieras desde Métricas → Guardados. Toma {range} al día en que se envía.",
+  "Send it when you like from Metrics → Saved. It holds {range} as of the day it's sent.": "Envíalo cuando quieras desde Métricas → Guardado. Toma {range} al día en que se envía.",
   "At {hour}am your time. Each email covers {period}, Monday to Sunday.": "A las {hour} a.m., tu hora. Cada correo trae {period}, de lunes a domingo.",
   "At {hour}am your time. Each email covers {period}.": "A las {hour} a.m., tu hora. Cada correo trae {period}.",
   "Send it as": "Enviarlo como",
@@ -398,6 +398,6 @@ export default {
   "{report}, {period}.": "{report}, {period}.",
   "{label}: {value} ({note})": "{label}: {value} ({note})",
   "Open it in Crewtavo:": "Ábrelo en Crewtavo:",
-  "You get this {when} because you're on its list in Metrics → Saved. {stop}": "Recibes esto {when} porque estás en su lista en Métricas → Guardados. {stop}",
-  "You get this when someone sends it because you're on its list in Metrics → Saved. {stop}": "Recibes esto cuando alguien lo envía porque estás en su lista en Métricas → Guardados. {stop}",
+  "You get this {when} because you're on its list in Metrics → Saved. {stop}": "Recibes esto {when} porque estás en su lista en Métricas → Guardado. {stop}",
+  "You get this when someone sends it because you're on its list in Metrics → Saved. {stop}": "Recibes esto cuando alguien lo envía porque estás en su lista en Métricas → Guardado. {stop}",
 } satisfies Catalog;

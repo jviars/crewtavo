@@ -37,7 +37,7 @@ export function appMatches(app: AppRow, term: string): boolean {
   const q = term.trim().toLowerCase();
   if (!q) return true;
   const info = infoFor(app);
-  return [app.name, info.tagline, t(info.tagline), app.description, CATEGORY_LABELS[app.category], t(CATEGORY_LABELS[app.category]), info.developer].some((s) => s?.toLowerCase().includes(q));
+  return [app.name, shortName(app), info.tagline, t(info.tagline), app.description, CATEGORY_LABELS[app.category], t(CATEGORY_LABELS[app.category]), info.developer].some((s) => s?.toLowerCase().includes(q));
 }
 
 /** The app Discover features: the first of FEATURED with screenshots that isn't installed, else the first. */
