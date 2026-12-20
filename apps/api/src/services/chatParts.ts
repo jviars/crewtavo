@@ -41,9 +41,18 @@ export function keyFingerprint(
   return createHash("sha256").update(secret ?? "").digest("hex").slice(0, 16);
 }
 
-/** The tool-result pieces a round makes, in the order the calls were made, beside the transcript's own record of them. */
-export function resultParts(calls: Array<{ id: string; name: string }>, results: Record<string, { ok: boolean; text: string }>): ChatPart[] {
-  return calls.filter((c) => results[c.id]).map((c) => ({ type: "tool-result", id: c.id, name: c.name, ok: results[c.id]!.ok, text: results[c.id]!.text }));
+/**
+ * The tool-result pieces a round makes, in the order the calls were made, beside the transcript's
+ * own record of them. A call that made a file (assistant-tools/files.ts MADE_FILE) has its file
+ * piece right after its result: the piece is for the screen alone, so no service's conversion reads it.
+ */
+export function resultParts(calls: Array<{ id: string; name: string }>, results: Record<string, { ok: boolean; text: string; file?: import("@crewtavo/core/assistantChat").ChatPartFile }>): ChatPart[] {
+  const out: ChatPart[] = [];
+  for (const c of calls.filter((c) => results[c.id])) {
+    out.push({ type: "tool-result", id: c.id, name: c.name, ok: results[c.id]!.ok, text: results[c.id]!.text });
+    if (results[c.id]!.file) out.push({ type: "file", file: results[c.id]!.file! });
+  }
+  return out;
 }
 
 /** Whether a piece of thinking's own record may go back to this service: same service, same model, same key. */

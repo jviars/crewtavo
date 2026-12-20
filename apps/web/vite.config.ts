@@ -71,6 +71,9 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  // The spreadsheet grid's formula worker is several modules in one worker: only ES module workers
+  // code-split, and Safari 15 (the app's floor) already has them.
+  worker: { format: "es" },
   build: {
     outDir: "dist",
     emptyOutDir: true,

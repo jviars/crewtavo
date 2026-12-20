@@ -29,6 +29,7 @@ import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type BusinessFacts, type MessageRow, type Turn } from "../services/assistantChat";
+import { sheetBookToXlsx, xlsxToSheetBook } from "../services/sheets/sheetIO";
 
 export const assistant = new Hono<AppEnv>();
 
@@ -327,6 +328,8 @@ async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[]) {
 
 const contextInput = z.object({ kind: z.enum(["job", "client", "quote", "invoice", "request"]), id: uuid, label: z.string().trim().min(1).max(120) });
 const fileInput = z.object({ path: z.string().max(300), name: z.string().trim().min(1).max(200), type: z.string().max(100).regex(/^([\w.+-]+\/[\w.+-]+)?$/), size: z.number().int().min(0) });
+/** The spreadsheet open beside the chat when the question is asked: it's shown with the question, and the note says which cell or range is selected. */
+const sheetInput = z.object({ path: z.string().max(300), name: z.string().trim().min(1).max(200), selection: z.string().trim().min(1).max(40).optional() });
 
 /**
  * The photos and files sent with a question, as they're kept on it: each one in the person's own
@@ -341,7 +344,7 @@ async function filesOf(c: Context<AppEnv>, admin: Db, model: ChatModel, sent: Ar
     if (!/^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(stored) || files.some((f) => f.path === file.path)) throw new HttpError(400, msg("That attachment isn't one of yours. Attach it again."));
     const name = file.name.replace(/[\u0000-\u001f"<>]/g, "").trim().slice(0, 120) || "file";
     const kind = chatFileKind({ name, type: file.type });
-    if (!kind) throw new HttpError(400, c.var.t(msg("Crewtavo's AI can't read {name}. It takes photos, PDFs and text files."), { name }));
+    if (!kind) throw new HttpError(400, c.var.t(msg("Crewtavo's AI can't read {name}. It takes photos, PDFs, text files, spreadsheets and Word documents."), { name }));
     if (!modelTakes(model, kind)) throw new HttpError(400, kind === "photo" ? c.var.t(msg("{model} can't see photos. Pick another model, or take {name} off."), { model: model.name, name }) : c.var.t(msg("{model} can't read PDFs. Pick another model, or take {name} off."), { model: model.name, name }));
     const { data, error } = await admin.storage.from("files").list(folder.slice(0, -1), { search: stored, limit: 1 });
     const found = data?.find((o) => o.name === stored);
@@ -353,15 +356,90 @@ async function filesOf(c: Context<AppEnv>, admin: Db, model: ChatModel, sent: Ar
   return files;
 }
 
+/** The spreadsheet's path is the person's own when it sits in their chat folder with a stored file's name. */
+function sheetPathOf(c: Context<AppEnv>, path: string): string {
+  const folder = chatFolder(c.var.companyId, c.var.userId);
+  const stored = path.startsWith(folder) ? path.slice(folder.length) : "";
+  if (!/^[0-9a-f-]{36}\.xlsx$/.test(stored)) throw new HttpError(400, msg("That spreadsheet isn't one of yours."));
+  return path;
+}
+
+/** A short fingerprint of a spreadsheet's bytes: what a save is checked against (POST /assistant/sheet). */
+async function sheetFingerprint(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The spreadsheet open beside the chat, as the grid takes it: the .xlsx read from the person's own
+// folder and said as the grid's own workbook JSON here on the server, so the app never carries the
+// spreadsheet writer itself. Both endpoints sit behind the beta switch, as the whole sheet screen is.
+assistant.get("/assistant/sheet", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const path = sheetPathOf(c, c.req.query("path") ?? "");
+  const admin = adminClient(c.env);
+  const { data, error } = await admin.storage.from("files").download(path);
+  if (error || !data) throw new HttpError(404, c.var.t(msg("That file isn't there any more.")));
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  if (bytes.byteLength > CHAT_FILE_BYTES) throw new HttpError(400, c.var.t(msg("{name} is larger than {mb} MB."), { name: path.split("/").pop() ?? "sheet.xlsx", mb: Math.round(CHAT_FILE_BYTES / 1024 / 1024) }));
+  try {
+    const book = await xlsxToSheetBook(bytes, "sheet.xlsx");
+    return c.json({ book, fingerprint: await sheetFingerprint(bytes) });
+  } catch {
+    throw new HttpError(400, c.var.t(msg("That spreadsheet couldn't be opened.")));
+  }
+});
+
+/**
+ * The grid's workbook JSON written back as a real .xlsx over the file it came from: the person's
+ * edits keep one file, the one Tavo's answers name. Answers with the grid's whole book; rows and
+ * columns past the caps don't write.
+ */
+assistant.post("/assistant/sheet", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const body = await readJson(c, z.object({ path: z.string().max(300), book: z.record(z.string(), z.unknown()), fingerprint: z.string().max(40).optional() }));
+  const path = sheetPathOf(c, body.path);
+  let bytes: Uint8Array;
+  try {
+    bytes = await sheetBookToXlsx(body.book as never);
+  } catch {
+    throw new HttpError(400, c.var.t(msg("That spreadsheet couldn't be saved.")));
+  }
+  if (bytes.byteLength > CHAT_FILE_BYTES) throw new HttpError(400, c.var.t(msg("{name} is larger than {mb} MB."), { name: path.split("/").pop() ?? "sheet.xlsx", mb: Math.round(CHAT_FILE_BYTES / 1024 / 1024) }));
+  const admin = adminClient(c.env);
+  // Written over only when the file is still what the grid opened: Tavo writing it meanwhile (an
+  // export's update) answers 409, and the screen opens his version afresh rather than losing it.
+  if (body.fingerprint) {
+    const { data } = await admin.storage.from("files").download(path);
+    if (data) {
+      const now = new Uint8Array(await data.arrayBuffer());
+      if ((await sheetFingerprint(now)) !== body.fingerprint) throw new HttpError(409, msg("That spreadsheet changed while it was open."));
+    }
+  }
+  const { error } = await admin.storage.from("files").upload(path, bytes, { contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", upsert: true });
+  if (error) throw new HttpError(500, c.var.t(msg("That spreadsheet couldn't be saved. Try again.")));
+  return c.json({ size: bytes.byteLength, fingerprint: await sheetFingerprint(bytes) });
+});
+
 assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   const body = await readJson(
     c,
     z
-      .object({ chat_id: uuid.optional(), text: z.string().trim().max(20_000), files: z.array(fileInput).max(CHAT_FILES_MOST).default([]), context: contextInput.nullable().optional(), ...settingsInput })
+      .object({ chat_id: uuid.optional(), text: z.string().trim().max(20_000), files: z.array(fileInput).max(CHAT_FILES_MOST).default([]), context: contextInput.nullable().optional(), sheet: sheetInput.optional(), ...settingsInput })
       .refine((b) => b.text.length > 0 || b.files.length > 0, msg("Type a message, or attach something.")),
   );
   const p = await prepare(c, body);
-  const files = await filesOf(c, p.admin, p.model, body.files);
+  // The spreadsheet open beside the chat goes with the question as a file, so the AI reads its
+  // rows as they are now; its selection is kept on the file for the note.
+  const sent = [...body.files];
+  let selection: { name: string; selection: string } | null = null;
+  if (body.sheet) {
+    selection = { name: body.sheet.name.replace(/[\u0000-\u001f"<>]/g, "").trim().slice(0, 120) || "spreadsheet.xlsx", selection: body.sheet.selection ?? "" };
+    if (!sent.some((f) => f.path === body.sheet!.path)) {
+      if (sent.length >= CHAT_FILES_MOST) throw new HttpError(400, c.var.t(msg("Up to {most} photos and files go with a question."), { most: CHAT_FILES_MOST }));
+      sent.push({ path: body.sheet.path, name: body.sheet.name, type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 0 });
+    }
+  }
+  const files = await filesOf(c, p.admin, p.model, sent);
   let chatId = body.chat_id;
   let rows: MessageRow[] = [];
   let title: string;
@@ -380,7 +458,8 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   try {
     await tidy(c, p, rows);
     const context = body.context ?? null;
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context, locale: c.var.locale });
+    let note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context, locale: c.var.locale });
+    if (selection) note += `\nOpen on their screen: the spreadsheet "${selection.name}"${selection.selection ? `, with ${selection.selection} selected in it` : ""}. Its rows as they are now are attached.`;
     const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note, files } as never).select("*").single();
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
@@ -420,7 +499,10 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
   try {
     // Asked again with what's chosen now: the question's note says so, and what the earlier tries already changed.
     const already = rows.filter((r) => r.reply_to === question.id).flatMap((r) => r.steps.filter((s) => s.changed && s.ok).map((s) => s.label));
-    const note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40), locale: c.var.locale });
+    let note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40), locale: c.var.locale });
+    // Which cell of the spreadsheet they had selected still holds from when they asked.
+    const sheetLine = question.note?.split("\n").find((line) => line.startsWith("Open on their screen: the spreadsheet "));
+    if (sheetLine) note += `\n${sheetLine}`;
     const updated = await p.admin.from("assistant_messages").update({ note }).eq("id", question.id);
     if (updated.error) throw dbError(updated.error);
     question.note = note;

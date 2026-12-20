@@ -6,6 +6,7 @@ import { clientTools } from "./clients";
 import { companyTools } from "./company";
 import { customFieldTools } from "./customFields";
 import { crewTools } from "./crews";
+import { fileTools } from "./files";
 import { guideTools } from "./guides";
 import { helpTools } from "./help";
 import { inventoryTools } from "./inventory";
@@ -52,6 +53,7 @@ export const TOOLS: Record<string, AnyTool> = {
   ...automationTools,
   ...templateTools,
   ...marketingTools,
+  ...fileTools,
 };
 
 export { friendly, rows, type AnyTool, type ToolContext } from "./tool";

@@ -52,6 +52,7 @@ import { websiteOf } from "@crewtavo/core/website";
 import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
+import { MADE_FILE } from "../assistant-tools/files";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import type { ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
@@ -493,6 +494,8 @@ const MOST_RESULT_CHARS = 60_000;
 interface ToolRun {
   ok: boolean;
   text: string;
+  /** The file the tool made (export_to_spreadsheet and its kin), for the file piece after its result. */
+  file?: import("@crewtavo/core/assistantChat").ChatPartFile;
 }
 
 async function runTool(turn: Turn, name: string, input: unknown, access: AssistantAccess): Promise<ToolRun> {
@@ -509,8 +512,14 @@ async function runTool(turn: Turn, name: string, input: unknown, access: Assista
   let run: ToolRun;
   try {
     const value = await t.run({ ...turn.ctx, access, ...(turn.web ? { chatWeb: turn.web } : {}) }, parsed.data);
+    // A made file rides on the result under a symbol, which JSON.stringify leaves out of what the model reads.
+    const file = value && typeof value === "object" ? ((value as Record<symbol, unknown>)[MADE_FILE] as ToolRun["file"] | undefined) : undefined;
     const text = JSON.stringify(value ?? null);
-    run = { ok: true, text: text.length > MOST_RESULT_CHARS ? `${text.slice(0, MOST_RESULT_CHARS)}… (cut short: ask for less, or narrow it down)` : text };
+    run = {
+      ok: true,
+      text: text.length > MOST_RESULT_CHARS ? `${text.slice(0, MOST_RESULT_CHARS)}… (cut short: ask for less, or narrow it down)` : text,
+      ...(file ? { file } : {}),
+    };
   } catch (error) {
     run = { ok: false, text: error instanceof Error ? error.message : "The tool failed." };
   }
@@ -795,7 +804,26 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
   const sources = turn.answer.sources ?? [];
   // assistant_messages.text holds 100,000 characters: a longer answer is saved cut short rather than not at all.
   const kept = thought && { ms: thought.ms, text: thought.text.slice(0, 50_000) };
-  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, thought: kept, state, transcript, parts, pending, model, sources } as never).eq("id", turn.answer.id);
+  // The files the answer made, as messages name files: the upkeep that clears unnamed ones keeps them (unused_ai_chat_files).
+  const MADE_TYPES: Record<string, string> = {
+    spreadsheet: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    document: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    pdf: "application/pdf",
+  };
+  const files = parts
+    .filter((p): p is Extract<typeof p, { type: "file" }> => p.type === "file")
+    .slice(0, 6)
+    .map((p) => ({
+      path: p.file.path,
+      name: p.file.name,
+      type: MADE_TYPES[p.file.kind] ?? "application/octet-stream",
+      size: p.file.meta?.bytes ?? 0,
+      // What its card says under the name ("Spreadsheet · 3 sheets · 64 clients"), and which way it opens.
+      kind: p.file.kind,
+      sheets: p.file.meta?.sheets,
+      rows: p.file.meta?.rows,
+    }));
+  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, thought: kept, state, transcript, parts, pending, model, sources, files } as never).eq("id", turn.answer.id);
   if (error) throw new Error(error.message);
 }
 
@@ -1064,8 +1092,9 @@ const MOST_BYTES_SHOWN = 24 * 1024 * 1024;
 /** A file of words is cut off here: about what a long report runs to. */
 const MOST_FILE_CHARS = 200_000;
 
-/** Where a person's own attachments are stored, and nowhere else is read for them. */
-export const chatFolder = (companyId: string, userId: string) => `${companyId}/ai-chat/${userId}/`;
+export { chatFolder } from "./chatFolder";
+import { chatFolder } from "./chatFolder";
+import { readOfficeFile } from "./files/officeRead";
 
 /**
  * The first bytes say what a file is, whatever it's called: a photo of the kind it claims, a PDF, or
@@ -1080,6 +1109,15 @@ export function sniffedType(bytes: Uint8Array, file: { name: string; type: strin
   }
   if (kind === "pdf") return starts(0x25, 0x50, 0x44, 0x46) ? "application/pdf" : null;
   if (kind === "text") return bytes.subarray(0, 8192).includes(0) ? null : "text/plain";
+  // A spreadsheet or Word document is a zip ("PK"): which one, the names in its central directory
+  // say — plain text at the zip's end, whatever its contents squeeze down to.
+  if (kind === "sheet" || kind === "doc") {
+    if (!starts(0x50, 0x4b, 0x03, 0x04)) return null;
+    const tail = new TextDecoder("utf8", { fatal: false }).decode(bytes.subarray(Math.max(0, bytes.length - 65536)));
+    if (kind === "sheet" && (tail.includes("xl/workbook.xml") || tail.includes("xl/worksheets/"))) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    if (kind === "doc" && tail.includes("word/document.xml")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    return null;
+  }
   return null;
 }
 
@@ -1111,12 +1149,22 @@ async function filesFor(turn: Turn): Promise<Map<string, Sent>> {
       }
       shown++;
       bytes += body.byteLength;
-      const words = kind === "text" ? new TextDecoder().decode(body) : "";
+      let words = "";
+      if (kind === "text") words = new TextDecoder().decode(body);
+      if (kind === "sheet" || kind === "doc") {
+        try {
+          words = await readOfficeFile(kind, body);
+        } catch {
+          sent.left.push(`${file.name} (it couldn't be read)`);
+          continue;
+        }
+      }
+      const isWords = kind === "text" || kind === "sheet" || kind === "doc";
       sent.files.push({
         name: file.name,
         type,
         kind,
-        data: kind === "text" ? (words.length > MOST_FILE_CHARS ? `${words.slice(0, MOST_FILE_CHARS)}\n… (cut short: the file is ${words.length - MOST_FILE_CHARS} characters longer)` : words) : Buffer.from(body).toString("base64"),
+        data: isWords ? (words.length > MOST_FILE_CHARS ? `${words.slice(0, MOST_FILE_CHARS)}\n… (cut short: the file is ${words.length - MOST_FILE_CHARS} characters longer)` : words) : Buffer.from(body).toString("base64"),
       });
     }
     out.set(q.id, sent);
@@ -1128,14 +1176,14 @@ async function filesFor(turn: Turn): Promise<Map<string, Sent>> {
 function wordsWith(text: string, sent?: Sent): string {
   if (!sent) return text;
   const parts = [text];
-  for (const f of sent.files) if (f.kind === "text") parts.push(`<attached_file name="${f.name}">\n${f.data}\n</attached_file>`);
+  for (const f of sent.files) if (f.kind === "text" || f.kind === "sheet" || f.kind === "doc") parts.push(`<attached_file name="${f.name}">\n${f.data}\n</attached_file>`);
   // Named, in the order shown, so a photo can be put on a record by its name (attach_chat_photo).
   const shown = shownTo(sent);
   if (shown.length) parts.push(`(Crewtavo: attached, in order: ${shown.map((f) => f.name).join("; ")}.)`);
   if (sent.left.length) parts.push(`(Crewtavo: also attached, but not shown to you: ${sent.left.join("; ")}.)`);
   return parts.filter(Boolean).join("\n\n");
 }
-const shownTo = (sent?: Sent) => (sent?.files ?? []).filter((f) => f.kind !== "text");
+const shownTo = (sent?: Sent) => (sent?.files ?? []).filter((f) => f.kind === "photo" || f.kind === "pdf");
 const dataUrl = (f: LoadedFile) => `data:${f.type};base64,${f.data}`;
 
 /**

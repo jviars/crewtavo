@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
+import { MadeFiles } from "./MadeFiles";
 import { FileViewer } from "@/features/files/FileViewer";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
@@ -29,7 +30,7 @@ export interface ThreadActions {
 /** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
 const STALE_MS = 10 * 60_000;
 
-export function Thread({ messages, models, busy, actions }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions }) {
+export function Thread({ messages, models, busy, actions, chatId }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null }) {
   const questions = messages.filter((m) => m.role === "user");
   const lastQuestion = questions.at(-1);
   return (
@@ -44,7 +45,7 @@ export function Thread({ messages, models, busy, actions }: { messages: ChatMess
               <SentFiles files={q.files ?? []} />
               {q.text && <div className={styles.bubble}>{q.text}</div>}
             </div>
-            {shown && <Answer answer={shown} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} />}
+            {shown && <Answer answer={shown} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} chatId={chatId} />}
           </div>
         );
       })}
@@ -103,7 +104,7 @@ function Working({ label = t("Thinking") }: { label?: string }) {
   );
 }
 
-function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions }) {
+function Answer({ answer, tries, last, busy, models, actions, chatId }: { answer: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null }) {
   const failure = useFailure(answer.id);
   const stale = answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
   const working = answer.state === "working" && !stale;
@@ -123,6 +124,7 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
         <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
         {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {rich && <MadeFiles answer={answer} chatId={chatId} />}
         {rich && <Sources answer={answer} />}
         {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (

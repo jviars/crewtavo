@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "node ../../scripts/typecheck.mjs web && vite build",
+    "build": "node ../../scripts/typecheck.mjs web && node ../../scripts/vite-build.mjs",
     "preview": "vite preview",
     "typecheck": "node ../../scripts/typecheck.mjs web web-tests",
     "test": "vitest run"
@@ -32,6 +32,8 @@
     "@tiptap/pm": "3.32.0",
     "@tiptap/react": "3.32.0",
     "@tiptap/starter-kit": "3.32.0",
+    "@univerjs/preset-sheets-core": "1.6.3",
+    "@univerjs/presets": "1.6.3",
     "barcode-detector": "3.2.5",
     "cobe": "2.2.1",
     "docx-preview": "0.4.1",

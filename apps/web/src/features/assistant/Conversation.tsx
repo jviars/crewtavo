@@ -23,6 +23,9 @@ export function Conversation({
   options,
   context,
   onDropContext,
+  sheet,
+  selectionTag,
+  placeholder,
   variant = "page",
   hello,
 }: {
@@ -33,6 +36,11 @@ export function Conversation({
   options: AssistantOptions;
   context?: ChatContext | null;
   onDropContext?: () => void;
+  /** The spreadsheet open beside the chat and what's picked in it: it goes with each question (the Sheet screen). */
+  sheet?: { path: string; name: string; selection: string | null } | null;
+  /** The pick as the composer's chip ("F4 selected"), with dropping it meaning "don't send it". */
+  selectionTag?: { label: string; onDrop: () => void } | null;
+  placeholder?: string;
   variant?: "page" | "panel";
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
@@ -77,7 +85,7 @@ export function Conversation({
       setAsking({ text, files });
     }
     let turnedAway = false;
-    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, context: context ?? null, ...settings() }, {
+    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
       chatId,
       onChat: (id) => {
         if (!here.current) return;
@@ -154,7 +162,8 @@ export function Conversation({
         draftFiles={givenBack.files}
         context={context}
         onDropContext={onDropContext}
-        placeholder={chatId ? t("Reply to Tavo") : t("Ask Tavo")}
+        tag={selectionTag}
+        placeholder={placeholder ?? (chatId ? t("Reply to Tavo") : t("Ask Tavo"))}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
         keep={`crewtavo.assistant.draft.${company.id}.${userId}.${variant}`}
       />
@@ -166,7 +175,7 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread}>
-          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} />}
+          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} />}
         </div>
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}

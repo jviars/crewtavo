@@ -27,6 +27,11 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
     storage: {
       from: () => ({
         download: async (path: string) => (world().files[path] ? { data: new Blob([world().files[path]!]), error: null } : { data: null, error: { message: "not found" } }),
+        upload: async (path: string, body: Uint8Array | ArrayBuffer | Blob) => {
+          const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body instanceof ArrayBuffer ? new Uint8Array(body) : body;
+          world().files[path] = bytes as Uint8Array<ArrayBuffer>;
+          return { data: { path }, error: null };
+        },
       }),
     },
     rpc: async (fn: string, args: Row = {}) => {

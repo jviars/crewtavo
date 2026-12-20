@@ -216,6 +216,9 @@ export default {
   // The tool labels: what each thing the assistant did is called in Recent assistant activity.
   "Searched the web": "Buscó en la web",
   "Read a web page": "Leyó una página web",
+  "Made a spreadsheet": "Hizo una hoja de cálculo",
+  "Made a Word document": "Hizo un documento de Word",
+  "Made a PDF": "Hizo un PDF",
   "Anyone on the team can have Tavo search the web in a chat": "Cualquiera del equipo puede hacer que Tavo busque en la web en un chat",
   "Owners, admins and the office": "Dueños, administradores y la oficina",
   "Crew members and subcontractors answer from the business alone": "Las cuadrillas y los subcontratistas solo responden con lo del negocio",

@@ -1,0 +1,77 @@
+/**
+ * What the file cards and the Sheet screen both do with a file Tavo made: read its bytes from the
+ * person's own chat folder (signed with their own session), and copy it into Drive where they chose.
+ */
+import { fileSize } from "@crewtavo/core/chatContent";
+import type { ChatFile } from "@crewtavo/core/assistantChat";
+import { signedUrls } from "@/lib/files";
+import { t } from "@/lib/i18n";
+import { uploadPlanFile, recordPlanFile, titleFromFileName } from "@/features/plans/plans";
+import { unwrap } from "@/lib/api";
+
+/** A made file as the answer carries it: the stored file plus what its card says and which way it opens. */
+export interface MadeFile extends ChatFile {
+  kind?: "spreadsheet" | "document" | "pdf";
+  sheets?: string[];
+  rows?: number;
+}
+
+/** The card's small line: what it is, then what's in it or how big it is. */
+export function madeFileMeta(file: MadeFile): string {
+  const kind = file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : t("PDF");
+  const bits = [kind];
+  if (file.kind === "spreadsheet") {
+    if (file.sheets?.length) bits.push(t.plural(file.sheets.length, { one: "{count} sheet", other: "{count} sheets" }));
+    if (file.rows) bits.push(t.plural(file.rows, { one: "{count} row", other: "{count} rows" }));
+  }
+  const size = fileSize(file.size);
+  if (size) bits.push(size);
+  return bits.join(" · ");
+}
+
+/** The bytes of a file in the person's own chat folder, signed with their own session. */
+export async function fetchMade(file: MadeFile): Promise<Blob> {
+  const urls = await signedUrls([file.path]);
+  const url = urls[file.path];
+  if (!url) throw new Error(t("That file isn't there any more."));
+  const got = await fetch(url);
+  if (!got.ok) throw new Error(t("That file couldn't be downloaded. Try again."));
+  return got.blob();
+}
+
+/** A copy of the file as a Drive file row, where the person chose (Company files, or on a record). */
+export async function copyIntoDrive(companyId: string, file: MadeFile, where: { folder_id?: string | null } & Partial<Record<"property_id" | "request_id" | "quote_id" | "job_id", string | null>>) {
+  const blob = await fetchMade(file);
+  const asFile = new File([blob], file.name, { type: file.type });
+  const upload = uploadPlanFile(companyId, asFile, () => undefined);
+  const path = await upload.promise;
+  return unwrap(
+    await recordPlanFile(
+      {
+        company_id: companyId,
+        title: titleFromFileName(file.name),
+        path,
+        file_name: file.name,
+        content_type: file.type,
+        size_bytes: blob.size,
+        folder_id: where.folder_id ?? null,
+        property_id: where.property_id ?? null,
+        request_id: where.request_id ?? null,
+        quote_id: where.quote_id ?? null,
+        job_id: where.job_id ?? null,
+      } as never,
+      null,
+    ),
+  );
+}
+
+/** The file's bytes as a download on this device. */
+export async function downloadMade(file: MadeFile) {
+  const blob = await fetchMade(file);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  URL.revokeObjectURL(url);
+}

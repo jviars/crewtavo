@@ -191,6 +191,35 @@ describe("the AI chat on an Ollama model", () => {
     expect(asked.content).toContain("fake.png (it couldn't be opened)");
     expect(asked.content).not.toContain("theirs.jpg");
   });
+
+  it("reads an attached spreadsheet into words for the model, rows pipe-separated with formulas", async () => {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("Clients");
+    ws.addRow(["Client", "Lawn"]);
+    ws.addRow(["Dana Ruiz", 9800]);
+    ws.addRow(["Total", { formula: "SUM(B2:B2)", result: 9800 } as unknown as import("exceljs").CellValue]);
+    const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
+    const file: ChatFile = { path: "co1/ai-chat/u1/66666666-6666-4666-8666-666666666666.xlsx", name: "clients.xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: bytes.length };
+    state.stored = { [file.path]: bytes };
+    state.replies = [{ body: { message: { content: "One client." }, done_reason: "stop" } }];
+    const t = turn([], { history: [row({ id: "q1", role: "user", reply_to: null, text: "Who's in here?", files: [file] })] });
+    await carryOn(t);
+    const asked = state.requests[0]!.messages[1];
+    expect(asked.content).toContain('<attached_file name="clients.xlsx">');
+    expect(asked.content).toContain("Dana Ruiz | 9800");
+    expect(asked.content).toContain("9800 (=SUM(B2:B2))");
+    expect(asked.content).toContain("Sheet: Clients");
+    // And a broken one is said to be unreadable, with the answer still written. This one isn't a
+    // zip at all past its first four bytes, so it's never even opened as a spreadsheet.
+    state.stored = { [file.path]: new TextEncoder().encode("PK\x03\x04not really a zip") };
+    state.requests = [];
+    state.replies = [{ body: { message: { content: "Still here." }, done_reason: "stop" } }];
+    const t2 = turn([], { history: [row({ id: "q2", role: "user", reply_to: null, text: "And this?", files: [file] })] });
+    await carryOn(t2);
+    expect(state.requests[0]!.messages[1].content).toContain("clients.xlsx (it couldn't be opened)");
+    expect(t2.answer.state).toBe("done");
+  });
 });
 
 describe("Ollama's models and addresses", () => {
@@ -278,12 +307,15 @@ describe("Ollama's models and addresses", () => {
 });
 
 describe("what a question may carry", () => {
-  it("knows a photo, a PDF and a text file, and which a model can be shown", async () => {
+  it("knows a photo, a PDF, a text file and an office file, and which a model can be shown", async () => {
     const { chatFileKind, chatModelsAllowed, modelTakes, isRouterModel } = await import("@crewtavo/core/assistantChat");
     expect([chatFileKind({ name: "a.jpg", type: "image/jpeg" }), chatFileKind({ name: "bid.pdf", type: "" }), chatFileKind({ name: "notes.md", type: "" }), chatFileKind({ name: "prices.csv", type: "application/vnd.ms-excel" })]).toEqual(["photo", "pdf", "text", "text"]);
-    // Word, Excel, video, a HEIC photo, and a picture named like a text file: not taken.
-    expect([chatFileKind({ name: "a.docx", type: "" }), chatFileKind({ name: "a.xlsx", type: "" }), chatFileKind({ name: "a.mp4", type: "video/mp4" }), chatFileKind({ name: "a.heic", type: "image/heic" }), chatFileKind({ name: "a.txt", type: "image/svg+xml" })]).toEqual([null, null, null, null, null]);
+    // Word and Excel files are read into words before the AI sees them; video, a HEIC photo, and a
+    // picture named like a text file are not taken.
+    expect([chatFileKind({ name: "a.docx", type: "" }), chatFileKind({ name: "a.xlsx", type: "" }), chatFileKind({ name: "a.mp4", type: "video/mp4" }), chatFileKind({ name: "a.heic", type: "image/heic" }), chatFileKind({ name: "a.txt", type: "image/svg+xml" })]).toEqual(["doc", "sheet", null, null, null]);
     expect([modelTakes({}, "photo"), modelTakes({ cant: ["pdfs"] }, "photo"), modelTakes({ cant: ["pdfs"] }, "pdf"), modelTakes({ cant: ["photos", "pdfs"] }, "text")]).toEqual([true, true, false, true]);
+    // A spreadsheet or Word file is words by the time any model reads it, so every model takes one.
+    expect([modelTakes({ cant: ["photos", "pdfs"] }, "sheet"), modelTakes({ cant: ["photos", "pdfs"] }, "doc")]).toEqual([true, true]);
     // The team's models: a list of ids, or every model when there's none.
     expect(chatModelsAllowed({ models: ["a", "", 3, "b"] })).toEqual(["a", "b"]);
     expect([chatModelsAllowed({ models: [] }), chatModelsAllowed({}), chatModelsAllowed(null), chatModelsAllowed({ models: "a" })]).toEqual([null, null, null, null]);

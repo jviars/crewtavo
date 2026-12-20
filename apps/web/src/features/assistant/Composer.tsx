@@ -45,8 +45,8 @@ const THINKING: Record<ChatThinking, { label: string; about: string }> = {
   extended: { label: msg("Extended"), about: msg("Takes longer; for quotes, reports and setup") },
 };
 
-/** What the file picker offers: the photos, PDFs and text files the chat takes (core chatFileKind). */
-const ACCEPT = [...CHAT_PHOTO_TYPES, "application/pdf", ...CHAT_TEXT_ENDINGS.map((ending) => `.${ending}`)].join(",");
+/** What the file picker offers: the photos, PDFs, text, spreadsheet and Word files the chat takes (core chatFileKind). */
+const ACCEPT = [...CHAT_PHOTO_TYPES, "application/pdf", ...CHAT_TEXT_ENDINGS.map((ending) => `.${ending}`), ".xlsx", ".docx"].join(",");
 
 /** A photo or file on its way with the question: `file` once it's stored. */
 interface Attached {
@@ -73,6 +73,7 @@ export function Composer({
   draftFiles = [],
   context,
   onDropContext,
+  tag,
   placeholder = t("Ask Tavo"),
   autoFocus,
   keep,
@@ -93,6 +94,8 @@ export function Composer({
   draftFiles?: ChatFile[];
   context?: ChatContext | null;
   onDropContext?: () => void;
+  /** An extra chip in the box: the cell picked in the spreadsheet beside the chat ("F4 selected"). */
+  tag?: { label: string; onDrop: () => void } | null;
   placeholder?: string;
   autoFocus?: boolean;
   /** Where what's typed and attached is kept for the tab (sessionStorage), so it's still there after another screen. */
@@ -122,7 +125,7 @@ export function Composer({
     for (const file of files.slice(0, room)) {
       const kind = chatFileKind(file);
       if (!kind) {
-        toast.error(t("Tavo can't read {name}. It takes photos, PDFs and text files.", { name: file.name }));
+        toast.error(t("Tavo can't read {name}. It takes photos, PDFs, text files, spreadsheets and Word documents.", { name: file.name }));
         continue;
       }
       const key = crypto.randomUUID();
@@ -189,17 +192,28 @@ export function Composer({
         add([...e.dataTransfer.files]);
       }}
     >
-      {context && (
+      {(context || tag) && (
         <div className={styles.composerContext}>
-          <span className={styles.contextChip}>
-            <Icon name={CONTEXT_ICONS[context.kind]} size={13} />
-            <span>{contextWords(context)}</span>
-            {onDropContext && (
-              <button type="button" onClick={onDropContext} aria-label={t("Don't ask about {label}", { label: contextWords(context) })}>
+          {context && (
+            <span className={styles.contextChip}>
+              <Icon name={CONTEXT_ICONS[context.kind]} size={13} />
+              <span>{contextWords(context)}</span>
+              {onDropContext && (
+                <button type="button" onClick={onDropContext} aria-label={t("Don't ask about {label}", { label: contextWords(context) })}>
+                  <Icon name="x" size={12} />
+                </button>
+              )}
+            </span>
+          )}
+          {tag && (
+            <span className={styles.contextChip}>
+              <Icon name="fileXls" size={13} />
+              <span>{tag.label}</span>
+              <button type="button" onClick={tag.onDrop} aria-label={t("Don't send {label}", { label: tag.label })}>
                 <Icon name="x" size={12} />
               </button>
-            )}
-          </span>
+            </span>
+          )}
         </div>
       )}
       {attached.length > 0 && (

@@ -119,17 +119,26 @@ export const CHAT_FILE_BYTES = 10 * 1024 * 1024;
 export const CHAT_PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 /** Files read as words, by their ending: a browser's own guess at a type differs from one computer to the next. */
 export const CHAT_TEXT_ENDINGS: readonly string[] = ["txt", "md", "csv", "tsv", "json", "xml", "html", "log", "yaml", "yml"];
-export type ChatFileKind = "photo" | "pdf" | "text";
+export type ChatFileKind = "photo" | "pdf" | "text" | "sheet" | "doc";
 const ending = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
-/** What a file is to the chat, by its type and name; null for one it can't take (a Word file, a spreadsheet, a video). */
+/** The types spreadsheets and Word documents come with, or none at all (the ending decides then). */
+export const CHAT_SHEET_TYPES: readonly string[] = ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"];
+export const CHAT_DOC_TYPES: readonly string[] = ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+/**
+ * What a file is to the chat, by its type and name; null for one it can't take (a video, an old
+ * .xls or .doc). Spreadsheets and Word documents are read into words on the server's own thread
+ * before the AI sees them, so every model takes them.
+ */
 export function chatFileKind(file: { name: string; type: string }): ChatFileKind | null {
   if (CHAT_PHOTO_TYPES.includes(file.type)) return "photo";
   if (file.type === "application/pdf" || (!file.type && ending(file.name) === "pdf")) return "pdf";
   if (CHAT_TEXT_ENDINGS.includes(ending(file.name)) && !file.type.startsWith("image/") && !file.type.startsWith("video/") && !file.type.startsWith("audio/")) return "text";
+  if (CHAT_SHEET_TYPES.includes(file.type) || ending(file.name) === "xlsx") return "sheet";
+  if (CHAT_DOC_TYPES.includes(file.type) || ending(file.name) === "docx") return "doc";
   return null;
 }
-/** Whether a model can be given a file of this kind. Every model reads words. */
-export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, kind: ChatFileKind): boolean => kind === "text" || !model?.cant?.includes(kind === "photo" ? "photos" : "pdfs");
+/** Whether a model can be given a file of this kind. Every model reads words, and a spreadsheet or Word file is words by the time it does. */
+export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, kind: ChatFileKind): boolean => kind === "text" || kind === "sheet" || kind === "doc" || !model?.cant?.includes(kind === "photo" ? "photos" : "pdfs");
 
 /**
  * Who may search the web in the chat, set by an owner or admin (companies.settings.assistants.web_search,
@@ -271,6 +280,15 @@ export interface ChatPartNative {
   data: unknown;
 }
 
+/** A file Tavo made in the answer, as its card shows it. The bytes are in the person's own chat folder. */
+export interface ChatPartFile {
+  path: string;
+  name: string;
+  kind: "spreadsheet" | "document" | "pdf";
+  /** What the card says under the name: how many sheets or rows, or the size. */
+  meta?: { sheets?: string[]; rows?: number; bytes?: number };
+}
+
 /**
  * One piece of an answer, in no service's shape (assistant_messages.parts): what it said, what it
  * thought, a tool it called or what the call came back with, or a note Crewtavo gave it. The
@@ -283,6 +301,7 @@ export type ChatPart =
   | { type: "thinking"; text: string; native?: ChatPartNative }
   | { type: "tool-call"; id: string; name: string; input: unknown; malformed?: boolean }
   | { type: "tool-result"; id: string; name: string; ok: boolean; text: string }
+  | { type: "file"; file: ChatPartFile }
   | { type: "note"; text: string };
 
 export interface ChatMessage {

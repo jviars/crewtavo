@@ -108,6 +108,8 @@ const tooLarge = (c: Context<AppEnv>) => c.json({ error: c.var.t(TOO_LARGE) }, 4
 const smallBody = bodyLimit({ maxSize: 2 * 1024 * 1024, onError: tooLarge });
 const calendarFile = bodyLimit({ maxSize: 12 * 1024 * 1024, onError: tooLarge });
 const CALENDAR_FILE = /^\/api\/calendars\/(file|[0-9a-f-]{36}\/file)$/i;
+// A spreadsheet the Sheet screen puts away carries its workbook as JSON (routes/assistant.ts): bigger than the bytes it writes.
+const SHEET_WRITE = /^\/api\/assistant\/sheet$/i;
 // A document to make into a PDF carries its signatures as drawn (services/documentPdf.ts).
 const DOCUMENT_PDF = /^\/api\/public\/documents\/[^/]+$/;
 // A receipt to read is sent with it (up to 8 MB, as base64: routes/receipts.ts): it isn't stored until the expense is saved.
@@ -116,7 +118,7 @@ const formPost = bodyLimit({ maxSize: 32 * 1024 * 1024, onError: (c) => formTooL
 const FORM_ADDRESS = /^\/f\/[a-z0-9]{8,32}$/;
 app.use(async (c, next) => {
   if (c.req.method !== "POST") return smallBody(c, next);
-  if (CALENDAR_FILE.test(c.req.path) || DOCUMENT_PDF.test(c.req.path) || RECEIPT_READ.test(c.req.path)) return calendarFile(c, next);
+  if (CALENDAR_FILE.test(c.req.path) || DOCUMENT_PDF.test(c.req.path) || RECEIPT_READ.test(c.req.path) || SHEET_WRITE.test(c.req.path)) return calendarFile(c, next);
   if (!FORM_ADDRESS.test(c.req.path)) return smallBody(c, next);
   // A form's post is the biggest anyone can send without signing in, so the visitor's limit comes
   // before any of it is read: by the size limit here, or by the form's own route.
