@@ -36,6 +36,7 @@ import { useStatusTap } from "./fieldData";
 import { FieldHeader } from "./fieldUi";
 import { GeofenceCard } from "./GeofenceCard";
 import { InstallAppCard } from "./InstallAppCard";
+import { TurnOnPushCard } from "./TurnOnPushCard";
 import { SnowAvailabilityCard } from "../snow/SnowAvailabilityCard";
 import { dayOrder, myDayKey, useMyDay, type MyDayVisit } from "./myDay";
 import { OfflineNote } from "./OfflineNote";
@@ -117,6 +118,7 @@ export function FieldTodayPage() {
       <OfflineNote />
       {languageChoice() && <SpanishOffer />}
       {!hasRole(session, "admin", "office", "estimator") && <InstallAppCard />}
+      <TurnOnPushCard installCard={!hasRole(session, "admin", "office", "estimator")} />
       {/* The clock at the property, when the company has it on: what the phone asks as they get there and leave. */}
       <GeofenceCard onStatus={(visit, status) => void statusTap.tap(visit, status)} />
 

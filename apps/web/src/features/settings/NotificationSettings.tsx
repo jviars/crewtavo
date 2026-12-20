@@ -98,7 +98,7 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
   });
   const pushToggle = useMutation({
     meta: { inline: true },
-    mutationFn: async (on: boolean) => (on ? enablePush() : disablePush()),
+    mutationFn: async (on: boolean) => (on ? enablePush(session.userId) : disablePush(session.userId)),
     onSuccess: (_r, on) => toast.success(on ? t("Notifications are on for this phone") : t("Notifications are off for this phone")),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["push-state"] }),
   });

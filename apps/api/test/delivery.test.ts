@@ -302,6 +302,18 @@ describe("a push", () => {
     return w;
   };
 
+  it("carries the count on their bell for the app's icon: unread here, not what's read or another company's", async () => {
+    const w = pushOnly([notice({ title: "First" }), notice({ title: "Second" })]);
+    w.tables.notifications!.push(
+      notice({ read_at: "earlier", delivered_at: "earlier" }),
+      notice({ delivered_at: "earlier" }),
+      notice({ company_id: "00000000-0000-4000-8000-0000000000b2", delivered_at: "earlier" }),
+    );
+    serve(w);
+    await deliverNotifications(env);
+    expect(sendPush.mock.calls.map((c) => [c[2].title, c[2].badge])).toEqual([["First", 3], ["Second", 3], ["First", 3], ["Second", 3]]);
+  });
+
   it("has gone once one of their devices took it", async () => {
     const w = pushOnly([notice()]);
     sendPush.mockResolvedValueOnce({ ok: false, gone: false, status: 503 }).mockResolvedValueOnce({ ok: true, gone: false, status: 201 });

@@ -27,6 +27,8 @@ export interface PushMessage {
   link?: string;
   /** Replaces an earlier notification with the same tag on the device. */
   tag?: string;
+  /** The count on the installed app's icon: what the bell shows unread (public/sw.js). */
+  badge?: number;
 }
 
 interface VapidKeys {

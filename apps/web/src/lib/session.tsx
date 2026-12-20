@@ -22,6 +22,7 @@ import { setCountry, setCurrency } from "./format";
 import { followProfile, forgetLanguageAtSignOut, languageChoice, pickedAtSignIn } from "./i18n";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
+import { stopPushHere } from "./push";
 import { setRecentsPerson } from "./recent";
 import { useThemeForPage } from "./theme";
 import { setSessionExpiredHandler } from "./queryClient";
@@ -353,8 +354,11 @@ export function SessionProvider({ children, requireCompany = true }: { children:
         // Signing out on purpose leaves nothing of theirs on the phone (it may be shared). Signed out
         // by the app (the sign-in expired, or couldn't be refreshed on a flaky connection), their
         // unsent field actions stay, and go out when they sign back in.
-        if (lastUser && signingOut.current) forgetOfflineCache(lastUser);
-        else if (lastUser) keepQueuedFieldActions(queryClient, lastUser);
+        if (lastUser && signingOut.current) {
+          forgetOfflineCache(lastUser);
+          // Nor their notifications: the next person to sign in here gets their own (lib/push.ts).
+          void stopPushHere().catch(() => undefined);
+        } else if (lastUser) keepQueuedFieldActions(queryClient, lastUser);
         signingOut.current = false;
         lastUser = null;
         queryClient.clear();

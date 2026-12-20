@@ -121,6 +121,10 @@ export default {
   "Don't show this again": "No volver a mostrar",
   "Install the app": "Instalar la aplicación",
 
+  // Turning notifications on (TurnOnPushCard.tsx)
+  "Get notifications from Crewtavo": "Recibe notificaciones de Crewtavo",
+  "Know right away when something needs you, even when Crewtavo is closed.": "Entérate al momento cuando algo te necesita, aunque Crewtavo esté cerrado.",
+
   // Updates waiting on the phone (OfflineNote.tsx)
   "No signal": "Sin señal",
   "Remove {count} photos?": "¿Quitar {count} fotos?",

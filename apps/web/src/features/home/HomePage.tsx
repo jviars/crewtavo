@@ -31,6 +31,7 @@ import { visitTitleText } from "@/lib/visitText";
 import { groupByEquipment, managesEquipment, nextUp, useEquipmentDue, usePaperwork } from "../equipment/equipmentData";
 import { seesWebsite } from "../marketing/website";
 import { InstallAppCard } from "../field/InstallAppCard";
+import { TurnOnPushCard } from "../field/TurnOnPushCard";
 import { changeLink, usePendingChanges, type ChangeRequest } from "../schedule/changeRequests";
 import { weatherRiskText } from "../paving/weatherText";
 import { ChangeLine } from "./ChangeLine";
@@ -169,6 +170,8 @@ export function HomePage() {
 
       {/* The crew's phones: Crewtavo as an app. The office isn't asked here (Settings has it). */}
       {!isOffice && <InstallAppCard />}
+      {/* Notifications, everyone: on by default once allowed (lib/push.ts). */}
+      <TurnOnPushCard installCard={!isOffice} />
 
       {waiting && <HomeSkeleton office={isOffice} figures={seesMoney ? 4 : 3} />}
       {error && <ErrorState error={error} onRetry={() => refetch()} title={t("Couldn't load your dashboard")} />}

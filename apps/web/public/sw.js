@@ -1,7 +1,7 @@
 /**
  * Crewtavo's service worker.
- *   - Push: shows notifications sent by the server (schedule changes, client messages...) and opens
- *     the right screen when one is tapped.
+ *   - Push: shows notifications sent by the server (schedule changes, client messages...), puts the
+ *     bell's count on the app's icon, and opens the right screen when one is tapped.
  *   - Offline (production builds, registered as /sw.js?cache=1): the app itself opens with no
  *     signal. Its page comes from the network when that answers in a few seconds, and from the
  *     copy kept here when not; only the app's own page, answered OK, is kept as that copy (never
@@ -203,14 +203,31 @@ self.addEventListener("push", (event) => {
     if (event.data) message.body = event.data.text();
   }
   event.waitUntil(
-    self.registration.showNotification(message.title, {
-      body: message.body,
-      tag: message.tag,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      data: { link: message.link || "/" },
-    }),
+    Promise.all([
+      self.registration.showNotification(message.title, {
+        body: message.body,
+        tag: message.tag,
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        data: { link: message.link || "/" },
+      }),
+      // The count on the app's icon, as the bell has it now, with Crewtavo closed: on an iPhone's
+      // Home Screen and a computer's dock (Android draws its own dot). The app keeps it once open.
+      typeof message.badge === "number" ? appBadge(message.badge) : undefined,
+    ]),
   );
+});
+
+/** A browser without badges, or one that refuses, is left be. */
+const appBadge = (count) => (count > 0 ? self.navigator?.setAppBadge?.(count) : self.navigator?.clearAppBadge?.())?.catch(() => undefined);
+
+// The browser replaced this device's push address, or let it run out. A new one is made with the
+// same key if the browser didn't make it, and the app saves it to the server the next time it
+// opens (src/lib/push.ts keepPushOn): signed out, the worker has nothing to send it with.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const options = event.oldSubscription?.options;
+  if (event.newSubscription || !options?.applicationServerKey) return;
+  event.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: options.applicationServerKey }).catch(() => undefined));
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -1,7 +1,7 @@
 /**
  * Crewtavo installed as a phone app: the manifest (maskable icons, shortcuts to real screens), the
  * first paint in the page's own color, the install button and iPhone tip (lib/install.ts), and the
- * service worker's notice about updates waiting to be sent (public/sw.js).
+ * service worker's pushed notifications and notice about updates waiting to be sent (public/sw.js).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
@@ -507,6 +507,47 @@ describe("the service worker, when the phone has signal again (Background Sync)"
     await sw.dispatch("activate");
     expect(caches.entries(WAITING_CACHE)).toEqual({ "/waiting/u1": "2", "/waiting/u2": "1" });
     expect(await caches.keys()).not.toContain("crewtavo-app-v0");
+  });
+});
+
+describe("the service worker, when a push comes", () => {
+  const pushed = (message: Record<string, unknown>) => ({ data: { json: () => message, text: () => JSON.stringify(message) } });
+
+  it("shows it, opening what it links to, and puts the bell's count on the app's icon with Crewtavo closed", async () => {
+    const sw = loadServiceWorker({ windows: [] });
+    await expect(sw.dispatch("push", pushed({ title: "You're on Smith mowing", body: "Thu 7:00 AM", link: "/field/visits/v1", tag: "n1", badge: 3 }))).resolves.toBe("done");
+    expect(sw.showNotification).toHaveBeenCalledWith("You're on Smith mowing", expect.objectContaining({ body: "Thu 7:00 AM", tag: "n1", data: { link: "/field/visits/v1" } }));
+    expect(sw.badge.setAppBadge).toHaveBeenCalledWith(3);
+
+    await sw.dispatch("notificationclick", { notification: { close: () => undefined, data: { link: "/field/visits/v1" } } });
+    expect(sw.openWindow).toHaveBeenCalledWith("https://crew.example.com/field/visits/v1");
+  });
+
+  it("clears the icon's count at none unread, and leaves it as it is when a push has no count", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatch("push", pushed({ title: "Read elsewhere", badge: 0 }));
+    expect(sw.badge.clearAppBadge).toHaveBeenCalledTimes(1);
+    await sw.dispatch("push", pushed({ title: "From a server before counts" }));
+    expect(sw.badge.setAppBadge).not.toHaveBeenCalled();
+    expect(sw.badge.clearAppBadge).toHaveBeenCalledTimes(1);
+  });
+
+  it("still shows it in a browser without icon badges", async () => {
+    const sw = loadServiceWorker({ badges: false });
+    await expect(sw.dispatch("push", pushed({ title: "Hello", badge: 2 }))).resolves.toBe("done");
+    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes a new push address with the same key when the browser drops the old one, for the app to save when it opens", async () => {
+    const sw = loadServiceWorker();
+    const key = new Uint8Array([4, 1, 2, 3]).buffer;
+    await expect(sw.dispatch("pushsubscriptionchange", { oldSubscription: { options: { applicationServerKey: key } }, newSubscription: null })).resolves.toBe("done");
+    expect(sw.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: key });
+
+    // One the browser made itself is left as it is.
+    sw.subscribe.mockClear();
+    await expect(sw.dispatch("pushsubscriptionchange", { oldSubscription: { options: { applicationServerKey: key } }, newSubscription: {} })).resolves.toBe("unhandled");
+    expect(sw.subscribe).not.toHaveBeenCalled();
   });
 });
 

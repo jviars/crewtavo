@@ -56,7 +56,7 @@ type Listener = (event: Record<string, unknown>) => void;
 export type FakeWindow = string | { url: string; visibilityState?: DocumentVisibilityState; focused?: boolean };
 
 /** public/sw.js, registered as /sw.js?cache=1 in production builds (offline) or /sw.js. */
-export function loadServiceWorker(options: { offline?: boolean; caches?: FakeCaches; windows?: FakeWindow[]; permission?: string; network?: (request: { url: string }) => Promise<Response> } = {}) {
+export function loadServiceWorker(options: { offline?: boolean; caches?: FakeCaches; windows?: FakeWindow[]; permission?: string; network?: (request: { url: string }) => Promise<Response>; badges?: boolean } = {}) {
   const listeners = new Map<string, Listener>();
   const caches = options.caches ?? new FakeCaches();
   const network = options.network ?? (async () => Promise.reject(new TypeError("Failed to fetch")));
@@ -67,13 +67,17 @@ export function loadServiceWorker(options: { offline?: boolean; caches?: FakeCac
   }));
   const showNotification = vi.fn(async (_title: string, _options: Record<string, unknown>) => undefined);
   const openWindow = vi.fn(async (_url: string) => undefined);
+  // The count on the app's icon, where the browser has it (an iPhone's Home Screen app, a computer's dock).
+  const badge = { setAppBadge: vi.fn(async (_count?: number) => undefined), clearAppBadge: vi.fn(async () => undefined) };
+  const subscribe = vi.fn(async (_options: Record<string, unknown>) => ({}));
   const scope = {
     location: new URL(`${ORIGIN}/sw.js${options.offline ? "?cache=1" : ""}`),
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     skipWaiting: () => undefined,
     clients: { matchAll: vi.fn(async () => windows), claim: async () => undefined, openWindow },
-    registration: { showNotification },
+    registration: { showNotification, pushManager: { subscribe } },
     Notification: { permission: options.permission ?? "granted" },
+    navigator: options.badges === false ? {} : badge,
   };
   runInNewContext(readFileSync(fileURLToPath(new URL("../public/sw.js", import.meta.url)), "utf8"), {
     self: scope,
@@ -99,5 +103,5 @@ export function loadServiceWorker(options: { offline?: boolean; caches?: FakeCac
     return "done";
   }
 
-  return { dispatch, caches, windows, showNotification, openWindow, listeners };
+  return { dispatch, caches, windows, showNotification, openWindow, listeners, badge, subscribe };
 }

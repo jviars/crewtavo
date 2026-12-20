@@ -6,6 +6,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigatio
 import { supabase } from "@/lib/api";
 import { logoUrl } from "@/lib/files";
 import { keyboardUp } from "@/lib/keyboardFit";
+import { useKeepPushOn } from "@/lib/push";
 import { announceTopLayer } from "@/lib/motion";
 import { isSub, useSession } from "@/lib/session";
 import { spanishLoad } from "@/lib/spanish";
@@ -181,6 +182,8 @@ function useAssistantPanel(sub: boolean, pathname: string) {
 
 export function AppShell() {
   const session = useSession();
+  // Notifications on this phone stay on for whoever is signed in, as an app's do (lib/push.ts).
+  useKeepPushOn(session.userId);
   const { groups, foot } = useVisibleNav();
   const [moreOpen, setMoreOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);

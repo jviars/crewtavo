@@ -2,6 +2,8 @@
  * The service worker (public/sw.js) and push notifications on this device. Push works in Chrome,
  * Edge, Firefox and Safari; on an iPhone, only after Crewtavo is added to the Home Screen.
  */
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { api } from "./api";
 import { isIos, isStandalone } from "./install";
 import { t } from "@/lib/i18n";
@@ -33,35 +35,147 @@ export function registerServiceWorker() {
 
 export type PushState = "unsupported" | "needs-install" | "blocked" | "off" | "on";
 
+const canPush = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
 export async function pushState(): Promise<PushState> {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    return isIos() && !isStandalone() ? "needs-install" : "unsupported";
-  }
+  if (!canPush()) return isIos() && !isStandalone() ? "needs-install" : "unsupported";
   if (Notification.permission === "denied") return "blocked";
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   return subscription ? "on" : "off";
 }
 
-/** Ask permission, subscribe, and tell the server about this device. */
-export async function enablePush(): Promise<void> {
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error(permission === "denied" ? t("Notifications are blocked for Crewtavo in this browser's settings.") : t("Notifications weren't allowed."));
-  const registration = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
-  await navigator.serviceWorker.ready;
-  const { publicKey } = await api.get<{ publicKey: string }>("/push/key");
-  let subscription = await registration.pushManager.getSubscription();
-  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(publicKey) });
-  const json = subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
-  await api.post("/push/subscriptions", { endpoint: json.endpoint, keys: json.keys, device: deviceName() });
+/**
+ * Push is on by default, as an app's notifications are. A person who turns it off on this phone is
+ * remembered here, so it isn't turned back on for them; someone else signing in here isn't bound by it.
+ */
+const offKey = (userId: string) => `crewtavo.push.off.${userId}`;
+/** The card that asks to turn notifications on (TurnOnPushCard), put away for good on this device. */
+const CARD_DISMISSED = "crewtavo.push-card.dismissed";
+
+function remembered(key: string) {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
 }
 
-export async function disablePush(): Promise<void> {
+function remember(key: string, on: boolean) {
+  try {
+    if (on) localStorage.setItem(key, "1");
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage turned off: the choice isn't kept, and nothing breaks.
+  }
+}
+
+let saving: Promise<void> | null = null;
+
+/**
+ * Subscribe this device, or keep the subscription it has, and save it to the server for whoever is
+ * signed in. The server hands a device saved by someone else over to them (routes/push.ts). One at a
+ * time: the card's tap and the browser saying notifications are now allowed can both ask at once.
+ */
+function saveThisDevice(): Promise<void> {
+  saving ??= (async () => {
+    const registration = (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.register("/sw.js"));
+    await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      const { publicKey } = await api.get<{ publicKey: string }>("/push/key");
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(publicKey) });
+    }
+    const json = subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+    await api.post("/push/subscriptions", { endpoint: json.endpoint, keys: json.keys, device: deviceName() });
+  })().finally(() => {
+    saving = null;
+  });
+  return saving;
+}
+
+/** Ask permission, subscribe, and tell the server about this device. Call from a tap: an iPhone asks only then. */
+export async function enablePush(userId: string): Promise<void> {
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error(permission === "denied" ? t("Notifications are blocked for Crewtavo in this browser's settings.") : t("Notifications weren't allowed."));
+  remember(offKey(userId), false);
+  await saveThisDevice();
+}
+
+export async function disablePush(userId: string): Promise<void> {
+  remember(offKey(userId), true);
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription) return;
   await api.post("/push/unsubscribe", { endpoint: subscription.endpoint }).catch(() => undefined);
   await subscription.unsubscribe();
+}
+
+/**
+ * Each time Crewtavo opens signed in, and when notifications are allowed from the browser's own
+ * settings while it's open: push stays on for this person on this phone. A device that has it is
+ * saved to the server again, since the browser may have replaced its address (sw.js
+ * pushsubscriptionchange) or someone signed in here before took it over, which would leave the
+ * screen saying "On" with nothing arriving. Where notifications are already allowed for Crewtavo,
+ * push is turned on unless this person turned it off here. Allowing them takes a tap
+ * (TurnOnPushCard, Settings): no browser lets a page do that by itself.
+ */
+export async function keepPushOn(userId: string): Promise<void> {
+  if (!canPush() || Notification.permission !== "granted") return;
+  if (remembered(offKey(userId))) {
+    // Turned off by this person, and on for someone signed in here before: theirs don't show to this one.
+    const registration = await navigator.serviceWorker.getRegistration();
+    await (await registration?.pushManager.getSubscription())?.unsubscribe();
+    return;
+  }
+  await saveThisDevice();
+}
+
+/**
+ * Signing out on purpose: this phone stops showing that person's notifications (it may be shared).
+ * Signed out, the server can't be told, so it forgets the device the next time a push to it is
+ * turned away as gone (services/delivery.ts); none shows here in the meantime.
+ */
+export async function stopPushHere(): Promise<void> {
+  if (!("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  await (await registration?.pushManager?.getSubscription())?.unsubscribe();
+}
+
+/** Whether to ask this person to turn notifications on here: the browser can, hasn't been asked yet, and they haven't said no. */
+export function pushOffered(userId: string): boolean {
+  return canPush() && Notification.permission === "default" && !remembered(offKey(userId)) && !remembered(CARD_DISMISSED);
+}
+
+export function dismissPushCard() {
+  remember(CARD_DISMISSED, true);
+}
+
+/** Push kept on for whoever is signed in (keepPushOn): as the app opens, and when notifications are allowed while it's open. */
+export function useKeepPushOn(userId: string) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    let stopped = false;
+    const keep = () =>
+      void keepPushOn(userId)
+        .catch(() => undefined)
+        .finally(() => !stopped && void queryClient.invalidateQueries({ queryKey: ["push-state"] }));
+    keep();
+    // Chrome on Android lets people allow notifications from its own controls after the first ask.
+    let status: PermissionStatus | undefined;
+    navigator.permissions
+      ?.query({ name: "notifications" })
+      .then((s) => {
+        if (stopped) return;
+        status = s;
+        s.onchange = () => s.state === "granted" && keep();
+      })
+      .catch(() => undefined);
+    return () => {
+      stopped = true;
+      if (status) status.onchange = null;
+    };
+  }, [userId, queryClient]);
 }
 
 function deviceName(): string {

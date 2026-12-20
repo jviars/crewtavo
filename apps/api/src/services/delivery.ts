@@ -57,6 +57,8 @@ installSpanish();
 
 /** As many as one run claims: each can be an email, a text and a few pushes, and the next run is a minute away. */
 const BATCH = 200;
+/** The bell's count is of a person's latest 40 notifications in a company (components/shell/Notifications.tsx). */
+const BELL = 40;
 
 const CHANNEL_NAMES: Record<NotificationChannel, string> = { email: "Email", sms: "Text", push: "Push" };
 
@@ -116,6 +118,15 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
   // breaks typed into a notice (a sub's reason for turning down a job) are run together, so nothing
   // but the app's own link can stand alone as a paragraph and show as a button (lib/email.ts).
   const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+  /**
+   * The count on the app's icon, sent with each push (public/sw.js): unread on their bell for this
+   * company, as the app counts it. Unknown when it can't be read, and the icon then stays as it was.
+   */
+  const bellCount = async (companyId: string, userId: string) => {
+    const { data, error: countError } = await admin.from("notifications").select("read_at").eq("company_id", companyId).eq("user_id", userId).order("created_at", { ascending: false }).limit(BELL);
+    return countError || !data ? undefined : data.filter((n) => !n.read_at).length;
+  };
 
   const groups = new Map<string, Row[]>();
   for (const r of rows) groups.set(`${r.company_id}:${r.user_id}`, [...(groups.get(`${r.company_id}:${r.user_id}`) ?? []), r]);
@@ -244,10 +255,11 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
       const phones = (devices.data ?? []).filter((d) => d.user_id === userId);
       if (forPush.length && phones.length) {
         const contact = base.startsWith("https://") ? base : `mailto:${company.email || "notifications@crewtavo.invalid"}`;
+        const badge = await bellCount(companyId, userId);
         // Up to three separately; more than that, one summary.
         const messages = forPush.length <= 3
-          ? forPush.map(shown).map((i) => ({ ids: [i.id], message: { title: i.title, body: i.body && i.body !== i.title ? i.body : company.name, link: i.link ?? "/", tag: i.id } }))
-          : [{ ids: forPush.map((i) => i.id), message: { title: t("{count} updates from {company}", { count: forPush.length, company: company.name }), body: forPush.map(shown).map((i) => i.title).slice(0, 4).join("\n"), link: batchLink(forPush), tag: `batch-${companyId}` } }];
+          ? forPush.map(shown).map((i) => ({ ids: [i.id], message: { title: i.title, body: i.body && i.body !== i.title ? i.body : company.name, link: i.link ?? "/", tag: i.id, badge } }))
+          : [{ ids: forPush.map((i) => i.id), message: { title: t("{count} updates from {company}", { count: forPush.length, company: company.name }), body: forPush.map(shown).map((i) => i.title).slice(0, 4).join("\n"), link: batchLink(forPush), tag: `batch-${companyId}`, badge } }];
         // A push has gone once one of their devices took it. One that no device took is tried again
         // when a push service was down or busy, and is failed when every device turned it away.
         const went = new Set<number>();
