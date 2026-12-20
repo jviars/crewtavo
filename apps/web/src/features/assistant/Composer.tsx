@@ -66,6 +66,7 @@ export function Composer({
   setPrefs,
   model,
   busy,
+  web,
   onSend,
   onStop,
   draft = "",
@@ -81,6 +82,8 @@ export function Composer({
   setPrefs: (change: Partial<ChatPrefs>) => void;
   model: ChatModel | null;
   busy: boolean;
+  /** Searching the web in this chat (the handoff's pill), where the person's role may: undefined hides it. */
+  web?: { on: boolean; toggle: () => void };
   /** False (in time) when the question didn't go: the words and what was attached come back to the box. */
   onSend: (text: string, files: ChatFile[]) => Promise<boolean>;
   /** While an answer is being written here: stops it. */
@@ -251,6 +254,22 @@ export function Composer({
           <Icon name="plus" size={18} />
         </button>
         <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />
+        {web && (
+          <button
+            type="button"
+            className={styles.pill}
+            data-off={!web.on || undefined}
+            onClick={web.toggle}
+            aria-pressed={web.on}
+            aria-label={web.on ? t("Web search is on for this chat. Turn it off") : t("Web search is off for this chat. Turn it on")}
+            title={web.on ? t("Web on: Tavo can search the web and read pages in this chat") : t("Web off: Tavo answers from the business alone")}
+          >
+            <span className={styles.pillInner}>
+              <Icon name="globe" size={16} />
+              <span>{web.on ? t("Web on") : t("Web off")}</span>
+            </span>
+          </button>
+        )}
         <span className={styles.grow} />
         <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
         {busy && onStop ? (

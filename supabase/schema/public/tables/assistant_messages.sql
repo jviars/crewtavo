@@ -19,12 +19,15 @@ CREATE TABLE public.assistant_messages (
     thought jsonb,
     files jsonb DEFAULT '[]'::jsonb NOT NULL,
     parts json DEFAULT '[]'::json NOT NULL,
+    sources json DEFAULT '[]'::json NOT NULL,
     CONSTRAINT assistant_messages_check CHECK (((role = 'assistant'::text) = (reply_to IS NOT NULL))),
     CONSTRAINT assistant_messages_files_check CHECK (((jsonb_typeof(files) = 'array'::text) AND (jsonb_array_length(files) <= 6))),
     CONSTRAINT assistant_messages_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text]))),
     CONSTRAINT assistant_messages_state_check CHECK ((state = ANY (ARRAY['working'::text, 'waiting'::text, 'done'::text, 'failed'::text]))),
     CONSTRAINT assistant_messages_text_check CHECK ((length(text) <= 100000))
 );
+
+COMMENT ON COLUMN public.assistant_messages.sources IS 'The web pages the answer says it used: [{url, title, host}], in the order first cited.';
 
 ALTER TABLE ONLY public.assistant_messages
     ADD CONSTRAINT assistant_messages_pkey PRIMARY KEY (id);

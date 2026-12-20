@@ -29,6 +29,7 @@ import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
 import { checkOllama, forgetOllamaModels, isOllamaCloud, ollamaAddress, OLLAMA_CLOUD, ollamaHost, OllamaProblem, ollamaWords, type OllamaServer } from "../integrations/ollama";
+import { checkSearchKey, checkSearxng } from "../integrations/websearch";
 import { checkOpenRouterKey } from "../integrations/openrouter";
 import { checkFalKey } from "../integrations/fal";
 import { checkOpenMeteoKey } from "../services/forecast";
@@ -138,6 +139,9 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   // Ollama: its cloud, or the company's own server and its address (the key is never returned).
   const ollamaUrl = (integrations.find((r) => r.provider === "ollama" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
   const ollama = typeof ollamaUrl === "string" ? { cloud: ollamaUrl === OLLAMA_CLOUD, address: ollamaUrl === OLLAMA_CLOUD ? null : ollamaUrl } : null;
+  // SearXNG: the address of the business's own server.
+  const searxngUrl = (integrations.find((r) => r.provider === "searxng" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
+  const searxng = typeof searxngUrl === "string" ? { address: searxngUrl } : null;
   // Without the company's email or the server's, the owners hear about Stripe changes on the bell only.
   const ownersEmailed = await emailReady(c.env, c.var.companyId);
   // Crewtavo's own AI (services/ai.ts): which keys the company added, the one it chose when it has
@@ -181,6 +185,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
         ...(entry.id === "quo" ? { quo } : {}),
         ...(entry.id === "lob" ? { lob } : {}),
         ...(entry.id === "ollama" && ollama ? { ollama } : {}),
+        ...(entry.id === "searxng" && searxng ? { searxng } : {}),
         ...(entry.id === "google_business" ? { google_business: business } : {}),
         ...(entry.id === "meta" ? { meta } : {}),
         ...(entry.id === "chatgpt" ? { ...(openai ? { openai } : {}), my_plan: myPlan, team_plans: teamPlans(company.data?.settings) } : {}),
@@ -749,6 +754,29 @@ apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), asy
 });
 
 /**
+ * SearXNG: the address of a server the business runs itself, checked with one small search before
+ * it's saved (integrations/websearch.ts). There's no key: the server is the business's own.
+ */
+apps.put("/apps/searxng/server", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
+  const body = await readJson(c, z.object({ address: z.string().trim().min(1, msg("Enter your server's address.")).max(300) }));
+  const checked = await checkSearxng(c.env, body.address);
+  if ("problem" in checked) throw new HttpError(400, checked.problem);
+  const admin = adminClient(c.env);
+  const { error } = await admin.from("integrations").upsert({
+    company_id: c.var.companyId,
+    provider: "searxng",
+    status: "connected",
+    account_label: `Your server at ${new URL(checked.url).host}`.slice(0, 200),
+    settings: asJson({ url: checked.url }),
+    connected_by: c.var.userId,
+    connected_at: new Date().toISOString(),
+    last_error: null,
+  });
+  if (error) throw dbError(error);
+  return c.json({ provider: "searxng", status: "connected" });
+});
+
+/**
  * Twilio: point the company's number's incoming texts at this Crewtavo (the number's "A message
  * comes in" webhook), so replies land in Messages without anyone pasting the address into Twilio.
  * Only when asked: it replaces wherever the number sent them before.
@@ -897,6 +925,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   if (provider === "twilio") throw new HttpError(400, msg("Twilio takes your Account SID, Auth Token and number."));
   if (provider === "quo") throw new HttpError(400, msg("Quo takes your API key and the number to text from, on its page."));
   if (provider === "ollama") throw new HttpError(400, msg("Ollama takes its cloud key or your own server's address, on its page."));
+  if (provider === "searxng") throw new HttpError(400, msg("SearXNG takes your server's address, on its page."));
   const body = await readJson(c, z.object({ api_key: z.string().trim().min(10).max(500) }));
   const admin = adminClient(c.env);
   if (provider === "stripe") {
@@ -928,6 +957,11 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   // OpenRouter: checked by asking it about the key (free), for the same reason.
   if (provider === "openrouter") {
     const problem = await checkOpenRouterKey(c.env, body.api_key);
+    if (problem) throw new HttpError(400, problem);
+  }
+  // Tavily and Brave: checked with one small search, for the same reason.
+  if (provider === "tavily" || provider === "brave") {
+    const problem = await checkSearchKey(c.env, provider, body.api_key);
     if (problem) throw new HttpError(400, problem);
   }
   // OpenAI: checked by listing the models the key can use (free). The list is kept for the admin to

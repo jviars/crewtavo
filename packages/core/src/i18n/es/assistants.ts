@@ -214,6 +214,14 @@ export default {
   "Can change: {areas}": "Puede cambiar: {areas}",
 
   // The tool labels: what each thing the assistant did is called in Recent assistant activity.
+  "Searched the web": "Buscó en la web",
+  "Read a web page": "Leyó una página web",
+  "Anyone on the team can have Tavo search the web in a chat": "Cualquiera del equipo puede hacer que Tavo busque en la web en un chat",
+  "Owners, admins and the office": "Dueños, administradores y la oficina",
+  "Crew members and subcontractors answer from the business alone": "Las cuadrillas y los subcontratistas solo responden con lo del negocio",
+  "Nobody's Tavo searches the web, whatever the chat's pill says": "El Tavo de nadie busca en la web, diga lo que diga el botón del chat",
+  "Searching the web": "Búsqueda en la web",
+  "Who may search the web with Tavo": "Quién puede buscar en la web con Tavo",
   // Preterite, as the English: "Ana · Buscó clientes".
   "Searched clients": "Buscó clientes",
   "Listed clients": "Vio la lista de clientes",

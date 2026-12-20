@@ -9,8 +9,11 @@ CREATE TABLE public.assistant_chats (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     chat_message uuid,
+    web boolean DEFAULT true NOT NULL,
     CONSTRAINT assistant_chats_title_check CHECK ((length(title) <= 120))
 );
+
+COMMENT ON COLUMN public.assistant_chats.web IS 'The chat may search the web and read pages (its Web pill).';
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_pkey PRIMARY KEY (id);

@@ -291,6 +291,10 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   // Setup
   search_sops: msg("Searched the knowledge base"),
   read_crewtavo_docs: msg("Read Crewtavo's help"),
+  search_web: msg("Searched the web"),
+  read_web_page: msg("Read a web page"),
+  web_search: msg("Searched the web"),
+  web_fetch: msg("Read a web page"),
   equipment_maintenance: msg("Checked equipment maintenance"),
   equipment_paperwork: msg("Checked tags and inspection"),
   get_company_settings: msg("Looked at company settings"),

@@ -23,6 +23,11 @@ import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { serverTwilio } from "../lib/twilio";
 import { countAiAsk } from "../services/ai";
 import { holdToBudget } from "../services/aiSpend";
+import { webSearchFor } from "@crewtavo/core/assistantChat";
+import { tavoBeta } from "../env";
+import { isOllamaCloud } from "../integrations/ollama";
+import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
+import { linkKey, typedLinks } from "../assistant-tools/web";
 import { appsOn, browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, type BusinessFacts, type MessageRow, type Turn } from "../services/assistantChat";
 
 export const assistant = new Hono<AppEnv>();
@@ -43,7 +48,7 @@ export const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
 const answering = new Map<string, AbortController>();
 
 export const accessInput = z.object({ level: z.enum(CHAT_LEVELS), areas: z.array(z.string()).max(30).default([]) });
-const settingsInput = { model: z.string().min(1).max(160), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput };
+const settingsInput = { model: z.string().min(1).max(160), thinking: z.enum(CHAT_THINKING).default("standard"), access: accessInput, web: z.boolean().default(true) };
 
 interface Company {
   name: string;
@@ -100,6 +105,8 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
     // OpenRouter's models, hundreds of them, and Ollama's past the menu's few are a search away (GET /assistant/models).
     more_models: browsable.some((m) => !models.some((shown) => shown.id === m.id)) ? browsable.length : 0,
     areas: ASSISTANT_AREAS.filter((a) => theirs.includes(a.key)).map((a) => ({ key: a.key, label: a.label, group: a.group, money: a.money })),
+    // The web, if the person's role may use it (the owners' setting, decision 8): the pill shows then, while the server's switch is on.
+    web_search: webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, c.var.role),
     name: profile.data?.full_name ?? null,
   });
 });
@@ -176,12 +183,32 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
   const profile = await admin.from("profiles").select("full_name").eq("user_id", c.var.userId).maybeSingle();
   // Look only for this role works as the company's own: the tools that change things aren't offered.
   const readOnly = company.readOnly || limit === "read";
-  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company) };
+  // The web the chat may use (Phase 2): the role may search (decision 8), the switch is on, and the
+  // business's own search backend is readied where one is connected.
+  const webAllowed = tavoBeta(c.env) && webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, c.var.role);
+  const webBackend = webAllowed ? await searchBackendFor(c.env, admin, c.var.companyId).catch(() => null) : null;
+  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company), webAllowed, webBackend };
 }
 export type Prepared = Awaited<ReturnType<typeof prepare>>;
 
-export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal): Turn {
-  return {
+/** The web tools whose use means web content is in the answer, whether Crewtavo's or the service's own. */
+const WEB_STEPS = new Set(["search_web", "read_web_page", "web_search", "web_fetch"]);
+
+export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, history: MessageRow[], answer: MessageRow, emit: Turn["emit"], stopped?: AbortSignal, webOn = false): Turn {
+  // The answer's web use starts empty but for the links the person typed, which alone the reader opens.
+  // Carrying on after an OK, the web it already read is still in it: what it changes still waits (decision 7).
+  const alreadyRead = (answer.steps ?? []).some((s) => WEB_STEPS.has(s.tool));
+  const web =
+    webOn && p.webAllowed
+      ? {
+          urls: new Set(history.filter((r) => r.role === "user").flatMap((r) => typedLinks(r.text)).map(linkKey)),
+          read: alreadyRead,
+          backend: p.webBackend,
+          ollamaKey: model.service === "ollama" && p.services.ollama && isOllamaCloud(p.services.ollama) ? p.services.ollama.apiKey ?? null : null,
+          model: model.id,
+        }
+      : null;
+  const turn: Turn = {
     env: c.env,
     admin: p.admin,
     ctx: {
@@ -198,6 +225,7 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
       origin: p.origin,
       assistants: { enabled: p.company.enabled, read_only: p.readOnly },
       chatFiles: history.filter((r) => r.role === "user").flatMap((r) => r.files ?? []),
+      ...(web ? { chatWeb: web } : {}),
     },
     access: p.access,
     locale: c.var.locale,
@@ -210,12 +238,14 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
     emit,
     stopped,
     spent: p.spent,
+    web,
   };
+  return turn;
 }
 
 /** One of the person's own chats in this company, and its messages oldest first. */
 async function loadChat(c: Context<AppEnv>, admin: Db, chatId: string) {
-  const { data: chat, error } = await admin.from("assistant_chats").select("id, title, user_id, company_id").eq("id", chatId).maybeSingle();
+  const { data: chat, error } = await admin.from("assistant_chats").select("id, title, user_id, company_id, web").eq("id", chatId).maybeSingle();
   if (error) throw dbError(error);
   if (!chat || chat.user_id !== c.var.userId || chat.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
   const rows = await admin.from("assistant_messages").select("*").eq("chat_id", chatId).order("created_at").order("id");
@@ -335,13 +365,14 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   let chatId = body.chat_id;
   let rows: MessageRow[] = [];
   let title: string;
+  let webOn = body.web;
   if (chatId) {
     const loaded = await loadChat(c, p.admin, chatId);
     rows = loaded.rows;
     title = loaded.chat.title;
   } else {
     title = (body.text || files[0]!.name).replace(/\s+/g, " ").slice(0, 80);
-    const { data, error } = await p.admin.from("assistant_chats").insert({ company_id: c.var.companyId, user_id: c.var.userId, title }).select("id").single();
+    const { data, error } = await p.admin.from("assistant_chats").insert({ company_id: c.var.companyId, user_id: c.var.userId, title, web: body.web } as never).select("id").single();
     if (error) throw dbError(error);
     chatId = data.id;
   }
@@ -354,13 +385,13 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     if (question.error) throw dbError(question.error);
     const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
     if (answer.error) throw dbError(answer.error);
-    await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
+    await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString(), web: body.web } as never).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
     const q = question.data as unknown as MessageRow;
     const a = answer.data as unknown as MessageRow;
     const id = chatId;
     return stream(c, id, async (emit) => {
       emit({ type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit, stopped));
+      await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit, stopped, webOn));
     });
   } catch (error) {
     answering.delete(chatId);
@@ -400,7 +431,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
     const a = answer.data as unknown as MessageRow;
     return stream(c, chat.id, async (emit) => {
       emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(a) });
-      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit, stopped));
+      await carryOn(turnFor(c, p, p.model, upTo(rows, question.id), a, emit, stopped, body.web));
     });
   } catch (error) {
     answering.delete(chat.id);
@@ -427,7 +458,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
     return stream(c, chat.id, async (emit) => {
       // As it is now: carrying on, so the card steps aside while its changes are made.
       emit({ type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView({ ...answer, state: "working" }) });
-      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit, stopped), new Set(body.approve));
+      await decide(turnFor(c, p, model, upTo(rows, question.id), answer, emit, stopped, body.web), new Set(body.approve));
     });
   } catch (error) {
     answering.delete(chat.id);

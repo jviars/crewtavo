@@ -9,6 +9,7 @@
  */
 import { msg } from "./i18n";
 import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
+import type { Role } from "./roles";
 
 /**
  * How far it goes on its own. Look only offers it nothing that changes; Ask first puts every change
@@ -130,6 +131,19 @@ export function chatFileKind(file: { name: string; type: string }): ChatFileKind
 /** Whether a model can be given a file of this kind. Every model reads words. */
 export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, kind: ChatFileKind): boolean => kind === "text" || !model?.cant?.includes(kind === "photo" ? "photos" : "pdfs");
 
+/**
+ * Who may search the web in the chat, set by an owner or admin (companies.settings.assistants.web_search,
+ * decision 8): "everyone" (the default), "office" (owners, admins and the office) or "off". Searching
+ * costs the business a little each time, so it can be kept to the people who need it.
+ */
+export type ChatWebSearch = "everyone" | "office" | "off";
+export function webSearchFor(assistants: { web_search?: unknown } | null | undefined, role: Role): boolean {
+  const set = assistants?.web_search;
+  if (set === "off") return false;
+  if (set === "office") return role === "owner" || role === "admin" || role === "office";
+  return role !== "subcontractor";
+}
+
 /** The models an owner or admin keeps everyone's chats to (companies.settings.assistants.models, a list of model ids); null for every model. */
 export function chatModelsAllowed(assistants: { models?: unknown } | null | undefined): string[] | null {
   const list = Array.isArray(assistants?.models) ? assistants.models.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 160).slice(0, 500) : [];
@@ -214,6 +228,35 @@ export interface ChatThought {
 }
 
 /**
+ * A page on the web an answer says it used (assistant_messages.sources): the search found it or the
+ * person linked it, and it was read or cited. In the answer the page is a numbered chip in the
+ * order it was first linked, and the chips are listed under it.
+ */
+export interface ChatSource {
+  url: string;
+  title: string | null;
+  /** The site's name for the chips (the link's host). */
+  host: string;
+}
+/** The host a source's chips name, www dropped. */
+export const sourceHost = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+/** Markdown links in an answer's words, in the order they first appear: [text](https://…) out on the web. */
+export function answerLinks(text: string): string[] {
+  const urls: string[] = [];
+  for (const match of text.matchAll(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g)) {
+    const url = match[1]!.replace(/[).,;:'"!]+$/, "");
+    if (!urls.includes(url)) urls.push(url);
+  }
+  return urls;
+}
+
+/**
  * The writing service's own record of a piece of thinking, kept with it: Claude's signed thinking
  * block, OpenAI's sealed reasoning, OpenRouter's reasoning_details. It goes back only to the same
  * model on the same key — Claude ties its signatures to what it was written under, and OpenAI's
@@ -256,6 +299,8 @@ export interface ChatMessage {
   thought: ChatThought | null;
   state: "working" | "waiting" | "done" | "failed";
   model: string | null;
+  /** The web pages the answer used, in the order first cited (empty before web search). */
+  sources?: ChatSource[];
   created_at: string;
 }
 

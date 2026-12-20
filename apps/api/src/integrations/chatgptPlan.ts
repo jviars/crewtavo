@@ -346,7 +346,7 @@ export async function markNoticeSeen(admin: Db, person: Person): Promise<void> {
 }
 
 /** Remember a kind of ask the plan turned down as unsupported, so it isn't sent again. */
-export async function notePlanUnsupported(admin: Db, person: Person, row: PlanRow, kind: string): Promise<void> {
+export async function notePlanUnsupported(admin: Db, person: Person, row: { unsupported: string[] }, kind: string): Promise<void> {
   if (row.unsupported.includes(kind)) return;
   row.unsupported = [...row.unsupported, kind].slice(-20);
   const { error } = await loose(admin).from("chatgpt_plans").update({ unsupported: row.unsupported }).match(who(person));

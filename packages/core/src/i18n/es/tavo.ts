@@ -78,6 +78,12 @@ export default {
   "Ask about anything in Crewtavo. Open a job, client or quote to ask about it.": "Pregunta lo que quieras de Crewtavo. Abre un trabajo, un cliente o una cotización para preguntar sobre eso.",
 
   // apps/web/src/features/assistant/Composer.tsx: the box a question is typed in, what Tavo may change, which AI answers
+  "Web search is on for this chat. Turn it off": "La búsqueda en la web está activada en este chat. Desactívala",
+  "Web search is off for this chat. Turn it on": "La búsqueda en la web está desactivada en este chat. Actívala",
+  "Web on: Tavo can search the web and read pages in this chat": "Web activada: Tavo puede buscar en la web y leer páginas en este chat",
+  "Web off: Tavo answers from the business alone": "Web desactivada: Tavo responde solo con lo del negocio",
+  "Web on": "Web activada",
+  "Web off": "Web desactivada",
   "Reads and answers. Changes nothing.": "Lee y responde. No cambia nada.",
   "Drafts each change and waits for your OK.": "Prepara cada cambio y espera tu aprobación.",
   "Adds and edits on its own. Asks before deleting, sending or anything with money.": "Agrega y edita por su cuenta. Pregunta antes de eliminar, enviar o hacer algo con dinero.",

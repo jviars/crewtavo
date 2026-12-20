@@ -58,6 +58,7 @@ import { MetaPanel } from "./MetaPanel";
 import { Fold, Step, Steps, kit } from "./PanelKit";
 import { hookState } from "./quo";
 import { QuoPanel } from "./QuoPanel";
+import { SearxngPanel } from "./SearxngPanel";
 import { SCREENSHOTS, type Screenshot } from "./screenshots";
 import { StripePanel } from "./StripePanel";
 import { TeamChatPanel, useTeamChatSwitch } from "./TeamChatPanel";
@@ -494,7 +495,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {(app.id === "anthropic" || app.id === "chatgpt") && <AiServiceChoice ai={ai} onChanged={refresh} />}
             {app.id === "stripe" && app.stripe && <StripePanel app={app} onChanged={refresh} />}
             {app.id === "ollama" && <OllamaPanel app={app} onSaved={refresh} />}
-            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && <KeyCard app={app} onSaved={refresh} />}
+            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && app.id !== "searxng" && <KeyCard app={app} onSaved={refresh} />}
+            {app.id === "searxng" && <SearxngPanel app={app} onSaved={refresh} />}
             {app.id === "chatgpt" && app.status !== "disconnected" && <OpenAiModelCard app={app} onChanged={refresh} />}
             {app.id === "chatgpt" && <ChatGptPlanCard where="app" />}
             {app.id === "chatgpt" && <TeamPlansSwitch />}
@@ -822,6 +824,8 @@ export function KeyCard({ app, onSaved }: { app: AppRow; onSaved: () => void }) 
       {app.id === "anthropic" ? t("Crewtavo's writing help, answers from your guides and receipt reading use this key when you add one. ") : null}
       {app.id === "openrouter" ? <>{t("The Assistant offers OpenRouter's models once this key is in.")} <T text="<link>Get a key from OpenRouter</link>, and give it a credit limit there if you'd like one." link={(s) => <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer">{s}</a>} /> </> : null}
       {openai && !openaiSteps ? <>{t("Crewtavo's writing help, answers from your guides and receipt reading use this key.")} <a href={OPENAI_BILLING} target="_blank" rel="noreferrer">{t("Check your OpenAI credit")}</a>. </> : null}
+      {app.id === "tavily" ? <>{t("The Assistant searches the web with this key where its AI has no search of its own.")} <T text="<link>Get a key from Tavily</link>; it bills your account for each search." link={(s) => <a href="https://app.tavily.com/home" target="_blank" rel="noreferrer">{s}</a>} /> </> : null}
+      {app.id === "brave" ? <>{t("The Assistant searches the web with this key where its AI has no search of its own.")} <T text="<link>Get a key from Brave Search</link>; it bills your account for each search." link={(s) => <a href="https://brave.com/search/api/" target="_blank" rel="noreferrer">{s}</a>} /> </> : null}
       {fal && !falSteps ? <>{t("Find everything in view is in Measure, in the panel beside the map.")} <a href={FAL_BILLING} target="_blank" rel="noreferrer">{t("Check your fal.ai credit")}</a>. </> : null}
       {stripe ? t("Crewtavo adds the webhook it needs to your Stripe account. ") : null}
       {app.status === "connected" && app.account_label && (!stripe || app.stripe?.own) ? t("Saved: {account}.", { account: app.account_label }) : t("It's stored encrypted and never shown again.")}

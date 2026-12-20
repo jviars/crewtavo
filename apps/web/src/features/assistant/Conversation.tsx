@@ -10,7 +10,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { Composer } from "./Composer";
-import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useMessages, type AssistantOptions } from "./data";
+import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useMessages, type AssistantOptions } from "./data";
 import { stepWords } from "./changeWords";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
@@ -37,7 +37,7 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const { company, userId } = useSession();
+  const { company, userId, config } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
   const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
@@ -47,6 +47,11 @@ export function Conversation({
   const [asking, setAsking] = useState<{ text: string; files: ChatFile[] } | null>(null);
   // A first question turned away, for the composer that comes back with the empty chat: the one it was typed in is gone.
   const [givenBack, setGivenBack] = useState<{ text: string; files: ChatFile[] }>({ text: "", files: [] });
+  // Searching the web in this chat (the handoff's pill): the row's own once the chat exists, the choice made here before its first question.
+  const chatWeb = useChatWeb(chatId);
+  const [newWeb, setNewWeb] = useState(true);
+  const webOn = chatId ? chatWeb.on : newWeb;
+  const webAllowed = options.web_search === true && config?.features?.tavoBeta === true;
   const busy = answering || asking !== null;
   // Still on screen: a chat that starts after the person left for another screen doesn't pull them back.
   const here = useRef(true);
@@ -63,7 +68,7 @@ export function Conversation({
 
   // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
   const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
-  const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access });
+  const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access, web: webOn });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string, files: ChatFile[] = []) => {
     if (!model || busy) return false;
@@ -142,6 +147,7 @@ export function Conversation({
         setPrefs={setPrefs}
         model={model}
         busy={busy}
+        web={webAllowed ? { on: webOn, toggle: () => (chatId ? chatWeb.set(!webOn) : setNewWeb(!webOn)) } : undefined}
         onSend={send}
         onStop={answering && chatId ? () => void actions.stop(chatId).catch((e: Error) => toast.error(e.message)) : undefined}
         draft={givenBack.text}

@@ -13,7 +13,7 @@ import { FileViewer } from "@/features/files/FileViewer";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
 import { useAppLinks } from "./appLinks";
-import RichAnswer from "./RichAnswer";
+import RichAnswer, { citationOrder } from "./RichAnswer";
 import { useFailure, useFileLinks } from "./data";
 import { changeWords, detailName, detailValue, stepWords, summaryWords } from "./changeWords";
 import styles from "./assistant.module.css";
@@ -122,7 +122,8 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
       <div className={styles.say}>
         <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
-        {answer.text && (rich ? <RichAnswer text={answer.text} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {rich && <Sources answer={answer} />}
         {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>
@@ -162,6 +163,29 @@ function Answer({ answer, tries, last, busy, models, actions }: { answer: ChatMe
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The pages an answer used, as numbered chips under it: the number the citations in the text point
+ * to, the site's name, opening the page in a new tab. Only while it was being written does it not
+ * show: the links may still be coming.
+ */
+function Sources({ answer }: { answer: ChatMessage }) {
+  const sources = answer.sources ?? [];
+  if (!sources.length || answer.state === "working") return null;
+  const ordered = citationOrder(answer.text, sources);
+  return (
+    <ul className={styles.sources} aria-label={t("Sources")}>
+      {ordered.map((source, i) => (
+        <li key={source.url}>
+          <a href={source.url} target="_blank" rel="noreferrer noopener" className={styles.sourceChip} title={source.title ?? source.url}>
+            <span className={styles.sourceNumber}>{i + 1}</span>
+            <span className={styles.sourceHost}>{source.host}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

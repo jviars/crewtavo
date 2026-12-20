@@ -27,11 +27,11 @@
  * either chat app is the MCP connector at /mcp, added in Settings → AI assistants, and no app here.
  */
 import { msg } from "@crewtavo/core/i18n";
-import { serviceUrl, type Env } from "../env";
+import { serviceUrl, tavoBeta, type Env } from "../env";
 import { DIALOG, GRAPH_VERSION, META_SCOPES } from "./metaConfig";
 
 /** Apps with a row in integrations (and maybe integration_secrets). */
-export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo";
+export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo" | "tavily" | "brave" | "searxng";
 /** Apps whose calendars are added by link. They're also the calendar_sources.app values (with google_calendar). */
 export type LinkApp = "zoho_calendar" | "outlook_calendar" | "apple_calendar" | "ics_calendar";
 export type AppId = Provider | LinkApp | "team_chat" | "website_analytics" | "website_forms" | "careers" | "drive" | "marketing" | "paving" | "roofing" | "snow" | "inventory" | "sveltia";
@@ -266,6 +266,33 @@ export const CATALOG: CatalogEntry[] = [
     auth: "api_key",
     docs: "https://docs.ollama.com/",
     available: () => true,
+  },
+  {
+    id: "tavily",
+    name: "Tavily",
+    category: "AI",
+    description: msg("Web search for the assistant where its AI has none of its own, on your own Tavily key."),
+    auth: "api_key",
+    docs: "https://docs.tavily.com/",
+    available: (env) => tavoBeta(env),
+  },
+  {
+    id: "brave",
+    name: "Brave Search",
+    category: "AI",
+    description: msg("Web search for the assistant where its AI has none of its own, on your own Brave Search key."),
+    auth: "api_key",
+    docs: "https://brave.com/search/api/",
+    available: (env) => tavoBeta(env),
+  },
+  {
+    id: "searxng",
+    name: "SearXNG",
+    category: "AI",
+    description: msg("Web search for the assistant where its AI has none of its own, on a SearXNG server you run yourself."),
+    auth: "api_key",
+    docs: "https://docs.searxng.org/",
+    available: (env) => tavoBeta(env),
   },
   {
     id: "quickbooks",

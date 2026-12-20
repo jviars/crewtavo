@@ -62,6 +62,8 @@ export interface Env {
    * Unset, Apps → Ollama only reaches Ollama's cloud and servers on the internet.
    */
   CREWTAVO_OLLAMA_PRIVATE_HOSTS?: string;
+  /** SearXNG servers of the company's own on private addresses, exact hosts, space- or comma-separated. */
+  CREWTAVO_SEARXNG_PRIVATE_HOSTS?: string;
   /**
    * Webhook endpoints on a private network a business may add (services/webhooks.ts): exact names or
    * addresses, separated by commas, e.g. "n8n,192.168.1.30" for n8n beside Crewtavo. Unset,

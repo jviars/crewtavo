@@ -152,6 +152,17 @@
 .steps li { display: flex; align-items: center; gap: 9px; }
 .steps svg { flex: none; color: var(--green); }
 
+/* The pages an answer used: numbered chips under it (the handoff's design), and the small sup a
+   citation in its words points with. */
+.sources { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; padding: 0; list-style: none; }
+.sourceChip { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; height: 24px; padding: 0 9px 0 4px; border: 1px solid var(--divider); border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: var(--fs-12); text-decoration: none; }
+.sourceChip:hover { background: var(--fill-2); color: var(--ink); }
+.sourceNumber { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 17px; height: 17px; border-radius: 50%; background: var(--green-tint); color: var(--green-dark); font-size: 10.5px; font-weight: 600; }
+.sourceHost { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:global(.prose) :global(sup.cite) { margin: 0 1px 0 2px; font-size: 10px; line-height: 0; }
+:global(.prose) :global(sup.cite) a { display: inline-flex; align-items: center; justify-content: center; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--green-tint); color: var(--green-dark); font-weight: 600; text-decoration: none; }
+:global(.prose) :global(sup.cite) a:hover { filter: brightness(0.94); }
+
 /* Changes it made, skipped or couldn't make. */
 .settled { display: grid; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; font-size: var(--fs-14); color: var(--text-2); }
 .settled li { display: flex; align-items: flex-start; gap: 8px; }
@@ -227,6 +238,9 @@
 .pillModel { max-width: 22ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pill { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-13); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .pill:hover, .pill[aria-expanded="true"] { background: var(--fill-2); color: var(--ink); }
+/* Web off: quieter, so what it can't do is seen before the question is asked. */
+.pill[data-off] { color: var(--text-4); }
+.pill[data-off] .pillInner svg { opacity: 0.75; }
 .pillInner { display: inline-flex; align-items: center; gap: 6px; }
 .pillInner > svg:last-child { color: var(--quiet); }
 .pillInner[data-level="read"] > svg:first-child { color: var(--info); }

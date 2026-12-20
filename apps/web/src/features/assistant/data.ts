@@ -35,6 +35,8 @@ export interface AssistantOptions {
   /** How many models OpenRouter and Ollama offer in all (useRouterModels), a search away; 0 when the menu has them all. */
   more_models?: number;
   areas: AssistantArea[];
+  /** The person's role may search the web in the chat (the owners' setting, decision 8). */
+  web_search?: boolean;
   name: string | null;
 }
 
@@ -137,12 +139,40 @@ export function useMessages(chatId: string | null) {
       unwrap(
         await supabase()
           .from("assistant_messages")
-          .select("id, role, reply_to, current, text, context, files, steps, changes, thought, state, model, created_at")
+          .select("id, role, reply_to, current, text, context, files, steps, changes, thought, state, model, sources, created_at")
           .eq("chat_id", chatId!)
           .order("created_at")
           .order("id"),
       ) as unknown as ChatMessage[],
   });
+}
+
+/**
+ * Whether searching the web is on in a chat (assistant_chats.web, the handoff's pill): on by default,
+ * flipped with a tap and saved then, so the next question in it knows. A new chat has no row yet: the
+ * first question carries the choice, and the chat is made with it.
+ */
+export function useChatWeb(chatId: string | null) {
+  const { company } = useSession();
+  const queryClient = useQueryClient();
+  const key = ["assistant", company.id, "web", chatId ?? ""] as const;
+  const query = useQuery({
+    queryKey: key,
+    enabled: Boolean(chatId),
+    staleTime: 60_000,
+    queryFn: async () => {
+      const row = unwrap(await supabase().from("assistant_chats").select("web").eq("id", chatId!).maybeSingle()) as { web?: boolean } | null;
+      return row?.web !== false;
+    },
+  });
+  // A chat never read (or none yet) is on; the pill only ever turns it off for the one it's flipped in.
+  const local = query.data;
+  const on = chatId ? local !== false : true;
+  const set = (next: boolean) => {
+    queryClient.setQueryData(key, next);
+    if (chatId) void supabase().from("assistant_chats").update({ web: next } as never).eq("id", chatId).then(() => queryClient.invalidateQueries({ queryKey: key }));
+  };
+  return { on, set };
 }
 
 /** Where the docked panel remembers its chat, for this visit, this business and this person. */

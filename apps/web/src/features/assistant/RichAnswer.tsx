@@ -4,6 +4,7 @@
  * and chart blocks drawn from their JSON. Each heavy drawer downloads only when that kind appears.
  */
 import { parseAnswerChart } from "@crewtavo/core/answerChart";
+import { answerLinks, type ChatSource } from "@crewtavo/core/assistantChat";
 import { markdownAnswerParts, type MarkdownAnswerPart } from "@crewtavo/core/markdown";
 import { lazy, Suspense, useMemo } from "react";
 import { Icon } from "@/components/ui/Icon";
@@ -103,13 +104,52 @@ function CodePart({ language, code }: { language: string; code: string }) {
   );
 }
 
-export default function RichAnswer({ text }: { text: string }) {
+/**
+ * The pages an answer used, numbered in the order they're first linked in it: the numbers the
+ * citations in the text point to, and what the chips under it open. A page the answer linked that
+ * isn't among them (a Crewtavo screen, say) is no source of its.
+ */
+export function citationOrder(text: string, sources: ChatSource[]): ChatSource[] {
+  const linked = answerLinks(text);
+  const first = sources.filter((s) => linked.includes(s.url)).sort((a, b) => linked.indexOf(a.url) - linked.indexOf(b.url));
+  return [...first, ...sources.filter((s) => !first.includes(s))];
+}
+
+/**
+ * The numbered citations in an answer's rendered HTML: after each link to a source, its number in a
+ * small sup, itself a link to the page. The links are Crewtavo's own renderer's — one attribute order,
+ * no nesting — so the text match is safe, and the whole thing is sanitized after all the same.
+ */
+export function citeHtml(html: string, sources: ChatSource[]): string {
+  if (!sources.length) return html;
+  let out = html;
+  sources.forEach((source, i) => {
+    const href = `<a href="${source.url.replace(/&/g, "&amp;")}"`;
+    let at = 0;
+    while (true) {
+      const start = out.indexOf(href, at);
+      if (start < 0) break;
+      const end = out.indexOf("</a>", start);
+      if (end < 0) break;
+      // Once is enough for one link: the same citation twice in a row reads as noise.
+      const mark = `<sup class="cite"><a href="${source.url.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" target="_blank" rel="noreferrer noopener" aria-label="Source ${i + 1}">${i + 1}</a></sup>`;
+      if (!out.slice(end, end + 40).startsWith("</a><sup")) {
+        out = `${out.slice(0, end + 4)}${mark}${out.slice(end + 4)}`;
+      }
+      at = end + 4 + mark.length;
+    }
+  });
+  return out;
+}
+
+export default function RichAnswer({ text, sources = [] }: { text: string; sources?: ChatSource[] }) {
   const parts = useMemo(() => markdownAnswerParts(text), [text]);
+  const cited = useMemo(() => citationOrder(text, sources), [text, sources]);
   const onLink = useAppLinks();
   return (
     <div className={`prose ${styles.prose}`} onClick={onLink}>
       {parts.map((part, i) => {
-        if (part.type === "html") return <div key={i} className={styles.htmlPart} dangerouslySetInnerHTML={{ __html: sanitizeHtml(part.html) }} />;
+        if (part.type === "html") return <div key={i} className={styles.htmlPart} dangerouslySetInnerHTML={{ __html: sanitizeHtml(citeHtml(part.html, cited)) }} />;
         if (part.type === "table") return <AnswerTable key={i} table={part} />;
         return <CodePart key={i} language={part.language} code={part.code} />;
       })}

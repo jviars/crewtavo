@@ -102,14 +102,14 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "chat_message": string | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string
+                    "chat_message": string | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_message"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                    "chat_message"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "chat_message"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "chat_message"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
@@ -142,14 +142,14 @@ isOneToOne: false
                   ]
                 },"assistant_messages": {
                   Row: {
-                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"model": string | null,"note": string | null,"parts": NonNullable<Json>,"pending": Json | null,"reply_to": string | null,"role": string,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
+                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"model": string | null,"note": string | null,"parts": NonNullable<Json>,"pending": Json | null,"reply_to": string | null,"role": string,"sources": NonNullable<Json>,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
                   }
                   Update: {
-                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
                   }
                   Relationships: [
                     {

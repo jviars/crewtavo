@@ -29,6 +29,14 @@ export interface ToolContext {
   assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
   /** In Tavo, the chat inside Crewtavo: the files the person attached in this chat, oldest first. None for an assistant from outside. */
   chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
+  /** In Tavo with its web search on: this answer's web state (assistant-tools/web.ts). None where the web is off, and none for an assistant from outside. */
+  chatWeb?: {
+    urls: Set<string>;
+    read: boolean;
+    backend: import("../integrations/websearch").SearchBackend | null;
+    ollamaKey: string | null;
+    model: string;
+  };
 }
 
 /**

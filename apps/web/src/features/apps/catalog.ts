@@ -60,6 +60,7 @@ export interface AppRow {
   lob?: { mode: "test" | "live" | null } | null;
   /** Ollama only, once it's set up: its cloud, or the business's own server and its address. */
   ollama?: { cloud: boolean; address: string | null } | null;
+  searxng?: { address: string } | null;
   /** ChatGPT, once the company's OpenAI key is saved: the model it uses and the ones to pick from. */
   openai?: OpenAiState;
   /** ChatGPT: the person looking has connected their own ChatGPT plan (each person's own). */
@@ -709,6 +710,60 @@ export const APP_INFO: Record<string, AppInfo> = {
     ],
     website: "https://en.wikipedia.org/wiki/ICalendar",
     open: "/schedule",
+  },
+  tavily: {
+    developer: "Tavily",
+    tagline: msg("Web search for the Assistant, on your own key"),
+    about:
+      msg("Tavily is a search service made for AI assistants. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs about half a cent to a cent each time, billed by Tavily to your own account; what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+    highlights: [
+      { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
+      { icon: "shieldCheck", title: msg("Careful with what it reads"), text: msg("Only links you typed or a search returned are opened, and changes after reading wait for your OK.") },
+      { icon: "dollar", title: msg("Counted in budgets"), text: msg("Each search's cost joins the AI budgets under Settings → AI assistants.") },
+    ],
+    access: [
+      msg("Send Tavily the words of each search the Assistant makes — never your records or clients"),
+      msg("Tavily bills your account directly for searches"),
+      msg("Uninstalling removes your key from Crewtavo"),
+    ],
+    connectsWith: msg("Key from Tavily"),
+    website: "https://www.tavily.com/",
+  },
+  brave: {
+    developer: "Brave",
+    tagline: msg("Web search for the Assistant, on your own key"),
+    about:
+      msg("Brave Search is an independent search index with an API for apps. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on your own computer, or a ChatGPT plan that doesn't allow it. Searches are billed by Brave to your own account (about $5 per thousand, with a free monthly allowance); what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+    highlights: [
+      { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
+      { icon: "shieldCheck", title: msg("Careful with what it reads"), text: msg("Only links you typed or a search returned are opened, and changes after reading wait for your OK.") },
+      { icon: "dollar", title: msg("Counted in budgets"), text: msg("Each search's cost joins the AI budgets under Settings → AI assistants.") },
+    ],
+    access: [
+      msg("Send Brave the words of each search the Assistant makes — never your records or clients"),
+      msg("Brave bills your account directly for searches"),
+      msg("Uninstalling removes your key from Crewtavo"),
+    ],
+    connectsWith: msg("Key from Brave Search"),
+    website: "https://brave.com/search/api/",
+  },
+  searxng: {
+    developer: "SearXNG",
+    tagline: msg("Web search for the Assistant, on a server you run"),
+    about:
+      msg("SearXNG is a free, self-hosted search server: it asks the big search engines and brings their results together, with nothing billed and nothing tracked. Run one yourself (a small Docker container), give Crewtavo its address, and the Assistant can search the web and read pages in a chat — for the AI services that can't search on their own: a model on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs nothing per use. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+    highlights: [
+      { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
+      { icon: "cloud", title: msg("Your own server"), text: msg("Free software you run yourself: no key, no per-search bill.") },
+      { icon: "shieldCheck", title: msg("Careful with what it reads"), text: msg("Only links you typed or a search returned are opened, and changes after reading wait for your OK.") },
+    ],
+    access: [
+      msg("Send your SearXNG server the words of each search the Assistant makes — never your records or clients"),
+      msg("Your server asks the search engines it was set up with, under their terms"),
+      msg("Uninstalling removes the server's address from Crewtavo"),
+    ],
+    connectsWith: msg("Your server's address"),
+    website: "https://docs.searxng.org/",
   },
   anthropic: {
     developer: "Anthropic",
