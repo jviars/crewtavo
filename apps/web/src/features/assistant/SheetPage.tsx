@@ -41,16 +41,18 @@ export function SheetPage() {
   const [chatId, setChatId] = useState<string | null>(chatParam);
   useDocumentTitle(name);
 
-  // The workbook as the server reads the file: once per opening, and again when Tavo writes it over.
+  // The workbook as the server reads the file: once per opening, and again when Tavo writes it over. It
+  // isn't kept once the screen closes, so opening the file again reads what was saved, not the copy it
+  // opened with; and its fingerprint travels with it, so a save is always checked against the copy shown.
   const [revision, setRevision] = useState(0);
   const book = useQuery({
     queryKey: ["assistant", company.id, "sheet", path, revision],
     staleTime: Infinity,
+    gcTime: 0,
     meta: { silent: true },
     queryFn: async () => {
       const got = await api.get<{ book: IWorkbookData; fingerprint?: string }>(`/assistant/sheet?path=${encodeURIComponent(path)}`);
-      fingerprint.current = got.fingerprint ?? null;
-      return got.book;
+      return { book: got.book, fingerprint: got.fingerprint ?? null };
     },
     enabled: Boolean(path),
   });
@@ -80,6 +82,9 @@ export function SheetPage() {
   // The file's fingerprint as the grid opened it: a save writes over only while it still matches,
   // so edits never write over what Tavo wrote meanwhile — his version opens afresh instead (409).
   const fingerprint = useRef<string | null>(null);
+  useEffect(() => {
+    if (book.data) fingerprint.current = book.data.fingerprint;
+  }, [book.data]);
 
   const putAway = useCallback(async () => {
     if (!dirty.current || !grid.current) return;
@@ -225,7 +230,7 @@ export function SheetPage() {
         <div className={styles.sheetGrid}>
           {book.data ? (
             <Suspense fallback={<p className={styles.sheetLoading}>{t("Opening the spreadsheet…")}</p>}>
-              <SheetGrid key={`${path}.${revision}`} book={book.data} onSelection={onSelection} onEdit={onEdit} handle={grid} />
+              <SheetGrid key={`${path}.${revision}`} book={book.data.book} onSelection={onSelection} onEdit={onEdit} handle={grid} />
             </Suspense>
           ) : book.error ? (
             <p className={styles.sheetLoading}>{t("That spreadsheet couldn't be opened.")}</p>
