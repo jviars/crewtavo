@@ -1013,6 +1013,8 @@ export interface RunControl {
   noteState?: (change: Partial<ChatRunState>) => Promise<void>;
   /** Set when carryOn paused instead of ending the answer. */
   halted?: "presence" | "handoff";
+  /** True while a round's tools are running: a server handing the run on keeps its lease until they stop. */
+  inCalls?: boolean;
   /** The answer's journaled calls, loaded once and kept up as they run. */
   ledger?: Map<string, LedgerRow>;
 }
@@ -1097,6 +1099,9 @@ export function messageView(row: MessageRow): ChatMessage {
 
 async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
   Object.assign(turn.answer, fields);
+  // Once this server hands the run on, the answer is the next server's to write: the journal keeps
+  // what this one's tools did, and a late save here would put back an older answer over the new one.
+  if (turn.run?.handoff?.aborted) return;
   // However the answer found the web — its service's own search or Crewtavo's tools — what it links
   // in its words is what it used: those pages join the sources its citations already brought.
   if (turn.web) for (const url of answerLinks(turn.answer.text)) addSource(turn, url, null);
@@ -1204,23 +1209,31 @@ async function refreshLedgerRow(turn: Turn, call: Call, row: LedgerRow): Promise
   if (data) Object.assign(row, data);
 }
 
-async function journalStarted(turn: Turn, call: Call): Promise<void> {
-  if (!turn.run) return;
+/**
+ * Marks a call started, and says whether this server may run it. A change moves planned → started
+ * once: whichever server starts it first is the one that makes it, and a server that has lost the run
+ * (a handoff) finds it started and never makes it again. A read may start again after a cut-off,
+ * since running it twice changes nothing. A settled call (done, unknown) is never moved back.
+ */
+async function journalStarted(turn: Turn, call: Call): Promise<boolean> {
+  if (!turn.run) return true;
   const ledger = await ledgerMap(turn);
   const row = ledger.get(call.id);
-  if (!row) return;
-  // Only a planned or already-started call may move to started: after a handoff the new owner's
-  // unknown/done decision is never overwritten by the old server finishing its write late.
+  if (!row) return true;
   const { data, error } = await turn.admin
     .from("assistant_call_ledger")
     .update({ state: "started", updated_at: new Date().toISOString() } as never)
     .eq("answer_id", turn.answer.id)
     .eq("call_id", call.id)
-    .in("state", ["planned", "started"])
+    .in("state", row.retryable ? ["planned", "started"] : ["planned"])
     .select("state");
   if (error) throw new Error(error.message);
-  if (!data?.length) return await refreshLedgerRow(turn, call, row);
+  if (!data?.length) {
+    await refreshLedgerRow(turn, call, row);
+    return false;
+  }
   row.state = "started";
+  return true;
 }
 
 async function journalFinished(turn: Turn, call: Call, run: ToolRun, state: "done" | "failed" | "skipped" | "unknown" = run.ok ? "done" : "failed"): Promise<void> {
@@ -1315,6 +1328,9 @@ function runHalt(turn: Turn): "presence" | "handoff" | null {
 async function suspendRun(turn: Turn, reason: "presence" | "handoff"): Promise<void> {
   if (!turn.run) return;
   turn.run.halted = reason;
+  // Handed on, the answer is left as last saved: every round and every call's result is saved as it
+  // happens, and the server taking the run may already be writing it.
+  if (reason === "handoff") return;
   await save(turn);
 }
 
@@ -1332,6 +1348,9 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       noteStep(turn, call, results[call.id]!);
       continue;
     }
+    // Handed on (this server is stopping, or lost its lease): the call under way has finished, and
+    // the rest are the next server's, which picks them up from the journal.
+    if (runHalt(turn) === "handoff") break;
     const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
     let immediate: ToolRun | null = null;
     if (turn.stopped?.aborted) immediate = { ok: false, text: STOPPED };
@@ -1511,7 +1530,11 @@ export async function carryOn(turn: Turn): Promise<void> {
 
       const initial = resume?.results ?? {};
       resume = null;
-      const { results, waiting, questions } = await completeCalls(turn, out.calls, initial);
+      if (turn.run) turn.run.inCalls = true;
+      const { results, waiting, questions } = await completeCalls(turn, out.calls, initial).finally(() => {
+        if (turn.run) turn.run.inCalls = false;
+      });
+      if (runHalt(turn) === "handoff") return await suspendRun(turn, "handoff");
       if (turn.stopped?.aborted) {
         // Stopped among its calls: those that hadn't run are told so (none is left waiting for an OK), and it ends there.
         const haltedResults = await stoppedResults(turn, out.calls, results);
@@ -1543,11 +1566,13 @@ export async function carryOn(turn: Turn): Promise<void> {
     try {
       closing = await service.step(turn, [...(await base()), ...turn.answer.transcript, closingNote], write, think, true);
     } catch (error) {
-      if (turn.run?.halted || turn.stopped?.aborted) throw error;
+      if (turn.run?.halted || turn.stopped?.aborted || runHalt(turn)) throw error;
       reportError(error, { feature: "assistant_chat", step: "closing" });
       turn.answer.text = `${turn.answer.text.trim()}\n\n_${STOPPED_AT_MOST}_`;
       return await finish(turn, "done");
     }
+    const closingHalted = runHalt(turn);
+    if (closingHalted) return await suspendRun(turn, closingHalted);
     turn.answer.transcript.push(closingNote, ...closing.entries);
     turn.answer.parts.push({ type: "note", text: CLOSING_NOTE }, ...closing.parts);
     if (closing.stop === "refused") return await fail(turn, DECLINED);
@@ -1555,6 +1580,8 @@ export async function carryOn(turn: Turn): Promise<void> {
     await finish(turn, "done");
   } catch (error) {
     if (turn.run?.halted) return;
+    // Handed on mid-step: the next server asks again, so nothing here fails the answer.
+    if (runHalt(turn) === "handoff") return await suspendRun(turn, "handoff");
     // Stopped while it was writing: what it had said of this round is kept as its words.
     if (turn.stopped?.aborted) return await stop(turn, service, turn.answer.text.slice(said)).catch((again) => fail(turn, problemWords(again, turn)));
     await fail(turn, problemWords(error, turn));
@@ -1645,7 +1672,13 @@ async function journaledStep(turn: Turn, call: Call, access: AssistantAccess): P
     noteStep(turn, call, uncertain);
     return uncertain;
   }
-  await journalStarted(turn, call);
+  if (!(await journalStarted(turn, call))) {
+    // Another server started it first (it holds the run now): it isn't run here. What that server
+    // settled is the result; until it settles, this one can't say whether it happened.
+    const theirs = (row && journaledResult(row)) ?? { ok: false, text: UNCERTAIN_CHANGE, uncertain: true };
+    noteStep(turn, call, theirs);
+    return theirs;
+  }
   // The tool's own result is only what the answer shows when this server won the journal write. If a
   // server taking the lease settled the row first, its decision is what both the model and thread get.
   const run = offered(turn, call.name) ? await runTool(turn, call.name, call.input, access, call.id) : { ok: false, text: NOT_OFFERED };
@@ -1684,6 +1717,17 @@ export async function campaignWords(db: Db, companyId: string, id: string): Prom
 }
 
 /**
+ * Whether an answer still waits on the person's OKs or answers: its saved round has a change or
+ * question card not yet decided. A run started by an OK and picked up on another server after the
+ * OKs were applied has none left, and carries on from where it is instead.
+ */
+export function awaitsDecision(answer: Pick<MessageRow, "pending" | "changes" | "questions">): boolean {
+  if (!answer.pending) return false;
+  const open = new Set([...answer.changes.filter((c) => c.state === "waiting").map((c) => c.id), ...(answer.questions ?? []).filter((q) => q.state === "waiting").map((q) => q.call_id)]);
+  return answer.pending.calls.some((call) => open.has(call.id));
+}
+
+/**
  * The person's decision on the changes waiting: those approved run (with everything their role
  * allows), the rest are told to the AI as not made, and the answer carries on. With `carry` false
  * (they asked something else instead) nothing runs and the answer ends there.
@@ -1695,48 +1739,56 @@ export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = 
   const results = { ...pending.results };
   const changes = turn.answer.changes.map((c) => ({ ...c }));
   const questions = (turn.answer.questions ?? []).map((q) => ({ ...q, options: q.options.map((o) => ({ ...o })) }));
-  for (const call of pending.calls) {
-    if (results[call.id]) continue;
-    const change = changes.find((c) => c.id === call.id);
-    // Once they stop it, the changes not yet made aren't.
-    const halted = turn.stopped?.aborted === true;
-    if (call.name === "ask_questions") {
-      const asked = questions.filter((q) => q.call_id === call.id);
-      const answered: Array<Record<string, unknown>> = [];
-      for (const q of asked) {
-        if (q.state !== "waiting") continue;
-        const reply = replies[q.id] ?? {};
-        const own = typeof reply.other === "string" && reply.other.trim() ? [reply.other.trim().slice(0, 240)] : [];
-        const labels = new Set(q.options.map((o) => o.label));
-        const picks = [...(reply.picks ?? []).filter((pick) => labels.has(pick)), ...own].slice(0, q.multi_select ? 4 : 1);
-        const reason = typeof reply.reason === "string" && reply.reason.trim() ? reply.reason.trim().slice(0, 500) : undefined;
-        const skipped = !carry || halted || reply.skipped === true || !picks.length;
-        if (skipped) {
-          q.state = "skipped";
-          if (reason) q.reason = reason;
-        } else {
-          q.state = "answered";
-          q.answer = picks;
+  if (turn.run) turn.run.inCalls = true;
+  try {
+    for (const call of pending.calls) {
+      if (results[call.id]) continue;
+      if (runHalt(turn) === "handoff") break;
+      const change = changes.find((c) => c.id === call.id);
+      // Once they stop it, the changes not yet made aren't.
+      const halted = turn.stopped?.aborted === true;
+      if (call.name === "ask_questions") {
+        const asked = questions.filter((q) => q.call_id === call.id);
+        const answered: Array<Record<string, unknown>> = [];
+        for (const q of asked) {
+          if (q.state !== "waiting") continue;
+          const reply = replies[q.id] ?? {};
+          const own = typeof reply.other === "string" && reply.other.trim() ? [reply.other.trim().slice(0, 240)] : [];
+          const labels = new Set(q.options.map((o) => o.label));
+          const picks = [...(reply.picks ?? []).filter((pick) => labels.has(pick)), ...own].slice(0, q.multi_select ? 4 : 1);
+          const reason = typeof reply.reason === "string" && reply.reason.trim() ? reply.reason.trim().slice(0, 500) : undefined;
+          const skipped = !carry || halted || reply.skipped === true || !picks.length;
+          if (skipped) {
+            q.state = "skipped";
+            if (reason) q.reason = reason;
+          } else {
+            q.state = "answered";
+            q.answer = picks;
+          }
+          answered.push({ question: q.question, ...(skipped ? { skipped: true, ...(reason ? { reason } : {}) } : { answer: picks }) });
         }
-        answered.push({ question: q.question, ...(skipped ? { skipped: true, ...(reason ? { reason } : {}) } : { answer: picks }) });
+        const run = { ok: true, text: JSON.stringify({ answered }) };
+        results[call.id] = run;
+        await journalFinished(turn, call, run);
+        continue;
       }
-      const run = { ok: true, text: JSON.stringify({ answered }) };
-      results[call.id] = run;
-      await journalFinished(turn, call, run);
-      continue;
+      if (carry && approved.has(call.id) && !halted) {
+        // Kept to looking since it asked (the switch for everyone, or the person's role): nothing runs.
+        const run = turn.readOnly ? { ok: false, text: COMPANY_LOOK_ONLY } : await journaledStep(turn, call, APPROVED);
+        results[call.id] = run;
+        if (turn.readOnly) await journalSkipped(turn, call, run);
+        if (change) Object.assign(change, run.ok ? { state: "done" } : { state: "failed", note: run.text.slice(0, 300) });
+      } else {
+        results[call.id] = halted ? { ok: false, text: STOPPED } : { ok: true, text: carry ? SKIPPED : MOVED_ON };
+        await journalSkipped(turn, call, results[call.id]!);
+        if (change) change.state = "skipped";
+      }
     }
-    if (carry && approved.has(call.id) && !halted) {
-      // Kept to looking since it asked (the switch for everyone, or the person's role): nothing runs.
-      const run = turn.readOnly ? { ok: false, text: COMPANY_LOOK_ONLY } : await journaledStep(turn, call, APPROVED);
-      results[call.id] = run;
-      if (turn.readOnly) await journalSkipped(turn, call, run);
-      if (change) Object.assign(change, run.ok ? { state: "done" } : { state: "failed", note: run.text.slice(0, 300) });
-    } else {
-      results[call.id] = halted ? { ok: false, text: STOPPED } : { ok: true, text: carry ? SKIPPED : MOVED_ON };
-      await journalSkipped(turn, call, results[call.id]!);
-      if (change) change.state = "skipped";
-    }
+  } finally {
+    if (turn.run) turn.run.inCalls = false;
   }
+  // Handed on among the OK'd changes: the next server decides the rest, with what ran here journaled.
+  if (runHalt(turn) === "handoff") return await suspendRun(turn, "handoff");
   turn.answer.transcript.push(...service.results(pending.calls.map((c) => ({ id: c.id, ...results[c.id]! }))));
   turn.answer.parts.push(...resultParts(pending.calls, results));
   await save(turn, { changes, questions, pending: null, state: carry ? "working" : "done" });

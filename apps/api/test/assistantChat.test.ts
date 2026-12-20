@@ -71,7 +71,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { carryOn, decide, NOT_OFFERED } = await import("../src/services/assistantChat");
+const { awaitsDecision, carryOn, decide, NOT_OFFERED } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -86,11 +86,13 @@ const admin = {
       return chain;
     },
     update: (fields: Record<string, unknown>) => {
+      let selected = false;
       const chain: Record<string, unknown> = {
         eq: () => chain,
         in: () => chain,
-        select: () => chain,
-        then: (resolve: (value: unknown) => unknown) => Promise.resolve((state.saved.push(structuredClone(fields)), { error: null })).then(resolve),
+        // An update asked to return what it changed returns the row, as one matching row would.
+        select: () => ((selected = true), chain),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve((state.saved.push(structuredClone(fields)), { ...(selected ? { data: [fields] } : {}), error: null })).then(resolve),
       };
       return chain;
     },
@@ -580,6 +582,55 @@ describe("a resumable run's journal", () => {
     expect(t.answer.state).toBe("waiting");
     expect(t.answer.changes).toHaveLength(1);
     expect(t.answer.changes[0]!.details[0]).toEqual(["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."]);
+  });
+
+  it("leaves a change to the server that started it, when this one has lost the run", async () => {
+    const input = { text: "One" };
+    const answer = row({
+      pending: { calls: [{ id: "t1", name: "add_note", input }], results: {} },
+      parts: [{ type: "tool-call", id: "t1", name: "add_note", input }],
+    });
+    const { t, world } = durableTurn([], answer);
+    // The server that took the run over has started it; this one still has it as planned.
+    world.tables.assistant_call_ledger!.push(ledgerRow({ state: "started" }));
+    t.run!.ledger = new Map([["t1", ledgerRow({ state: "planned" }) as never]]);
+    state.replies = [{ content: [{ type: "text", text: "I'll check the note first." }], stop_reason: "end_turn" }];
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(world.tables.assistant_call_ledger![0]).toMatchObject({ state: "started" });
+    expect(t.answer.steps[0]).toMatchObject({ tool: "add_note", uncertain: true });
+  });
+
+  it("stops between calls when the run is handed on, and the next server runs only what's left", async () => {
+    state.replies = [{ content: [toolUse("t1", "list_jobs", { status: "open" }), toolUse("t2", "list_jobs", { status: "done" })], stop_reason: "tool_use" }];
+    const { t, world } = durableTurn([], row({}));
+    // Asked to stop while its first tool runs.
+    t.run!.handoff = { get aborted() { return state.ran.length > 0; } } as AbortSignal;
+    await carryOn(t);
+    expect(state.ran).toHaveLength(1);
+    expect(t.run!.halted).toBe("handoff");
+    const saved = world.tables.assistant_messages![0] as Row;
+    // Nothing written after the handoff: the answer is as it was before its tools ran, the journal has the rest.
+    expect(saved.pending).toMatchObject({ results: {} });
+    expect(world.tables.assistant_call_ledger!.map((r) => r.state)).toEqual(["done", "planned"]);
+
+    state.replies = [{ content: [{ type: "text", text: "One open, one done." }], stop_reason: "end_turn" }];
+    const next = turn("full", [], structuredClone(saved));
+    next.admin = t.admin;
+    next.run = { id: "r1", durableIdentity: true };
+    await carryOn(next);
+    expect(state.ran).toHaveLength(2);
+    expect(state.ran[1]).toMatchObject({ tool: "list_jobs", args: { status: "done" } });
+    expect(next.answer).toMatchObject({ state: "done", text: "One open, one done." });
+  });
+
+  it("knows a run started by an OK has nothing left to decide once its OKs were applied", () => {
+    const calls = [{ id: "t1", name: "add_note", input: {} }];
+    const change = { id: "t1", tool: "add_note", label: "Add a note", summary: "Add", details: [], state: "waiting" as const };
+    expect(awaitsDecision({ pending: { calls, results: {} }, changes: [change], questions: [] })).toBe(true);
+    expect(awaitsDecision({ pending: null, changes: [{ ...change, state: "done" }], questions: [] })).toBe(false);
+    // A later round's calls under way, after the OKs: carried on, not decided again.
+    expect(awaitsDecision({ pending: { calls: [{ id: "t9", name: "list_jobs", input: {} }], results: {} }, changes: [{ ...change, state: "done" }], questions: [] })).toBe(false);
   });
 
   it("adds what each model step cost to the run's cost-so-far", async () => {

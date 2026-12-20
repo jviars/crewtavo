@@ -26,7 +26,7 @@ import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
 import { assistantSkillCatalog, businessFacts, companyOf } from "./assistantShared";
-import { carryOn, chatAccessFor, chatModels, chatServices, decide, serviceOf, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
+import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, serviceOf, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
 /** The person need only reopen Crewtavo; the run picks up where it paused. */
@@ -311,22 +311,29 @@ export async function adoptExpiredRuns(env: Env, limit = 10): Promise<{ adopted:
   return { adopted, paused };
 }
 
+/** How long a server asked to stop waits for a run's tool under way to finish, inside the drain's 25 seconds. */
+const HANDOFF_WAIT_MS = 15_000;
+
 /**
- * Hand this server's runs back when it is asked to stop. The lease is released at once; whatever a
- * tool was in the middle of is resolved by the journal (uncertain for a change, retried for a read).
+ * Hand this server's runs back when it is asked to stop. A run among its tools finishes the one under
+ * way, stops there and hands itself back; one waiting on its model is handed back at once, and the
+ * next server asks that round again. Nothing more is written to the answer here after the handoff.
+ * A tool still running when the wait ends is resolved by the journal (uncertain for a change, retried
+ * for a read), and a change is only ever started by one server.
  */
-export async function handoffRuns(env: Env): Promise<void> {
+export async function handoffRuns(env: Env, waitMs = HANDOFF_WAIT_MS): Promise<void> {
   const admin = adminClient(env);
   const locals = [...localRuns.values()].filter((local) => local.row.status === "running" && local.row.lease_owner === SERVER_ID);
   for (const local of locals) local.handoff.abort();
   await Promise.all(
-    locals.map((local) =>
-      noteFailedWrite(
+    locals.map(async (local) => {
+      if (local.control?.inCalls) await Promise.race([local.done, new Promise((resolve) => setTimeout(resolve, waitMs).unref())]);
+      await noteFailedWrite(
         admin.from("assistant_runs").update({ lease_owner: null, lease_until: new Date().toISOString(), updated_at: new Date().toISOString() } as never).eq("id", local.row.id).eq("lease_owner", SERVER_ID).eq("status", "running"),
         "hand an assistant run back",
         { run_id: local.row.id },
-      ),
-    ),
+      );
+    }),
   );
 }
 
@@ -590,7 +597,8 @@ async function execute(env: Env, local: LocalRun, actorToken: string | null): Pr
   }
   const turn = await turnForRun(env, local, actorToken);
   publishRun(local);
-  if (local.row.kind === "decide") await decide(turn, new Set(local.payload.approved ?? []), true, local.payload.answers ?? {});
+  // Picked up on another server after its OKs were applied, a decide run carries on from there.
+  if (local.row.kind === "decide" && awaitsDecision(turn.answer)) await decide(turn, new Set(local.payload.approved ?? []), true, local.payload.answers ?? {});
   else await carryOn(turn);
 
   if (local.control?.halted === "handoff") {

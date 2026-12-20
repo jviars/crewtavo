@@ -296,7 +296,8 @@ void migrate().then(async () => {
   // Resumable Tavo runs are adopted wherever their lease expired, even on a replica whose cron
   // scheduler is off: the lease, not the minute scheduler, is what keeps one owner at a time.
   if (env.CREWTAVO_TAVO_BETA === "1") {
-    const adopt = () => adoptExpiredRuns(env).catch((error) => reportError(error, { feature: "assistant_runs" }));
+    // A server asked to stop takes on no one else's run: it would only hand it straight back.
+    const adopt = () => (stopping ? Promise.resolve() : adoptExpiredRuns(env).catch((error) => reportError(error, { feature: "assistant_runs" })));
     void adopt();
     setInterval(adopt, 10_000).unref();
   }
@@ -326,16 +327,20 @@ async function shutdown(signal: string) {
   stopping = true;
   console.log(`${signal} received, shutting down`);
   if (timer) clearTimeout(timer);
-  // Durable Tavo runs aren't waited on here: their leases are handed back at once, and the journal
-  // decides on the next server whether a tool cut off in the middle did its work.
-  await Promise.race([handoffRuns(env), new Promise((resolve) => setTimeout(resolve, 2_000))]);
+  // Durable Tavo runs are handed back alongside the drain: one among its tools finishes the tool under
+  // way first (up to 15 seconds), the rest at once, and the journal decides on the next server
+  // whether a tool cut off in the middle did its work.
+  let handedOff = false;
+  void handoffRuns(env)
+    .catch((error) => reportError(error, { feature: "assistant_runs" }))
+    .finally(() => (handedOff = true));
   let closed = false;
   listener.close(() => (closed = true));
   const idle = await whenIdle(() => {
     // A connection kept open between requests (a browser's, Railway's proxy's) would hold the server
     // open until it timed out. One with a request under way is left alone until it has answered.
     (listener as HttpServer).closeIdleConnections();
-    return closed && running.size === 0 && backgroundUnderWay() === 0;
+    return closed && handedOff && running.size === 0 && backgroundUnderWay() === 0;
   }, DRAIN_MS);
   if (!idle) {
     const busy = [...running.keys(), ...(backgroundUnderWay() ? [`${backgroundUnderWay()} after a response`] : [])];
