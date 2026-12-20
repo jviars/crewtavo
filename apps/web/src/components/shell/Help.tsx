@@ -8,13 +8,21 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { bugReportUrl } from "@/lib/problemReport";
-import { hasRole, isSub, useSession } from "@/lib/session";
+import { hasRole, isSub, useSession, type Session } from "@/lib/session";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { SHEET_QUERY } from "../ui/menuModel";
 import { t } from "@/lib/i18n";
 
 const DOCS = "https://crewtavo.com/docs/";
+
+/**
+ * Support Crewtavo, in the account menu (AppShell): crewtavo.com's sponsor page, in Spanish when the
+ * app is. Only owners and admins, who chose Crewtavo and run it, are shown it: never the crew, the
+ * office or a sub, who didn't pick the software and shouldn't be asked to pay for it.
+ */
+export const sponsorPage = (locale: string): string => (locale === "es" ? "https://crewtavo.com/es/patrocinar/" : "https://crewtavo.com/sponsor/");
+export const offersSponsor = (session: Pick<Session, "role">): boolean => hasRole(session, "admin");
 
 // The docs page for each screen, by the first part of its address.
 const PAGES: Record<string, string> = {

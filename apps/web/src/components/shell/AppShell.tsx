@@ -29,7 +29,7 @@ import { inkOn } from "@/features/documents/words";
 import { createItems, foldedGroups, mobileTabs, NAV_GROUP_LABELS, NAV_GROUPS, navVisible, saveFoldedGroups, settingsItem, subCanOpen, type NavItem } from "./nav";
 import { flipSidebar, iconsOnly, sidebarClosed, startsClosed } from "./sidebar";
 import { reachablePaths } from "./reach";
-import { HelpButton, openHelp } from "./Help";
+import { HelpButton, offersSponsor, openHelp, sponsorPage } from "./Help";
 import { NotificationsButton } from "./Notifications";
 import { BrandLockup } from "./BrandMark";
 import { RestartBanner } from "./RestartBanner";
@@ -383,6 +383,9 @@ export function AppShell() {
       end: themeChoices.find((c) => c.value === theme)?.label,
       items: themeChoices.map((c) => ({ label: c.label, icon: c.icon, checked: theme === c.value, onSelect: () => setTheme(c.value) })),
     },
+    { separator: true },
+    // crewtavo.com's sponsor page, in a new tab, for owners and admins only (sponsorPage in Help.tsx).
+    { label: t("Support Crewtavo"), icon: "heart", hidden: !offersSponsor(session), onSelect: () => void window.open(sponsorPage(getLocale()), "_blank", "noopener") },
     { separator: true },
     { label: t("Sign out"), icon: "logout", onSelect: () => void signOut() },
   ];

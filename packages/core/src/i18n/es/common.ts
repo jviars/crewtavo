@@ -104,6 +104,7 @@ export default {
   "You're offline. Visit updates are saved and sent when you reconnect; other changes need a connection.": "No tienes conexión. Los cambios de las visitas se guardan y se envían cuando vuelvas a tener señal; lo demás necesita conexión.",
   "Sign out?": "¿Cerrar sesión?",
   "Sign out": "Cerrar sesión",
+  "Support Crewtavo": "Apoya a Crewtavo",
   "Stay signed in": "Seguir con la sesión abierta",
   "{count} waiting for your answer": { one: "{count} espera tu respuesta", other: "{count} esperan tu respuesta" },
   "{count} mentions": { one: "{count} mención", other: "{count} menciones" },

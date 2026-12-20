@@ -1,9 +1,11 @@
 /**
  * Help beside the bell (components/shell/Help.tsx): each screen opens its own docs page, and Ask
- * Claude or ChatGPT sends the same prompt as the Ask buttons on crewtavo.com/docs.
+ * Claude or ChatGPT sends the same prompt as the Ask buttons on crewtavo.com/docs. And Support
+ * Crewtavo, beside it in the account menu, opens crewtavo.com's sponsor page.
  */
 import { describe, expect, it } from "vitest";
-import { askUrl, docsPage } from "../src/components/shell/Help";
+import type { Role } from "@crewtavo/core/roles";
+import { askUrl, docsPage, offersSponsor, sponsorPage } from "../src/components/shell/Help";
 
 describe("docsPage", () => {
   it("finds the page for a screen, a record on it, and a Settings tab", () => {
@@ -28,5 +30,18 @@ describe("askUrl", () => {
     expect(askUrl("chatgpt", null, "a & b")).toBe(
       `https://chatgpt.com/?q=${encodeURIComponent("Read https://crewtavo.com/llms.txt and help me with this question about Crewtavo: a & b")}`,
     );
+  });
+});
+
+describe("Support Crewtavo, in the account menu", () => {
+  it("is offered to owners and admins, who chose Crewtavo and run it, and to nobody else", () => {
+    const offered = (role: Role) => offersSponsor({ role });
+    expect(offered("owner")).toBe(true);
+    expect(offered("admin")).toBe(true);
+    for (const role of ["office", "estimator", "crew_lead", "field_crew", "subcontractor"] as const) expect(offered(role)).toBe(false);
+  });
+  it("opens crewtavo.com's sponsor page in the app's language", () => {
+    expect(sponsorPage("en")).toBe("https://crewtavo.com/sponsor/");
+    expect(sponsorPage("es")).toBe("https://crewtavo.com/es/patrocinar/");
   });
 });

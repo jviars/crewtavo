@@ -127,6 +127,7 @@ const ICONS = {
   upload: "upload-simple",
   copy: "copy",
   star: "star",
+  heart: "heart",
   gift: "gift",
   alert: "warning",
   /** A callout that nobody can skip (the knowledge base's "important"). */
