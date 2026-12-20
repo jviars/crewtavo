@@ -1,0 +1,548 @@
+/**
+ * Settings → AI assistants: Tavo's skills and slash commands. Skills are open SKILL.md text — the
+ * five Crewtavo ships with, company ones owners and admins write or import, and each person's own —
+ * and commands are short prompt templates with a plan/helper switch. Both are material Tavo may read,
+ * never permissions, as the database policies enforce.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState, type FormEvent } from "react";
+import { BUILT_IN_SKILLS } from "@crewtavo/core/assistantSkills";
+import { Button } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/Confirm";
+import { Dialog } from "@/components/ui/Dialog";
+import { Field, FormError } from "@/components/ui/Field";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Section } from "@/components/ui/Section";
+import { EmptyState } from "@/components/ui/States";
+import { api, supabase, unwrap } from "@/lib/api";
+import { mergeSettings } from "@/lib/companySettings";
+import { hasRole, useSession } from "@/lib/session";
+import { toast } from "@/lib/toast";
+import { t } from "@/lib/i18n";
+import styles from "./settings.module.css";
+
+interface SkillRow {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  body: string;
+  personal: boolean;
+  enabled: boolean;
+  only_when_asked: boolean;
+  source?: { kind?: string; url?: string; check_url?: string; sha256?: string } | null;
+}
+
+interface CommandRow {
+  id: string;
+  name: string;
+  description: string;
+  template: string;
+  personal: boolean;
+  enabled: boolean;
+  plan: boolean;
+  helper: boolean;
+}
+
+const SKILL_ICONS: Record<string, IconName> = { website: "globe", print: "printer", "social-email": "megaphone", spreadsheet: "fileXls", brand: "palette" };
+const skillKey = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+
+function useSkillRows() {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: ["assistant", company.id, "skill-rows"],
+    queryFn: async () =>
+      unwrap(
+        await supabase()
+          .from("assistant_skills")
+          .select("id, key, name, description, body, personal, enabled, only_when_asked, source")
+          .eq("company_id", company.id)
+          .order("personal")
+          .order("name"),
+      ) as SkillRow[],
+  });
+}
+
+function useCommandRows() {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: ["assistant", company.id, "command-rows"],
+    queryFn: async () =>
+      unwrap(
+        await supabase()
+          .from("assistant_commands")
+          .select("id, name, description, template, personal, enabled, plan, helper")
+          .eq("company_id", company.id)
+          .order("personal")
+          .order("name"),
+      ) as CommandRow[],
+  });
+}
+
+/** The skills list: built-ins first like the handoff, then company and personal rows. */
+export function AssistantSkillsSettings() {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const rows = useSkillRows();
+  const admin = hasRole(session, "admin");
+  const [editing, setEditing] = useState<SkillRow | "new" | null>(null);
+  const [importing, setImporting] = useState<true | string | null>(null);
+  const skillsSettings = (((session.company.settings ?? {}) as { assistants?: { skills?: Record<string, { enabled?: boolean; only_when_asked?: boolean }> } }).assistants?.skills ?? {});
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["assistant", session.company.id] });
+  };
+  const builtIn = useMutation({
+    mutationFn: async ({ key, patch }: { key: string; patch: { enabled?: boolean; only_when_asked?: boolean } }) => {
+      const next = { ...skillsSettings, [key]: { ...skillsSettings[key], ...patch } };
+      await mergeSettings(session.company.id, { assistants: { skills: next } });
+    },
+    onSuccess: async () => {
+      await session.refresh();
+      await invalidate();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const saveRow = useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<SkillRow, "enabled" | "only_when_asked">> }) => {
+      const result = await supabase().from("assistant_skills").update(patch).eq("id", id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: invalidate,
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (row: SkillRow) => {
+      const result = await supabase().from("assistant_skills").delete().eq("id", row.id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: async (_data, row) => {
+      toast.success(t("{name} was removed", { name: row.name }));
+      await invalidate();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
+  if (!session.config?.features?.tavoBeta) return null;
+  const companyRows = (rows.data ?? []).filter((row) => !row.personal);
+  const personalRows = (rows.data ?? []).filter((row) => row.personal);
+  const rowEnd = (row: SkillRow) => {
+    const canChange = row.personal || admin;
+    return (
+      <>
+        {row.only_when_asked && <span className={styles.onlyAsked}>{t("Only when asked")}</span>}
+        <input
+          type="checkbox"
+          className="switch"
+          checked={row.enabled}
+          disabled={!canChange || saveRow.isPending}
+          aria-label={t("Use {name}", { name: row.name })}
+          onChange={(e) => saveRow.mutate({ id: row.id, patch: { enabled: e.target.checked } })}
+        />
+        {row.source?.kind === "github" && row.source.check_url && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="refresh"
+            disabled={!canChange}
+            aria-label={t("Check {name} for updates", { name: row.name })}
+            onClick={() => setImporting(row.source?.check_url ?? true)}
+          />
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="trash"
+          disabled={!canChange || remove.isPending}
+          aria-label={t("Remove {name}", { name: row.name })}
+          onClick={async () => {
+            if (await confirm({ title: t("Remove {name}?", { name: row.name }), body: t("The skill goes away for everyone it was shared with. Chats that already read it stay as they are."), confirmLabel: t("Remove") })) remove.mutate(row);
+          }}
+        />
+      </>
+    );
+  };
+  return (
+    <Section
+      level={3}
+      title={t("Skills")}
+      action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New skill", { context: "tavo" })}</Button>}
+    >
+      <div className="set-stack">
+        <p className="set-note">{t("Know-how Tavo loads only when the work calls for it. A skill never gives it permission to change more.")}</p>
+        <div className={styles.toolActions}>
+          <Button size="sm" variant="ghost" icon="link" onClick={() => setImporting(true)}>{t("Import from GitHub")}</Button>
+        </div>
+        <div className={styles.skillList}>
+          {BUILT_IN_SKILLS.map((skill) => {
+            const choice = skillsSettings[skill.key] ?? {};
+            const enabled = choice.enabled !== false;
+            const only = choice.only_when_asked === true;
+            return (
+              <div className="set-row" key={skill.key}>
+                <span className={styles.skillIcon}><Icon name={SKILL_ICONS[skill.key] ?? "sparkle"} size={17} /></span>
+                <div className="set-row-text">
+                  <span className="set-row-label">{t(skill.name)}</span>
+                  <span className="set-row-hint">{t(skill.description)}</span>
+                </div>
+                {only && <span className={styles.onlyAsked}>{t("Only when asked")}</span>}
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={enabled}
+                  disabled={!admin || builtIn.isPending}
+                  aria-label={t("Use {name}", { name: skill.name })}
+                  onChange={(e) => builtIn.mutate({ key: skill.key, patch: { enabled: e.target.checked } })}
+                />
+              </div>
+            );
+          })}
+          {[...companyRows, ...personalRows].map((row) => (
+            <div className="set-row" key={row.id}>
+              <span className={styles.skillIcon}><Icon name={row.personal ? "user" : "users"} size={17} /></span>
+              <button type="button" className={styles.toolRowText} onClick={() => setEditing(row)}>
+                <span className="set-row-label">{row.name}</span>
+                <span className="set-row-hint">{row.description}</span>
+              </button>
+              {rowEnd(row)}
+            </div>
+          ))}
+          {rows.isSuccess && !companyRows.length && !personalRows.length && <p className={styles.toolEmpty}>{t("No company or personal skills yet.")}</p>}
+        </div>
+      </div>
+      {editing && <SkillDialog row={editing === "new" ? null : editing} admin={admin} onClose={() => setEditing(null)} onSaved={invalidate} />}
+      {importing && <ImportSkillDialog admin={admin} initialSource={typeof importing === "string" ? importing : ""} onClose={() => setImporting(null)} onSaved={invalidate} />}
+    </Section>
+  );
+}
+
+function SkillDialog({ row, admin, onClose, onSaved }: { row: SkillRow | null; admin: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { company, userId } = useSession();
+  const [personal, setPersonal] = useState(row?.personal ?? !admin);
+  const save = useMutation({
+    mutationFn: async (form: { name: string; description: string; body: string; onlyWhenAsked: boolean }) => {
+      const markdown = form.body.trim().startsWith("---") ? form.body.trim() : `---\nname: ${skillKey(form.name)}\ndescription: ${form.description}\n---\n\n${form.body.trim()}\n`;
+      const values = {
+        key: skillKey(form.name),
+        name: form.name,
+        description: form.description,
+        body: markdown,
+        only_when_asked: form.onlyWhenAsked,
+      };
+      const result = row
+        ? await supabase().from("assistant_skills").update(values).eq("id", row.id)
+        : await supabase().from("assistant_skills").insert({ ...values, company_id: company.id, user_id: userId, personal } as never);
+      if (result.error) throw result.error;
+    },
+    onSuccess: async () => {
+      toast.success(row ? t("Skill saved") : t("Skill added"));
+      await onSaved();
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    save.mutate({
+      name: String(data.get("name") ?? "").trim(),
+      description: String(data.get("description") ?? "").trim(),
+      body: String(data.get("body") ?? "").trim(),
+      onlyWhenAsked: data.get("only_when_asked") === "on",
+    });
+  };
+  return (
+    <Dialog open onClose={onClose} title={row ? t("Edit skill") : t("New skill")} size="lg">
+      <form className="dialog-body" onSubmit={submit}>
+        {admin && (
+          <Field label={t("Who uses it")}>
+            <div className="radio-row">
+              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
+              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
+            </div>
+          </Field>
+        )}
+        <Field label={t("Name")} requiredMessage={t("Name the skill.") }>
+          <input className="input" name="name" required maxLength={80} defaultValue={row?.name ?? ""} placeholder={t("Riverbend voice")} />
+        </Field>
+        <Field label={t("When Tavo uses it")} hint={t("One plain line. Tavo matches this to the work before loading the skill.")} requiredMessage={t("Say when Tavo uses it.") }>
+          <input className="input" name="description" required maxLength={400} defaultValue={row?.description ?? ""} placeholder={t("Writing in the company's voice")} />
+        </Field>
+        <Field label={t("SKILL.md")} hint={t("Markdown in the open skill format. Plain markdown is given a frontmatter name and description for you.")} requiredMessage={t("Write what the skill teaches.") }>
+          <textarea className="input" name="body" required rows={12} defaultValue={row?.body ?? ""} placeholder={t("# Voice\n\nWrite plainly, locally and never overpromise…")} />
+        </Field>
+        <label className="switch-row"><input type="checkbox" className="switch" name="only_when_asked" defaultChecked={row?.only_when_asked ?? false} />{t("Only load it when someone asks for it by name")}</label>
+        <FormError error={save.error instanceof Error ? save.error.message : null} />
+        <div className="dialog-actions">
+          <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add skill")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+interface SkillPreview {
+  skill: { key: string; name: string; description: string; body: string; source_url: string | null; hash: string };
+  existing: { id: string; body: string; enabled: boolean } | null;
+  changed: boolean;
+}
+
+/** Picking a folder in the browser gives its files with relative paths; the SKILL.md nearest its root is the skill. */
+async function folderMarkdown(files: FileList | null): Promise<{ markdown: string; name: string } | null> {
+  const list = [...(files ?? [])];
+  const skillFiles = list.filter((file) => file.name.toLowerCase() === "skill.md");
+  if (!skillFiles.length) return null;
+  skillFiles.sort((a, b) => (a.webkitRelativePath || a.name).split("/").length - (b.webkitRelativePath || b.name).split("/").length);
+  const file = skillFiles[0]!;
+  if (file.size > 110_000) throw new Error(t("That SKILL.md is too large. Skills can be up to 100 KB."));
+  return { markdown: await file.text(), name: file.webkitRelativePath || file.name };
+}
+
+function ImportSkillDialog({ admin, initialSource = "", onClose, onSaved }: { admin: boolean; initialSource?: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [personal, setPersonal] = useState(!admin);
+  const [source, setSource] = useState(initialSource);
+  const [markdown, setMarkdown] = useState("");
+  const [preview, setPreview] = useState<SkillPreview | null>(null);
+  const folder = useRef<HTMLInputElement>(null);
+  const read = useMutation({
+    mutationFn: async (input: { source?: string; markdown?: string }) => {
+      const result = await api.post<SkillPreview>("/assistant/skills/import/preview", { ...input, personal });
+      return result;
+    },
+    onSuccess: setPreview,
+  });
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!preview) throw new Error(t("Read the skill first."));
+      return api.post<{ skill: { name: string } }>("/assistant/skills/import", {
+        ...(markdown ? { markdown } : { source }),
+        personal,
+        expected_body: preview.skill.body,
+      });
+    },
+    onSuccess: async ({ skill }) => {
+      toast.success(preview?.existing ? t("{name} was updated", { name: skill.name }) : t("{name} was added", { name: skill.name }));
+      await onSaved();
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!source.trim() && !markdown) return;
+    read.mutate({ ...(markdown ? { markdown } : { source: source.trim() }) });
+  };
+  const pickedFolder = async (files: FileList | null) => {
+    try {
+      const found = await folderMarkdown(files);
+      if (!found) {
+        toast.error(t("That folder has no SKILL.md."));
+        return;
+      }
+      setSource("");
+      setMarkdown(found.markdown);
+      setPreview(null);
+      read.mutate({ markdown: found.markdown });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("That folder couldn't be read."));
+    }
+  };
+  return (
+    <Dialog open onClose={onClose} title={preview ? t("Review the skill") : t("Import a skill")} description={preview ? t("Read the whole text before turning it on. It is material to Tavo, never permission.") : t("Paste a GitHub link to a SKILL.md file or the folder it's in, or choose a skill folder.")} size="lg">
+      {preview ? (
+        <div className="dialog-body">
+          <div className={styles.importFacts}>
+            <strong>{preview.skill.name}</strong>
+            <span>{preview.skill.description}</span>
+            {preview.existing ? <em>{preview.changed ? t("This replaces the version already imported.") : t("This is the version already imported.")}</em> : <em>{t("This will be a new skill.")}</em>}
+          </div>
+          <pre className={styles.skillPreview}>{preview.skill.body}</pre>
+          <FormError error={save.error instanceof Error ? save.error.message : null} />
+          <div className="dialog-actions">
+            <Button variant="ghost" type="button" onClick={() => setPreview(null)}>{t("Back")}</Button>
+            <Button type="button" loading={save.isPending} disabled={Boolean(preview.existing && !preview.changed)} onClick={() => save.mutate()}>
+              {preview.existing ? t("Update skill") : t("Turn on skill")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form className="dialog-body" onSubmit={submit}>
+          {admin && (
+            <Field label={t("Who uses it")}>
+              <div className="radio-row">
+                <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
+                <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
+              </div>
+            </Field>
+          )}
+          <Field label={t("GitHub link")} optional>
+            <input className="input" name="source" type="url" maxLength={500} value={source} onChange={(e) => { setSource(e.target.value); setMarkdown(""); }} placeholder="https://github.com/pbakaus/impeccable" />
+          </Field>
+          <div className={styles.importOr}>{t("or")}</div>
+          <input
+            ref={folder}
+            type="file"
+            multiple
+            className={styles.folderInput}
+            {...({ webkitdirectory: "" } as Record<string, string>)}
+            onChange={(e) => void pickedFolder(e.target.files)}
+          />
+          <Button type="button" variant="ghost" icon="upload" onClick={() => folder.current?.click()}>{t("Choose a skill folder")}</Button>
+          <FormError error={read.error instanceof Error ? read.error.message : null} />
+          <div className="dialog-actions">
+            <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
+            <Button type="submit" loading={read.isPending} disabled={!source.trim() && !markdown}>{t("Read skill")}</Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+/** Company and personal slash commands, with a dialog for the template's arguments and switches. */
+export function AssistantCommandsSettings() {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const rows = useCommandRows();
+  const admin = hasRole(session, "admin");
+  const [editing, setEditing] = useState<CommandRow | "new" | null>(null);
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["assistant", session.company.id] });
+  };
+  const saveRow = useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<CommandRow, "enabled">> }) => {
+      const result = await supabase().from("assistant_commands").update(patch).eq("id", id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: invalidate,
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (row: CommandRow) => {
+      const result = await supabase().from("assistant_commands").delete().eq("id", row.id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: async (_data, row) => {
+      toast.success(t("/{name} was removed", { name: row.name }));
+      await invalidate();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  if (!session.config?.features?.tavoBeta) return null;
+  const groups: Array<[string, CommandRow[]]> = [
+    [t("Company"), (rows.data ?? []).filter((row) => !row.personal)],
+    [t("Yours"), (rows.data ?? []).filter((row) => row.personal)],
+  ];
+  return (
+    <Section level={3} title={t("Slash commands")} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New command")}</Button>}>
+      <div className="set-stack">
+        <p className="set-note">{t("Commands expand into instructions when someone sends them. They never give Tavo permission to change more.")}</p>
+        {rows.isSuccess && rows.data.length === 0 && <EmptyState inline title={t("No commands yet")} action={<Button onClick={() => setEditing("new")}>{t("Write your first command")}</Button>} />}
+        {groups.map(([label, group]) => group.length > 0 && (
+          <div key={label} className={styles.commandGroup}>
+            <h4>{label}</h4>
+            {group.map((row) => {
+              const canChange = row.personal || admin;
+              return (
+                <div className="set-row" key={row.id}>
+                  <span className={styles.skillIcon}><Icon name="command" size={17} /></span>
+                  <button type="button" className={styles.toolRowText} onClick={() => setEditing(row)}>
+                    <span className="set-row-label">/{row.name}</span>
+                    <span className="set-row-hint">{row.description || row.template.split("\n")[0]}</span>
+                  </button>
+                  <div className={styles.commandFlags}>
+                    {row.plan && <span>{t("Plan")}</span>}
+                    {row.helper && <span>{t("Helper")}</span>}
+                  </div>
+                  <input
+                    type="checkbox"
+                    className="switch"
+                    checked={row.enabled}
+                    disabled={!canChange || saveRow.isPending}
+                    aria-label={t("Use /{name}", { name: row.name })}
+                    onChange={(e) => saveRow.mutate({ id: row.id, patch: { enabled: e.target.checked } })}
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="trash"
+                    disabled={!canChange || remove.isPending}
+                    aria-label={t("Remove /{name}", { name: row.name })}
+                    onClick={async () => {
+                      if (await confirm({ title: t("Remove /{name}?", { name: row.name }), body: t("The command goes away for everyone it was shared with. Chats that used it stay as they are."), confirmLabel: t("Remove") })) remove.mutate(row);
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      {editing && <CommandDialog row={editing === "new" ? null : editing} admin={admin} onClose={() => setEditing(null)} onSaved={invalidate} />}
+    </Section>
+  );
+}
+
+function CommandDialog({ row, admin, onClose, onSaved }: { row: CommandRow | null; admin: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { company, userId } = useSession();
+  const [personal, setPersonal] = useState(row?.personal ?? !admin);
+  const save = useMutation({
+    mutationFn: async (form: { name: string; description: string; template: string; plan: boolean; helper: boolean }) => {
+      const values = {
+        name: form.name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, ""),
+        description: form.description,
+        template: form.template,
+        plan: form.plan,
+        helper: form.helper,
+      };
+      const result = row
+        ? await supabase().from("assistant_commands").update(values).eq("id", row.id)
+        : await supabase().from("assistant_commands").insert({ ...values, company_id: company.id, user_id: userId, personal } as never);
+      if (result.error) throw result.error;
+    },
+    onSuccess: async () => {
+      toast.success(row ? t("Command saved") : t("Command added"));
+      await onSaved();
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    save.mutate({
+      name: String(data.get("name") ?? "").trim(),
+      description: String(data.get("description") ?? "").trim(),
+      template: String(data.get("template") ?? "").trim(),
+      plan: data.get("plan") === "on",
+      helper: data.get("helper") === "on",
+    });
+  };
+  return (
+    <Dialog open onClose={onClose} title={row ? t("Edit command") : t("New command")} size="lg">
+      <form className="dialog-body" onSubmit={submit}>
+        {admin && (
+          <Field label={t("Who uses it")}>
+            <div className="radio-row">
+              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
+              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
+            </div>
+          </Field>
+        )}
+        <Field label={t("Command")} hint={t("Short lowercase words or hyphens. Someone types this after the slash.")} requiredMessage={t("Name the command.") }>
+          <input className="input" name="name" required maxLength={40} pattern="[A-Za-z0-9-]+" defaultValue={row?.name ?? ""} placeholder={t("follow-up")} />
+        </Field>
+        <Field label={t("What it does")} requiredMessage={t("Say what the command does.") }>
+          <input className="input" name="description" required maxLength={200} defaultValue={row?.description ?? ""} placeholder={t("Write the follow-up after a quote")} />
+        </Field>
+        <Field label={t("Instructions")} hint={t("Write $ARGUMENTS where the words after the command belong.")} requiredMessage={t("Write the instructions.") }>
+          <textarea className="input" name="template" required rows={9} maxLength={8000} defaultValue={row?.template ?? ""} placeholder={t("Write a short follow-up for this quote:\n\n$ARGUMENTS")} />
+        </Field>
+        <label className="switch-row"><input type="checkbox" className="switch" name="plan" defaultChecked={row?.plan ?? false} />{t("Run it as a plan first")}</label>
+        <label className="switch-row"><input type="checkbox" className="switch" name="helper" defaultChecked={row?.helper ?? false} />{t("Use a helper for the looking-up part")}</label>
+        <FormError error={save.error instanceof Error ? save.error.message : null} />
+        <div className="dialog-actions">
+          <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add command")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

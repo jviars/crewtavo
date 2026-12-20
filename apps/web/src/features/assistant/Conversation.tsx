@@ -9,8 +9,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
-import { Composer } from "./Composer";
-import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useMessages, type AssistantOptions } from "./data";
+import { Composer, type ComposerMeta } from "./Composer";
+import { AgentDocks } from "./AgentDocks";
+import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useDurableRun, useMessages, useRun, type AssistantOptions } from "./data";
 import { stepWords } from "./changeWords";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
@@ -50,6 +51,11 @@ export function Conversation({
   const model = modelFor(prefs, options);
   const { data: messages = [], isLoading, isSuccess } = useMessages(chatId);
   const answering = useAnswering(chatId);
+  // A durable run keeps going through a reload or on another device: open here means presence,
+  // and this tab follows it rather than polling a half-written answer.
+  const storedRun = useDurableRun(chatId, options.durable_runs === true);
+  // Events following the run carry its changing to-dos and cost; the database row is the first snapshot.
+  const activeRun = useRun(storedRun?.id ?? null) ?? storedRun;
   const actions = useChatActions();
   // The first question of a new chat, shown until the chat it starts exists.
   const [asking, setAsking] = useState<{ text: string; files: ChatFile[] } | null>(null);
@@ -60,7 +66,8 @@ export function Conversation({
   const [newWeb, setNewWeb] = useState(true);
   const webOn = chatId ? chatWeb.on : newWeb;
   const webAllowed = options.web_search === true && config?.features?.tavoBeta === true;
-  const busy = answering || asking !== null;
+  const queueing = options.durable_runs === true && activeRun?.status === "running" && !activeRun.stop_requested;
+  const busy = answering || asking !== null || activeRun?.status === "running" || activeRun?.status === "paused";
   // Still on screen: a chat that starts after the person left for another screen doesn't pull them back.
   const here = useRef(true);
   useEffect(() => {
@@ -78,14 +85,14 @@ export function Conversation({
   const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access, web: webOn });
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
-  const send = async (text: string, files: ChatFile[] = []) => {
-    if (!model || busy) return false;
+  const send = async (text: string, files: ChatFile[] = [], meta?: ComposerMeta) => {
+    if (!model || (busy && !queueing)) return false;
     if (!chatId) {
       slideFrom.current = box.current?.getBoundingClientRect().top ?? null;
       setAsking({ text, files });
     }
     let turnedAway = false;
-    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
+    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(meta?.mentions.length ? { mentions: meta.mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
       chatId,
       onChat: (id) => {
         if (!here.current) return;
@@ -118,8 +125,9 @@ export function Conversation({
       }
       void ask(queryClient, company.id, `/assistant/answers/${answer.id}/retry`, settings(), { chatId, onError: (m) => toast.error(m) });
     },
-    decide: (answer, approve) => model && void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, ...settings() }, { chatId, onError: (m) => toast.error(m) }),
+    decide: (answer, approve, answers = {}) => model && void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, answers, ...settings() }, { chatId, onError: (m) => toast.error(m) }),
     show: (answer: ChatMessage) => chatId && actions.show(chatId, answer).catch((e: Error) => toast.error(e.message)),
+    build: (question: ChatMessage) => void send(question.text.replace(/^\/plan\s*/i, ""), []),
   };
 
   // Kept at the newest words while they come in, unless the person scrolled up to read.
@@ -147,6 +155,8 @@ export function Conversation({
     stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
 
+  const questionAnswer = messages.filter((m) => m.role === "assistant" && m.state === "waiting" && m.questions?.some((q) => q.state === "waiting")).at(-1) ?? null;
+
   const composer = (
     <div ref={box}>
       <Composer
@@ -155,9 +165,10 @@ export function Conversation({
         setPrefs={setPrefs}
         model={model}
         busy={busy}
+        queueing={queueing}
         web={webAllowed ? { on: webOn, toggle: () => (chatId ? chatWeb.set(!webOn) : setNewWeb(!webOn)) } : undefined}
         onSend={send}
-        onStop={answering && chatId ? () => void actions.stop(chatId).catch((e: Error) => toast.error(e.message)) : undefined}
+        onStop={(answering || (activeRun?.status === "running" && !activeRun.stop_requested)) && chatId ? () => void actions.stop(chatId).catch((e: Error) => toast.error(e.message)) : undefined}
         draft={givenBack.text}
         draftFiles={givenBack.files}
         context={context}
@@ -175,7 +186,7 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread}>
-          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} />}
+          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true} />}
         </div>
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
@@ -183,6 +194,7 @@ export function Conversation({
         {busy ? t("Tavo is answering.") : messages.at(-1)?.state === "waiting" ? t("Tavo needs your OK to make a change.") : messages.at(-1)?.state === "failed" ? t("The answer stopped before it finished.") : messages.length ? t("Tavo answered.") : ""}
       </p>
       <div className={styles.dock}>
+        <AgentDocks run={activeRun} answer={questionAnswer} busy={busy} onDecide={(answers) => questionAnswer && threadActions.decide(questionAnswer, [], answers)} />
         {composer}
         {variant === "page" && <p className={styles.fine}>{t("Tavo is an AI and can make mistakes. It sees only what your role can.")}</p>}
       </div>

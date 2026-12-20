@@ -4,9 +4,9 @@
  * go with a question from the + button, dropped on the box or pasted into it; each is stored as
  * it's attached (data.ts attach), so sending doesn't wait on it.
  */
-import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKind, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKind, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatMention, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { CHAT_DOCUMENT_LABELS, chatDocumentType, fileSize } from "@crewtavo/core/chatContent";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
@@ -15,7 +15,7 @@ import { DOCUMENT_ICONS } from "@/features/chat/ChatFiles";
 import { msg, t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { attach, contextWords, modelAbout, modelPrice, unattach, useFileLinks, withRecent, type AssistantArea, type AssistantOptions, type ChatPrefs } from "./data";
+import { attach, contextWords, modelAbout, modelPrice, unattach, useAssistantCommands, useFileLinks, useMentionSuggestions, withRecent, type AssistantArea, type AssistantCommand, type AssistantOptions, type ChatPrefs, type MentionSuggestion } from "./data";
 import { ModelBrowser } from "./ModelBrowser";
 import styles from "./assistant.module.css";
 
@@ -60,12 +60,72 @@ interface Attached {
 
 export const CONTEXT_ICONS: Record<ChatContext["kind"], IconName> = { job: "job", client: "clients", quote: "quote", invoice: "invoice", request: "requests" };
 
+/** What a / or @ menu sends back through onSend: metadata beside the plain words the person sees. */
+export interface ComposerMeta {
+  mentions: ChatMention[];
+  command?: { name: string; template: string; arguments: string; plan: boolean; helper: boolean };
+}
+
+interface CommandChoice {
+  key: string;
+  name: string;
+  description: string;
+  group: "built" | "company" | "personal";
+  icon: IconName;
+  end?: string;
+  command?: AssistantCommand;
+}
+
+const BUILT_IN_COMMANDS: CommandChoice[] = [
+  { key: "built-plan", name: "plan", description: msg("Plan it first. Nothing changes until you say go."), group: "built", icon: "checklist" },
+  { key: "built-compact", name: "compact", description: msg("Sum up this chat so it can keep going"), group: "built", icon: "history" },
+];
+
+const commandChoices = (rows: AssistantCommand[] | undefined): CommandChoice[] => [
+  ...BUILT_IN_COMMANDS,
+  ...(rows ?? []).map((row) => ({
+    key: row.id,
+    name: row.name,
+    description: row.description || row.template.split("\n")[0]!.slice(0, 90),
+    group: row.personal ? "personal" as const : "company" as const,
+    icon: row.personal ? "user" as const : "users" as const,
+    end: row.personal ? msg("Only you") : msg("Company"),
+    command: row,
+  })),
+];
+
+/** The command word while its first token is being typed, or null once the cursor is past it. */
+function slashQuery(text: string, cursor: number): string | null {
+  const before = text.slice(0, cursor);
+  const match = /^\/([a-z0-9-]*)$/i.exec(before);
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+/** The @ word being typed, and where its token starts. */
+function mentionQuery(text: string, cursor: number): { query: string; start: number } | null {
+  const before = text.slice(0, cursor);
+  const match = /(?:^|\s)@([^\s@]{0,60})$/u.exec(before);
+  if (!match) return null;
+  return { query: match[1] ?? "", start: cursor - (match[1]?.length ?? 0) - 1 };
+}
+
+function commandForSend(text: string, rows: AssistantCommand[] | undefined): ComposerMeta["command"] {
+  const match = /^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
+  if (!match) return undefined;
+  const row = rows?.find((command) => command.name.toLowerCase() === match[1]!.toLowerCase() && command.enabled);
+  if (!row) return undefined;
+  return { name: row.name, template: row.template, arguments: (match[2] ?? "").trim(), plan: row.plan, helper: row.helper };
+}
+
+const MENTION_ICONS: Record<ChatMention["kind"], IconName> = { client: "clients", quote: "quote", file: "fileText", board: "pipeline" };
+
 export function Composer({
   options,
   prefs,
   setPrefs,
   model,
   busy,
+  queueing = false,
   web,
   onSend,
   onStop,
@@ -83,10 +143,12 @@ export function Composer({
   setPrefs: (change: Partial<ChatPrefs>) => void;
   model: ChatModel | null;
   busy: boolean;
+  /** A durable run is working, and words sent now ride with it rather than waiting for it to finish. */
+  queueing?: boolean;
   /** Searching the web in this chat (the handoff's pill), where the person's role may: undefined hides it. */
   web?: { on: boolean; toggle: () => void };
   /** False (in time) when the question didn't go: the words and what was attached come back to the box. */
-  onSend: (text: string, files: ChatFile[]) => Promise<boolean>;
+  onSend: (text: string, files: ChatFile[], meta?: ComposerMeta) => Promise<boolean>;
   /** While an answer is being written here: stops it. */
   onStop?: () => void;
   /** What the box starts with. */
@@ -104,6 +166,10 @@ export function Composer({
   const { company, userId } = useSession();
   const [kept] = useState(() => (keep && !draft && !draftFiles.length ? readKept(keep) : null));
   const [text, setText] = useState(kept?.text ?? draft);
+  const [mentions, setMentions] = useState<ChatMention[]>([]);
+  const [cursor, setCursor] = useState((kept?.text ?? draft).length);
+  const [menuClosed, setMenuClosed] = useState<"slash" | "mention" | null>(null);
+  const [active, setActive] = useState(0);
   const [attached, setAttached] = useState<Attached[]>(() => (kept?.files ?? draftFiles).flatMap((file) => { const kind = chatFileKind(file); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
   useEffect(() => {
     if (!keep) return;
@@ -117,7 +183,23 @@ export function Composer({
   const links = useFileLinks(attached.flatMap((a) => (a.file ? [a.file] : [])));
   // One the model picked can't be shown: said under them, and the question waits.
   const cant = attached.find((a) => !modelTakes(model, a.kind));
-  const ready = Boolean(text.trim() || attached.length) && attached.every((a) => a.file) && !cant && !busy && Boolean(model);
+  const commandsOn = options.durable_runs === true;
+  const commandRows = useAssistantCommands(commandsOn);
+  const slash = commandsOn ? slashQuery(text, cursor) : null;
+  const choices = useMemo(() => {
+    const all = commandChoices(commandRows.data);
+    return slash === null ? all : all.filter((choice) => choice.name.includes(slash) || choice.description.toLowerCase().includes(slash));
+  }, [commandRows.data, slash]);
+  const slashOpen = slash !== null && menuClosed !== "slash" && choices.length > 0;
+  const mention = commandsOn ? mentionQuery(text, cursor) : null;
+  const mentionRows = useMentionSuggestions(mention?.query ?? "", commandsOn && mention !== null && menuClosed !== "mention");
+  const mentionChoices = useMemo(() => {
+    if (!mentionRows.data) return [] as MentionSuggestion[];
+    return [...mentionRows.data.clients, ...mentionRows.data.quotes, ...mentionRows.data.files].slice(0, 10);
+  }, [mentionRows.data]);
+  const mentionOpen = mention !== null && menuClosed !== "mention";
+  useEffect(() => setActive(0), [slash, mention?.query, choices.length, mentionChoices.length]);
+  const ready = Boolean(text.trim() || attached.length) && attached.every((a) => a.file) && !cant && (!busy || queueing) && Boolean(model);
 
   const add = (files: File[]) => {
     const room = Math.max(0, CHAT_FILES_MOST - attached.length);
@@ -153,21 +235,68 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
   }, [text]);
 
+  const pickCommand = (choice: CommandChoice) => {
+    const next = `/${choice.name} ${text.slice(cursor)}`;
+    setText(next);
+    setCursor(choice.name.length + 2);
+    setMenuClosed(null);
+    box.current?.focus();
+  };
+  const pickMention = (choice: MentionSuggestion) => {
+    if (!mention) return;
+    const inserted = `@${choice.label} `;
+    const next = `${text.slice(0, mention.start)}${inserted}${text.slice(cursor)}`;
+    setText(next);
+    setCursor(mention.start + inserted.length);
+    setMentions((was) => (was.some((m) => m.kind === choice.kind && m.id === choice.id) ? was : [...was, { kind: choice.kind, id: choice.id, label: choice.label, ...(choice.detail ? { detail: choice.detail } : {}) }]));
+    setMenuClosed(null);
+    box.current?.focus();
+  };
+  const dropMention = (gone: ChatMention) => {
+    setMentions((was) => was.filter((m) => !(m.kind === gone.kind && m.id === gone.id)));
+    setText((was) => was.replace(`@${gone.label} `, "").replace(`@${gone.label}`, ""));
+  };
+
   const send = () => {
     if (!ready) return;
     const sent = text.trim();
     const files = attached;
+    const meta: ComposerMeta = {
+      mentions: mentions.filter((m) => sent.includes(`@${m.label}`)).slice(0, 12),
+      ...(commandsOn ? { command: commandForSend(sent, commandRows.data) } : {}),
+    };
     setText("");
+    setMentions([]);
     setAttached([]);
     // Now, not in the effect: a first question moves the box, and the new one reads what's kept as it starts.
     if (keep) sessionStorage.removeItem(keep);
-    void onSend(sent, files.map((a) => a.file!)).then((ok) => {
+    void onSend(sent, files.map((a) => a.file!), meta).then((ok) => {
       if (ok) return;
       setText((now) => now || sent);
+      setMentions((now) => (now.length ? now : meta.mentions));
       setAttached((now) => (now.length ? now : files));
     });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashOpen || (mentionOpen && mentionChoices.length)) {
+      const items = slashOpen ? choices : mentionChoices;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((was) => (was + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        const choice = items[active] ?? items[0];
+        if (choice) slashOpen ? pickCommand(choice as CommandChoice) : pickMention(choice as MentionSuggestion);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenuClosed(slashOpen ? "slash" : "mention");
+        return;
+      }
+    }
     // On a phone Return is a new line, as in team chat: the button sends.
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !window.matchMedia("(pointer: coarse)").matches) {
       e.preventDefault();
@@ -192,7 +321,7 @@ export function Composer({
         add([...e.dataTransfer.files]);
       }}
     >
-      {(context || tag) && (
+      {(context || tag || mentions.some((m) => text.includes(`@${m.label}`))) && (
         <div className={styles.composerContext}>
           {context && (
             <span className={styles.contextChip}>
@@ -214,6 +343,15 @@ export function Composer({
               </button>
             </span>
           )}
+          {mentions.filter((m) => text.includes(`@${m.label}`)).map((mentionChip) => (
+            <span key={`${mentionChip.kind}:${mentionChip.id}`} className={styles.contextChip}>
+              <Icon name={MENTION_ICONS[mentionChip.kind]} size={13} />
+              <span>{mentionChip.label}</span>
+              <button type="button" onClick={() => dropMention(mentionChip)} aria-label={t("Take {label} off", { label: mentionChip.label })}>
+                <Icon name="x" size={12} />
+              </button>
+            </span>
+          ))}
         </div>
       )}
       {attached.length > 0 && (
@@ -244,11 +382,20 @@ export function Composer({
           {cant.kind === "photo" ? t("{model} can't see photos. Pick another model, or take {name} off.", { model: model.name, name: cant.name }) : t("{model} can't read PDFs. Pick another model, or take {name} off.", { model: model.name, name: cant.name })}
         </p>
       )}
+      {slashOpen && <CommandMenu choices={choices} active={active} onPick={pickCommand} onHover={setActive} />}
+      {mentionOpen && <MentionMenu data={mentionRows.data} loading={mentionRows.isPending} choices={mentionChoices} active={active} onPick={pickMention} onHover={setActive} />}
       <textarea
         ref={box}
         rows={1}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCursor(e.target.selectionStart ?? e.target.value.length);
+          setMenuClosed(null);
+        }}
+        onSelect={(e) => setCursor(e.currentTarget.selectionStart ?? 0)}
+        onClick={(e) => setCursor(e.currentTarget.selectionStart ?? 0)}
+        onKeyUp={(e) => setCursor(e.currentTarget.selectionStart ?? 0)}
         onKeyDown={onKeyDown}
         onPaste={(e) => {
           // A screenshot or a copied file. Words copied from a document often bring a picture of themselves along: those paste as words.
@@ -286,16 +433,87 @@ export function Composer({
         )}
         <span className={styles.grow} />
         <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
-        {busy && onStop ? (
+        {busy && onStop && (
           <button type="button" className={styles.send} data-ready onClick={onStop} aria-label={t("Stop answering")} title={t("Stop")}>
             <Icon name="stop" size={16} filled />
           </button>
-        ) : (
-          <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy ? t("Still answering") : t("Send")}>
+        )}
+        {(!busy || queueing || !onStop) && (
+          <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy && !queueing ? t("Still answering") : queueing ? t("Send with this answer") : t("Send")} title={queueing ? t("Tavo takes it at the next step") : undefined}>
             <Icon name="arrowUp" size={18} bold />
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandChoice[]; active: number; onPick: (choice: CommandChoice) => void; onHover: (index: number) => void }) {
+  let index = 0;
+  const groups = [
+    ["built", t("Built in")],
+    ["company", t("Company")],
+    ["personal", t("Yours")],
+  ] as const;
+  return (
+    <div className={styles.typeMenu} role="listbox" aria-label={t("Commands")}>
+      {groups.map(([key, label]) => {
+        const rows = choices.filter((choice) => choice.group === key);
+        if (!rows.length) return null;
+        return (
+          <div key={key}>
+            <div className={styles.typeMenuGroup}>{label}</div>
+            {rows.map((choice) => {
+              const rowIndex = index++;
+              return (
+                <button key={choice.key} type="button" role="option" aria-selected={rowIndex === active} data-active={rowIndex === active || undefined} className={styles.typeMenuRow} onMouseEnter={() => onHover(rowIndex)} onMouseDown={(e) => { e.preventDefault(); onPick(choice); }}>
+                  <span className={styles.typeMenuIcon}><Icon name={choice.icon} size={16} /></span>
+                  <span className={styles.typeMenuText}>
+                    <strong>/{choice.name}</strong>
+                    <span>{choice.description}</span>
+                  </span>
+                  {choice.end && <em>{choice.end}</em>}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MentionMenu({ data, loading, choices, active, onPick, onHover }: { data: { clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[] } | undefined; loading: boolean; choices: MentionSuggestion[]; active: number; onPick: (choice: MentionSuggestion) => void; onHover: (index: number) => void }) {
+  if (loading && !data) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("Looking…")}</div></div>;
+  if (!choices.length) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("No matching clients, quotes or files")}</div></div>;
+  const sections = [
+    ["client", t("Clients"), data?.clients ?? []],
+    ["quote", t("Quotes"), data?.quotes ?? []],
+    ["file", t("Files"), data?.files ?? []],
+  ] as const;
+  return (
+    <div className={styles.typeMenu} role="listbox" aria-label={t("Add a record or file")}>
+      {sections.map(([kind, label, rows]) => {
+        if (!rows.length) return null;
+        return (
+          <div key={kind}>
+            <div className={styles.typeMenuGroup}>{label}</div>
+            {rows.map((choice) => {
+              const rowIndex = choices.indexOf(choice);
+              if (rowIndex < 0) return null;
+              return (
+                <button key={`${choice.kind}:${choice.id}`} type="button" role="option" aria-selected={rowIndex === active} data-active={rowIndex === active || undefined} className={styles.typeMenuRow} onMouseEnter={() => onHover(rowIndex)} onMouseDown={(e) => { e.preventDefault(); onPick(choice); }}>
+                  <span className={styles.typeMenuIcon}><Icon name={MENTION_ICONS[choice.kind]} size={16} /></span>
+                  <span className={styles.typeMenuText}>
+                    <strong>{choice.label}</strong>
+                    <span>{choice.detail}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }

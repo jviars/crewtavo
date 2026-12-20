@@ -29,6 +29,24 @@ export interface ToolContext {
   assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
   /** In Tavo, the chat inside Crewtavo: the files the person attached in this chat, oldest first. None for an assistant from outside. */
   chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
+  /** In a resumable Tavo run: read another slice of a journaled tool result that was cut short. */
+  chatResult?: (callId: string, start: number, length: number) => Promise<unknown>;
+  /** In Tavo: replace the run's to-dos, shown folded above the message box. */
+  chatTodos?: (todos: Array<{ content: string; status: "pending" | "in_progress" | "done"; active_form?: string }>) => Promise<void>;
+  /** In Tavo: the scratch project of this chat, made the first time a project-file tool needs it. */
+  chatProject?: {
+    answerId: string;
+    runId?: string;
+    /** The tool call being written down, when the runner knows it. */
+    callId?: string;
+    ensure: () => Promise<string>;
+  };
+  /** In Tavo: run a read-only helper on a piece of the work. */
+  chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[] }>;
+  /** In Tavo: load one skill's full body by key. */
+  chatSkill?: (key: string) => Promise<{ name: string; body: string }>;
+  /** In Tavo: the skills this question may use (names and descriptions only until use_skill). */
+  chatSkills?: Array<{ key: string; name: string; description: string }>;
   /** In Tavo with its web search on: this answer's web state (assistant-tools/web.ts). None where the web is off, and none for an assistant from outside. */
   chatWeb?: {
     urls: Set<string>;

@@ -207,12 +207,31 @@ export interface ChatContext {
 }
 
 /** A tool it used while answering, as the page lists them ("Looked at the schedule"). */
+export interface ChatFileEdit {
+  file_id: string;
+  path: string;
+  previous_path?: string | null;
+  action: "create" | "write" | "edit" | "move" | "delete" | "restore";
+  version: number;
+  added: number;
+  removed: number;
+}
+
 export interface ChatStep {
   tool: string;
+  /** The model call it came from, so a resumed run doesn't show the same step twice. */
+  call_id?: string;
   label: string;
   ok: boolean;
   /** It changed something (rather than looked something up). */
   changed?: boolean;
+  /** Crewtavo stopped while it ran, so whether the change happened is uncertain. */
+  uncertain?: boolean;
+  /** A project file this step wrote, for the edits list and diff under the answer. */
+  file_edit?: ChatFileEdit;
+  /** What a read-only helper did for an ask_helper step: its answer and its own steps. */
+  helper_answer?: string;
+  helper_steps?: ChatStep[];
 }
 
 /** A change it wants to make, shown in "Needs your OK" until the person decides. */
@@ -228,6 +247,29 @@ export interface ChatChange {
   state: "waiting" | "done" | "skipped" | "failed";
   /** Why it failed, when it did. */
   note?: string;
+}
+
+/** What the person answers to one question in Tavo's card: option labels or their own words, or a skip and why. */
+export interface ChatQuestionReply {
+  picks?: string[];
+  other?: string;
+  skipped?: boolean;
+  reason?: string;
+}
+
+/** A question Tavo asks while it works. The card's options are its own; "Type another" and a skipped reason are the person's. */
+export interface ChatQuestion {
+  id: string;
+  /** The tool call whose questions these are. */
+  call_id: string;
+  question: string;
+  options: Array<{ label: string; description?: string }>;
+  multi_select: boolean;
+  state: "waiting" | "answered" | "skipped";
+  /** The option labels picked, or what the person typed. */
+  answer?: string[];
+  /** Why it was skipped, when they said. */
+  reason?: string;
 }
 
 /** What it thought before answering, folded under "Thought for 12s": the service's summary of it, and how long. */
@@ -304,6 +346,43 @@ export type ChatPart =
   | { type: "file"; file: ChatPartFile }
   | { type: "note"; text: string };
 
+/** One piece of work Tavo is doing in a run, shown in the folded to-dos dock. */
+export interface ChatTodo {
+  content: string;
+  status: "pending" | "in_progress" | "done";
+  /** What the dock shows for the one under way ("Picking the header phone number"). */
+  active_form?: string;
+}
+
+/** A resumable run writing one answer (assistant_runs), as the person following it reads it. */
+export interface ChatRun {
+  id: string;
+  chat_id: string;
+  answer_id: string;
+  kind: "answer" | "decide";
+  status: "running" | "paused" | "done" | "failed" | "stopped";
+  /** Why it paused ("presence": open Crewtavo to carry on), when it did. */
+  pause_reason: string | null;
+  stop_requested: boolean;
+  rounds: number;
+  /** What the model steps in this run have cost so far, in US dollars, when the price is known. */
+  cost_usd: number;
+  /** The run's to-dos, while it's working. */
+  todos?: ChatTodo[];
+  created_at: string;
+  updated_at: string;
+  /** When it finished, paused aside; with created_at, how long it worked. */
+  ended_at?: string | null;
+}
+
+/** A record, file or board picked with @ for a question. Its id is what Tavo uses; its label is only what it was called then. */
+export interface ChatMention {
+  kind: "client" | "quote" | "file" | "board";
+  id: string;
+  label: string;
+  detail?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -313,8 +392,14 @@ export interface ChatMessage {
   context: ChatContext | null;
   /** What was sent with a question. */
   files: ChatFile[];
+  /** Records, files or boards picked with @ for a question. */
+  mentions?: ChatMention[];
+  /** A user message asked in plan mode (/plan or a planning command). */
+  plan?: boolean;
   steps: ChatStep[];
   changes: ChatChange[];
+  /** Questions waiting in this answer, if Tavo asked any. */
+  questions?: ChatQuestion[];
   thought: ChatThought | null;
   state: "working" | "waiting" | "done" | "failed";
   model: string | null;
@@ -330,6 +415,8 @@ export type ChatEvent =
   /** More of what it's thinking (text), or how much longer it thought (ms), as it goes. */
   | { type: "thinking"; text: string; ms: number }
   | { type: "step"; step: ChatStep }
+  /** The run's state changed (paused, stopped, or picked up again): the page reads the answer itself for its words. */
+  | { type: "run"; run: ChatRun }
   | { type: "done"; answer: ChatMessage }
   | { type: "error"; message: string };
 

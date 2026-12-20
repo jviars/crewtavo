@@ -17,6 +17,7 @@ import { mergeSettings } from "@/lib/companySettings";
 import { hasRole, useSession } from "@/lib/session";
 import { AssistantAccess, ConnectedAssistants, TeamAssistants } from "@/features/apps/AssistantAccess";
 import { ChatGptPlanCard } from "@/features/apps/ChatGptPlan";
+import { AssistantCommandsSettings, AssistantSkillsSettings } from "./AssistantTavoTools";
 import { CONNECTOR_STEPS } from "@/features/apps/assistantConnections";
 import styles from "./settings.module.css";
 import { msg, t } from "@/lib/i18n";
@@ -49,6 +50,8 @@ export function AssistantSettings() {
       <ConnectedAssistants />
       {/* Not an assistant that uses Crewtavo, but Crewtavo's own AI on this person's ChatGPT plan: shown to whoever may connect one. */}
       {session.role !== "subcontractor" && <ChatGptPlanCard where="settings" />}
+      <AssistantSkillsSettings />
+      <AssistantCommandsSettings />
       {hasRole(session, "admin") && (
         <Section level={3} title={t("For everyone at {company}", { company: session.company.name })}>
           <AssistantAccess />

@@ -4,12 +4,13 @@
  * wants an OK for, and, under the last one, asking again and the tries it has had (2 / 2).
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
-import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel } from "@crewtavo/core/assistantChat";
+import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
 import { useMemo, useState } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
 import { MadeFiles } from "./MadeFiles";
+import { ProjectAnswerFooter, ProjectEdits } from "./ProjectEdits";
 import { FileViewer } from "@/features/files/FileViewer";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
@@ -23,14 +24,16 @@ import { t } from "@/lib/i18n";
 
 export interface ThreadActions {
   retry: (answer: ChatMessage) => void;
-  decide: (answer: ChatMessage, approve: string[]) => void;
+  decide: (answer: ChatMessage, approve: string[], answers?: Record<string, ChatQuestionReply>) => void;
   show: (answer: ChatMessage) => void;
+  /** /plan's go: send the same ask without the command, so the plan can be built. */
+  build: (question: ChatMessage) => void;
 }
 
 /** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
 const STALE_MS = 10 * 60_000;
 
-export function Thread({ messages, models, busy, actions, chatId }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null }) {
+export function Thread({ messages, models, busy, actions, chatId, run, planning = false }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean }) {
   const questions = messages.filter((m) => m.role === "user");
   const lastQuestion = questions.at(-1);
   return (
@@ -45,7 +48,7 @@ export function Thread({ messages, models, busy, actions, chatId }: { messages: 
               <SentFiles files={q.files ?? []} />
               {q.text && <div className={styles.bubble}>{q.text}</div>}
             </div>
-            {shown && <Answer answer={shown} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} chatId={chatId} />}
+            {shown && <Answer answer={shown} question={q} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} chatId={chatId} run={run} planning={planning} />}
           </div>
         );
       })}
@@ -104,7 +107,21 @@ function Working({ label = t("Thinking") }: { label?: string }) {
   );
 }
 
-function Answer({ answer, tries, last, busy, models, actions, chatId }: { answer: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null }) {
+/** "3m 12s": how long a run worked, through now while it still is or through its end. */
+export function workedFor(run: Pick<ChatRun, "created_at" | "ended_at">): string {
+  const end = run.ended_at ? Date.parse(run.ended_at) : Date.now();
+  const seconds = Math.max(0, Math.round((end - Date.parse(run.created_at)) / 1000));
+  if (seconds < 60) return t("{seconds}s", { seconds });
+  const minutes = Math.floor(seconds / 60);
+  return seconds % 60 ? t("{minutes}m {seconds}s", { minutes, seconds: seconds % 60 }) : t("{minutes}m", { minutes });
+}
+
+/** The quiet line under an answer its run wrote: how long it worked, and what it has cost so far. */
+function runLine(run: ChatRun): string {
+  return t("Worked for {time}", { time: workedFor(run) });
+}
+
+function Answer({ answer, question, tries, last, busy, models, actions, chatId, run, planning }: { answer: ChatMessage; question: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean }) {
   const failure = useFailure(answer.id);
   const stale = answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
   const working = answer.state === "working" && !stale;
@@ -123,9 +140,18 @@ function Answer({ answer, tries, last, busy, models, actions, chatId }: { answer
       <div className={styles.say}>
         <Thought answer={answer} working={working} />
         <Steps answer={answer} working={working} />
+        {rich && <ProjectEdits answer={answer} />}
         {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
         {rich && <MadeFiles answer={answer} chatId={chatId} />}
+        {rich && <ProjectAnswerFooter answer={answer} chatId={chatId} busy={busy} run={run} />}
         {rich && <Sources answer={answer} />}
+        {run?.answer_id === answer.id && (
+          <div className={styles.runLine} role="status">
+            <span>{runLine(run)}</span>
+            {run.status === "paused" && <span>{t("Open Crewtavo to carry on.")}</span>}
+            {run.status === "running" && run.stop_requested && <span>{t("Stopping…")}</span>}
+          </div>
+        )}
         {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>
@@ -140,6 +166,15 @@ function Answer({ answer, tries, last, busy, models, actions, chatId }: { answer
             <Icon name="alertCircle" size={16} />
             <span>{failure ?? (answer.text ? t("It stopped before it finished.") : t("This answer stopped before it finished. Try again."))}</span>
           </p>
+        )}
+        {planning && last && answer.current && answer.state === "done" && question.plan === true && (
+          <div className={styles.planCard}>
+            <div>
+              <strong>{t("Plan ready")}</strong>
+              <span>{t("Nothing was changed.")}</span>
+            </div>
+            <button type="button" className="btn btn-primary" onClick={() => actions.build(question)} disabled={busy}>{t("Build this")}</button>
+          </div>
         )}
         {!working && answer.state !== "waiting" && (
           <div className={styles.acts}>
@@ -234,8 +269,21 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
         <ul className={styles.steps}>
           {steps.map((step, i) => (
             <li key={i}>
-              <Icon name={step.ok ? "check" : "alert"} size={14} />
-              {stepWords(step)}
+              <Icon name={step.tool === "ask_helper" ? "user" : step.ok && !step.uncertain ? "check" : "alert"} size={14} />
+              <div>
+                {step.uncertain ? t("{label} — may or may not have happened", { label: stepWords(step) }) : stepWords(step)}
+                {step.helper_steps?.length ? (
+                  <ul className={styles.helperSteps}>
+                    {step.helper_steps.map((helperStep, j) => (
+                      <li key={j}>
+                        <Icon name={helperStep.ok ? "check" : "alert"} size={12} />
+                        <span>{stepWords(helperStep)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {step.helper_answer && <p className={styles.helperAnswer}>{step.helper_answer}</p>}
+              </div>
             </li>
           ))}
         </ul>

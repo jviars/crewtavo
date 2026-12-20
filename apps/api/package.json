@@ -20,6 +20,7 @@
     "@supabase/supabase-js": "2.118.0",
     "@univerjs/core": "1.6.3",
     "aws4fetch": "1.0.20",
+    "diff": "8.0.0",
     "docx": "9.18.0",
     "exceljs": "4.4.0",
     "hono": "4.13.20",

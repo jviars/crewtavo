@@ -176,3 +176,28 @@
 
 /* Calendars that stay up to date: each app's own icon, as small as the rows' other leads. */
 .liveApps :global(.app-icon[data-size]) { --size: 32px; border-radius: 8px; }
+
+/* ---- Tavo skills and commands: hairline rows with small icon tiles, as the handoff's settings card ---- */
+.toolActions { display: flex; justify-content: flex-end; margin-top: -6px; }
+.skillList { display: grid; width: 100%; }
+.skillIcon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; margin-right: 10px; border-radius: 10px; background: color-mix(in srgb, var(--green) 9%, transparent); color: var(--green); }
+.toolRowText { display: grid; flex: 1; min-width: 0; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.toolRowText .set-row-label, .toolRowText .set-row-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.onlyAsked { flex: none; padding: 4px 9px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: var(--fs-12); font-weight: 600; }
+.toolEmpty { margin: 10px 0 0; font-size: var(--fs-13); color: var(--text-3); }
+.commandGroup { display: grid; width: 100%; }
+.commandGroup > h4 { margin: 14px 0 0; font-size: var(--fs-12); font-weight: 650; color: var(--text-3); }
+.commandGroup:first-of-type > h4 { margin-top: 0; }
+.commandFlags { display: flex; flex: none; gap: 5px; margin-right: 8px; }
+.commandFlags span { padding: 3px 7px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: var(--fs-11); font-weight: 600; }
+@media (max-width: 720px) {
+  .skillList :global(.set-row), .commandGroup :global(.set-row) { min-height: 52px; }
+  .commandFlags { display: none; }
+}
+.skillPreview { max-height: min(52dvh, 560px); margin: 0; padding: 14px; overflow: auto; border-radius: 12px; background: var(--fill); color: var(--text-2); font-size: var(--fs-12); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.importFacts { display: grid; gap: 3px; margin-bottom: 10px; }
+.importFacts span { color: var(--text-2); font-size: var(--fs-13); }
+.importFacts em { color: var(--text-3); font-size: var(--fs-12); font-style: normal; }
+.importOr { display: flex; align-items: center; gap: 10px; margin: 4px 0; color: var(--text-3); font-size: var(--fs-12); }
+.importOr::before, .importOr::after { content: ""; flex: 1; height: 1px; background: var(--row-divider); }
+.folderInput { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

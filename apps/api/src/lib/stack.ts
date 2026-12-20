@@ -44,6 +44,31 @@ export function apiKey(secret: string, role: "anon" | "service_role"): string {
 }
 
 /**
+ * A short-lived sign-in as one person, for a resumable Tavo run in stack mode. PostgREST and Storage
+ * verify the same HS256 claims as Auth's own access tokens, so row-level security is exactly the
+ * person's; nothing about the company or their role is trusted from the token. It is minted again for
+ * each step after the membership is checked, and never leaves the server.
+ */
+export function personToken(secret: string, userId: string, seconds = 900, now = Math.floor(Date.now() / 1000)): string {
+  const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const payload = base64url(
+    JSON.stringify({
+      sub: userId,
+      role: "authenticated",
+      iss: "supabase",
+      aud: "authenticated",
+      iat: now,
+      exp: now + seconds,
+      app_metadata: {},
+      user_metadata: {},
+      is_anonymous: false,
+    }),
+  );
+  const signature = createHmac("sha256", secret).update(`${header}.${payload}`).digest("base64url");
+  return `${header}.${payload}.${signature}`;
+}
+
+/**
  * The settings the rest of the app reads, filled in for stack mode: server-side Supabase clients go
  * through this server's own gateway, and the keys come from JWT_SECRET. Also turns on single-company
  * mode (one business per instance: the first person to open it becomes the owner).

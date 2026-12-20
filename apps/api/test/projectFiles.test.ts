@@ -1,0 +1,98 @@
+/**
+ * Tavo's project-file tools. The real multi-row write is SQL's (supabase/tests); here the memory
+ * database acts it out so the exact-edit rules and the edit metadata the thread shows are tested.
+ */
+import { describe, expect, it } from "vitest";
+import type { Env } from "../src/env";
+import { PROJECT_FILE_EDIT, projectFileTools } from "../src/assistant-tools/projectFiles";
+import type { ToolContext } from "../src/assistant-tools/tool";
+import { memoryClient, memoryDb } from "./fixtures/memoryDb";
+
+function worldWithProjectRpc() {
+  const world = memoryDb({ assistant_project_files: [], assistant_project_file_versions: [] });
+  world.rpc.assistant_project_file_change = (args, db) => {
+    const files = db.tables.assistant_project_files!;
+    const versions = db.tables.assistant_project_file_versions!;
+    const file = files.find((row) => row.project_id === args.p_project_id && row.path === args.p_path);
+    if (!file && args.p_action !== "write") throw new Error("That file is not in this project.");
+    if (file && args.p_expected_version != null && file.version !== args.p_expected_version) throw new Error("The file changed since it was read. Read it again before editing it.");
+    if (!file) {
+      const made = { id: "f1", project_id: args.p_project_id, path: args.p_path, content: args.p_content, version: 1, size_bytes: String(args.p_content).length, deleted: false };
+      files.push(made);
+      versions.push({ id: "v1", file_id: made.id, version: 1, path: made.path, content: made.content, change: "create", added: args.p_added, removed: args.p_removed });
+      return { file_id: made.id, path: made.path, previous_path: null, version: 1, change: "create", added: args.p_added, removed: args.p_removed };
+    }
+    file.version++;
+    const change = args.p_action === "move" ? "move" : args.p_action === "delete" ? "delete" : args.p_action === "edit" ? "edit" : file.deleted ? "create" : "write";
+    const previous = file.path;
+    if (args.p_action === "move") file.path = args.p_new_path;
+    if (args.p_action === "delete") {
+      file.deleted = true;
+      file.content = null;
+    } else if (args.p_action !== "move") {
+      file.content = args.p_content;
+      file.deleted = false;
+      file.size_bytes = String(args.p_content).length;
+    }
+    versions.push({ id: `v${file.version}`, file_id: file.id, version: file.version, path: file.path, previous_path: change === "move" ? previous : null, content: args.p_action === "delete" ? "before" : file.content, change, added: args.p_added, removed: args.p_removed });
+    return { file_id: file.id, path: file.path, previous_path: change === "move" ? previous : null, version: file.version, change, added: args.p_added, removed: args.p_removed };
+  };
+  return world;
+}
+
+function ctxFor(world: ReturnType<typeof worldWithProjectRpc>): ToolContext {
+  return {
+    db: memoryClient(world) as unknown as ToolContext["db"],
+    env: {} as Env,
+    userId: "u1",
+    companyId: "co1",
+    timezone: "America/Chicago",
+    role: "owner",
+    permissions: [],
+    access: null,
+    origin: "http://localhost",
+    assistants: { enabled: true, read_only: false },
+    chatProject: { answerId: "a1", callId: "call-1", ensure: async () => "p1" },
+  };
+}
+
+describe("project file tools", () => {
+  it("writes a file and carries the edit the thread lists", async () => {
+    const world = worldWithProjectRpc();
+    const result = (await projectFileTools.write_file.run(ctxFor(world), { path: "index.html", content: "<h1>Hello</h1>\n" })) as Record<PropertyKey, unknown>;
+    expect(world.tables.assistant_project_files![0]).toMatchObject({ path: "index.html", version: 1, deleted: false });
+    expect(world.tables.assistant_project_file_versions![0]).toMatchObject({ version: 1, change: "create" });
+    expect(result[PROJECT_FILE_EDIT]).toMatchObject({ path: "index.html", action: "create", version: 1, added: 1, removed: 0 });
+  });
+
+  it("edits exact text once, at the version read", async () => {
+    const world = worldWithProjectRpc();
+    const ctx = ctxFor(world);
+    await projectFileTools.write_file.run(ctx, { path: "index.html", content: "one\ntwo\nthree\n" });
+    const read = (await projectFileTools.read_file.run(ctx, { path: "index.html", start: 0, length: 100 })) as { version: number };
+    const result = (await projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "two", new_text: "TWO", version: read.version })) as Record<PropertyKey, unknown>;
+    expect(world.tables.assistant_project_files![0]!.content).toBe("one\nTWO\nthree\n");
+    expect(result[PROJECT_FILE_EDIT]).toMatchObject({ action: "edit", version: 2, added: 1, removed: 1 });
+  });
+
+  it("refuses text that is absent or twice, and a version behind the file", async () => {
+    const world = worldWithProjectRpc();
+    const ctx = ctxFor(world);
+    await projectFileTools.write_file.run(ctx, { path: "index.html", content: "same\nsame\n" });
+    await expect(projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "missing", new_text: "x", version: 1 })).rejects.toThrow(/isn't in the file/);
+    await expect(projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "same", new_text: "x", version: 1 })).rejects.toThrow(/more than once/);
+    await projectFileTools.write_file.run(ctx, { path: "index.html", content: "newer\n" });
+    await expect(projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "newer", new_text: "x", version: 1 })).rejects.toThrow(/changed since it was read/);
+  });
+
+  it("moves and deletes as restore points rather than losing history", async () => {
+    const world = worldWithProjectRpc();
+    const ctx = ctxFor(world);
+    await projectFileTools.write_file.run(ctx, { path: "index.html", content: "body\n" });
+    const moved = (await projectFileTools.move_file.run(ctx, { path: "index.html", new_path: "site/index.html" })) as Record<PropertyKey, unknown>;
+    expect(moved[PROJECT_FILE_EDIT]).toMatchObject({ action: "move", path: "site/index.html", previous_path: "index.html" });
+    const removed = (await projectFileTools.delete_file.run(ctx, { path: "site/index.html" })) as Record<PropertyKey, unknown>;
+    expect(removed[PROJECT_FILE_EDIT]).toMatchObject({ action: "delete", removed: 1 });
+    expect(world.tables.assistant_project_file_versions!.map((row) => row.change)).toEqual(["create", "move", "delete"]);
+  });
+});

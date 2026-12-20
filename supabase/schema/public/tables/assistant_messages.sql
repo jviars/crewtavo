@@ -20,6 +20,9 @@ CREATE TABLE public.assistant_messages (
     files jsonb DEFAULT '[]'::jsonb NOT NULL,
     parts json DEFAULT '[]'::json NOT NULL,
     sources json DEFAULT '[]'::json NOT NULL,
+    questions jsonb DEFAULT '[]'::jsonb NOT NULL,
+    mentions jsonb DEFAULT '[]'::jsonb NOT NULL,
+    plan boolean DEFAULT false NOT NULL,
     CONSTRAINT assistant_messages_check CHECK (((role = 'assistant'::text) = (reply_to IS NOT NULL))),
     CONSTRAINT assistant_messages_files_check CHECK (((jsonb_typeof(files) = 'array'::text) AND (jsonb_array_length(files) <= 6))),
     CONSTRAINT assistant_messages_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text]))),
@@ -28,6 +31,10 @@ CREATE TABLE public.assistant_messages (
 );
 
 COMMENT ON COLUMN public.assistant_messages.sources IS 'The web pages the answer says it used: [{url, title, host}], in the order first cited.';
+
+COMMENT ON COLUMN public.assistant_messages.mentions IS 'Records, files or boards the person picked with @ for this question.';
+
+COMMENT ON COLUMN public.assistant_messages.plan IS 'Whether this question was asked in plan mode: read and plan only until the person says to build it.';
 
 ALTER TABLE ONLY public.assistant_messages
     ADD CONSTRAINT assistant_messages_pkey PRIMARY KEY (id);

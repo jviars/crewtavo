@@ -88,7 +88,7 @@ describe("a thread", () => {
     const base = { files: [], context: null, steps: [], thought: null, model: claude.id, created_at: "2026-12-06T10:00:00Z" };
     const question = { ...base, id: "q1", role: "user" as const, reply_to: null, current: true, text: "Book Ana", changes: [], state: "done" as const };
     const answer = { ...base, id: "a1", role: "assistant" as const, reply_to: "q1", current: true, text: "", changes: [change("c1", "waiting"), change("c2", "waiting"), change("c3", "skipped"), change("c4", "failed")], state: "waiting" as const };
-    const html = () => page(new QueryClient(), createElement(Thread, { messages: [question, answer], models: [claude], busy: false, actions: { retry: () => undefined, decide: () => undefined, show: () => undefined } }));
+    const html = () => page(new QueryClient(), createElement(Thread, { messages: [question, answer], models: [claude], busy: false, actions: { retry: () => undefined, decide: () => undefined, show: () => undefined, build: () => undefined } }));
     const english = html();
     expect(english).toContain("Needs your OK");
     expect(english).toContain("2 changes");

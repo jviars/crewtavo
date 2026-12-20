@@ -80,6 +80,44 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"assistant_call_ledger": {
+                  Row: {
+                    "answer_id": string,"call_id": string,"chat_id": string,"company_id": string,"created_at": string,"id": string,"input": NonNullable<Json>,"input_hash": string,"malformed": boolean,"ok": boolean | null,"position": number,"result": string | null,"retryable": boolean,"round": number,"run_id": string,"state": string,"tool": string,"updated_at": string,"user_id": string,"view": Json | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"call_id": string,"chat_id": string,"company_id": string,"created_at"?: string,"id"?: string,"input"?: NonNullable<Json>,"input_hash": string,"malformed"?: boolean,"ok"?: boolean | null,"position"?: number,"result"?: string | null,"retryable"?: boolean,"round"?: number,"run_id": string,"state": string,"tool": string,"updated_at"?: string,"user_id": string,"view"?: Json | null
+                  }
+                  Update: {
+                    "answer_id"?: string,"call_id"?: string,"chat_id"?: string,"company_id"?: string,"created_at"?: string,"id"?: string,"input"?: NonNullable<Json>,"input_hash"?: string,"malformed"?: boolean,"ok"?: boolean | null,"position"?: number,"result"?: string | null,"retryable"?: boolean,"round"?: number,"run_id"?: string,"state"?: string,"tool"?: string,"updated_at"?: string,"user_id"?: string,"view"?: Json | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_call_ledger_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "assistant_messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_call_ledger_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_call_ledger_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_call_ledger_run_id_fkey"
+      columns: ["run_id"]
+isOneToOne: false
+      referencedRelation: "assistant_runs"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assistant_calls": {
                   Row: {
                     "company_id": string,"created_at": string,"detail": string | null,"id": string,"oauth_client": string | null,"ok": boolean,"tool": string,"user_id": string | null
@@ -102,14 +140,14 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "chat_message": string | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
+                    "chat_message": string | null,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_message"?: string | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
+                    "chat_message"?: string | null,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "chat_message"?: string | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
+                    "chat_message"?: string | null,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
@@ -123,6 +161,32 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_commands": {
+                  Row: {
+                    "company_id": string,"created_at": string,"description": string,"enabled": boolean,"helper": boolean,"id": string,"name": string,"personal": boolean,"plan": boolean,"skill_id": string | null,"template": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"description"?: string,"enabled"?: boolean,"helper"?: boolean,"id"?: string,"name": string,"personal"?: boolean,"plan"?: boolean,"skill_id"?: string | null,"template": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"description"?: string,"enabled"?: boolean,"helper"?: boolean,"id"?: string,"name"?: string,"personal"?: boolean,"plan"?: boolean,"skill_id"?: string | null,"template"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_commands_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_commands_skill_fk"
+      columns: ["skill_id"]
+isOneToOne: false
+      referencedRelation: "assistant_skills"
       referencedColumns: ["id"]
     }
                   ]
@@ -142,14 +206,14 @@ isOneToOne: false
                   ]
                 },"assistant_messages": {
                   Row: {
-                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"model": string | null,"note": string | null,"parts": NonNullable<Json>,"pending": Json | null,"reply_to": string | null,"role": string,"sources": NonNullable<Json>,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
+                    "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"mentions": NonNullable<Json>,"model": string | null,"note": string | null,"parts": NonNullable<Json>,"pending": Json | null,"plan": boolean,"questions": NonNullable<Json>,"reply_to": string | null,"role": string,"sources": NonNullable<Json>,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role": string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                    "changes"?: NonNullable<Json>,"chat_id": string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"mentions"?: NonNullable<Json>,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"plan"?: boolean,"questions"?: NonNullable<Json>,"reply_to"?: string | null,"role": string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
                   }
                   Update: {
-                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"reply_to"?: string | null,"role"?: string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
+                    "changes"?: NonNullable<Json>,"chat_id"?: string,"context"?: Json | null,"created_at"?: string,"current"?: boolean,"files"?: NonNullable<Json>,"id"?: string,"mentions"?: NonNullable<Json>,"model"?: string | null,"note"?: string | null,"parts"?: NonNullable<Json>,"pending"?: Json | null,"plan"?: boolean,"questions"?: NonNullable<Json>,"reply_to"?: string | null,"role"?: string,"sources"?: NonNullable<Json>,"state"?: string,"steps"?: NonNullable<Json>,"text"?: string,"thought"?: Json | null,"transcript"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -163,6 +227,154 @@ isOneToOne: false
       columns: ["reply_to"]
 isOneToOne: false
       referencedRelation: "assistant_messages"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_project_file_versions": {
+                  Row: {
+                    "actor_kind": string,"actor_user_id": string | null,"added": number,"answer_id": string | null,"call_id": string | null,"change": string,"company_id": string,"content": string | null,"created_at": string,"file_id": string,"id": string,"path": string,"previous_path": string | null,"project_id": string,"removed": number,"run_id": string | null,"storage_path": string | null,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_kind"?: string,"actor_user_id"?: string | null,"added"?: number,"answer_id"?: string | null,"call_id"?: string | null,"change": string,"company_id": string,"content"?: string | null,"created_at"?: string,"file_id": string,"id"?: string,"path": string,"previous_path"?: string | null,"project_id": string,"removed"?: number,"run_id"?: string | null,"storage_path"?: string | null,"version": number
+                  }
+                  Update: {
+                    "actor_kind"?: string,"actor_user_id"?: string | null,"added"?: number,"answer_id"?: string | null,"call_id"?: string | null,"change"?: string,"company_id"?: string,"content"?: string | null,"created_at"?: string,"file_id"?: string,"id"?: string,"path"?: string,"previous_path"?: string | null,"project_id"?: string,"removed"?: number,"run_id"?: string | null,"storage_path"?: string | null,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_project_file_versions_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "assistant_messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_project_file_versions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_project_file_versions_file_id_fkey"
+      columns: ["file_id"]
+isOneToOne: false
+      referencedRelation: "assistant_project_files"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_project_file_versions_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_project_file_versions_run_id_fkey"
+      columns: ["run_id"]
+isOneToOne: false
+      referencedRelation: "assistant_runs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_project_files": {
+                  Row: {
+                    "company_id": string,"content": string | null,"created_at": string,"deleted": boolean,"id": string,"kind": string,"path": string,"project_id": string,"size_bytes": number,"storage_path": string | null,"updated_at": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"content"?: string | null,"created_at"?: string,"deleted"?: boolean,"id"?: string,"kind"?: string,"path": string,"project_id": string,"size_bytes"?: number,"storage_path"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Update: {
+                    "company_id"?: string,"content"?: string | null,"created_at"?: string,"deleted"?: boolean,"id"?: string,"kind"?: string,"path"?: string,"project_id"?: string,"size_bytes"?: number,"storage_path"?: string | null,"updated_at"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_project_files_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_project_files_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_projects": {
+                  Row: {
+                    "chat_id": string | null,"company_id": string,"created_at": string,"design_memory": NonNullable<Json>,"id": string,"kind": string,"notes": string,"personal": boolean,"title": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chat_id"?: string | null,"company_id": string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "chat_id"?: string | null,"company_id"?: string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_projects_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_projects_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_runs": {
+                  Row: {
+                    "answer_id": string,"chat_id": string,"company_id": string,"cost_usd": number,"created_at": string,"ended_at": string | null,"id": string,"kind": string,"lease_owner": string | null,"lease_until": string | null,"pause_reason": string | null,"payload": NonNullable<Json>,"rounds": number,"run_state": NonNullable<Json>,"status": string,"stop_requested": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"chat_id": string,"company_id": string,"cost_usd"?: number,"created_at"?: string,"ended_at"?: string | null,"id"?: string,"kind": string,"lease_owner"?: string | null,"lease_until"?: string | null,"pause_reason"?: string | null,"payload"?: NonNullable<Json>,"rounds"?: number,"run_state"?: NonNullable<Json>,"status"?: string,"stop_requested"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "answer_id"?: string,"chat_id"?: string,"company_id"?: string,"cost_usd"?: number,"created_at"?: string,"ended_at"?: string | null,"id"?: string,"kind"?: string,"lease_owner"?: string | null,"lease_until"?: string | null,"pause_reason"?: string | null,"payload"?: NonNullable<Json>,"rounds"?: number,"run_state"?: NonNullable<Json>,"status"?: string,"stop_requested"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_runs_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "assistant_messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_runs_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_runs_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_skills": {
+                  Row: {
+                    "body": string,"company_id": string,"created_at": string,"description": string,"enabled": boolean,"id": string,"key": string,"name": string,"only_when_asked": boolean,"personal": boolean,"source": NonNullable<Json>,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"company_id": string,"created_at"?: string,"description"?: string,"enabled"?: boolean,"id"?: string,"key": string,"name": string,"only_when_asked"?: boolean,"personal"?: boolean,"source"?: NonNullable<Json>,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "body"?: string,"company_id"?: string,"created_at"?: string,"description"?: string,"enabled"?: boolean,"id"?: string,"key"?: string,"name"?: string,"only_when_asked"?: boolean,"personal"?: boolean,"source"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_skills_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
       referencedColumns: ["id"]
     }
                   ]
@@ -5695,6 +5907,9 @@ isOneToOne: false
                            },
 "approve_hub_quote":
 { Args: { "p_approval": Json,"p_company": string,"p_expected_total"?: number,"p_option"?: string,"p_quote": string,"p_selected": (string)[] }; Returns: boolean
+                           },
+"assistant_project_file_change":
+{ Args: { "p_action": string,"p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_content"?: string,"p_expected_version"?: number,"p_new_path"?: string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string }; Returns: Json
                            },
 "assistant_switch":
 { Args: Record<PropertyKey, never>; Returns: Json

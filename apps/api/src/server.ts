@@ -42,6 +42,7 @@ import { stackServices, withStack } from "./lib/stack";
 import { adminClient } from "./lib/supabase";
 import { retryStartup, setStartup, startup, whenIdle, worthRetrying, type Startup } from "./lib/startup";
 import { refreshErrorReports } from "./services/usageReports";
+import { adoptExpiredRuns, handoffRuns } from "./services/assistantRuns";
 import { CRON_TASKS, reportTaskFailure, reportTaskProblems, runTask, type TaskName } from "./tasks";
 
 // Test servers only: the browser tests' Spanish API turns Spanish on this way. scripts/build-server.mjs defines
@@ -292,6 +293,13 @@ void migrate().then(async () => {
   // (reminders, automations, autopay) until someone redeploys. A migration that failed stays failed.
   if (worthRetrying(startup())) console.error(`Startup: not ready (${startup()?.problem}). Trying again by itself until it is.`);
   await retryStartup(() => migrate(true), undefined, () => stopping);
+  // Resumable Tavo runs are adopted wherever their lease expired, even on a replica whose cron
+  // scheduler is off: the lease, not the minute scheduler, is what keeps one owner at a time.
+  if (env.CREWTAVO_TAVO_BETA === "1") {
+    const adopt = () => adoptExpiredRuns(env).catch((error) => reportError(error, { feature: "assistant_runs" }));
+    void adopt();
+    setInterval(adopt, 10_000).unref();
+  }
   if (stopping || startup()?.state === "failed" || process.env.CREWTAVO_SCHEDULER === "off") return;
   scheduleNext();
   console.log("Background tasks: running in this process");
@@ -318,6 +326,9 @@ async function shutdown(signal: string) {
   stopping = true;
   console.log(`${signal} received, shutting down`);
   if (timer) clearTimeout(timer);
+  // Durable Tavo runs aren't waited on here: their leases are handed back at once, and the journal
+  // decides on the next server whether a tool cut off in the middle did its work.
+  await Promise.race([handoffRuns(env), new Promise((resolve) => setTimeout(resolve, 2_000))]);
   let closed = false;
   listener.close(() => (closed = true));
   const idle = await whenIdle(() => {

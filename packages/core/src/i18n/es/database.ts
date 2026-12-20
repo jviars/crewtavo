@@ -72,6 +72,16 @@ export default {
   "That voice note isn't on the message": "Esa nota de voz no está en el mensaje",
   "Those words aren't for a reply of Tavo's": "Esas palabras no son para una respuesta de Tavo",
 
+  // public.assistant_project_file_change: the project files Tavo writes in a chat
+  "Unknown project file action.": "Acción desconocida de archivo de proyecto.",
+  "Unknown project file actor.": "Actor desconocido de archivo de proyecto.",
+  "That file is not in this project.": "Ese archivo no está en este proyecto.",
+  "A written file needs its text.": "Un archivo escrito necesita su texto.",
+  "That project is not there to change.": "Ese proyecto ya no está ahí.",
+  "An edited file needs its text.": "Un archivo editado necesita su texto.",
+  "That file is deleted. Write it again instead.": "Ese archivo está eliminado. Escríbelo de nuevo en su lugar.",
+  "A move needs a new path.": "Un movimiento necesita una ruta nueva.",
+
   // Drive and plans: plan_files_fill, plan_files_place, drive_folders_guard, drive_trash_*, drive_restore,
   // trash_delete_forever, drive_list, applicant_files_guard, stored_path_guard
   "That file is in the Trash. Restore it first.": "Ese archivo está en la Papelera. Restáuralo primero.",

@@ -72,6 +72,7 @@
     "./assistants": "./src/assistants.ts",
     "./api": "./src/api.ts",
     "./assistantChat": "./src/assistantChat.ts",
+    "./assistantSkills": "./src/assistantSkills.ts",
     "./answerChart": "./src/answerChart.ts",
     "./aiSpend": "./src/aiSpend.ts",
     "./forms": "./src/forms.ts",

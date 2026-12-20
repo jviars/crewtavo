@@ -5,7 +5,7 @@
  */
 import { msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
-import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMessage, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
@@ -37,6 +37,8 @@ export interface AssistantOptions {
   areas: AssistantArea[];
   /** The person's role may search the web in the chat (the owners' setting, decision 8). */
   web_search?: boolean;
+  /** Resumable runs are on (the server's Tavo beta switch). */
+  durable_runs?: boolean;
   name: string | null;
 }
 
@@ -69,6 +71,71 @@ export function useRouterModels(enabled: boolean) {
 export function useAllModels(enabled: boolean) {
   const { company } = useSession();
   return useQuery({ queryKey: [...assistantKeys.all(company.id), "models", "all"], queryFn: async () => (await api.get<{ models: ChatModel[] }>("/assistant/models/all")).models, enabled, staleTime: 60_000 });
+}
+
+
+export interface AssistantCommand {
+  id: string;
+  personal: boolean;
+  name: string;
+  description: string;
+  template: string;
+  plan: boolean;
+  helper: boolean;
+  enabled: boolean;
+}
+
+/** Company and personal slash commands, read under their rows' own rules: company ones everyone sees, personal ones only their writer. */
+export function useAssistantCommands(enabled = true) {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: [...assistantKeys.all(company.id), "commands"],
+    enabled,
+    staleTime: 30_000,
+    queryFn: async () =>
+      unwrap(
+        await supabase()
+          .from("assistant_commands")
+          .select("id, personal, name, description, template, plan, helper, enabled")
+          .eq("company_id", company.id)
+          .eq("enabled", true)
+          .order("personal", { ascending: false })
+          .order("name")
+          .limit(200),
+      ) as AssistantCommand[],
+  });
+}
+
+export interface MentionSuggestion extends ChatMention {
+  detail?: string;
+}
+
+/** Clients, quotes and Drive files matching an @ word. Boards join this list when the board phase lands. */
+export function useMentionSuggestions(query: string, enabled: boolean) {
+  const { company } = useSession();
+  const wanted = query.trim().replace(/[%,()*]/g, " ").slice(0, 80);
+  return useQuery({
+    queryKey: [...assistantKeys.all(company.id), "mentions", wanted],
+    enabled,
+    staleTime: 10_000,
+    queryFn: async (): Promise<{ clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[] }> => {
+      const db = supabase();
+      const like = `%${wanted.replace(/[%_]/g, "")}%`;
+      const [clients, quotes, files] = await Promise.all([
+        db.from("clients").select("id, display_name, company_name, status").eq("company_id", company.id).neq("status", "archived").ilike("display_name", like).order("updated_at", { ascending: false }).limit(4),
+        db.from("quotes").select("id, number, title, status, total").eq("company_id", company.id).eq("is_template", false).ilike("title", like).order("updated_at", { ascending: false }).limit(4),
+        db.from("plan_files").select("id, title, file_name, content_type").eq("company_id", company.id).is("deleted_at", null).eq("archived", false).or(`title.ilike.${like},file_name.ilike.${like}`).order("updated_at", { ascending: false }).limit(4),
+      ]);
+      if (clients.error) throw clients.error;
+      if (quotes.error) throw quotes.error;
+      if (files.error) throw files.error;
+      return {
+        clients: (clients.data ?? []).map((row) => ({ kind: "client", id: row.id, label: row.display_name, detail: row.company_name ?? undefined })),
+        quotes: (quotes.data ?? []).map((row) => ({ kind: "quote", id: row.id, label: `${row.number ? `#${row.number} ` : ""}${row.title}`, detail: row.status })),
+        files: (files.data ?? []).map((row) => ({ kind: "file", id: row.id, label: row.title || row.file_name, detail: row.file_name })),
+      };
+    },
+  });
 }
 
 /**
@@ -139,7 +206,7 @@ export function useMessages(chatId: string | null) {
       unwrap(
         await supabase()
           .from("assistant_messages")
-          .select("id, role, reply_to, current, text, context, files, steps, changes, thought, state, model, sources, created_at")
+          .select("id, role, reply_to, current, text, context, files, mentions, plan, steps, changes, thought, state, model, sources, created_at")
           .eq("chat_id", chatId!)
           .order("created_at")
           .order("id"),
@@ -307,15 +374,15 @@ const QUIET_MS = 50_000;
 const DROPPED = msg("The connection dropped. If it was still answering, the answer shows here when it's done.");
 
 /** POSTs to the API and hands each server-sent event to `handle` until the answer is done. */
-async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void) {
+async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void, method: "POST" | "GET" = "POST") {
   const gone = new AbortController();
   const post = async () => {
     const { data } = await supabase().auth.getSession();
-    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+    const headers: Record<string, string> = { Accept: "text/event-stream", ...(method === "POST" ? { "Content-Type": "application/json" } : {}) };
     if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
     const company = activeCompany();
     if (company) headers["X-Company-Id"] = company;
-    return fetch(`/api${path}`, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store", signal: gone.signal });
+    return fetch(`/api${path}`, { method, headers, ...(method === "POST" ? { body: JSON.stringify(body) } : {}), cache: "no-store", signal: gone.signal });
   };
   let res = await post().catch(() => null);
   if (res?.status === 401 && (await refreshSignIn()) === "ok") res = await post().catch(() => null);
@@ -345,6 +412,79 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
 
 type Patch = (rows: ChatMessage[]) => ChatMessage[];
 
+/** Run states heard while following them, for paused/stopped/cost display beside the answer. */
+const runs = new Map<string, ChatRun>();
+
+export function useRun(runId: string | null) {
+  return useSyncExternalStore(subscribe, () => (runId ? (runs.get(runId) ?? null) : null), () => null);
+}
+
+/** The streaming events of one answer applied to its chat's React Query cache. Shared by asking and by following a run after a reload. */
+function wireEvents(queryClient: QueryClient, company: string, chatId: string | null, onChat: ((id: string) => void) | undefined, onError: (message: string) => void) {
+  let id = chatId;
+  let answerId: string | null = null;
+  const patch = (change: Patch) => id && queryClient.setQueryData<ChatMessage[]>(assistantKeys.messages(company, id), (rows) => change(rows ?? []));
+  const patchAnswer = (change: (answer: ChatMessage) => ChatMessage) => patch((rows) => rows.map((r) => (r.id === answerId ? change(r) : r)));
+  const failed = (message: string) => {
+    if (!answerId) return onError(message);
+    failures.set(answerId, message);
+    changed();
+  };
+  const handle = (event: ChatEvent) => {
+    switch (event.type) {
+      case "start": {
+        if (!id) {
+          id = event.chat.id;
+          answering.add(id);
+          changed();
+        }
+        answerId = event.answer.id;
+        failures.delete(answerId);
+        const answer = event.answer;
+        patch((rows) => {
+          let next = rows;
+          if (event.question) next = next.some((r) => r.id === event.question!.id) ? next.map((r) => (r.id === event.question!.id ? event.question! : r)) : [...next, event.question];
+          // Asked again: the earlier tries of this answer step aside. A follow snapshot replaces the
+          // answer rather than adding it again.
+          next = next.map((r) => (r.reply_to === answer.reply_to && r.id !== answer.id ? { ...r, current: false } : r));
+          return next.some((r) => r.id === answer.id) ? next.map((r) => (r.id === answer.id ? answer : r)) : [...next, answer];
+        });
+        if (!chatId) onChat?.(id!);
+        void queryClient.invalidateQueries({ queryKey: assistantKeys.chats(company) });
+        return;
+      }
+      case "text":
+        patchAnswer((a) => ({ ...a, text: a.text + event.text }));
+        return;
+      case "step":
+        patchAnswer((a) => ({ ...a, steps: [...a.steps, event.step] }));
+        return;
+      case "thinking":
+        patchAnswer((a) => ({ ...a, thought: { text: (a.thought?.text ?? "") + event.text, ms: (a.thought?.ms ?? 0) + event.ms } }));
+        return;
+      case "run":
+        runs.set(event.run.id, event.run);
+        changed();
+        return;
+      case "done":
+        patchAnswer(() => event.answer);
+        return;
+      case "error":
+        failed(errorMessage({ message: event.message }));
+        return;
+    }
+  };
+  const finish = () => {
+    if (id) {
+      answering.delete(id);
+      changed();
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.messages(company, id) });
+    }
+    void queryClient.invalidateQueries({ queryKey: assistantKeys.chats(company) });
+  };
+  return { handle, failed, finish };
+}
+
 /**
  * Asks, asks again or answers a change's OK, writing what streams back into the chat's messages.
  * Calls `onChat` once the chat exists (a new one is made by the first question) and resolves when
@@ -358,69 +498,80 @@ export async function ask(
   body: unknown,
   { chatId, onChat, onError, onGone }: { chatId: string | null; onChat?: (id: string) => void; onError: (message: string) => void; /** The chat isn't there anymore (deleted elsewhere). */ onGone?: () => void },
 ) {
-  let id = chatId;
-  let answerId: string | null = null;
-  const patch = (change: Patch) => id && queryClient.setQueryData<ChatMessage[]>(assistantKeys.messages(company, id), (rows) => change(rows ?? []));
-  const patchAnswer = (change: (answer: ChatMessage) => ChatMessage) => patch((rows) => rows.map((r) => (r.id === answerId ? change(r) : r)));
-  const failed = (message: string) => {
-    if (!answerId) return onError(message);
-    failures.set(answerId, message);
-    changed();
-  };
-  if (id) {
-    answering.add(id);
+  const wire = wireEvents(queryClient, company, chatId, onChat, onError);
+  if (chatId) {
+    answering.add(chatId);
     changed();
   }
   try {
-    await streamFrom(path, body, (event) => {
-      switch (event.type) {
-        case "start": {
-          if (!id) {
-            id = event.chat.id;
-            answering.add(id);
-            changed();
-          }
-          answerId = event.answer.id;
-          failures.delete(answerId);
-          const answer = event.answer;
-          patch((rows) => {
-            let next = event.question ? [...rows, event.question] : rows;
-            // Asked again: the earlier tries of this answer step aside.
-            next = next.map((r) => (r.reply_to === answer.reply_to && r.id !== answer.id ? { ...r, current: false } : r));
-            return next.some((r) => r.id === answer.id) ? next.map((r) => (r.id === answer.id ? answer : r)) : [...next, answer];
-          });
-          if (!chatId) onChat?.(id);
-          void queryClient.invalidateQueries({ queryKey: assistantKeys.chats(company) });
-          return;
-        }
-        case "text":
-          patchAnswer((a) => ({ ...a, text: a.text + event.text }));
-          return;
-        case "step":
-          patchAnswer((a) => ({ ...a, steps: [...a.steps, event.step] }));
-          return;
-        case "thinking":
-          patchAnswer((a) => ({ ...a, thought: { text: (a.thought?.text ?? "") + event.text, ms: (a.thought?.ms ?? 0) + event.ms } }));
-          return;
-        case "done":
-          patchAnswer(() => event.answer);
-          return;
-        case "error":
-          failed(errorMessage({ message: event.message }));
-          return;
-      }
-    });
+    await streamFrom(path, body, wire.handle);
   } catch (error) {
-    failed(errorMessage(error));
+    wire.failed(errorMessage(error));
     if (error instanceof ApiError && error.status === 404) onGone?.();
   } finally {
-    if (id) {
-      answering.delete(id);
-      changed();
-      void queryClient.invalidateQueries({ queryKey: assistantKeys.messages(company, id) });
-    }
-    void queryClient.invalidateQueries({ queryKey: assistantKeys.chats(company) });
+    wire.finish();
   }
+}
+
+/** Runs already being followed in this tab: a React effect rerunning never opens a second stream. */
+const following = new Set<string>();
+
+/** Follow a durable run after a reload or from another device, applying its events exactly as asking does. */
+export async function followRun(queryClient: QueryClient, company: string, chatId: string, runId: string, onError: (message: string) => void): Promise<void> {
+  if (following.has(runId)) return;
+  following.add(runId);
+  answering.add(chatId);
+  changed();
+  const wire = wireEvents(queryClient, company, chatId, undefined, onError);
+  try {
+    await streamFrom(`/assistant/runs/${runId}/follow`, null, wire.handle, "GET");
+  } catch (error) {
+    wire.failed(errorMessage(error));
+  } finally {
+    following.delete(runId);
+    wire.finish();
+  }
+}
+
+/**
+ * The chat's active durable run, kept open while Crewtavo is. Presence both keeps a presence-bound
+ * run awake and picks a paused one up; following streams it into this tab after a reload.
+ */
+export function useDurableRun(chatId: string | null, enabled: boolean) {
+  const { company } = useSession();
+  const queryClient = useQueryClient();
+  const locallyAnswering = useAnswering(chatId);
+  const query = useQuery({
+    queryKey: [...assistantKeys.messages(company.id, chatId ?? ""), "run"],
+    enabled: Boolean(chatId && enabled),
+    refetchInterval: 4_000,
+    queryFn: async () => {
+      const row = unwrap(
+        await supabase()
+          .from("assistant_runs")
+          .select("id, chat_id, answer_id, kind, status, pause_reason, stop_requested, rounds, cost_usd, created_at, updated_at, ended_at, run_state")
+          .eq("chat_id", chatId!)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ) as (ChatRun & { run_state?: { todos?: ChatRun["todos"] } | null }) | null;
+      return row ? { ...row, todos: row.run_state?.todos ?? row.todos } : null;
+    },
+  });
+  const run = query.data ?? null;
+  const openId = run && (run.status === "running" || run.status === "paused") ? run.id : null;
+  useEffect(() => {
+    if (!chatId || !enabled || !openId) return;
+    const beat = () => void api.post<{ run: ChatRun | null }>(`/assistant/chats/${chatId}/presence`).then(() => queryClient.invalidateQueries({ queryKey: [...assistantKeys.messages(company.id, chatId), "run"] })).catch(() => undefined);
+    beat();
+    const timer = setInterval(beat, 10_000);
+    return () => clearInterval(timer);
+  }, [chatId, enabled, openId, company.id, queryClient]);
+  useEffect(() => {
+    if (!chatId || !enabled || !openId || locallyAnswering) return;
+    void followRun(queryClient, company.id, chatId, openId, () => undefined);
+  }, [chatId, enabled, openId, locallyAnswering, company.id, queryClient]);
+  return run;
 }
 
 export function useChatActions() {

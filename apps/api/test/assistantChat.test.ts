@@ -2,12 +2,14 @@ import { LEVEL_PERMISSIONS } from "@crewtavo/core";
 import type { ChatEvent } from "@crewtavo/core/assistantChat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
+import { memoryClient, memoryDb } from "./fixtures/memoryDb";
+import type { ChatPart } from "@crewtavo/core/assistantChat";
 
 // Claude is scripted: each request takes the next of `replies` and keeps what it was sent. The tools
 // are two stand-ins, one that looks something up and one that changes something.
 type Block = Record<string, unknown>;
 const state = vi.hoisted(() => ({
-  replies: [] as Array<{ content: Block[]; stop_reason: string }>,
+  replies: [] as Array<{ content: Block[]; stop_reason: string; usage?: { input_tokens?: number; output_tokens?: number } }>,
   requests: [] as Array<Record<string, any>>,
   ran: [] as Array<{ tool: string; args: unknown; access: unknown }>,
   saved: [] as Array<Record<string, unknown>>,
@@ -64,6 +66,8 @@ vi.mock("../src/assistant-tools", async () => {
       add_note: { description: "Add a note", area: "records", input: z.object({ text: z.string() }), run: async (ctx: { access: unknown }, args: unknown) => (state.ran.push({ tool: "add_note", args, access: ctx.access }), { id: "n1" }) },
       send_quote: { description: "Send a quote", area: "quotes", input: z.object({ quote_id: z.string() }), run: async (ctx: { access: unknown }, args: unknown) => (state.ran.push({ tool: "send_quote", args, access: ctx.access }), { sent: 1 }) },
       create_invoice: { description: "Make an invoice", area: "invoices", input: z.object({ job_id: z.string() }), run: async (ctx: { access: unknown }, args: unknown) => (state.ran.push({ tool: "create_invoice", args, access: ctx.access }), { id: "i1" }) },
+      write_todos: { description: "Keep the to-dos", input: z.object({ todos: z.array(z.object({ content: z.string(), status: z.enum(["pending", "in_progress", "done"]), active_form: z.string().optional() })) }), run: async (ctx: { access: unknown; chatTodos?: (todos: unknown[]) => Promise<void> }, args: { todos: unknown[] }) => (state.ran.push({ tool: "write_todos", args, access: ctx.access }), await ctx.chatTodos?.(args.todos), { kept: args.todos.length }) },
+      ask_questions: { description: "Ask questions", input: z.object({ questions: z.array(z.object({ id: z.string(), question: z.string(), options: z.array(z.object({ label: z.string(), description: z.string().optional() })).default([]), multi_select: z.boolean().default(false) })) }), run: async () => ({}) },
     },
   };
 });
@@ -73,7 +77,23 @@ type Row = Turn["answer"];
 
 const admin = {
   from: (table: string) => ({
-    update: (fields: Record<string, unknown>) => ({ eq: async () => (state.saved.push(structuredClone(fields)), { error: null }) }),
+    select: () => {
+      const chain: Record<string, unknown> = {
+        eq: () => chain,
+        maybeSingle: async () => ({ data: null, error: null }),
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(resolve),
+      };
+      return chain;
+    },
+    update: (fields: Record<string, unknown>) => {
+      const chain: Record<string, unknown> = {
+        eq: () => chain,
+        in: () => chain,
+        select: () => chain,
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve((state.saved.push(structuredClone(fields)), { error: null })).then(resolve),
+      };
+      return chain;
+    },
     insert: async (row: Record<string, unknown>) => (table === "assistant_calls" && state.logged.push(row), table === "ai_usage" && state.used.push(row), { error: null }),
   }),
 };
@@ -430,5 +450,238 @@ describe("the AI chat answering", () => {
     await carryOn(t);
     expect(t.answer.state).toBe("failed");
     expect(events.find((e) => e.type === "error")).toEqual({ type: "error", message: "The AI declined that request. Try rephrasing it." });
+  });
+});
+
+describe("a resumable run's journal", () => {
+  const ledgerRow = (fields: Record<string, unknown>) => ({
+    call_id: "t1",
+    tool: "add_note",
+    input: { text: "One" },
+    input_hash: "seed",
+    round: 0,
+    position: 0,
+    malformed: false,
+    retryable: false,
+    state: "started",
+    ok: null,
+    result: null,
+    answer_id: "a1",
+    created_at: "2026-12-20T00:00:00Z",
+    ...fields,
+  });
+
+  function durableTurn(events: ChatEvent[], answer: Row, cost?: (usd: number) => void) {
+    const world = memoryDb({ assistant_messages: [structuredClone(answer)], assistant_call_ledger: [] });
+    const t = turn("full", events, answer);
+    t.admin = memoryClient(world) as unknown as Turn["admin"];
+    t.run = {
+      id: "r1",
+      durableIdentity: true,
+      ...(cost ? { noteCost: async (usd: number) => cost(usd) } : {}),
+    };
+    return { t, world };
+  }
+
+  it("never runs a change again when the server stopped inside it, and tells the model to check first", async () => {
+    const input = { text: "One" };
+    const answer = row({
+      pending: { calls: [{ id: "t1", name: "add_note", input }], results: {} },
+      parts: [{ type: "tool-call", id: "t1", name: "add_note", input }],
+    });
+    const events: ChatEvent[] = [];
+    const { t, world } = durableTurn(events, answer);
+    world.tables.assistant_call_ledger!.push(ledgerRow({}));
+    state.replies = [{ content: [{ type: "text", text: "I’ll check whether the note is there before doing anything else." }], stop_reason: "end_turn" }];
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(world.tables.assistant_call_ledger![0]).toMatchObject({ state: "unknown", ok: false });
+    expect(t.answer.steps[0]).toMatchObject({ tool: "add_note", uncertain: true, ok: false });
+    const result = t.answer.parts.find((p) => p.type === "tool-result" && p.id === "t1") as Extract<ChatPart, { type: "tool-result" }> | undefined;
+    expect(result?.text).toMatch(/may or may not have happened/);
+    expect(t.answer.state).toBe("done");
+  });
+
+  it("puts back a finished call's file and edit cards when the answer was cut off before saving them", async () => {
+    const input = { text: "One" };
+    const answer = row({ parts: [{ type: "tool-call", id: "t1", name: "add_note", input }] });
+    const events: ChatEvent[] = [];
+    const { t, world } = durableTurn(events, answer);
+    const fileEdit = { file_id: "f1", path: "index.html", previous_path: null, action: "edit", version: 2, added: 3, removed: 1 };
+    const file = { path: "clients.xlsx", name: "clients.xlsx", kind: "spreadsheet", meta: { rows: 12 } };
+    world.tables.assistant_call_ledger!.push(ledgerRow({ state: "done", ok: true, result: JSON.stringify({ id: "n1" }), view: { file, fileEdit } }));
+    state.replies = [{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }];
+    await carryOn(t);
+    expect(state.ran).toEqual([]);
+    expect(t.answer.steps[0]).toMatchObject({ call_id: "t1", file_edit: fileEdit });
+    expect(t.answer.parts.some((part) => part.type === "file" && part.file.path === "clients.xlsx")).toBe(true);
+  });
+
+  it("retries a read-only call cut off inside the tool, since it changed nothing", async () => {
+    const input = { status: "open" };
+    const answer = row({
+      pending: { calls: [{ id: "t1", name: "list_jobs", input }], results: {} },
+      parts: [{ type: "tool-call", id: "t1", name: "list_jobs", input }],
+    });
+    const events: ChatEvent[] = [];
+    const { t, world } = durableTurn(events, answer);
+    world.tables.assistant_call_ledger!.push(ledgerRow({ tool: "list_jobs", input, retryable: true }));
+    state.replies = [{ content: [{ type: "text", text: "Smith has one open job." }], stop_reason: "end_turn" }];
+    await carryOn(t);
+    expect(state.ran).toEqual([expect.objectContaining({ tool: "list_jobs", args: input })]);
+    expect(world.tables.assistant_call_ledger![0]).toMatchObject({ state: "done", ok: true });
+    expect(t.answer.steps[0]).not.toMatchObject({ uncertain: true });
+  });
+
+  it("asks before repeating the same change in a later call, even when full access would run it", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "add_note", { text: "Same", change_summary: "Add the note" }), toolUse("t2", "add_note", { text: "Same", change_summary: "Add the note again" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "One is already added." }], stop_reason: "end_turn" },
+    ];
+    const events: ChatEvent[] = [];
+    const { t } = durableTurn(events, row({}));
+    await carryOn(t);
+    expect(state.ran).toEqual([expect.objectContaining({ tool: "add_note" })]);
+    expect(t.answer.state).toBe("waiting");
+    expect(t.answer.changes).toHaveLength(1);
+    expect(t.answer.changes[0]!.details[0]).toEqual(["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."]);
+  });
+
+  it("adds what each model step cost to the run's cost-so-far", async () => {
+    const costs: number[] = [];
+    state.replies = [{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 2 } }];
+    const { t } = durableTurn([], row({}), (usd) => costs.push(usd));
+    await carryOn(t);
+    expect(costs).toHaveLength(1);
+    expect(costs[0]).toBeGreaterThan(0);
+  });
+});
+
+
+describe("working well", () => {
+  const betaEnv = (t: Turn) => {
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx.env = t.env;
+    return t;
+  };
+  it("keeps the run's to-dos in its state", async () => {
+    const todos: unknown[] = [];
+    state.replies = [
+      { content: [toolUse("t1", "write_todos", { todos: [{ content: "Look at Smith's jobs", status: "in_progress", active_form: "Looking at Smith's jobs" }, { content: "Write the note", status: "pending" }] })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" },
+    ];
+    const events: ChatEvent[] = [];
+    const t = betaEnv(turn("full", events));
+    t.run = {
+      id: "r1",
+      durableIdentity: true,
+      state: {},
+      noteState: async (change) => {
+        t.run!.state = { ...(t.run!.state ?? {}), ...change };
+        todos.splice(0, todos.length, ...(t.run!.state as { todos?: unknown[] }).todos ?? []);
+      },
+    };
+    await carryOn(t);
+    expect(todos).toEqual([{ content: "Look at Smith's jobs", status: "in_progress", active_form: "Looking at Smith's jobs" }, { content: "Write the note", status: "pending" }]);
+    expect(t.answer.state).toBe("done");
+  });
+
+  it("waits on question cards and gives their picks and skip reasons back to the model", async () => {
+    state.replies = [
+      {
+        content: [
+          toolUse("t1", "ask_questions", {
+            questions: [
+              { id: "which", question: "Which Smith job?", options: [{ label: "Roof repair", description: "The open one" }, { label: "Gutters" }] },
+              { id: "when", question: "When should it happen?", options: [{ label: "This week" }, { label: "Next week" }] },
+            ],
+          }),
+        ],
+        stop_reason: "tool_use",
+      },
+      { content: [{ type: "text", text: "I'll use the roof repair, next week." }], stop_reason: "end_turn" },
+    ];
+    const t = betaEnv(turn("full", []));
+    await carryOn(t);
+    expect(t.answer.state).toBe("waiting");
+    expect(t.answer.questions?.map((q) => [q.id, q.state])).toEqual([
+      ["t1:which", "waiting"],
+      ["t1:when", "waiting"],
+    ]);
+    await decide(t, new Set(), true, {
+      "t1:which": { picks: ["Roof repair"] },
+      "t1:when": { picks: [], skipped: true, reason: "Not sure yet" },
+    });
+    expect(state.requests).toHaveLength(2);
+    const results = (state.requests[1]!.messages as Array<{ content: unknown }>).at(-1)!.content as Array<Record<string, unknown>>;
+    expect(String(results[0]!.content)).toContain("Roof repair");
+    expect(String(results[0]!.content)).toContain("Not sure yet");
+    expect(t.answer.state).toBe("done");
+  });
+
+  it("plan mode offers nothing that changes records, so nothing is changed before Build this", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "add_note", { text: "Hi", change_summary: "x" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "1. Look at the job\n2. Write the note" }], stop_reason: "end_turn" },
+    ];
+    const t = turn("full", []);
+    t.plan = true;
+    await carryOn(t);
+    expect((state.requests[0]!.tools as Array<{ name: string }>).map((tool) => tool.name)).not.toContain("add_note");
+    expect(state.ran.filter((r) => r.tool === "add_note")).toEqual([]);
+    expect(t.answer.changes).toEqual([]);
+    expect(t.answer.state).toBe("done");
+  });
+
+  it("stops a durable run after three empty answers in a row", async () => {
+    state.replies = Array.from({ length: 3 }, () => ({ content: [], stop_reason: "end_turn" }));
+    const events: ChatEvent[] = [];
+    const t = turn("full", events);
+    const counts: number[] = [];
+    t.run = {
+      id: "r1",
+      durableIdentity: true,
+      state: {},
+      noteState: async (change) => {
+        t.run!.state = { ...(t.run!.state ?? {}), ...change };
+        counts.push((t.run!.state as { empty_cutoffs?: number }).empty_cutoffs ?? 0);
+      },
+    };
+    await carryOn(t);
+    expect(state.requests).toHaveLength(3);
+    expect(counts).toEqual([1, 2, 3]);
+    expect(t.answer.state).toBe("failed");
+    expect(events.find((e) => e.type === "error")).toEqual({ type: "error", message: "Tavo stopped after three empty or cut-off answers in a row. Try again." });
+  });
+
+  it("shortens a long chat and sends Claude's signed compaction in place of its beginning", async () => {
+    const world = memoryDb({ assistant_chats: [{ id: "c1", compaction: null }], assistant_messages: [], assistant_call_ledger: [] });
+    const makeQa = (n: number) => {
+      const q = row({ id: `q${n}`, role: "user", reply_to: null, text: `Question ${n} ${"details ".repeat(80)}`, note: null, created_at: `2026-12-03T15:0${n}:00Z` });
+      const a = row({ id: `a${n}`, reply_to: `q${n}`, text: `Answer ${n}`, state: "done", transcript: [{ role: "assistant", content: `Answer ${n}` }], created_at: `2026-12-03T15:0${n}:30Z` });
+      return [q, a];
+    };
+    const history = [...makeQa(0), ...makeQa(1), ...makeQa(2), row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null })];
+    const compactionBlock = { type: "compaction", content: "## The task\nSmith's work.\n\n## Next\nCarry on.", encrypted_content: "encrypted", signature: "signed" };
+    state.replies = [
+      { content: [compactionBlock], stop_reason: "compaction", usage: { input_tokens: 100, output_tokens: 40 } },
+      { content: [{ type: "text", text: "Carried on." }], stop_reason: "end_turn" },
+    ];
+    const t = betaEnv(turn("full", []));
+    t.admin = memoryClient(world) as unknown as Turn["admin"];
+    t.model = { ...t.model, context: 1000 };
+    t.history = history;
+    await carryOn(t);
+    expect(state.requests).toHaveLength(2);
+    expect(state.requests[0]!.compaction).toEqual({ type: "summarize", instructions: expect.stringContaining("## The client and records touched") });
+    expect(state.requests[0]!.betas).toContain("compact-2026-09-04");
+    expect(world.tables.assistant_chats![0]!.compaction).toMatchObject({ through_id: "q1", text: expect.stringContaining("## The task") });
+    const sent = state.requests[1]!.messages as Array<{ role: string; content: any }>;
+    expect(sent[0]!.role).toBe("assistant");
+    expect(sent[0]!.content[0]).toMatchObject({ type: "compaction", signature: "signed" });
+    expect(JSON.stringify(sent)).not.toContain("Question 0");
+    expect(JSON.stringify(sent)).toContain("Question 2");
+    expect(t.answer.steps.some((step) => step.tool === "compact_chat")).toBe(true);
+    expect(t.answer.text).toBe("Carried on.");
   });
 });

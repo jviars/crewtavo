@@ -670,6 +670,9 @@ select t1070.check(array(
   'apply_price_change(uuid, uuid, jsonb, jsonb)',
   'apply_promo_code(text, uuid, text, uuid, uuid[])',
   'apply_quote_options(uuid, jsonb, text, uuid[], jsonb)', 'apply_referral_credit(uuid, uuid)', 'approve_autopay_charge(uuid)',
+  -- Writing Tavo's scratch-project files (20261221100000): runs as the caller over projects and files
+  -- member_companies keeps to the team, so a sub has no project the function can touch.
+  'assistant_project_file_change(uuid, text, text, text, text, integer, integer, integer, uuid, uuid, text, text)',
   -- The company's switch for AI assistants, for the person's own assistant: on for anyone signed in
   -- themselves, and a business someone only subs for isn't counted (and tells them nothing).
   'assistant_switch()',

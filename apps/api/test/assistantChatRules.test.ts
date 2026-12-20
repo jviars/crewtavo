@@ -3,8 +3,9 @@ import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, runsWithoutAsking }
 import { describe, expect, it } from "vitest";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
 import { chatFileTools } from "../src/assistant-tools/chatFiles";
+import { projectFileTools } from "../src/assistant-tools/projectFiles";
 import { webTools } from "../src/assistant-tools/web";
-import { appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, toolsFor } from "../src/services/assistantChat";
+import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, resultTools, toolsFor } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -71,7 +72,7 @@ describe("what the AI chat may do without asking", () => {
 });
 
 // The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools };
 
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();

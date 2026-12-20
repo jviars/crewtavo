@@ -1,0 +1,267 @@
+/**
+ * Tavo's project files: plain text kept in Postgres with every version, edited only in Crewtavo's
+ * own chat. An edit is exact text that appears once and carries the version read, so a file changed
+ * since then is never overwritten; every write goes through one database function, so the current
+ * row and its restore-point version are written together.
+ */
+import { diffLines } from "diff";
+import { z } from "zod";
+import { friendly, tool, type ToolContext } from "./tool";
+
+/** The edit a tool made rides under a symbol, as a made file does: the model reads only the small result. */
+export const PROJECT_FILE_EDIT = Symbol.for("crewtavo.projectFileEdit");
+
+export interface ProjectFileEdit {
+  file_id: string;
+  path: string;
+  previous_path?: string | null;
+  action: "create" | "write" | "edit" | "move" | "delete" | "restore";
+  version: number;
+  added: number;
+  removed: number;
+}
+
+const pathInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .regex(/^[^/\\]+(\/[^/\\]+)*$/, "Use a project path like index.html or css/site.css, without leading or trailing slashes.")
+  .refine((path) => !path.includes(".."), "The path can't include '..'.");
+const textInput = z.string().max(200_000);
+
+interface FileRow {
+  id: string;
+  path: string;
+  content: string | null;
+  version: number;
+  size_bytes: number;
+  deleted: boolean;
+}
+
+interface ChangeResult {
+  file_id: string;
+  path: string;
+  previous_path: string | null;
+  version: number;
+  change: ProjectFileEdit["action"];
+  added: number;
+  removed: number;
+  unchanged?: boolean;
+}
+
+/** The scratch project of the chat, made the first time a file tool needs it. */
+export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string) {
+  let promised: Promise<string> | null = null;
+  return {
+    answerId,
+    runId,
+    async ensure() {
+      promised ??= (async () => {
+        const existing = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).maybeSingle();
+        if (existing.error) throw new Error(friendly(existing.error.message));
+        if (existing.data) return existing.data.id;
+        const made = await ctx.db
+          .from("assistant_projects")
+          .insert({ company_id: ctx.companyId, user_id: ctx.userId, chat_id: chatId, kind: "scratch", personal: true, title: "Chat project" } as never)
+          .select("id")
+          .single();
+        if (!made.error && made.data) return made.data.id;
+        // Another step of the same run may have made it first: the chat has only one scratch project.
+        const again = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).maybeSingle();
+        if (again.data) return again.data.id;
+        throw new Error(friendly(made.error?.message ?? again.error?.message ?? "The project couldn't be made."));
+      })();
+      return promised;
+    },
+  };
+}
+export type ChatProject = ReturnType<typeof chatProjectFor>;
+
+async function projectId(ctx: ToolContext): Promise<string> {
+  if (!ctx.chatProject) throw new Error("Project files are only in Crewtavo's own chat.");
+  return ctx.chatProject.ensure();
+}
+
+async function fileAt(ctx: ToolContext, project: string, path: string): Promise<FileRow | null> {
+  const { data, error } = await ctx.db.from("assistant_project_files").select("id, path, content, version, size_bytes, deleted").eq("project_id", project).eq("path", path).order("deleted").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  return (data as FileRow | null) ?? null;
+}
+
+function lineCounts(before: string, after: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const part of diffLines(before, after)) {
+    const lines = part.count ?? part.value.split("\n").length - (part.value.endsWith("\n") ? 1 : 0);
+    if (part.added) added += lines;
+    if (part.removed) removed += lines;
+  }
+  return { added, removed };
+}
+
+async function change(ctx: ToolContext, args: { path: string; action: "write" | "edit" | "move" | "delete"; content?: string | null; newPath?: string | null; expectedVersion?: number | null; added?: number; removed?: number }): Promise<ChangeResult> {
+  const project = await projectId(ctx);
+  const { data, error } = await ctx.db.rpc("assistant_project_file_change", {
+    p_project_id: project,
+    p_path: args.path,
+    p_action: args.action,
+    ...(args.content != null ? { p_content: args.content } : {}),
+    ...(args.newPath ? { p_new_path: args.newPath } : {}),
+    ...(args.expectedVersion != null ? { p_expected_version: args.expectedVersion } : {}),
+    p_added: args.added ?? 0,
+    p_removed: args.removed ?? 0,
+    p_answer_id: ctx.chatProject?.answerId ?? "",
+    ...(ctx.chatProject?.runId ? { p_run_id: ctx.chatProject.runId } : {}),
+    ...(ctx.chatProject?.callId ? { p_call_id: ctx.chatProject.callId } : {}),
+    p_actor_kind: "assistant",
+  });
+  if (error) throw new Error(friendly(error.message));
+  return data as unknown as ChangeResult;
+}
+
+function withEdit(result: ChangeResult, extra: Record<string, unknown> = {}) {
+  const edit: ProjectFileEdit = {
+    file_id: result.file_id,
+    path: result.path,
+    previous_path: result.previous_path,
+    action: result.change,
+    version: result.version,
+    added: result.added,
+    removed: result.removed,
+  };
+  return { ...extra, path: result.path, version: result.version, change: result.change, added: result.added, removed: result.removed, [PROJECT_FILE_EDIT]: edit };
+}
+
+const readLength = z.number().int().min(1).max(40_000).default(20_000);
+
+export const projectFileTools = {
+  list_files: tool({
+    description: "List this project's files: path, size and version. Use before writing so an existing file is edited rather than overwritten.",
+    input: z.object({}),
+    beta: true,
+    run: async (ctx) => {
+      const project = await projectId(ctx);
+      const { data, error } = await ctx.db.from("assistant_project_files").select("path, kind, version, size_bytes, deleted, updated_at").eq("project_id", project).order("path").limit(500);
+      if (error) throw new Error(friendly(error.message));
+      return { files: (data ?? []).filter((f) => !f.deleted), project };
+    },
+  }),
+
+  find_files: tool({
+    description: "Find text in this project's files, by their paths or contents. Returns matching paths with a short excerpt.",
+    input: z.object({ query: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(50).default(10) }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const needle = a.query.replace(/[%,()*]/g, " ").trim();
+      const { data, error } = await ctx.db
+        .from("assistant_project_files")
+        .select("path, content, version, size_bytes")
+        .eq("project_id", project)
+        .eq("deleted", false)
+        .or(`path.ilike.%${needle}%,content.ilike.%${needle}%`)
+        .order("path")
+        .limit(a.limit);
+      if (error) throw new Error(friendly(error.message));
+      const lower = needle.toLowerCase();
+      return {
+        matches: (data ?? []).map((file) => {
+          const content = file.content ?? "";
+          const at = content.toLowerCase().indexOf(lower);
+          return { path: file.path, version: file.version, size_bytes: file.size_bytes, excerpt: at >= 0 ? content.slice(Math.max(0, at - 120), at + needle.length + 180) : "" };
+        }),
+      };
+    },
+  }),
+
+  read_file: tool({
+    description: "Read a project file. The result includes its version: pass that version back to edit_file. Read another slice with start and length for a long file.",
+    input: z.object({ path: pathInput, start: z.number().int().min(0).default(0), length: readLength }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const file = await fileAt(ctx, project, a.path);
+      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      const whole = file.content ?? "";
+      return {
+        path: file.path,
+        version: file.version,
+        start: a.start,
+        length: a.length,
+        total: whole.length,
+        text: whole.slice(a.start, a.start + a.length),
+        more: a.start + a.length < whole.length,
+      };
+    },
+  }),
+
+  write_file: tool({
+    description: "Write a project text file, creating it or replacing it whole. Use list_files or read_file first; for changing part of a file, edit_file is safer. The write is undoable and doesn't need an OK.",
+    input: z.object({ path: pathInput, content: textInput }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const before = (await fileAt(ctx, project, a.path))?.content ?? "";
+      const counts = lineCounts(before, a.content);
+      const result = await change(ctx, { path: a.path, action: "write", content: a.content, ...counts });
+      return withEdit(result, { bytes: a.content.length, unchanged: result.unchanged === true });
+    },
+  }),
+
+  edit_file: tool({
+    description:
+      "Edit part of a project file. old_text must match the file exactly once; include enough context. version must be the version read_file gave for the file: if it changed since then, the edit is refused and you must read it again. Line endings get one forgiving retry.",
+    input: z.object({ path: pathInput, old_text: z.string().min(1).max(40_000), new_text: z.string().max(40_000), version: z.number().int().min(1) }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const file = await fileAt(ctx, project, a.path);
+      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      if (file.version !== a.version) throw new Error(`The file changed since it was read. Read ${a.path} again before editing it.`);
+      const content = file.content ?? "";
+      const exact = content.split(a.old_text).length - 1;
+      let next: string | null = null;
+      if (exact === 1) next = content.replace(a.old_text, a.new_text);
+      else {
+        const forgiving = content.replace(/\r\n/g, "\n");
+        const wanted = a.old_text.replace(/\r\n/g, "\n");
+        if (forgiving.split(wanted).length - 1 === 1) next = forgiving.replace(wanted, a.new_text.replace(/\r\n/g, "\n"));
+      }
+      if (next === null) {
+        const count = content.split(a.old_text).length - 1;
+        throw new Error(count === 0 ? "That exact text isn't in the file. Read it again and copy the text exactly." : "That text appears more than once. Include more context so it appears exactly once.");
+      }
+      const counts = lineCounts(content, next);
+      const result = await change(ctx, { path: a.path, action: "edit", content: next, expectedVersion: a.version, ...counts });
+      return withEdit(result);
+    },
+  }),
+
+  delete_file: tool({
+    description: "Delete a project file. Its versions stay, so Undo can bring it back.",
+    input: z.object({ path: pathInput }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const file = await fileAt(ctx, project, a.path);
+      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      const removed = lineCounts(file.content ?? "", "").removed;
+      const result = await change(ctx, { path: a.path, action: "delete", removed });
+      return withEdit(result);
+    },
+  }),
+
+  move_file: tool({
+    description: "Move or rename a project file. Its versions move with it, so Undo can bring it back.",
+    input: z.object({ path: pathInput, new_path: pathInput }),
+    beta: true,
+    run: async (ctx, a) => {
+      const project = await projectId(ctx);
+      const file = await fileAt(ctx, project, a.path);
+      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      const result = await change(ctx, { path: a.path, action: "move", newPath: a.new_path });
+      return withEdit(result, { new_path: result.path });
+    },
+  }),
+};

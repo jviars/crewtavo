@@ -15,6 +15,8 @@ export interface Env {
   SUPABASE_ANON_KEY?: string; // legacy name
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string; // legacy name
+  /** In an instance, the secret its Auth, REST and Storage services sign HS256 tokens with (lib/stack.ts). */
+  JWT_SECRET?: string;
   /**
    * Encrypts third-party tokens and signs client links: 32+ random bytes in base64, or any phrase of
    * 32+ characters. Optional: without it, a key is derived from the Supabase secret key.

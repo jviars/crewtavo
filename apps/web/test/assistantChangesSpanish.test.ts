@@ -90,7 +90,7 @@ describe("a thread's card", () => {
   const base = { files: [], context: null, thought: null, model: claude.id, created_at: "2026-12-06T10:00:00Z" };
   const question = { ...base, id: "q1", role: "user" as const, reply_to: null, current: true, text: "Book Ana", changes: [], steps: [], state: "done" as const };
   const answer = (changes: ChatChange[]) => ({ ...base, id: "a1", role: "assistant" as const, reply_to: "q1", current: true, text: "", changes, steps: [{ tool: "get_client", label: "Looked at a client", ok: true }], state: "waiting" as const });
-  const html = (changes: ChatChange[]) => page(createElement(Thread, { messages: [question, answer(changes)], models: [claude], busy: false, actions: { retry: () => undefined, decide: () => undefined, show: () => undefined } }));
+  const html = (changes: ChatChange[]) => page(createElement(Thread, { messages: [question, answer(changes)], models: [claude], busy: false, actions: { retry: () => undefined, decide: () => undefined, show: () => undefined, build: () => undefined } }));
   const card = change({ details: [["Starts on", "2026-12-20"], ["Enabled", "Yes"]] });
 
   it("is in English as before", () => {

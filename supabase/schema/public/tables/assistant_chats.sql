@@ -10,10 +10,13 @@ CREATE TABLE public.assistant_chats (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     chat_message uuid,
     web boolean DEFAULT true NOT NULL,
+    compaction jsonb,
     CONSTRAINT assistant_chats_title_check CHECK ((length(title) <= 120))
 );
 
 COMMENT ON COLUMN public.assistant_chats.web IS 'The chat may search the web and read pages (its Web pill).';
+
+COMMENT ON COLUMN public.assistant_chats.compaction IS 'The chat''s shortened beginning: summary text, the message it reaches through, and any service-native block needed to send it back.';
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_pkey PRIMARY KEY (id);
