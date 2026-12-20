@@ -133,6 +133,14 @@ describe("routes", () => {
     expect(body.termsVersion).toBe(TERMS_VERSION);
   });
 
+  it("tells the web app whether Tavo's beta work is on, only by the server's own setting", async () => {
+    expect(((await (await request("/api/config")).json()) as { features: { tavoBeta?: boolean } }).features.tavoBeta).toBe(false);
+    const on = await app.request("/api/config", {}, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(((await on.json()) as { features: { tavoBeta?: boolean } }).features.tavoBeta).toBe(true);
+    const words = await app.request("/api/config", {}, { ...env, CREWTAVO_TAVO_BETA: "true" });
+    expect(((await words.json()) as { features: { tavoBeta?: boolean } }).features.tavoBeta).toBe(false);
+  });
+
   it("answers validation and sign-in errors in the request's language while people may choose one", async () => {
     setLanguageChoice(true);
     try {

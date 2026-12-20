@@ -143,6 +143,8 @@ export interface Env {
   CREWTAVO_USAGE_REPORTS_URL?: string;
   /** Set on the public demo, whose businesses are made up: it sends no usage reports. */
   CREWTAVO_DEMO?: string;
+  /** The hidden switch for unfinished Tavo work: "1" on a development or experimental instance only. */
+  CREWTAVO_TAVO_BETA?: string;
 }
 
 export interface Vars {
@@ -170,6 +172,9 @@ export interface Vars {
 
 /** A request to the app gets the settings and, from server.ts, the connection it came in on. */
 export type AppEnv = { Bindings: Env & { incoming?: IncomingMessage }; Variables: Vars };
+
+/** The one check for unfinished Tavo work, as languageChoice() is the one for Spanish. */
+export const tavoBeta = (env: Pick<Env, "CREWTAVO_TAVO_BETA">): boolean => env.CREWTAVO_TAVO_BETA === "1";
 
 const normalized = new WeakMap<object, Env>();
 

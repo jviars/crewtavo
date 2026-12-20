@@ -6,7 +6,7 @@ import { starterWords } from "@crewtavo/core/starterWords";
 import { spanishPreset, spanishText } from "@crewtavo/core/presetsEs";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type { AppEnv, Env } from "../env";
+import { tavoBeta, type AppEnv, type Env } from "../env";
 import { platformOf } from "../lib/address";
 import { confirmAdminGrant, confirmPassword, EMAILED_SIGN_INS, emailAuthLink, passwordIn, requireCompany, requireUser, signedInWithin } from "../lib/auth";
 import { runInBackground } from "../lib/background";
@@ -77,6 +77,8 @@ account.get("/config", async (c) =>
         smsCodes: await textCodesOffered(c.env),
         devMail: Boolean(c.env.MAILPIT_URL && !c.env.RESEND_API_KEY),
         roofInsights: Boolean(c.env.GOOGLE_MAPS_SERVER_KEY),
+        // The hidden switch for unfinished Tavo work. There is no screen for it; only the server operator sets it.
+        tavoBeta: tavoBeta(c.env),
       },
     },
     200,

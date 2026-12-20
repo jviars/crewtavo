@@ -27,7 +27,20 @@ export interface AppConfig {
    * `emailCodes`: a sub can get a sign-in code by email, since this Crewtavo sends email in some way
    * (its own sender or some company's mailbox). For the whole instance, never one business.
    */
-  features: { ai: boolean; payments: boolean; email: boolean; sms: boolean; emailCodes?: boolean; smsCodes?: boolean; roofInsights: boolean; devMail?: boolean; findPaving?: boolean; chatgptPlan?: boolean };
+  features: {
+    ai: boolean;
+    payments: boolean;
+    email: boolean;
+    sms: boolean;
+    emailCodes?: boolean;
+    smsCodes?: boolean;
+    roofInsights: boolean;
+    devMail?: boolean;
+    findPaving?: boolean;
+    chatgptPlan?: boolean;
+    /** Unfinished Tavo work the server operator has switched on; optional in a config an older Crewtavo saved. */
+    tavoBeta?: boolean;
+  };
   /**
    * Import from Google Drive (Drive's Google Picker), when the deployment sets GOOGLE_CLIENT_ID and
    * GOOGLE_PICKER_API_KEY: the OAuth client, the browser key and the Cloud project number. All public.
