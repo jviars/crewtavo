@@ -4,6 +4,7 @@
  * business in it, and the bar above the app lets them see it as the crew or as a client, start over,
  * or go get Crewtavo.
  */
+import { SpanishBetaLine } from "@/components/SpanishBeta";
 import { DEMO_CLIENT, DEMO_CREW_LEAD, DEMO_HOURS, DEMO_OTHER_OWNER, DEMO_TRADES, demoOtherBusiness, demoTradeFromLink } from "@crewtavo/core/demo";
 import { LOCALES } from "@crewtavo/core/i18n";
 import { useQuery } from "@tanstack/react-query";
@@ -258,7 +259,7 @@ export function DemoStart({ ended = false }: { ended?: boolean }) {
       <header className={styles.top}>
         <a className={styles.lockup} href="https://crewtavo.com/"><BrandLockup size={30} /></a>
         <div className={styles.topEnd}>
-          {languageChoice() && getLocale() !== "en" && <p className={styles.langNote}>{t("Your crew's screens are in Spanish; the office's are still in English.")}</p>}
+          {languageChoice() && getLocale() !== "en" && <p className={styles.langNote}><SpanishBetaLine /></p>}
           <span className={styles.live}><i aria-hidden="true" />{t("Live demo")}</span>
           {languageChoice() && <Languages />}
         </div>
@@ -410,7 +411,7 @@ export function DemoStart({ ended = false }: { ended?: boolean }) {
           <li><Icon name="check" size={16} />{t("See it as the owner, as a crew on their phone, and as a client.")}</li>
           <li><Icon name="check" size={16} />{t("Nothing is really emailed or texted, so send away.")}</li>
         </ul>
-        {languageChoice() && getLocale() !== "en" && <p className={styles.bandNote}><Icon name="globe" size={16} />{t("Your crew's screens are in Spanish; the office's are still in English.")}</p>}
+        {languageChoice() && getLocale() !== "en" && <p className={styles.bandNote}><Icon name="globe" size={16} /><SpanishBetaLine /></p>}
       </footer>
     </div>
   );

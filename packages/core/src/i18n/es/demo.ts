@@ -17,7 +17,6 @@ export default {
   "Your trade::Something else": "Otro oficio",
   "One more step: tick the box to show you're not a robot, and your {trade} demo starts.":
     "Un paso más: marca la casilla para mostrar que no eres un robot, y empieza tu demo de {trade}.",
-  "Your crew's screens are in Spanish; the office's are still in English.": "Las pantallas de tu cuadrilla están en español; las de la oficina siguen en inglés.",
   "Photo: {credit}": "Foto: {credit}",
   "Rocky Mount, Virginia · You're {name}, the owner": "Rocky Mount, Virginia · Eres {name}, el dueño",
   "You start as <b>{name}</b>, the owner.": "Empiezas como <b>{name}</b>, el dueño.",
