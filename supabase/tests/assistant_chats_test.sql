@@ -42,6 +42,8 @@ insert into public.assistant_messages (id, chat_id, role, text) values ('ca7c200
 insert into public.assistant_messages (chat_id, role, reply_to, text) values ('ca7c1000-0000-0000-0000-000000000001', 'assistant', 'ca7c2000-0000-0000-0000-000000000001', 'Marco''s crew.');
 select tachat.expect_error(format('insert into public.assistant_messages (chat_id, role, text) values (%L, %L, %L)', 'ca7c1000-0000-0000-0000-000000000001', 'assistant', 'x'),
   'an answer always says which question it answers');
+-- The neutral pieces beside the transcript (20261220100000_assistant_parts.sql) start empty on a row written before them.
+select tachat.check((select parts::jsonb = '[]'::jsonb from public.assistant_messages where role = 'assistant'), 'an answer''s pieces start empty beside its transcript');
 
 set local role authenticated;
 select tachat.as_user('ca7c0000-0000-0000-0000-000000000001');

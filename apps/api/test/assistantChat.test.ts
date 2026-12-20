@@ -94,6 +94,7 @@ const row = (fields: Partial<Row>): Row => ({
   state: "working",
   model: "claude-sonnet-5-5",
   transcript: [],
+  parts: [],
   pending: null,
   created_at: "2026-12-03T15:00:00Z",
   ...fields,

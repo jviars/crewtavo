@@ -18,6 +18,7 @@ CREATE TABLE public.assistant_messages (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     thought jsonb,
     files jsonb DEFAULT '[]'::jsonb NOT NULL,
+    parts json DEFAULT '[]'::json NOT NULL,
     CONSTRAINT assistant_messages_check CHECK (((role = 'assistant'::text) = (reply_to IS NOT NULL))),
     CONSTRAINT assistant_messages_files_check CHECK (((jsonb_typeof(files) = 'array'::text) AND (jsonb_array_length(files) <= 6))),
     CONSTRAINT assistant_messages_role_check CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text]))),

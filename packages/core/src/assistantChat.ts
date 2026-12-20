@@ -213,6 +213,35 @@ export interface ChatThought {
   ms: number;
 }
 
+/**
+ * The writing service's own record of a piece of thinking, kept with it: Claude's signed thinking
+ * block, OpenAI's sealed reasoning, OpenRouter's reasoning_details. It goes back only to the same
+ * model on the same key — Claude ties its signatures to what it was written under, and OpenAI's
+ * sealed reasoning is an organization's own — so the model's id and a fingerprint of the key
+ * (never the key itself) are kept with it.
+ */
+export interface ChatPartNative {
+  service: "claude" | "chatgpt" | "plan" | "openrouter" | "ollama";
+  model: string;
+  key: string;
+  /** The service's record, exactly as it came: put back unchanged when it's sent again. */
+  data: unknown;
+}
+
+/**
+ * One piece of an answer, in no service's shape (assistant_messages.parts): what it said, what it
+ * thought, a tool it called or what the call came back with, or a note Crewtavo gave it. The
+ * history every service reads, whoever wrote it: converted for the service being asked, where the
+ * transcript — the writing service's own shape — can't go. A tool call's id is as the service
+ * wrote it; a service that can't take it (Claude allows no colons) cleans it when it's converted.
+ */
+export type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string; native?: ChatPartNative }
+  | { type: "tool-call"; id: string; name: string; input: unknown; malformed?: boolean }
+  | { type: "tool-result"; id: string; name: string; ok: boolean; text: string }
+  | { type: "note"; text: string };
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";

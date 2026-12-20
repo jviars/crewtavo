@@ -40,6 +40,7 @@ import {
   type ChatFileKind,
   type ChatMessage,
   type ChatModel,
+  type ChatPart,
   type ChatStep,
   type ChatThought,
   type ChatThinking,
@@ -65,6 +66,7 @@ import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import type { Db } from "../lib/supabase";
 import { aiChoice, BUSY, claudeApi, companyAnthropicKey, CUT_OFF, DECLINED, HAD_A_PROBLEM, mayUsePlan, type OpenAiSettings } from "./ai";
+import { keyFingerprint, resultParts, ROUTER_NOTE, serviceEntries } from "./chatParts";
 import { claudeTokens, openAiTokens, recordAiUse, type OpenAiUsage } from "./aiSpend";
 import { analyticsSettings } from "./analytics";
 
@@ -659,6 +661,8 @@ export interface MessageRow {
   state: ChatMessage["state"];
   model: string | null;
   transcript: unknown[];
+  /** The answer's neutral pieces beside the transcript: the history every service reads, whoever wrote it. Empty on rows written before they were kept. */
+  parts: ChatPart[];
   pending: Pending | null;
   created_at: string;
 }
@@ -701,6 +705,9 @@ export interface Turn {
 /** The most rounds of tool calls one answer makes before it stops and says so. */
 const MOST_ROUNDS = 16;
 
+/** Crewtavo's note closing an answer that reached them, kept in the answer's pieces as what it is: a note, not the AI's words. */
+const CLOSING_NOTE = "Crewtavo: this answer has reached the most tool steps it may take. Use no more tools. In a short answer, say what is already done and what is still left to do.";
+
 export const serviceOf = (model: string | null): ChatModel["service"] =>
   isPlanModel(model) ? "plan" : isOllamaModel(model) ? "ollama" : isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude";
 
@@ -724,17 +731,17 @@ export function messageView(row: MessageRow): ChatMessage {
 
 async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
   Object.assign(turn.answer, fields);
-  const { text, steps, changes, thought, state, transcript, pending, model } = turn.answer;
+  const { text, steps, changes, thought, state, transcript, parts, pending, model } = turn.answer;
   // assistant_messages.text holds 100,000 characters: a longer answer is saved cut short rather than not at all.
   const kept = thought && { ms: thought.ms, text: thought.text.slice(0, 50_000) };
-  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, thought: kept, state, transcript, pending, model } as never).eq("id", turn.answer.id);
+  const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, thought: kept, state, transcript, parts, pending, model } as never).eq("id", turn.answer.id);
   if (error) throw new Error(error.message);
 }
 
 /** Writes the answer, from where it is: a new one, or one carrying on after an OK. */
 export async function carryOn(turn: Turn): Promise<void> {
   const service = provider(turn);
-  const base = conversation(service, turn.history, turn.model, await filesFor(turn));
+  const base = conversation(service, turn.history, turn.model, await filesFor(turn), keyFor(turn));
   const write = (text: string, block: boolean) => {
     const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
     turn.answer.text += piece;
@@ -754,6 +761,7 @@ export async function carryOn(turn: Turn): Promise<void> {
       said = turn.answer.text.length;
       const out = await service.step(turn, [...base, ...turn.answer.transcript], write, think);
       turn.answer.transcript.push(...out.entries);
+      turn.answer.parts.push(...out.parts);
       if (out.stop === "refused") return await fail(turn, DECLINED);
       if (!out.calls.length) {
         if (out.stop === "cut_off") turn.answer.text += `\n\n_${CUT_OFF}_`;
@@ -775,7 +783,9 @@ export async function carryOn(turn: Turn): Promise<void> {
       }
       if (turn.stopped?.aborted) {
         // Stopped among its calls: those that hadn't run are told so (none is left waiting for an OK), and it ends there.
-        turn.answer.transcript.push(...service.results(out.calls.map((c) => ({ id: c.id, ...(results[c.id] ?? { ok: false, text: STOPPED }) }))));
+        const halted = Object.fromEntries(out.calls.map((c) => [c.id, results[c.id] ?? { ok: false, text: STOPPED }]));
+        turn.answer.transcript.push(...service.results(out.calls.map((c) => ({ id: c.id, ...halted[c.id]! }))));
+        turn.answer.parts.push(...resultParts(out.calls, halted));
         return await stop(turn, service);
       }
       if (waiting.length) {
@@ -784,12 +794,14 @@ export async function carryOn(turn: Turn): Promise<void> {
         return;
       }
       turn.answer.transcript.push(...service.results(out.calls.map((c) => ({ id: c.id, ...results[c.id]! }))));
+      turn.answer.parts.push(...resultParts(out.calls, results));
       await save(turn);
     }
     // At the most tool rounds: one last answer with no tools, so the person hears what is done and what is left.
-    const closingNote = service.note("Crewtavo: this answer has reached the most tool steps it may take. Use no more tools. In a short answer, say what is already done and what is still left to do.");
+    const closingNote = service.note(CLOSING_NOTE);
     const closing = await service.step(turn, [...base, ...turn.answer.transcript, closingNote], write, think, true);
     turn.answer.transcript.push(closingNote, ...closing.entries);
+    turn.answer.parts.push({ type: "note", text: CLOSING_NOTE }, ...closing.parts);
     if (closing.stop === "refused") return await fail(turn, DECLINED);
     if (closing.stop === "cut_off") turn.answer.text += `\n\n_${CUT_OFF}_`;
     await finish(turn, "done");
@@ -802,7 +814,10 @@ export async function carryOn(turn: Turn): Promise<void> {
 
 /** Ends an answer the person stopped: what it said and did stays, marked as stopped. */
 async function stop(turn: Turn, service: Provider, partial = "") {
-  if (partial.trim()) turn.answer.transcript.push(service.said(partial.trim()));
+  if (partial.trim()) {
+    turn.answer.transcript.push(service.said(partial.trim()));
+    turn.answer.parts.push({ type: "text", text: partial.trim() });
+  }
   turn.answer.text = `${turn.answer.text.trim()}\n\n_Stopped._`.trim();
   await finish(turn, "done");
 }
@@ -871,10 +886,12 @@ export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = 
     }
   }
   turn.answer.transcript.push(...service.results(pending.calls.map((c) => ({ id: c.id, ...results[c.id]! }))));
+  turn.answer.parts.push(...resultParts(pending.calls, results));
   await save(turn, { changes, pending: null, state: carry ? "working" : "done" });
   if (!carry) return;
   if (turn.spent) {
     turn.answer.transcript.push(service.said(turn.spent));
+    turn.answer.parts.push({ type: "text", text: turn.spent });
     turn.answer.text = `${turn.answer.text.trim()}\n\n_${turn.spent}_`;
     return finish(turn, "done");
   }
@@ -945,6 +962,8 @@ function problemWords(error: unknown, turn: Turn): string {
 interface StepResult {
   /** What to add to the transcript, as the service sent it. */
   entries: unknown[];
+  /** The same, as neutral pieces for the history every service reads. */
+  parts: ChatPart[];
   calls: Call[];
   stop: "end" | "tools" | "refused" | "cut_off";
 }
@@ -1080,10 +1099,12 @@ function withoutOtherThinking(service: ChatModel["service"], transcript: unknown
 /**
  * The conversation before this answer, as the service takes it: each question with its note, then
  * the answer it's carrying on from. An earlier answer by the same service goes back with its tool
- * calls and results; one by another service, or one that failed, goes back as its words. So does
- * one by another of OpenRouter's models: a model's own record of its reasoning is only its own.
+ * calls and results exactly as they were; one by another service carries them over all the same,
+ * converted from its pieces — the history they share, whoever wrote it. Its thinking goes back
+ * only to the model and key that wrote it. An answer old enough to have no pieces, or one that
+ * failed, goes back as its words, as every answer once did.
  */
-function conversation(service: Provider, rows: MessageRow[], model: ChatModel, files: Map<string, Sent> = new Map()): unknown[] {
+function conversation(service: Provider, rows: MessageRow[], model: ChatModel, files: Map<string, Sent> = new Map(), key = ""): unknown[] {
   const out: unknown[] = [];
   const questions = rows.filter((r) => r.role === "user");
   questions.forEach((q, i) => {
@@ -1094,6 +1115,7 @@ function conversation(service: Provider, rows: MessageRow[], model: ChatModel, f
     const by = answer ? serviceOf(answer.model) : null;
     const same = answer && answer.state === "done" && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
     if (same) out.push(...(answer.model === model.id ? answer.transcript : withoutOtherThinking(model.service, answer.transcript)));
+    else if (answer && answer.state === "done" && answer.parts.length) out.push(...serviceEntries(model.service, answer.parts, key, model.id));
     else out.push(service.said(answer?.text || "(No answer.)"));
   });
   return out;
@@ -1110,6 +1132,9 @@ function toolArguments(raw: unknown): { input: unknown; malformed?: boolean } {
     return { input: {}, malformed: true };
   }
 }
+
+/** A fingerprint of the key this turn's service answers with, kept with each piece of thinking: its native record goes back only to the same model on the same key. */
+const keyFor = (turn: Turn): string => keyFingerprint(turn.model.service, turn.services);
 
 const claudeTools = new WeakMap<ToolDef[], Anthropic.Beta.BetaTool[]>();
 
@@ -1168,8 +1193,16 @@ const CLAUDE: Provider = {
     const message = await stream.finalMessage();
     await recordAiUse(turn.admin, turn.ctx, message.model, claudeTokens(message.usage));
     const calls = message.content.flatMap((b) => (b.type === "tool_use" ? [{ id: b.id, name: b.name, input: b.input }] : []));
+    // The neutral pieces beside it, the thinking blocks kept whole: their signatures are how they go back.
+    const parts: ChatPart[] = [];
+    for (const b of message.content) {
+      if (b.type === "text") parts.push({ type: "text", text: b.text });
+      else if (b.type === "thinking" || b.type === "redacted_thinking") parts.push({ type: "thinking", text: b.type === "thinking" ? b.thinking : "", native: { service: "claude", model: turn.model.id, key: keyFor(turn), data: b } });
+      else if (b.type === "tool_use") parts.push({ type: "tool-call", id: b.id, name: b.name, input: b.input });
+    }
     return {
       entries: [{ role: "assistant", content: message.content }],
+      parts,
       calls,
       stop: message.stop_reason === "refusal" ? "refused" : message.stop_reason === "max_tokens" ? "cut_off" : calls.length ? "tools" : "end",
     };
@@ -1198,6 +1231,24 @@ interface OpenAiItem {
   content?: Array<{ type?: string; text?: string }>;
   /** A reasoning item's summary. */
   summary?: Array<{ type?: string; text?: string }>;
+}
+
+/** The neutral pieces of a Responses API answer, on the company's key or a person's plan: each reasoning item kept whole and sealed, as that's the only way it goes back. */
+function openAiParts(output: OpenAiItem[], service: "chatgpt" | "plan", turn: Turn): ChatPart[] {
+  const parts: ChatPart[] = [];
+  for (const item of output) {
+    if (item.type === "reasoning") {
+      const summary = (item.summary ?? []).map((s) => s.text ?? "").filter(Boolean).join("\n\n");
+      parts.push({ type: "thinking", text: summary, native: { service, model: turn.model.id, key: keyFor(turn), data: item } });
+    } else if (item.type === "message") {
+      const text = (item.content ?? []).filter((p) => p.type === "output_text").map((p) => p.text ?? "").join("");
+      if (text) parts.push({ type: "text", text });
+    } else if (item.type === "function_call" && item.call_id && item.name) {
+      const parsed = toolArguments(item.arguments);
+      parts.push({ type: "tool-call", id: item.call_id, name: item.name, input: parsed.input, ...(parsed.malformed ? { malformed: true } : {}) });
+    }
+  }
+  return parts;
 }
 
 const OPENAI: Provider = {
@@ -1260,6 +1311,7 @@ const OPENAI: Provider = {
     return {
       // Nothing is kept at OpenAI (store: false), so the items go back without their ids; reasoning carries its own.
       entries: output.map((item) => (item.type === "reasoning" ? item : { ...item, id: undefined })),
+      parts: openAiParts(output, "chatgpt", turn),
       calls,
       stop: refused || incomplete === "content_filter" ? "refused" : incomplete ? "cut_off" : calls.length ? "tools" : "end",
     };
@@ -1338,6 +1390,7 @@ const PLAN: Provider = {
     const refused = output.some((item) => item.type === "message" && item.content?.some((p) => p.type === "refusal")) && !text;
     return {
       entries: output.map((item) => (item.type === "reasoning" ? item : { ...item, id: undefined })),
+      parts: openAiParts(output, "plan", turn),
       calls,
       stop: refused ? "refused" : calls.length ? "tools" : "end",
     };
@@ -1350,9 +1403,6 @@ const PLAN: Provider = {
 
 const routerTools = new WeakMap<ToolDef[], unknown[]>();
 const functionTool = (d: ToolDef) => ({ type: "function", function: { name: d.name, description: d.description, parameters: d.schema } });
-
-/** Marks Crewtavo's note among the messages kept for an OpenRouter model, until they're sent (routerMessages). */
-const ROUTER_NOTE = "crewtavo_note";
 
 /**
  * The conversation as any of OpenRouter's models takes it. Its makers differ on who may speak where
@@ -1448,6 +1498,13 @@ const OPENROUTER: Provider = {
           ...(Array.isArray(message.reasoning_details) && message.reasoning_details.length ? { reasoning_details: message.reasoning_details } : {}),
         },
       ],
+      parts: [
+        ...(thought || (Array.isArray(message.reasoning_details) && message.reasoning_details.length)
+          ? [{ type: "thinking" as const, text: thought, native: { service: "openrouter" as const, model: turn.model.id, key: keyFor(turn), data: Array.isArray(message.reasoning_details) ? message.reasoning_details : [] } }]
+          : []),
+        ...(text ? [{ type: "text" as const, text }] : []),
+        ...(cutOff ? [] : calls.map((call) => ({ type: "tool-call" as const, id: call.id, name: call.name, input: call.input, ...(call.malformed ? { malformed: true } : {}) }))),
+      ],
       // Cut off partway, a call's details may be half written: none of them runs.
       calls: cutOff ? [] : calls,
       stop: choice.finish_reason === "content_filter" || (typeof message.refusal === "string" && message.refusal && !text && !calls.length) ? "refused" : cutOff ? "cut_off" : calls.length ? "tools" : "end",
@@ -1529,6 +1586,10 @@ const OLLAMA: Provider = {
     // gpt-oss thinks at a level and can't be told not to; the rest think or don't.
     const thinks = !listed?.thinking ? {} : /^gpt-oss/.test(name) ? { think: EFFORT[turn.thinking] } : { think: turn.thinking !== "off" };
     const entries: unknown[] = [];
+    // The neutral pieces beside them: what it thought and said carry over, but the tool_help plumbing
+    // is a local model's own lesson, meaningless to another service, and its use_tool wrapping is the
+    // wrapping, not the call — the pieces keep the real calls.
+    const parts: ChatPart[] = [];
     // Asked again, here, each time all it wanted was a tool's definition: a few times at most, then the step ends as it stands.
     for (let helped = 0; ; helped++) {
       const answer = await chatWithOllama(turn.env, service, { model: name, messages: [...sent, ...entries], tools: kit.tools, ...thinks, ...(room ? { options: { num_ctx: room } } : {}) }, 10 * 60_000, turn.stopped);
@@ -1550,6 +1611,8 @@ const OLLAMA: Provider = {
         think("", false, Math.round(((answer.eval_duration ?? 0) / 1e6) * (thought.length / wrote)));
       }
       if (text) write(text, true);
+      if (thought) parts.push({ type: "thinking", text: thought, native: { service: "ollama", model: turn.model.id, key: keyFor(turn), data: thought } });
+      if (text) parts.push({ type: "text", text });
       // Cut off partway, a call's details may be half written: none of them runs.
       const cutOff = answer.done_reason === "length";
       entries.push({ role: "assistant", content: text, ...(thought ? { thinking: thought } : {}), ...(made.length && !cutOff ? { tool_calls: made.map((c) => ({ function: { name: c.tool, arguments: c.input } })) } : {}) });
@@ -1571,7 +1634,8 @@ const OLLAMA: Provider = {
         }
         return { id: `${crypto.randomUUID()}:${c.tool}`, name: use ? String(use.name ?? "") : c.tool, input, ...(malformed ? { malformed: true } : {}) };
       });
-      return { entries, calls, stop: cutOff ? "cut_off" : calls.length ? "tools" : "end" };
+      for (const call of calls) parts.push({ type: "tool-call", id: call.id, name: call.name, input: call.input, ...(call.malformed ? { malformed: true } : {}) });
+      return { entries, parts, calls, stop: cutOff ? "cut_off" : calls.length ? "tools" : "end" };
     }
   },
   results: (results) => results.map((r) => ({ role: "tool", tool_name: r.id.slice(r.id.indexOf(":") + 1), content: r.text })),

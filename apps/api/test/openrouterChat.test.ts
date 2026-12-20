@@ -30,7 +30,7 @@ const admin = {
     insert: async (row: Record<string, unknown>) => (table === "ai_usage" && state.used.push(row), { error: null }),
   }),
 };
-const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, files: [], note: null, steps: [], changes: [], thought: null, state: "working", model: "acme/quick-1", transcript: [], pending: null, created_at: "2026-12-03T15:00:00Z", ...fields });
+const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, files: [], note: null, steps: [], changes: [], thought: null, state: "working", model: "acme/quick-1", transcript: [], parts: [], pending: null, created_at: "2026-12-03T15:00:00Z", ...fields });
 const QUICK: RouterModel = { id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: ["minimal", "high"], photos: true, files: false };
 const PLAIN: RouterModel = { id: "other/plain:free", name: "Plain (free)", maker: "Other", context: 32_000, price: { in: 0, out: 0 }, efforts: null, photos: false, files: false };
 

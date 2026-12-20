@@ -32,7 +32,7 @@ const admin = {
   }),
   storage: { from: () => ({ download: async (path: string) => (state.stored[path] ? { data: new Blob([state.stored[path]!]), error: null } : { data: null, error: { message: "gone" } }) }) },
 };
-const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, files: [], note: null, steps: [], changes: [], thought: null, state: "working", model: "ollama:qwen3:8b", transcript: [], pending: null, created_at: "2026-12-04T15:00:00Z", ...fields });
+const row = (fields: Partial<Row>): Row => ({ id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", current: true, text: "", context: null, files: [], note: null, steps: [], changes: [], thought: null, state: "working", model: "ollama:qwen3:8b", transcript: [], parts: [], pending: null, created_at: "2026-12-04T15:00:00Z", ...fields });
 const SEES: OllamaModel = { name: "qwen3:8b", size: "8B", context: 0, vision: true, thinking: true, remote: false };
 const BLIND: OllamaModel = { name: "gpt-oss:20b", size: "20B", context: 131072, vision: false, thinking: true, remote: false };
 
