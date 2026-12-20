@@ -7,15 +7,24 @@ import { useMutation } from "@tanstack/react-query";
 import { BetaTag, SpanishBetaNote } from "@/components/SpanishBeta";
 import { FormError } from "@/components/ui/Field";
 import { api } from "@/lib/api";
-import { getLocale, LOCALE_NAMES, switchLocale, t, type Locale } from "@/lib/i18n";
+import { getLocale, LOCALE_NAMES, showSwitching, switchLocale, t, type Locale } from "@/lib/i18n";
 import { useSession, type Session } from "@/lib/session";
 
-/** Saves their choice, then reloads into it when the app is in the other language. */
+/**
+ * Saves their choice, then reloads into it when the app is in the other language. The screen says
+ * what's happening from the tap: saving and downloading Spanish take a few seconds on a phone.
+ */
 export async function saveLanguage(session: Session, locale: Locale) {
-  await api.patch("/me", { locale });
-  // Saved with them for next time (also the copy kept for no signal), before the reload.
-  await session.refresh();
-  switchLocale(locale);
+  const shown = locale !== getLocale() ? showSwitching(locale) : null;
+  try {
+    await api.patch("/me", { locale });
+    // Saved with them for next time (also the copy kept for no signal), before the reload.
+    await session.refresh();
+  } catch (error) {
+    shown?.hide();
+    throw error;
+  }
+  if (!(await switchLocale(locale))) shown?.hide();
 }
 
 export function LanguageCard() {

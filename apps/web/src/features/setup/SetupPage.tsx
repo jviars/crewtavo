@@ -487,7 +487,7 @@ export function OwnerSetupPage({ platform, onTaken }: { platform?: SetupStatus["
 
   if (spareKeys) return <KeyFileStep keys={spareKeys} name={fullName.trim()} email={email.trim()} busy={busy} error={error} onDone={signIn} />;
   if (!asked) {
-    return <LanguageStep onChoose={(locale) => { pickAtSignIn(locale); setAsked(true); }} />;
+    return <LanguageStep onChoose={(locale) => { void pickAtSignIn(locale); setAsked(true); }} />;
   }
 
   return (

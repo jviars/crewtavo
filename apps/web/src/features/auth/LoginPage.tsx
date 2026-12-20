@@ -126,7 +126,7 @@ function LanguageSwitch() {
         locale === current ? (
           <strong key={locale} lang={locale} aria-current="true">{LOCALE_NAMES[locale]}{locale === "es" && <BetaTag />}</strong>
         ) : (
-          <button key={locale} type="button" className="link-btn" lang={locale} onClick={() => pickAtSignIn(locale)}>{LOCALE_NAMES[locale]}{locale === "es" && <BetaTag />}</button>
+          <button key={locale} type="button" className="link-btn" lang={locale} onClick={() => void pickAtSignIn(locale)}>{LOCALE_NAMES[locale]}{locale === "es" && <BetaTag />}</button>
         ),
       )}
     </nav>

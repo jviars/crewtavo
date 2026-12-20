@@ -42,10 +42,31 @@
     <div id="root">
       <div class="boot" role="status" aria-label="Loading Crewtavo">
         <svg class="boot-mark" viewBox="0 0 211 251" aria-hidden="true"><path fill="#182430" d="M115 0 156.2 23.8 41.5 90 41.5 157.1 115 199.5 115 247.4 0 181 0 66.4Z" /><path fill="#F4B143" d="M156.2 56 211 87.64 211 125.64 156.2 94 70 143.77 70 105.77Z" /><path fill="#182430" d="M156.2 124 211 155.64 211 193.14 156.2 161.5ZM156.2 181.5 211 213.14 211 250.64 156.2 219Z" /></svg>
+        <p class="boot-words" hidden><strong></strong><span></span></p>
       </div>
     </div>
+    <script>
+      // Changing language reloads the page (src/lib/i18n.tsx changeTo): what it's doing, in the language it's changing to, until the app is drawn.
+      try {
+        var switched = (sessionStorage.getItem("crewtavo.locale-reloaded") || "").split(":");
+        var words = { en: ["Switching to English\u2026", "One moment, please."], es: ["Cambiando a espa\u00f1ol\u2026", "Un momento, por favor."] }[switched[0]];
+        if (words && Date.now() - Number(switched[1]) < 15000) {
+          var note = document.querySelector(".boot-words");
+          note.querySelector("strong").textContent = words[0];
+          note.querySelector("span").textContent = words[1];
+          note.lang = switched[0];
+          note.hidden = false;
+        }
+      } catch (e) {}
+    </script>
     <style>
-      .boot { position: fixed; inset: 0; display: grid; place-items: center; background: #fff; }
+      .boot { position: fixed; inset: 0; display: grid; place-items: center; align-content: center; gap: 20px; background: #fff; }
+      /* Over the app while it changes language (src/lib/i18n.tsx showSwitching), until the page reloads. */
+      .boot-switch { z-index: 2147483000; }
+      .boot-words { margin: 0; padding: 0 24px; text-align: center; font: 400 14px/1.45 "Figtree Variable", "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #5f6f76; }
+      .boot-words strong { display: block; font-size: 17px; font-weight: 600; color: #0f2a35; }
+      .dark .boot-words { color: #a3a29d; }
+      .dark .boot-words strong { color: #eeeeec; }
       .boot-mark { width: 40px; height: 48px; animation: boot 1.2s ease-in-out infinite; }
       @keyframes boot { 0%, 100% { transform: scale(0.92); opacity: 0.7; } 50% { transform: scale(1); opacity: 1; } }
       .dark .boot { background: #111110; }

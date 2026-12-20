@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   askedHere, canReloadInto, clientLocale, deviceLocale, followProfile, forgetLanguageAtSignOut, inEnglish, intlLocale, languageAtSignIn, loadSpanish, noteAsked, openingLocale,
-  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, startLocale, switchLocale,
+  pickAtSignIn, pickedAtSignIn, PICK_LASTS_MS, screenIntlLocale, screenLang, showScreenLang, startLocale, switchLocale, SWITCH_WAIT_MS, SWITCHING,
 } = await import("../src/lib/i18n");
 const { formatDay } = await import("../src/lib/format");
 const { api } = await import("../src/lib/api");
@@ -224,7 +224,7 @@ describe("a shared device", () => {
 
 describe("a language picked on the sign-in page", () => {
   it("belongs to the person who then signs in: saved with them, so their bell and their pushes agree", async () => {
-    pickAtSignIn("es");
+    await pickAtSignIn("es");
     expect(deviceLocale()).toBe("es");
     expect(pickedAtSignIn()).toBe("es");
     // The page reloads into it; then Ana signs in. She had never chosen.
@@ -252,7 +252,7 @@ describe("a language picked on the sign-in page", () => {
   it("never carries to the next person: it lapses when nobody signs in, and goes at sign-out", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-13T15:00:00Z"));
-    pickAtSignIn("es");
+    await pickAtSignIn("es");
     expect(pickedAtSignIn()).toBe("es");
     // Whoever picked it walked away. Bob signs in that afternoon.
     vi.setSystemTime(new Date(Date.parse("2026-11-13T15:00:00Z") + PICK_LASTS_MS + 1));
@@ -264,13 +264,13 @@ describe("a language picked on the sign-in page", () => {
     expect(bob.saved).toEqual([]);
     expect(deviceLocale()).toBeNull();
 
-    pickAtSignIn("es");
+    await pickAtSignIn("es");
     forgetLanguageAtSignOut();
     expect(pickedAtSignIn()).toBeNull();
   });
 
   it("is tried again later when it couldn't be saved with them, and their screens are in it meanwhile", async () => {
-    pickAtSignIn("es");
+    await pickAtSignIn("es");
     await followProfile(null, async () => {
       throw new Error("Failed to fetch");
     });
@@ -333,8 +333,61 @@ describe("opening the app in Spanish", () => {
     // The Español switch (the sign-in page's, or Settings → Profile): the app isn't in it, so it tries again.
     reload.mockClear();
     tab.delete("crewtavo.locale-reloaded");
-    switchLocale("es");
+    await switchLocale("es");
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("changing language", () => {
+  /** A download the test lets finish. */
+  const deferred = () => {
+    let finish = () => undefined as void;
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    return { download: () => done, finish };
+  };
+
+  it("downloads Spanish before the page reloads, so the page that opens is in it at once", async () => {
+    device.set(SIGNED_IN, "{}");
+    const spanish = deferred();
+    const switching = switchLocale("es", spanish.download);
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+    spanish.finish();
+    expect(await switching).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads anyway on a signal too slow to finish, and the page that opens says Spanish didn't come", async () => {
+    vi.useFakeTimers();
+    const switching = switchLocale("es", () => new Promise(() => undefined));
+    await vi.advanceTimersByTimeAsync(SWITCH_WAIT_MS - 1);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await switching).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads once when Settings saves it and the profile then says it too", async () => {
+    device.set(SIGNED_IN, "{}");
+    await startLocale();
+    const spanish = deferred();
+    const settings = switchLocale("es", spanish.download);
+    const profile = followProfile("es", saving().save);
+    spanish.finish();
+    await Promise.all([settings, profile]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries again when Español is pressed again straight after the page reloaded and Spanish still didn't come", async () => {
+    vi.setSystemTime(Date.parse("2026-12-20T15:00:00Z"));
+    tab.set("crewtavo.locale-reloaded", `es:${Date.now() - 2_000}`);
+    expect(await switchLocale("es", async () => undefined)).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what's happening in the language it's changing to", () => {
+    expect(SWITCHING.es.title).toBe("Cambiando a español…");
+    expect(SWITCHING.en.title).toBe("Switching to English…");
   });
 });
 
@@ -346,7 +399,7 @@ describe("a language the device can't keep", () => {
     // Their profile says Spanish, the device can't hold it: a reload would open in English again, and reload again.
     await followProfile("es", saving().save);
     expect(reload).not.toHaveBeenCalled();
-    switchLocale("es");
+    await switchLocale("es");
     expect(reload).not.toHaveBeenCalled();
   });
 

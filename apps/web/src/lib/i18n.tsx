@@ -15,6 +15,8 @@
  * The phone's own language doesn't switch anyone over by itself: it only makes My day ask.
  *
  * Changing language reloads the page, so lists and labels made as the app loaded don't mix the two.
+ * From the tap until the page that opens is drawn, the screen says what's happening in the language
+ * it's changing to, and Spanish downloads before the reload rather than after it (changeTo).
  * Spanish is files of its own, downloaded only for someone using it, a screen's with the screen
  * (lib/spanish.ts; the service worker keeps them for when there's no signal). When what every screen
  * needs can't be had in a few seconds the app opens in English and says
@@ -184,10 +186,11 @@ export function tellIfSpanishDidntLoad() {
 /**
  * Reloads into another language, unless that can't help: the device didn't take the new language
  * (storage full or off), so the page would open as it is now and reload again, for ever; or it
- * reloaded for this a moment ago and is still in the wrong one.
+ * reloaded for this a moment ago and is still in the wrong one (unless the person `asked` again:
+ * pressing Español once more is how they try again).
  */
-function reloadInto(locale: Locale) {
-  if (!canReloadInto(locale, deviceLocale(), readReloaded(), Date.now())) return false;
+function reloadInto(locale: Locale, asked = false) {
+  if (!canReloadInto(locale, deviceLocale(), asked ? null : readReloaded(), Date.now())) return false;
   try {
     sessionStorage.setItem(RELOADED, `${locale}:${Date.now()}`);
   } catch {
@@ -195,6 +198,88 @@ function reloadInto(locale: Locale) {
   }
   window.location.reload();
   return true;
+}
+
+/** How long changing to Spanish waits for its lines to download before reloading anyway (the page that opens then says they didn't come). */
+export const SWITCH_WAIT_MS = 20_000;
+
+/**
+ * What the screen says while the app changes language, in the language it's changing to: the
+ * person reads that one. index.html says the same while the reloaded page opens.
+ */
+export const SWITCHING: Record<Locale, { title: string; line: string }> = {
+  en: { title: "Switching to English…", line: "One moment, please." }, // i18n-ignore: always in the language being switched to
+  es: { title: "Cambiando a español…", line: "Un momento, por favor." }, // i18n-ignore: always in the language being switched to
+};
+
+/** Crewtavo's mark, as the start-up screen draws it (index.html). */
+const MARK =
+  '<svg class="boot-mark" viewBox="0 0 211 251" aria-hidden="true"><path fill="#182430" d="M115 0 156.2 23.8 41.5 90 41.5 157.1 115 199.5 115 247.4 0 181 0 66.4Z" /><path fill="#F4B143" d="M156.2 56 211 87.64 211 125.64 156.2 94 70 143.77 70 105.77Z" /><path fill="#182430" d="M156.2 124 211 155.64 211 193.14 156.2 161.5ZM156.2 181.5 211 213.14 211 250.64 156.2 219Z" /></svg>';
+
+/**
+ * Covers the app with the start-up screen and what's happening, from the moment someone picks a
+ * language until the page that opens in it is drawn: on a phone's signal, saving the choice and
+ * downloading Spanish take a few seconds, and a dark screen with no words looks stuck. It's outside
+ * the app (the page is about to go), the same look as the start-up screen it gives way to.
+ */
+export function showSwitching(locale: Locale): { hide: () => void } {
+  if (typeof document === "undefined" || typeof document.createElement !== "function" || !document.body) return { hide: () => undefined };
+  let cover = document.getElementById("switching-language");
+  if (!cover) {
+    cover = document.createElement("div");
+    cover.id = "switching-language";
+    cover.className = "boot boot-switch";
+    cover.setAttribute("role", "status");
+    cover.innerHTML = `${MARK}<p class="boot-words"><strong></strong><span></span></p>`;
+    document.body.append(cover);
+  }
+  const words = SWITCHING[locale];
+  cover.lang = locale;
+  cover.querySelector("strong")!.textContent = words.title;
+  cover.querySelector("span")!.textContent = words.line;
+  const shown = cover;
+  return { hide: () => shown.remove() };
+}
+
+/** A change of language under way, so the two asks for one (Settings saves it, and the profile then says it) make one reload. */
+let changing: { locale: Locale; done: Promise<boolean> } | null = null;
+
+/**
+ * Changes the page to a language: says so on the screen, downloads Spanish first (with the files
+ * on the phone, the page that opens is in Spanish at once rather than on the start-up screen for
+ * them), then reloads into it. False when it can't (reloadInto), with the screen as it was.
+ */
+function changeTo(locale: Locale, asked: boolean, download: () => Promise<unknown> = startSpanish, waitMs = SWITCH_WAIT_MS): Promise<boolean> {
+  if (changing?.locale === locale) return changing.done;
+  // The device didn't take it (storage full or off): there's nothing to reload into.
+  if (!canReloadInto(locale, deviceLocale(), asked ? null : readReloaded(), Date.now())) return Promise.resolve(false);
+  const shown = showSwitching(locale);
+  const change = async () => {
+    try {
+      if (locale === "es") await downloadFirst(download, waitMs);
+      if (reloadInto(locale, asked)) {
+        // A page that asks before it's left (unsaved work) can be kept: the app is back as it was.
+        setTimeout(shown.hide, STAYED_MS);
+        return true;
+      }
+      shown.hide();
+      return false;
+    } finally {
+      changing = null;
+    }
+  };
+  // Kept before the change starts, so the change (English has nothing to wait for) clears it after.
+  changing = { locale, done: Promise.resolve().then(change) };
+  return changing.done;
+}
+
+/** How long after reloading the page is taken to have stayed (someone chose to stay on a page with unsaved work), and the cover goes. */
+const STAYED_MS = 30_000;
+
+/** Waits for Spanish to download, a while at most; one that fails or is slow is left to the page that opens (it says so, with a way to try again). */
+async function downloadFirst(download: () => Promise<unknown>, waitMs: number) {
+  const loading = download().catch(() => undefined);
+  await Promise.race([loading, new Promise<void>((resolve) => setTimeout(resolve, waitMs))]);
 }
 const readReloaded = () => {
   try {
@@ -216,13 +301,15 @@ export function canReloadInto(locale: Locale, device: Locale | null, reloaded: s
 }
 
 /**
- * Switches the app to a language now: kept on this device, and the page reloads into it. Asked for
- * the language it was meant to be in already but isn't (Spanish didn't load), it tries again.
+ * Switches the app to a language now: kept on this device, and the page reloads into it, with the
+ * screen saying so meanwhile (changeTo). Asked for the language it was meant to be in already but
+ * isn't (Spanish didn't load), it tries again. True when the page is reloading.
  */
-export function switchLocale(locale: Locale) {
+export async function switchLocale(locale: Locale, download?: () => Promise<unknown>): Promise<boolean> {
   keepOnDevice(locale);
-  if (locale !== getLocale()) reloadInto(locale);
-  else wanted = locale;
+  if (locale !== getLocale()) return changeTo(locale, true, download);
+  wanted = locale;
+  return false;
 }
 
 /**
@@ -245,7 +332,7 @@ export function pickAtSignIn(locale: Locale) {
   } catch {
     // Private mode: it lasts until the tab closes, and isn't saved with them.
   }
-  switchLocale(locale);
+  return switchLocale(locale);
 }
 
 /**
@@ -285,7 +372,7 @@ export async function followProfile(profileLocale: string | null | undefined, sa
   }
   // Theirs, kept for opening the app next time. English with no choice made needs nothing kept.
   keepOnDevice(isLocale(profileLocale) || saves ? locale : null);
-  if (locale !== wanted) reloadInto(locale);
+  if (locale !== wanted) await changeTo(locale, false);
 }
 
 /**
