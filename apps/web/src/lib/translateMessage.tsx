@@ -34,7 +34,7 @@ const SPANISH = new Set(
   ("el la los las del de que y es en por para con una uno pero como muy hoy mañana gracias hola buenos buenas días dias noches tarde " +
     "está esta están estan estoy estamos voy vamos tengo tiene tienen puedo puede aquí aqui allí alli ahí ahi también tambien porque " +
     "cuando dónde donde qué que cómo cuándo bien sí si señor señora necesito necesita listo lista terminé termine terminamos llegué llegue " +
-    "llego salgo ahorita nada todo todos yo nosotros ustedes usted nuestro este eso esto ese favor trabajo casa lluvia sábado lunes " +
+    "llego salgo ahorita nada todo todos yo nosotros ustedes usted nuestro este eso esto ese favor trabajo casa lluvia mañana sábado lunes " +
     "muchas muchos mucho cuánto cuanto cuesta perfecto vemos nos claro gusto pago factura precio semana jueves viernes martes miércoles " +
     "domingo cita venir vienen hora disculpe perdón saludos entendido ").split(" ").filter(Boolean),
 );
@@ -55,14 +55,17 @@ export function looksLike(text: string): Locale | null {
     .replace(/<[^>]*>|https?:\/\/\S+|@\w+/g, " ")
     .match(/[a-záéíóúüñ']+/g);
   if (!words?.length) return null;
-  let es = /[ñ¿¡]|[a-z][áéíóú]|[áéíóú][a-z]/.test(text.toLowerCase()) ? 1 : 0;
+  let hits = 0;
   let en = 0;
   for (const word of words) {
-    if (SPANISH.has(word)) es++;
+    if (SPANISH.has(word)) hits++;
     if (ENGLISH.has(word.replace(/'.*$/, "")) || ENGLISH.has(word)) en++;
   }
-  // A few words say enough with one of a language's own; a longer message needs two of them.
-  const enough = words.length <= 3 ? 1 : 2;
+  // Spanish's own letters add to its words but never decide alone: "Call José", "Ask Muñoz".
+  const es = hits + (hits > 0 && /[ñ¿¡]|[a-z][áéíóú]|[áéíóú][a-z]/.test(text.toLowerCase()) ? 1 : 0);
+  // One word says enough on its own ("Gracias"); more need two ("LA traffic", "En route" don't).
+  // The short ones this leaves ("Ok gracias") have Translate in the menu or beside the time.
+  const enough = Math.min(2, words.length);
   if (es >= enough && es > en) return "es";
   if (en >= enough && en > es) return "en";
   return null;

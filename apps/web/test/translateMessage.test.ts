@@ -10,7 +10,7 @@ afterEach(() => {
 
 describe("a message's language", () => {
   it("is Spanish for a crew's and a client's everyday Spanish, a greeting alone included", () => {
-    for (const words of ["Hola", "Gracias!", "Voy en camino, llego a las 3", "¿A qué hora vienen mañana?", "Ya terminamos la casa de los Reed", "Buenos días, necesito cambiar la cita", "Muchas gracias", "Ok gracias", "¿Cuánto cuesta?", "Perfecto, nos vemos"]) {
+    for (const words of ["Hola", "Gracias!", "Voy en camino, llego a las 3", "¿A qué hora vienen mañana?", "Ya terminamos la casa de los Reed", "Buenos días, necesito cambiar la cita", "Muchas gracias", "¿Cuánto cuesta?", "Perfecto, nos vemos"]) {
       expect(looksLike(words), words).toBe("es");
     }
   });
@@ -21,8 +21,8 @@ describe("a message's language", () => {
     }
   });
 
-  it("says nothing when the words don't tell: a name, OK, a number, a link, someone mentioned", () => {
-    for (const words of ["OK", "👍", "Marcus Reed", "2", "https://example.com/la-casa", "<@00000000-0000-4000-8000-0000000000b2>", "No", "Hay bales", "VA 23220"]) {
+  it("says nothing when the words don't tell: a name, OK, a number, a link, someone mentioned, two words that could be either", () => {
+    for (const words of ["OK", "👍", "Marcus Reed", "2", "https://example.com/la-casa", "<@00000000-0000-4000-8000-0000000000b2>", "No", "Hay bales", "VA 23220", "Call José", "Ask Muñoz", "LA traffic", "En route", "Small favor", "Ok gracias"]) {
       expect(looksLike(words), words).toBeNull();
     }
   });
