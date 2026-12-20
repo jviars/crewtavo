@@ -272,3 +272,20 @@ describe("Lob's key", () => {
     expect(db.integrations.get("lob")).toMatchObject({ settings: { mode: "live" }, account_label: "Live key ending 9999" });
   });
 });
+
+describe("Tavo's own web search apps", () => {
+  it("aren't listed or saved while the beta switch is off", async () => {
+    const db = fakeDb();
+    const off = (await (await app.request("/api/apps", { headers }, env)).json()) as AppsBody;
+    for (const id of ["tavily", "brave", "searxng"]) expect(off.apps.find((a) => a.id === id)).toBeUndefined();
+    const key = await app.request("/api/apps/tavily/key", { method: "PUT", headers, body: JSON.stringify({ api_key: "tvly-0123456789abcdef" }) }, env);
+    expect(key.status).toBe(404);
+    const server = await app.request("/api/apps/searxng/server", { method: "PUT", headers, body: JSON.stringify({ address: "https://search.example.com" }) }, env);
+    expect(server.status).toBe(404);
+    expect(db.integrations.has("tavily")).toBe(false);
+    expect(db.integrations.has("searxng")).toBe(false);
+
+    const on = (await (await app.request("/api/apps", { headers }, { ...env, CREWTAVO_TAVO_BETA: "1" })).json()) as AppsBody;
+    for (const id of ["tavily", "brave", "searxng"]) expect(on.apps.find((a) => a.id === id)).toBeDefined();
+  });
+});

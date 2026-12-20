@@ -9,7 +9,7 @@ import { websiteOf } from "@crewtavo/core/website";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import type { AppEnv, Env } from "../env";
+import { tavoBeta, type AppEnv, type Env } from "../env";
 import { confirmPassword, requireCompany, requireUser } from "../lib/auth";
 import { runInBackground } from "../lib/background";
 import { randomId, signToken, verifyToken } from "../lib/crypto";
@@ -62,6 +62,10 @@ const OWNERS: readonly Role[] = ["owner"];
 
 const STATE_COOKIE = "crewtavo_oauth_nonce";
 const callbackUrl = (base: string, provider: string) => `${base}/api/apps/${provider}/callback`;
+
+/** Tavo's own web search (phase 2) comes with the beta switch: with it off these apps aren't listed or saved. */
+const BETA_APPS: ReadonlySet<string> = new Set(["tavily", "brave", "searxng"]);
+const appHidden = (env: Env, id: string) => BETA_APPS.has(id) && !tavoBeta(env);
 
 apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   const stripeKey = await adminClient(c.env).from("integration_secrets").select("provider", { count: "exact", head: true }).match({ company_id: c.var.companyId, provider: "stripe" });
@@ -164,7 +168,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   return c.json({
     mcp_url: `${appUrl(c)}/mcp`,
     ai,
-    apps: CATALOG.map(({ available, appKeys: takesKeys, ...entry }) => {
+    apps: CATALOG.filter((entry) => !appHidden(c.env, entry.id)).map(({ available, appKeys: takesKeys, ...entry }) => {
       const own = calendarRows.filter((s) => s.app === entry.id);
       const linked = isCalendarApp(entry.id) ? { calendars: own.length, calendar_errors: own.filter((s) => s.last_error).length } : {};
       const row = byProvider.get(entry.id);
@@ -758,6 +762,7 @@ apps.put("/apps/ollama/server", requireUser, requireCompany(ADMINS, "apps"), asy
  * it's saved (integrations/websearch.ts). There's no key: the server is the business's own.
  */
 apps.put("/apps/searxng/server", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
+  if (appHidden(c.env, "searxng")) throw new HttpError(404, msg("Not found."));
   const body = await readJson(c, z.object({ address: z.string().trim().min(1, msg("Enter your server's address.")).max(300) }));
   const checked = await checkSearxng(c.env, body.address);
   if ("problem" in checked) throw new HttpError(400, checked.problem);
@@ -921,6 +926,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   const provider = c.req.param("provider") as Provider;
   const entry = catalogEntry(provider);
   if (!entry || entry.auth !== "api_key") throw new HttpError(400, msg("That app doesn't use a key."));
+  if (appHidden(c.env, provider)) throw new HttpError(404, msg("Not found."));
   if (provider === "abc_supply") throw new HttpError(400, msg("ABC Supply takes your app's Client ID and secret."));
   if (provider === "twilio") throw new HttpError(400, msg("Twilio takes your Account SID, Auth Token and number."));
   if (provider === "quo") throw new HttpError(400, msg("Quo takes your API key and the number to text from, on its page."));

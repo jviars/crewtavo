@@ -124,7 +124,7 @@ describe("the AI chat on an Ollama model", () => {
     expect(first!.tools.map((tool: { function: { name: string } }) => tool.function.name)).toEqual(["tool_help", "use_tool"]);
     expect(first!.messages[0].content).toContain("- list_jobs: List jobs\n- add_note: Add a note");
     // Who it is, and that questions about Crewtavo itself go to its help rather than what it's told here.
-    expect(first!.messages[0].content).toMatch(/You're Tavo, the assistant inside Crewtavo itself: an AI/);
+    expect(first!.messages[0].content).toMatch(/you're Tavo, Crewtavo's AI assistant, an AI/);
     expect(first!.messages[0].content).toMatch(/read Crewtavo's help with read_crewtavo_docs rather than answering from memory or from these instructions/);
     expect(JSON.stringify(first!.tools)).not.toContain("status");
     // What it asked about is answered without leaving the step, and what was sent before is sent again unchanged, so Ollama reads only what's new.
@@ -204,6 +204,9 @@ describe("the AI chat on an Ollama model", () => {
     state.stored = { [file.path]: bytes };
     state.replies = [{ body: { message: { content: "One client." }, done_reason: "stop" } }];
     const t = turn([], { history: [row({ id: "q1", role: "user", reply_to: null, text: "Who's in here?", files: [file] })] });
+    // Spreadsheets come with the beta switch (with it off the chat doesn't take them).
+    t.env = { ...t.env, CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx.env = t.env;
     await carryOn(t);
     const asked = state.requests[0]!.messages[1];
     expect(asked.content).toContain('<attached_file name="clients.xlsx">');
@@ -216,6 +219,8 @@ describe("the AI chat on an Ollama model", () => {
     state.requests = [];
     state.replies = [{ body: { message: { content: "Still here." }, done_reason: "stop" } }];
     const t2 = turn([], { history: [row({ id: "q2", role: "user", reply_to: null, text: "And this?", files: [file] })] });
+    t2.env = t.env;
+    t2.ctx.env = t.env;
     await carryOn(t2);
     expect(state.requests[0]!.messages[1].content).toContain("clients.xlsx (it couldn't be opened)");
     expect(t2.answer.state).toBe("done");

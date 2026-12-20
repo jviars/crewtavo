@@ -320,6 +320,27 @@ describe("the AI chat answering", () => {
     expect(state.requests[1]!.system).toContain("```mermaid");
   });
 
+  it("keeps the instructions of before the overhaul while the beta is off", async () => {
+    state.replies = [
+      { content: [{ type: "text", text: "Plain." }], stop_reason: "end_turn" },
+      { content: [{ type: "text", text: "Rich." }], stop_reason: "end_turn" },
+    ];
+    await carryOn(turn("ask", []));
+    const beta = turn("ask", []);
+    beta.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    beta.ctx.env = beta.env;
+    await carryOn(beta);
+    const [off, on] = [state.requests[0]!, state.requests[1]!];
+    // Off: no tool it doesn't have is named, it says it can't browse, and photos still go onto records.
+    expect(off.system).not.toContain("write_todos");
+    expect(off.system).not.toContain("ask_questions");
+    expect(off.system).toContain("browse the web");
+    expect(off.system).toContain("attach_chat_photo");
+    expect(off.betas).not.toContain("compact-2026-09-04");
+    expect(on.system).toContain("write_todos");
+    expect(on.betas).toContain("compact-2026-09-04");
+  });
+
   it("looks things up straight away, waits for an OK on a change, then carries on from it", async () => {
     state.replies = [
       { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },

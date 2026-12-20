@@ -4,7 +4,7 @@
  * go with a question from the + button, dropped on the box or pasted into it; each is stored as
  * it's attached (data.ts attach), so sending doesn't wait on it.
  */
-import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKind, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatMention, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKindFor, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatMention, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { CHAT_DOCUMENT_LABELS, chatDocumentType, fileSize } from "@crewtavo/core/chatContent";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Dialog } from "@/components/ui/Dialog";
@@ -45,8 +45,8 @@ const THINKING: Record<ChatThinking, { label: string; about: string }> = {
   extended: { label: msg("Extended"), about: msg("Takes longer; for quotes, reports and setup") },
 };
 
-/** What the file picker offers: the photos, PDFs, text, spreadsheet and Word files the chat takes (core chatFileKind). */
-const ACCEPT = [...CHAT_PHOTO_TYPES, "application/pdf", ...CHAT_TEXT_ENDINGS.map((ending) => `.${ending}`), ".xlsx", ".docx"].join(",");
+/** What the file picker offers: the photos, PDFs and text the chat takes, and spreadsheets and Word files with the Tavo beta switch on (core chatFileKindFor). */
+const acceptFor = (office: boolean) => [...CHAT_PHOTO_TYPES, "application/pdf", ...CHAT_TEXT_ENDINGS.map((ending) => `.${ending}`), ...(office ? [".xlsx", ".docx"] : [])].join(",");
 
 /** A photo or file on its way with the question: `file` once it's stored. */
 interface Attached {
@@ -163,14 +163,15 @@ export function Composer({
   /** Where what's typed and attached is kept for the tab (sessionStorage), so it's still there after another screen. */
   keep?: string;
 }) {
-  const { company, userId } = useSession();
+  const { company, userId, config } = useSession();
+  const office = config?.features?.tavoBeta === true;
   const [kept] = useState(() => (keep && !draft && !draftFiles.length ? readKept(keep) : null));
   const [text, setText] = useState(kept?.text ?? draft);
   const [mentions, setMentions] = useState<ChatMention[]>([]);
   const [cursor, setCursor] = useState((kept?.text ?? draft).length);
   const [menuClosed, setMenuClosed] = useState<"slash" | "mention" | null>(null);
   const [active, setActive] = useState(0);
-  const [attached, setAttached] = useState<Attached[]>(() => (kept?.files ?? draftFiles).flatMap((file) => { const kind = chatFileKind(file); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
+  const [attached, setAttached] = useState<Attached[]>(() => (kept?.files ?? draftFiles).flatMap((file) => { const kind = chatFileKindFor(file, office); return kind ? [{ key: file.path, name: file.name, kind, file }] : []; }));
   useEffect(() => {
     if (!keep) return;
     const files = attached.flatMap((a) => (a.file ? [a.file] : []));
@@ -205,9 +206,9 @@ export function Composer({
     const room = Math.max(0, CHAT_FILES_MOST - attached.length);
     if (files.length > room) toast.error(t("Up to {most} photos and files go with a question.", { most: CHAT_FILES_MOST }));
     for (const file of files.slice(0, room)) {
-      const kind = chatFileKind(file);
+      const kind = chatFileKindFor(file, office);
       if (!kind) {
-        toast.error(t("Tavo can't read {name}. It takes photos, PDFs, text files, spreadsheets and Word documents.", { name: file.name }));
+        toast.error(office ? t("Tavo can't read {name}. It takes photos, PDFs, text files, spreadsheets and Word documents.", { name: file.name }) : t("Tavo can't read {name}. It takes photos, PDFs and text files.", { name: file.name }));
         continue;
       }
       const key = crypto.randomUUID();
@@ -410,7 +411,7 @@ export function Composer({
       />
       <div className={styles.composerBar}>
         {/* A phone's own sheet offers its camera, photos and files. */}
-        <input ref={picker} type="file" hidden multiple accept={ACCEPT} onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+        <input ref={picker} type="file" hidden multiple accept={acceptFor(office)} onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <button type="button" className={styles.attach} onClick={() => picker.current?.click()} disabled={attached.length >= CHAT_FILES_MOST} aria-label={t("Attach photos or files")} title={t("Attach photos or files")}>
           <Icon name="plus" size={18} />
         </button>

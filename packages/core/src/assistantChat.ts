@@ -137,6 +137,14 @@ export function chatFileKind(file: { name: string; type: string }): ChatFileKind
   if (CHAT_DOC_TYPES.includes(file.type) || ending(file.name) === "docx") return "doc";
   return null;
 }
+/**
+ * chatFileKind as one install takes it: spreadsheets and Word documents come with the Tavo beta
+ * switch (they're its files phase), so with it off they're refused as before.
+ */
+export function chatFileKindFor(file: { name: string; type: string }, office: boolean): ChatFileKind | null {
+  const kind = chatFileKind(file);
+  return kind === "sheet" || kind === "doc" ? (office ? kind : null) : kind;
+}
 /** Whether a model can be given a file of this kind. Every model reads words, and a spreadsheet or Word file is words by the time it does. */
 export const modelTakes = (model: Pick<ChatModel, "cant"> | null | undefined, kind: ChatFileKind): boolean => kind === "text" || kind === "sheet" || kind === "doc" || !model?.cant?.includes(kind === "photo" ? "photos" : "pdfs");
 
