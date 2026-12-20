@@ -7,6 +7,7 @@
  */
 import { laborRates, localDate, workLines, workToBill } from "@crewtavo/core";
 import { attachesInvoicePdf } from "@crewtavo/core/billing";
+import { withLink } from "@crewtavo/core/invoiceEmail";
 import { hidesExactPrice, inRangeMode, optionsIntroText, quoteIntroText, rangeIntroText } from "@crewtavo/core/estimates";
 import { optionBaseTotal, toCents, type Amount, type OptionLine, type TotalsPromo } from "@crewtavo/core/money";
 import { clientRecipients, emailMatchKey, MAX_RECIPIENTS, phoneMatchKey, uniqueAddresses, type Recipient } from "@crewtavo/core/recipients";
@@ -70,6 +71,12 @@ export const sendSchema = z.object({
   // The app's send dialog says its subject wasn't changed: it's written again in the client's language.
   subject_as_offered: z.boolean().optional().describe("Leave out."),
   message: z.string().max(4000).optional(),
+  // The send dialog's message is the business's own invoice email (core invoiceEmail.ts), filled in
+  // there: the whole email, with each person's link put where {{link}} is. An invoice's email only.
+  message_is_body: z.boolean().optional().describe("Leave out."),
+  // The send dialog's "Attach the invoice as a PDF", for this email only; left out, the business's
+  // setting decides (Settings → Company, core attachesInvoicePdf).
+  attach_pdf: z.boolean().optional().describe("Leave out."),
   // An email copy to the person sending: the route reads their address (SalesScope.copyTo).
   copy: z.boolean().optional(),
 });
@@ -293,12 +300,15 @@ export async function deliver(s: SalesScope, kind: "quote" | "invoice", record: 
     defaults.intro ||
     (kind === "quote" ? quoteIntroText(amount, t) : [t("Here's your invoice for {amount}.", { amount }), defaults.note ? t(defaults.note) : "", await invoiceLinkLine(s, t)].filter(Boolean).join(" "));
   const people = await sendTo(admin, s.companyId, channel, client, body, company.settings, s.assistant === true);
-  // The invoice as a PDF on its email, when the business attaches one (Settings → Company): made
-  // once for everyone it goes to, now that who that is is settled. Never from someone who doesn't
-  // see the money: their own copy would carry it.
-  const paper = kind === "invoice" && channel === "email" && !s.noMoney && attachesInvoicePdf(company.settings) ? await attachedInvoice(s, record.id, t) : null;
+  // The invoice as a PDF on its email, when the business attaches one (Settings → Company) or the
+  // person sending ticked it for this one: made once for everyone it goes to, now that who that is
+  // is settled. Never from someone who doesn't see the money: their own copy would carry it.
+  const paper = kind === "invoice" && channel === "email" && !s.noMoney && (body.attach_pdf ?? attachesInvoicePdf(company.settings)) ? await attachedInvoice(s, record.id, t) : null;
   const attached = paper?.attachment ? `${t("The invoice is attached as a PDF.")}\n\n` : "";
-  const message = (link: string) => `${greeting}\n\n${intro}\n\n${link}\n\n${attached}${t("Thanks,")}\n${company.name}`;
+  // The business's own invoice email, as the send dialog filled it in: the whole email, in its own
+  // words, with each person's own link (and the timeline's none) where it says {{link}}.
+  const own = kind === "invoice" && channel === "email" && body.message_is_body && body.message?.trim() ? body.message.trim() : null;
+  const message = (link: string) => (own ? withLink(own, link) : `${greeting}\n\n${intro}\n\n${link}\n\n${attached}${t("Thanks,")}\n${company.name}`);
   await forgetEarlier();
   const offered = t("{label} from {company}", { label, company: company.name });
   const subject = body.subject_as_offered ? offered : body.subject || defaults.subject || offered;

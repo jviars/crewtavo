@@ -262,3 +262,69 @@ describe("an invoice emailed with its PDF", () => {
     expect(m.documentPdf.mock.calls[0]![1].data.locale).toBe("es");
   });
 });
+
+describe("the send dialog's choices for one invoice email", () => {
+  it("attaches the PDF when it's ticked, with the business's switch off, and not when it's unticked, with the switch on", async () => {
+    let w = setUp({ attach: false });
+    expect(await sendInvoice(scope(w), INVOICE, { channel: "email", attach_pdf: true })).toMatchObject({ sent: true, pdf: { attached: true } });
+    expect(emails()[0]!.attachments?.[0]?.filename).toBe("Invoice 7.pdf");
+    expect(emails()[0]!.text).toContain("The invoice is attached as a PDF.");
+
+    m.sendEmail.mockClear();
+    w = setUp({ attach: true });
+    expect(await sendInvoice(scope(w), INVOICE, { channel: "email", attach_pdf: false })).not.toHaveProperty("pdf");
+    expect(emails()[0]!.attachments).toBeUndefined();
+    expect(emails()[0]!.text).not.toContain("attached");
+  });
+
+  it("never attaches it for a sender who doesn't see the money, or on a text, even ticked", async () => {
+    let w = setUp({ attach: false });
+    expect(await sendInvoice(scope(w, { noMoney: true }), INVOICE, { channel: "email", attach_pdf: true })).not.toHaveProperty("pdf");
+    w = setUp({ attach: false });
+    expect(await sendInvoice(scope(w), INVOICE, { channel: "sms", attach_pdf: true })).not.toHaveProperty("pdf");
+    expect(m.documentPdf).not.toHaveBeenCalled();
+  });
+
+  it("sends the business's own words as the whole email, with each person's own link where it says {{link}}", async () => {
+    const w = setUp({ attach: false });
+    const message = "Hi Pat,\n\nWe just finished Crack fill and Sealcoat. Your total is $400.00. Here's your invoice:\n\n{{link}}\n\nRidge Paving";
+    const result = await sendInvoice(scope(w), INVOICE, { channel: "email", recipients: ["pat@example.com", "sam@example.com"], subject: "Your sealcoat invoice", message, message_is_body: true, attach_pdf: true });
+    expect(result).toMatchObject({ sent: true, sent_to: ["pat@example.com", "sam@example.com"], pdf: { attached: true } });
+    const [pat, sam] = emails();
+    expect(pat!.subject).toBe("Your sealcoat invoice");
+    // No greeting, line about the PDF or sign-off of Crewtavo's own around it: the business wrote the whole email.
+    expect(pat!.text).toBe(
+      "Hi Pat,\n\nWe just finished Crack fill and Sealcoat. Your total is $400.00. Here's your invoice:\n\nhttps://ops.example.com/hub/own-invoice-30\n\nRidge Paving\n\nRidge Paving · 1 Main St, Radford, VA, 24141 · 540-555-0100",
+    );
+    expect(pat!.attachments?.[0]?.filename).toBe("Invoice 7.pdf");
+    // Anyone else gets the office's copy of the link, never the client's own.
+    expect(sam!.text).toContain("https://ops.example.com/hub/office-invoice-30");
+    expect(sam!.text).not.toContain("own-invoice");
+    // The timeline keeps the words with no working link.
+    expect(w.tables.messages![0]!.body).toBe("Hi Pat,\n\nWe just finished Crack fill and Sealcoat. Your total is $400.00. Here's your invoice:\n\n[Client Hub link]\n\nRidge Paving");
+    expect(w.tables.messages![0]!.subject).toBe("Your sealcoat invoice");
+    expect(w.tables.invoices![0]!.status).toBe("sent");
+  });
+
+  it("adds the link at the end when the business's words leave it out", async () => {
+    const w = setUp({ attach: false });
+    await sendInvoice(scope(w), INVOICE, { channel: "email", message: "Thanks for choosing Ridge Paving.", message_is_body: true });
+    expect(emails()[0]!.text.startsWith("Thanks for choosing Ridge Paving.\n\nhttps://ops.example.com/hub/own-invoice-30")).toBe(true);
+  });
+
+  it("keeps Crewtavo's own email around a message that isn't the whole email, on a text, or on a quote", async () => {
+    let w = setUp({ attach: false });
+    await sendInvoice(scope(w), INVOICE, { channel: "email", message: "Thanks for your business." });
+    expect(emails()[0]!.text).toBe("Hi Pat,\n\nThanks for your business.\n\nhttps://ops.example.com/hub/own-invoice-30\n\nThanks,\nRidge Paving\n\nRidge Paving · 1 Main St, Radford, VA, 24141 · 540-555-0100");
+
+    w = setUp({ attach: false });
+    await sendInvoice(scope(w), INVOICE, { channel: "sms", message: "Thanks for your business.", message_is_body: true });
+    expect(m.sendSms.mock.calls[0]![1].body).toMatch(/^Ridge Paving: Thanks for your business\. https:\/\/ops\.example\.com\/hub\/own-invoice-30/);
+
+    m.sendEmail.mockClear();
+    w = setUp({ attach: false });
+    w.tables.quotes = [{ id: QUOTE, company_id: CO, number: 12, status: "draft", total: 900, tax_rate: 0, discount_amount: 0, promo: null, client_id: PAT, range_low: null, range_high: null, range_accepted_at: null, priced_on_site_at: null, exact_sent_at: null, recurrence_rule: null, client: w.embeddedClient, lines: [{ id: id(203), option_id: null, quantity: 1, unit_price: 900, taxable: false, optional: false, selected: true }], options: [] }];
+    await sendQuote(scope(w), QUOTE, { channel: "email", message: "Our price.", message_is_body: true });
+    expect(emails()[0]!.text.startsWith("Hi Pat,\n\nOur price.")).toBe(true);
+  });
+});

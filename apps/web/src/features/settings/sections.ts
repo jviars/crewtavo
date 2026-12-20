@@ -37,7 +37,7 @@ export function settingsGroups(session: Session): Array<{ title: string; items: 
     {
       title: t("Business"),
       items: [
-        isAdmin && { tab: "company", label: t("Company"), icon: "home", keywords: "business name address phone email website brand color client hub crew photos faces sales tax time zone workday hours quotes valid invoice due attach pdf invoice email attachment jobs last visit finished mark work complete requires invoicing numbering next number invoice number quote number job number starting number" },
+        isAdmin && { tab: "company", label: t("Company"), icon: "home", keywords: "business name address phone email website brand color client hub crew photos faces sales tax time zone workday hours quotes valid invoice due attach pdf invoice email attachment email template message subject line items jobs last visit finished mark work complete requires invoicing numbering next number invoice number quote number job number starting number" },
         // Autopay's terms, timing and cap, and the cards brought in from Stripe: for the people who look after money.
         isAdmin && can(session, "invoices") && { tab: "payments", label: t("Payments"), icon: "card", keywords: "payments autopay automatic charge card on file saved card bank receipts tips tip stripe limit cap terms refund" },
         session.role === "owner" && { tab: "data", label: t("Your data"), icon: "download", keywords: "export download backup all data everything spreadsheet spreadsheets csv excel google sheets zip copy move switch leave another app crm jobber housecall pro usage reports error reports errors sentry anonymous analytics telemetry privacy" },

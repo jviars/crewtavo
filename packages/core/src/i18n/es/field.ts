@@ -695,6 +695,11 @@ export default {
   "Copies a link you can paste into any message, and marks the invoice as sent.": "Copia un enlace que puedes pegar en cualquier mensaje, y marca la factura como enviada.",
   "Send {count} emails": "Enviar {count} correos",
   "Send email": "Enviar correo",
+  "Send email with PDF": "Enviar correo con PDF",
+  "Send {count} emails with PDF": "Enviar {count} correos con PDF",
+  "Attach the invoice as a PDF": "Adjuntar la factura en PDF",
+  "With the invoice's details filled in, the message is over {max} characters. Shorten it to send it.": "Con los datos de la factura, el mensaje pasa de {max} caracteres. Acórtalo para enviarlo.",
+  "{link} is where the link to the invoice goes. Take it out and the link goes at the end.": "{link} es donde va el enlace a la factura. Si lo quitas, el enlace va al final.",
   "Send {count} texts": "Enviar {count} mensajes",
   "Send text": "Enviar mensaje",
 

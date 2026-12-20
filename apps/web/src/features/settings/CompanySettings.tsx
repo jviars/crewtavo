@@ -30,6 +30,7 @@ import { formatPhoneTyping } from "@/lib/validate";
 import { CompanyLogo } from "./CompanyLogo";
 import { JobCostSettings } from "./JobCostSettings";
 import { NextNumbers } from "./NextNumberSettings";
+import { InvoiceEmailSettings } from "./InvoiceEmailSettings";
 import { QuoteSettings } from "./QuoteSettings";
 import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
 import { loadSettings } from "@/lib/companySettings";
@@ -350,7 +351,7 @@ export function CompanySettings() {
           />
           <SwitchRow
             label={t("Attach the invoice as a PDF to invoice emails")}
-            hint={t("Clients can open, save or print it without the link. The email still has the link to view and pay online.")}
+            hint={<>{t("Clients can open, save or print it without the link. The email still has the link to view and pay online.")} {t("You can still choose for each invoice as you send it.")}</>}
             checked={f.attach_invoice_pdf === "1"}
             onChange={(on) => setF({ ...f, attach_invoice_pdf: on ? "1" : "" })}
           />
@@ -468,6 +469,8 @@ export function CompanySettings() {
     {/* Saved by itself, through the database's own function: not one of the settings above. */}
     <NextNumbers />
     <QuoteSettings />
+    {/* Saved by itself: the business's own words for an invoice's email. */}
+    <InvoiceEmailSettings />
     </>
   );
 }

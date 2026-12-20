@@ -36,6 +36,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Button, useJustDone } from "@/components/ui/Button";
+import { TokenButtons } from "@/components/ui/TokenButtons";
 import { confirm } from "@/components/ui/Confirm";
 import { DecimalInput } from "@/components/ui/DecimalInput";
 import { Field, FormError } from "@/components/ui/Field";
@@ -508,34 +509,7 @@ function whoToTell(verb: string, subject: SubjectKind): Array<[string, string]> 
 
 /** Clickable {{variables}} that insert at the cursor of the field they belong to. A task (on the schedule) gets no office-only ones. */
 function Tokens({ verb, forTask = false, target, onInsert }: { verb: string; forTask?: boolean; target: React.RefObject<HTMLInputElement | HTMLTextAreaElement>; onInsert: (text: string) => void }) {
-  return (
-    <div className="token-list">
-      {variablesForTrigger(verb, forTask).map((v) => (
-        <button
-          key={v.token}
-          type="button"
-          className="token"
-          title={t(v.label)}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const el = target.current;
-            const token = `{{${v.token}}}`;
-            if (!el) return onInsert(token);
-            const start = el.selectionStart ?? el.value.length;
-            const end = el.selectionEnd ?? start;
-            const next = el.value.slice(0, start) + token + el.value.slice(end);
-            onInsert(next);
-            requestAnimationFrame(() => {
-              el.focus();
-              el.setSelectionRange(start + token.length, start + token.length);
-            });
-          }}
-        >
-          {t(v.label)}
-        </button>
-      ))}
-    </div>
-  );
+  return <TokenButtons tokens={variablesForTrigger(verb, forTask)} target={target} onInsert={onInsert} />;
 }
 
 function ActionEditor({ index, count, subject, verb, campaign = false, lang, onLang: setLang, value, onChange, onRemove, onMove }: { index: number; count: number; subject: SubjectKind; verb: string; lang: MessageLanguage; onLang: (lang: MessageLanguage) => void; /** The rule is an automated campaign's, whose email goes as one (tracked, with an unsubscribe link). */ campaign?: boolean; value: Action; onChange: (a: Action) => void; onRemove: () => void; onMove: (dir: -1 | 1) => void }) {

@@ -2,7 +2,9 @@
  * Email, text or copy a client link for a quote or invoice. It can go to several people at once:
  * the client and their contacts are listed to tick (the client's own address starts ticked, and so
  * do contacts ticked for reminders once the company sends to contacts), and another address can
- * still be typed in.
+ * still be typed in. An invoice's email starts in the business's own words when it wrote some
+ * (Settings → Company → Invoice email, core invoiceEmail.ts), filled in with the invoice's details,
+ * and can carry the invoice as a PDF, ticked to start with when the business attaches it to every one.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -18,11 +20,14 @@ import { useSession } from "@/lib/session";
 import { formatPhoneTyping } from "@/lib/validate";
 import { listWords, ownChoices, sendList, sendListProblem, sendPayload, type SendChannel, type SendChoices } from "./sendRecipients";
 import { attachesInvoicePdf } from "@crewtavo/core/billing";
+import { fillInvoiceEmail, invoiceEmail, type InvoiceEmailValues } from "@crewtavo/core/invoiceEmail";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { phoneExample } from "@crewtavo/core/phone";
 import { getLocale, t } from "@/lib/i18n";
 
 type Channel = SendChannel | "link";
+/** The most an email's message may be, as the server takes it (services/sales.ts sendSchema). */
+const MESSAGE_MAX = 4000;
 
 interface Sent {
   link: string;
@@ -62,6 +67,7 @@ export function SendDialog({
   email,
   phone,
   textsOffSince,
+  fill,
   onClose,
   onSent,
 }: {
@@ -72,6 +78,8 @@ export function SendDialog({
   phone: string | null;
   /** When the client's texts went off: Crewtavo doesn't text their number, though another one can be texted. */
   textsOffSince?: string | null;
+  /** The invoice's details, for an email in the business's own words: without them, the email is Crewtavo's usual one. */
+  fill?: InvoiceEmailValues;
   onClose: () => void;
   onSent?: () => void;
 }) {
@@ -83,8 +91,20 @@ export function SendDialog({
   // The subject as it's offered, in the sender's language. Left as it is, the server writes the same
   // subject in the client's own language (subject_as_offered, services/sales.ts deliver); edited, it goes as typed.
   const offeredSubject = t("{label} from {company}", { label, company: company.name });
-  const [subject, setSubject] = useState(offeredSubject);
-  const [message, setMessage] = useState("");
+  // The business's own invoice email, filled in with this invoice's details: the whole email, which
+  // the server sends as written, with each person's own link where it says {{link}}. A text starts empty.
+  const own = kind === "invoice" && fill ? invoiceEmail(company.settings) : null;
+  const ownSubject = own && fill && own.subject.trim() ? fillInvoiceEmail(own.subject, fill, t).replace(/\s+/g, " ") : null;
+  const [subject, setSubject] = useState(ownSubject ?? offeredSubject);
+  const [messages, setMessages] = useState<Record<SendChannel, string>>(() => ({ email: own && fill ? fillInvoiceEmail(own.body, fill, t) : "", sms: "" }));
+  const message = channel === "link" ? "" : messages[channel];
+  const setMessage = (text: string) => channel !== "link" && setMessages({ ...messages, [channel]: text });
+  // The business's own words go as the whole email while there are some: emptied, it's Crewtavo's usual one.
+  const ownWords = Boolean(own) && channel === "email" && message.trim() !== "";
+  // Starts as the business attaches it to every invoice email (Settings → Company). Until the person
+  // changes it, the server goes by the business's switch as saved: the copy here is from signing in.
+  const [pdfChoice, setPdfChoice] = useState<boolean | null>(null);
+  const pdf = pdfChoice ?? attachesInvoicePdf(company.settings);
   // The client and their contacts, from the server. Until it answers (or if it can't: offline, or
   // a server from before this), the client's own email and phone, as the dialog always offered.
   const choices = useQuery({
@@ -113,7 +133,17 @@ export function SendDialog({
   const send = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
-      const result = await api.post<Sent>(`/${kind}s/${id}/send`, { ...sendPayload({ channel, list, subject, message }), ...(channel === "email" && subject === offeredSubject ? { subject_as_offered: true } : {}), ...(channel === "email" && copyMe ? { copy: true } : {}) });
+      // A field typed into the business's own words is filled in too, as the ones it started with were.
+      const words = ownWords && fill ? { subject: fillInvoiceEmail(subject, fill, t).replace(/\s+/g, " "), message: fillInvoiceEmail(message, fill, t) } : { subject, message };
+      // A long invoice's line items can take the business's words past what an email may say.
+      if (words.message.length > MESSAGE_MAX) throw new ApiError(t("With the invoice's details filled in, the message is over {max} characters. Shorten it to send it.", { max: MESSAGE_MAX.toLocaleString(t.locale) }), 400);
+      const result = await api.post<Sent>(`/${kind}s/${id}/send`, {
+        ...sendPayload({ channel, list, ...words }),
+        ...(channel === "email" && !ownWords && subject === offeredSubject ? { subject_as_offered: true } : {}),
+        ...(ownWords ? { message_is_body: true } : {}),
+        ...(kind === "invoice" && channel === "email" && pdfChoice !== null ? { attach_pdf: pdfChoice } : {}),
+        ...(channel === "email" && copyMe ? { copy: true } : {}),
+      });
       // It reached nobody (email isn't set up, the provider is down): nothing was sent and it isn't
       // marked sent, so its link shows the client nothing yet. The form stays, to try again or to
       // take the link from "Copy link", which makes it theirs to open.
@@ -127,8 +157,8 @@ export function SendDialog({
   });
 
   const unavailable = (channel === "email" && !config.features.email) || (channel === "sms" && !config.features.sms);
-  // The business attaches the invoice as a PDF to its emails (Settings → Company).
-  const pdfToo = kind === "invoice" && channel === "email" && attachesInvoicePdf(company.settings);
+  // The invoice goes as a PDF with this email.
+  const pdfToo = kind === "invoice" && channel === "email" && pdf;
   const done = send.data;
   // A server from before it sent to several sent to the first one only, and doesn't say who.
   const reached = done?.sent_to ?? list.slice(0, 1);
@@ -228,9 +258,19 @@ export function SendDialog({
           {channel !== "link" && tried && problem && <span className="field-error" role="alert">{problem}</span>}
           {channel === "email" && <Field label={t("Subject")}><input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} required /></Field>}
           {channel !== "link" && (
-            <Field label={t("Message")} optional hint={pdfToo ? t("The link and the invoice's PDF are added automatically.") : t("The link is added automatically.")}>
-              <textarea className="textarea" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={channel === "sms" ? 400 : 4000} placeholder={kind === "quote" ? t("Thanks for having us out. Here's what we recommend…") : t("Thanks for your business.")} />
+            <Field
+              label={t("Message")}
+              optional
+              hint={ownWords ? t("{link} is where the link to the invoice goes. Take it out and the link goes at the end.", { link: "{{link}}" }) : pdfToo ? t("The link and the invoice's PDF are added automatically.") : t("The link is added automatically.")}
+            >
+              <textarea className="textarea" rows={own && channel === "email" ? 9 : undefined} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={channel === "sms" ? 400 : MESSAGE_MAX} placeholder={kind === "quote" ? t("Thanks for having us out. Here's what we recommend…") : t("Thanks for your business.")} />
             </Field>
+          )}
+          {kind === "invoice" && channel === "email" && (
+            <label className="checkbox">
+              <input type="checkbox" checked={pdf} onChange={(e) => setPdfChoice(e.target.checked)} />
+              {t("Attach the invoice as a PDF")}
+            </label>
           )}
           {channel === "email" && (
             <label className="checkbox">
@@ -251,7 +291,13 @@ export function SendDialog({
             <FormChecks />
             <Button onClick={onClose}>{t("Cancel")}</Button>
             <Button type="submit" variant="primary" icon={channel === "link" ? "copy" : "send"} loading={send.isPending} disabled={unavailable}>
-              {channel === "link" ? t("Copy link") : channel === "email" ? (list.length > 1 ? t("Send {count} emails", { count: list.length }) : t("Send email")) : list.length > 1 ? t("Send {count} texts", { count: list.length }) : t("Send text")}
+              {channel === "link"
+                ? t("Copy link")
+                : channel === "email"
+                  ? pdfToo
+                    ? list.length > 1 ? t("Send {count} emails with PDF", { count: list.length }) : t("Send email with PDF")
+                    : list.length > 1 ? t("Send {count} emails", { count: list.length }) : t("Send email")
+                  : list.length > 1 ? t("Send {count} texts", { count: list.length }) : t("Send text")}
             </Button>
           </div>
         </form>
