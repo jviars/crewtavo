@@ -566,6 +566,7 @@ export default {
   "You can draw on photos you added. Ask the office to draw on this one.": "Puedes dibujar en las fotos que tú agregaste. Pídele a la oficina que dibuje en esta.",
   "You can change photos you added. Ask the office to change this one.": "Puedes cambiar las fotos que tú agregaste. Pídele a la oficina que cambie esta.",
   "Notifications are blocked for Crewtavo in this browser's settings.": "Las notificaciones de Crewtavo están bloqueadas en la configuración de este navegador.",
+  "This browser couldn't turn on notifications. Its privacy settings may be blocking them.": "Este navegador no pudo activar las notificaciones. Puede que su configuración de privacidad las esté bloqueando.",
   "Notifications weren't allowed.": "No se permitieron las notificaciones.",
   "Your session expired. Sign in again to continue.": "Tu sesión venció. Inicia sesión de nuevo para seguir.",
   "Couldn't refresh": "No se pudo actualizar",

@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api } from "./api";
 import { isIos, isStandalone } from "./install";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 
 const fromBase64Url = (text: string) => {
   const b64 = text.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (text.length % 4)) % 4);
@@ -70,6 +70,9 @@ function remember(key: string, on: boolean) {
   }
 }
 
+/** Said when the browser won't sign this device up for notifications (saveThisDevice). */
+export const PUSH_REFUSED = msg("This browser couldn't turn on notifications. Its privacy settings may be blocking them.");
+
 let saving: Promise<void> | null = null;
 
 /**
@@ -84,7 +87,12 @@ function saveThisDevice(): Promise<void> {
     let subscription = await registration.pushManager.getSubscription();
     if (!subscription) {
       const { publicKey } = await api.get<{ publicKey: string }>("/push/key");
-      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(publicKey) });
+      // A browser can allow notifications and still refuse to sign this device up for them, when a
+      // privacy setting turns off the push service it uses. Its own error ("Registration failed -
+      // push service error") says nothing a person can act on, so this says where to look instead.
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(publicKey) }).catch((cause: unknown) => {
+        throw new Error(t(PUSH_REFUSED), { cause });
+      });
     }
     const json = subscription.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
     await api.post("/push/subscriptions", { endpoint: json.endpoint, keys: json.keys, device: deviceName() });

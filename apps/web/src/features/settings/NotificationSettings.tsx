@@ -66,7 +66,7 @@ function topicsFor(session: Session) {
 }
 
 const COLUMNS: Array<{ channel: NotificationChannel; label: string }> = [
-  { channel: "push", label: msg("This phone") },
+  { channel: "push", label: msg("This device") },
   { channel: "email", label: msg("Email") },
   { channel: "sms", label: msg("Text") },
 ];
@@ -99,7 +99,7 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
   const pushToggle = useMutation({
     meta: { inline: true },
     mutationFn: async (on: boolean) => (on ? enablePush(session.userId) : disablePush(session.userId)),
-    onSuccess: (_r, on) => toast.success(on ? t("Notifications are on for this phone") : t("Notifications are off for this phone")),
+    onSuccess: (_r, on) => toast.success(on ? t("Notifications are on for this device") : t("Notifications are off for this device")),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["push-state"] }),
   });
   // One toast says it's sending and then how it went, failing included.
@@ -238,7 +238,7 @@ function PushRow({ state, sub, busy, testing, onToggle, onTest }: {
     <div className="row wrap" style={{ gap: 8 }}>
       {state === "on" ? (
         <>
-          <StatusPill tone="good" label={t("On for this phone")} />
+          <StatusPill tone="good" label={t("On for this device")} />
           <Button size="sm" icon="send" loading={testing} onClick={onTest}>{t("Send a test")}</Button>
           <Button size="sm" variant="ghost" loading={busy} onClick={() => onToggle(false)}>{t("Turn off")}</Button>
         </>

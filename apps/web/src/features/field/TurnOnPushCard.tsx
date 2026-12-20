@@ -23,7 +23,7 @@ export function TurnOnPushCard({ installCard }: { installCard: boolean }) {
   const [offered, setOffered] = useState(() => pushOffered(session.userId));
   const turnOn = useMutation({
     mutationFn: () => enablePush(session.userId),
-    onSuccess: () => toast.success(t("Notifications are on for this phone")),
+    onSuccess: () => toast.success(t("Notifications are on for this device")),
     onSettled: () => {
       setOffered(pushOffered(session.userId));
       void queryClient.invalidateQueries({ queryKey: ["push-state"] });

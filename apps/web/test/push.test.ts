@@ -136,6 +136,21 @@ describe("push on this phone", () => {
     expect(push.pushOffered("cal")).toBe(false);
   });
 
+  it("says where to look when the browser allows notifications but won't sign the device up, in place of its own error", async () => {
+    const mac = browser({ permission: "default" });
+    mac.notification.requestPermission.mockImplementation(async () => (mac.notification.permission = "granted"));
+    const refusal = new DOMException("Registration failed - push service error", "AbortError");
+    mac.pushManager.subscribe.mockRejectedValue(refusal);
+    const push = await fresh();
+    const failed = await push.enablePush("cal").catch((e: unknown) => e as Error);
+    expect(failed).toBeInstanceOf(Error);
+    expect(failed?.message).toBe("This browser couldn't turn on notifications. Its privacy settings may be blocking them.");
+    expect(failed?.cause).toBe(refusal);
+    const { errorMessage } = await import("../src/lib/errors");
+    expect(errorMessage(failed)).toBe(failed?.message);
+    expect(savedEndpoints()).toEqual([]);
+  });
+
   it("stops on this phone when someone signs out on purpose, with no signal needed", async () => {
     const phone = browser({ subscribed: "https://push.example/phone" });
     post.mockRejectedValue(new TypeError("Failed to fetch"));

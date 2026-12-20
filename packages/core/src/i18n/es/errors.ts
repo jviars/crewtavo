@@ -222,7 +222,7 @@ export const ERRORS: PatternTable = [
   // Uploads and notifications on this phone (routes/storage.ts, routes/push.ts)
   ["That upload has run out. Send the file again.", "Esa subida venció. Envía el archivo otra vez."],
   ["We couldn't get ready for your file. Try again in a minute.", "No pudimos preparar tu archivo. Intenta de nuevo en un minuto."],
-  ["Turn on notifications on this phone first.", "Primero activa las notificaciones en este teléfono."],
+  ["Turn on notifications on this device first.", "Primero activa las notificaciones en este dispositivo."],
   ["The phone's push service didn't take it. Turn notifications off and on again.", "El servicio de notificaciones del teléfono no lo aceptó. Desactiva y vuelve a activar las notificaciones."],
 
   // Team chat (private.chat_message_guard, routes/chat.ts)
