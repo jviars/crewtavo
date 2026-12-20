@@ -21,7 +21,7 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useMessages } from "./data";
-import { copyIntoDrive, downloadMade, type MadeFile } from "./madeFile";
+import { copyIntoDrive, downloadMade, writtenOver, type MadeFile } from "./madeFile";
 import type { GridHandle } from "./SheetGrid";
 import styles from "./assistant.module.css";
 
@@ -55,23 +55,21 @@ export function SheetPage() {
     enabled: Boolean(path),
   });
 
-  // An answer that names this file has written it over: open it afresh, and say Tavo changed it.
-  const { data: messages = [] } = useMessages(chatId);
+  // An answer that names this file has written it over: open it afresh, and say Tavo changed it. What the
+  // chat the screen opened with already said (the answer that made the file, say) is old news, read once.
+  const { data: messages } = useMessages(chatId);
   const [changedAt, setChangedAt] = useState<number | null>(null);
   const seenAnswers = useRef<Set<string>>(new Set());
+  const primed = useRef(false);
   useEffect(() => {
-    let fresh = false;
-    for (const message of messages) {
-      if (message.role !== "assistant" || message.state === "working") continue;
-      if (seenAnswers.current.has(message.id)) continue;
-      seenAnswers.current.add(message.id);
-      if ((message.files as MadeFile[] | undefined)?.some((f) => f.path === path)) fresh = true;
-    }
-    if (fresh) {
+    if (!messages) return;
+    const before = !primed.current && chatId === chatParam;
+    primed.current = true;
+    if (writtenOver(messages, path, seenAnswers.current, before)) {
       setChangedAt(Date.now());
       setRevision((r) => r + 1);
     }
-  }, [messages, path]);
+  }, [messages, path, chatId, chatParam]);
 
   // The grid's own state: what's picked, whether there are edits waiting, how to read it out.
   const [selection, setSelection] = useState<string | null>(null);

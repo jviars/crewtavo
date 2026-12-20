@@ -29,6 +29,27 @@ export function madeFileMeta(file: MadeFile): string {
   return bits.join(" · ");
 }
 
+/**
+ * Whether an answer not read before has written this file over. Each finished answer is read once (into
+ * `seen`); one still being written waits until it's done. With `before`, the answers are the ones the chat
+ * already had when the screen opened, so they're only noted: the answer that made the file isn't news, and
+ * opening it from its card mustn't say Tavo just changed it, or load it twice.
+ */
+export function writtenOver(
+  answers: readonly { id: string; role: string; state: string; files?: unknown }[],
+  path: string,
+  seen: Set<string>,
+  before = false,
+): boolean {
+  let fresh = false;
+  for (const answer of answers) {
+    if (answer.role !== "assistant" || answer.state === "working" || seen.has(answer.id)) continue;
+    seen.add(answer.id);
+    if (!before && (answer.files as MadeFile[] | undefined)?.some((f) => f.path === path)) fresh = true;
+  }
+  return fresh;
+}
+
 /** The bytes of a file in the person's own chat folder, signed with their own session. */
 export async function fetchMade(file: MadeFile): Promise<Blob> {
   const urls = await signedUrls([file.path]);

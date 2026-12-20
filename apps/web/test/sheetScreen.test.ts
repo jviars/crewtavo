@@ -1,10 +1,10 @@
 /**
  * The Sheet screen's own pieces: a grid range said as people write it ("F4", "F4:G9"), and a made
- * file's card line ("Spreadsheet · 3 sheets · 64 rows · 820 KB").
+ * file's card line ("Spreadsheet · 3 sheets · 64 rows · 820 KB"), and when an answer has written the open file over.
  */
 import { describe, expect, it } from "vitest";
 import { rangeA1 } from "../src/features/assistant/SheetGrid";
-import { madeFileMeta } from "../src/features/assistant/madeFile";
+import { madeFileMeta, writtenOver } from "../src/features/assistant/madeFile";
 
 describe("a range as people write it", () => {
   it("says one cell as its name, and a block as its corners", () => {
@@ -24,5 +24,33 @@ describe("a made file's card line", () => {
     expect(madeFileMeta({ path: "p", name: "letter.docx", type: "", size: 30_000, kind: "document" })).toBe("Document · 29 KB");
     expect(madeFileMeta({ path: "p", name: "report.pdf", type: "", size: 2 * 1024 * 1024, kind: "pdf" })).toBe("PDF · 2 MB");
     expect(madeFileMeta({ path: "p", name: "one.xlsx", type: "", size: 2048, kind: "spreadsheet", sheets: ["Clients"], rows: 1 })).toBe("Spreadsheet · 1 sheet · 1 row · 2 KB");
+  });
+});
+
+describe("when Tavo has written the open file over", () => {
+  const path = "c/ai-chat/u/1bd8539b-a8f0-4796-9719-10c6ac9e347b.xlsx";
+  const made = { id: "a1", role: "assistant", state: "done", files: [{ path, name: "prices.xlsx", type: "", size: 1 }] };
+
+  it("doesn't count the answer that made it, already in the chat when the screen opened", () => {
+    const seen = new Set<string>();
+    expect(writtenOver([{ id: "q1", role: "user", state: "done" }, made], path, seen, true)).toBe(false);
+    // and it isn't news later either
+    expect(writtenOver([made], path, seen)).toBe(false);
+  });
+
+  it("counts a later answer that names it, once", () => {
+    const seen = new Set<string>(["a1"]);
+    const later = { id: "a2", role: "assistant", state: "done", files: [{ path, name: "prices.xlsx", type: "", size: 2 }] };
+    expect(writtenOver([made, later], path, seen)).toBe(true);
+    expect(writtenOver([made, later], path, seen)).toBe(false);
+    const other = { id: "a3", role: "assistant", state: "done", files: [{ path: "c/ai-chat/u/other.xlsx", name: "o.xlsx", type: "", size: 1 }] };
+    expect(writtenOver([made, later, other], path, seen)).toBe(false);
+  });
+
+  it("waits for an answer still being written, even one there when the screen opened", () => {
+    const seen = new Set<string>();
+    const working = { ...made, id: "a4", state: "working" };
+    expect(writtenOver([working], path, seen, true)).toBe(false);
+    expect(writtenOver([{ ...working, state: "done" }], path, seen)).toBe(true);
   });
 });
