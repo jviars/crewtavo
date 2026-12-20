@@ -13,7 +13,7 @@
  *     of them (errorReportsOn, read by refreshErrorReports in services/usageReports.ts).
  */
 import { anonymizeEvent, SENTRY_DATA_COLLECTION, scrubEvent } from "@crewtavo/core/privacy";
-import { eventStillStarting, stillStarting } from "@crewtavo/core/stillStarting";
+import { eventStillStarting, NOT_ANSWERING, notAnswering, stillStarting } from "@crewtavo/core/stillStarting";
 import { ERROR_REPORTS, usageReportsAllowed } from "@crewtavo/core/usageReport";
 import { captureException, getClient } from "@sentry/core";
 import type { Env } from "../env";
@@ -65,13 +65,29 @@ export function databaseUnreachable(error: unknown): boolean {
 }
 
 /**
- * Every report of the database out of reach as one issue, whichever task or page met it: one
- * outage, one issue (it was eight for 90 seconds at one server, a new issue for each task).
+ * An outage rather than a bug: the database out of reach, or a service behind the gateway (sign-in,
+ * data or storage) not answering it once the server has been up a while (NOT_ANSWERING). Each
+ * kind is its own issue and is reported at its own pace (reportError).
+ */
+export type Outage = "database-unreachable" | "service-not-answering";
+
+/** Which outage this error is, if it's one. */
+export function outageOf(error: unknown): Outage | null {
+  if (databaseUnreachable(error)) return "database-unreachable";
+  if (notAnswering(error)) return "service-not-answering";
+  return null;
+}
+
+/**
+ * Every report of one outage as one issue, whichever task or page met it: one outage, one issue
+ * (it was eight for 90 seconds at one server, a new issue for each task; nine for two short
+ * outages of a service behind the gateway at two servers).
  */
 export function groupOutage<T>(event: T): T {
   const e = event as { exception?: { values?: { value?: string }[] }; message?: string; fingerprint?: string[] };
   const said = [...(e.exception?.values ?? []).map((v) => v.value ?? ""), e.message ?? ""];
   if (said.some((text) => UNREACHABLE.test(text))) e.fingerprint = ["database-unreachable"];
+  else if (said.some((text) => text.includes(NOT_ANSWERING))) e.fingerprint = ["service-not-answering"];
   return event;
 }
 
@@ -109,34 +125,37 @@ export const onReport = (fn: () => void) => {
 };
 
 /**
- * While the database is out of reach every page and task meets it, often many a minute; one report
- * in this long says it's still so, with how many were held back, rather than using up the error
- * monitoring's quota. Pages (dbError) and tasks (server.ts) log each one as well.
+ * While the database is out of reach, or a service behind the gateway isn't answering, every page
+ * and task meets it, often many a minute; one report of each in this long says it's still so, with
+ * how many were held back, rather than using up the error monitoring's quota. Pages (dbError) and
+ * tasks (server.ts) log each one as well.
  */
 const OUTAGE_REPORT_EVERY_MS = 10 * 60_000;
 /** Held-back reports older than this were another outage, over by now: not counted in the next. */
 const OUTAGE_OVER_MS = 60 * 60_000;
-let outageReport: { at: number; heldBack: number } | null = null;
+const outageReports = new Map<Outage, { at: number; heldBack: number }>();
 
 /** Report something unexpected. `context` should be ids and names of things, never people's data. */
 export function reportError(error: unknown, context?: Record<string, unknown>, now = Date.now()) {
   if (!getClient()) return;
   // A server mid-update, which every update does: logged where it happened, but nothing to look into.
   if (stillStarting(error)) return;
-  if (databaseUnreachable(error)) {
-    if (outageReport && now - outageReport.at < OUTAGE_REPORT_EVERY_MS) {
-      outageReport.heldBack += 1;
+  const outage = outageOf(error);
+  if (outage) {
+    const last = outageReports.get(outage);
+    if (last && now - last.at < OUTAGE_REPORT_EVERY_MS) {
+      last.heldBack += 1;
       return;
     }
-    const heldBack = outageReport && now - outageReport.at < OUTAGE_OVER_MS ? outageReport.heldBack : 0;
-    outageReport = { at: now, heldBack: 0 };
+    const heldBack = last && now - last.at < OUTAGE_OVER_MS ? last.heldBack : 0;
+    outageReports.set(outage, { at: now, heldBack: 0 });
     if (heldBack) context = { ...context, reports_held_back: heldBack };
   }
   captureException(error, context ? { extra: context } : undefined);
   afterReport?.();
 }
 
-/** For the tests: forget the last outage report. */
+/** For the tests: forget the last outage reports. */
 export const resetOutageReports = () => {
-  outageReport = null;
+  outageReports.clear();
 };

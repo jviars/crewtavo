@@ -3,10 +3,10 @@ import type { Envelope, Event } from "@sentry/core";
 import { describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
-import { STILL_STARTING } from "@crewtavo/core/stillStarting";
+import { NOT_ANSWERING, STILL_STARTING } from "@crewtavo/core/stillStarting";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
 import { dbError } from "../src/lib/http";
-import { databaseUnreachable, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
+import { databaseUnreachable, outageOf, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { logUnhandledRejection, startMonitoring } from "../src/lib/monitoring-node";
 
 const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" } as Env;
@@ -274,5 +274,63 @@ describe("a promise that fails with nothing handling it", () => {
     expect(added).toHaveLength(2);
     expect(Sentry.getClient()?.getIntegrationByName("OnUnhandledRejection")).toBeDefined();
     await Sentry.close();
+  });
+});
+
+describe("a service behind the gateway not answering", () => {
+  // As two servers reported it, a few minutes apart: each task's own failure, the words kept whole or inside its own.
+  const down = [new Error(NOT_ANSWERING), new Error(`claim_autopay_charges failed: ${NOT_ANSWERING}`), new Error(`Database error: ${NOT_ANSWERING}`)];
+
+  it("is an outage of its own, apart from the database's", () => {
+    for (const error of down) expect(outageOf(error)).toBe("service-not-answering");
+    expect(outageOf(new Error("Timed out acquiring connection from connection pool."))).toBe("database-unreachable");
+    for (const other of [new Error(STILL_STARTING), new Error("Couldn't list the openings"), { code: "23505", message: "duplicate key" }, null]) expect(outageOf(other)).toBeNull();
+  });
+
+  it("is one issue, reported once in ten minutes with how many were held back, at a pace apart from the database's", async () => {
+    const events: Event[] = [];
+    const options = sentryOptions({ CREWTAVO_SENTRY_DSN: "https://public@errors.example.com/1", CREWTAVO_SENTRY_ENVIRONMENT: "test" })!;
+    Sentry.init({
+      ...options,
+      defaultIntegrations: false,
+      transport: () => ({
+        send: async (envelope: Envelope) => {
+          for (const [header, item] of envelope[1]) if (header.type === "event") events.push(item as Event);
+          return {};
+        },
+        flush: async () => true,
+      }),
+    });
+    resetOutageReports();
+    try {
+      const start = Date.parse("2026-12-20T16:50:00Z");
+      for (const [i, task] of ["notify", "outbox", "automations", "reviews", "social"].entries()) reportError(down[i % 2], { task }, start + i * 400);
+      // The database out of reach meanwhile is its own outage, reported as itself.
+      reportError(new Error("Timed out acquiring connection from connection pool."), { task: "pins" }, start + 5_000);
+      await Sentry.flush(1000);
+      expect(events.map((e) => e.fingerprint)).toEqual([["service-not-answering"], ["database-unreachable"]]);
+      expect(events[0]!.extra).toEqual({ task: "notify" });
+
+      // Not answering again twenty minutes on: one more, saying how many weren't sent.
+      reportError(new Error(NOT_ANSWERING), { task: "webhooks" }, start + 21 * 60_000);
+      await Sentry.flush(1000);
+      expect(events).toHaveLength(3);
+      expect(events[2]!.fingerprint).toEqual(["service-not-answering"]);
+      expect(events[2]!.extra).toEqual({ task: "webhooks", reports_held_back: 4 });
+    } finally {
+      resetOutageReports();
+      await Sentry.close();
+    }
+  });
+
+  it("is grouped the same in what goes to Crewtavo's own tracker", () => {
+    const { beforeSend } = sentryOptions({ ...env, CREWTAVO_VERSION: "0.5.80" } as Env)! as { beforeSend: (event: Event) => Event | null };
+    try {
+      setOwnersAllowErrorReports(true);
+      const sent = beforeSend({ exception: { values: [{ type: "Error", value: down[1]!.message }] } })!;
+      expect(sent.fingerprint).toEqual(["service-not-answering"]);
+    } finally {
+      setOwnersAllowErrorReports(null);
+    }
   });
 });

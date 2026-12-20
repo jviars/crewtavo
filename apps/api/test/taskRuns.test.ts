@@ -182,6 +182,15 @@ describe("a run that failed outright", () => {
       { message: "Google said no", context: { task: "pins" } },
     ]);
   });
+
+  it("leaves a service behind the gateway not answering to the same pace", () => {
+    const start = Date.UTC(2026, 11, 20, 16, 50);
+    const down = new Error("This part of Crewtavo isn't answering. Try again in a moment.");
+    reportTaskFailure("notify", down, start);
+    reportTaskFailure("notify", down, start + 60_000);
+    reportTaskFailure("notify", new Error("Push service said no"), start + 2 * 60_000);
+    expect(reported.map((r) => r.message)).toEqual([down.message, down.message, "Push service said no"]);
+  });
 });
 
 describe("work left running after a response", () => {

@@ -20,8 +20,20 @@ export const NOT_ANSWERING = msg("This part of Crewtavo isn't answering. Try aga
  * inside its own ("Database error: This part of Crewtavo is still starting...").
  */
 export function stillStarting(error: unknown): boolean {
+  return says(error, STILL_STARTING);
+}
+
+/**
+ * Whether an error (or the words a report carries) is NOT_ANSWERING, kept whole or inside a
+ * caller's own words ("claim_autopay_charges failed: This part of Crewtavo isn't answering...").
+ */
+export function notAnswering(error: unknown): boolean {
+  return says(error, NOT_ANSWERING);
+}
+
+function says(error: unknown, words: string): boolean {
   const said = typeof error === "string" ? error : error && typeof error === "object" ? (error as { message?: unknown }).message : null;
-  return typeof said === "string" && said.includes(STILL_STARTING);
+  return typeof said === "string" && said.includes(words);
 }
 
 /** Whether an error report, as the SDK hands it to beforeSend, is that. */

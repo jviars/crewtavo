@@ -8,7 +8,7 @@ import { OtherBooks, runAccountingJob, SentButUnrecorded } from "./integrations/
 import { pushNewlyUpcomingVisits, runCalendarJob, syncDueCalendars } from "./integrations/calendars";
 import { reconcileAutopayProcessing, reconcileBankPayments, syncStripeInvoice } from "./integrations/stripe";
 import { noteFailedWrite } from "./lib/dbWrite";
-import { databaseUnreachable, reportError } from "./lib/monitoring";
+import { outageOf, reportError } from "./lib/monitoring";
 import { emailConfigured, smsConfigured } from "./lib/notify";
 import { adminClient, type Db } from "./lib/supabase";
 import { runAddressTask } from "./services/address";
@@ -255,9 +255,10 @@ export function reportTaskProblems(task: TaskName, result: Record<string, unknow
 
 /** A run that failed outright, to error monitoring: at most one an hour for each task (REPORT_EVERY_MS). */
 export function reportTaskFailure(task: TaskName, error: unknown, now = Date.now()) {
-  // The database out of reach is one outage, held to its own pace by reportError: it doesn't use up
-  // the task's hour, so the task failing for some other reason just after is still reported.
-  if (databaseUnreachable(error)) return reportError(error, { task }, now);
+  // The database out of reach, or a service behind the gateway not answering, is one outage, held to
+  // its own pace by reportError: it doesn't use up the task's hour, so the task failing for some
+  // other reason just after is still reported.
+  if (outageOf(error)) return reportError(error, { task }, now);
   const due = reportDue(`${task}:failed`, now);
   if (due) reportError(error, { task, ...(due.heldBack ? { runs_held_back: due.heldBack } : {}) });
 }

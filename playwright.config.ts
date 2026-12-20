@@ -53,12 +53,14 @@ export default defineConfig({
       stdout: "ignore",
     },
     {
-      // A production build, so the tests also cover chunking and screen prefetching.
-      command: "npx vite build --logLevel warn && npx vite preview --port 4173 --strictPort",
+      // A production build, so the tests also cover chunking and screen prefetching. Built as `npm run
+      // build` builds it (scripts/vite-build.mjs), with the memory it needs.
+      command: "node ../../scripts/vite-build.mjs --logLevel warn && npx vite preview --port 4173 --strictPort",
       cwd: "apps/web",
       url: WEB,
       reuseExistingServer: !CI,
-      timeout: 180_000,
+      // The build alone takes about two minutes on CI since the spreadsheet grid came in.
+      timeout: 300_000,
       env: { CREWTAVO_API_URL: API },
     },
     ...(SKIP_SPANISH
@@ -75,11 +77,11 @@ export default defineConfig({
           },
           {
             // A production build in mode spanish-test, served on its own port against the Spanish API.
-            command: `npx vite build --mode spanish-test --outDir dist-spanish-test --logLevel warn && npx vite preview --outDir dist-spanish-test --port ${ES_WEB_PORT} --strictPort`,
+            command: `node ../../scripts/vite-build.mjs --mode spanish-test --outDir dist-spanish-test --logLevel warn && npx vite preview --outDir dist-spanish-test --port ${ES_WEB_PORT} --strictPort`,
             cwd: "apps/web",
             url: ES_WEB,
             reuseExistingServer: !CI,
-            timeout: 180_000,
+            timeout: 300_000,
             env: { CREWTAVO_API_URL: ES_API },
           },
         ]),
