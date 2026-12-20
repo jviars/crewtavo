@@ -20,6 +20,7 @@
 <p align="center">
   <a href="https://crewtavo.com">Website</a> ·
   <a href="https://crewtavo.com/docs/">Docs</a> ·
+  <a href="#en-español">Español</a> ·
   <a href="#deploy-on-railway">Deploy on Railway</a> ·
   <a href="#self-host">Self-host</a> ·
   <a href="#whats-inside">What's inside</a> ·
@@ -37,12 +38,38 @@ crews, works at a property and gets paid. It does what Jobber does, plus an SOP 
 equipment maintenance, satellite map measuring, plan sets on jobs (lined up on the map to measure
 from), and connections to QuickBooks, Zoho, Claude and ChatGPT.
 
+It works in English and in Spanish ([beta](#en-español): most of the Spanish was translated by AI).
+Each person picks their own language, crew and subcontractors included, and each client can have
+their own for quotes, invoices, emails and texts. See
+[Use Crewtavo in Spanish](https://crewtavo.com/docs/getting-started/use-crewtavo-in-spanish/).
+
 Every business runs **its own instance**: the app, its own database and its own files, in an
 account the business owns. Nobody else holds its data, and there's no per-seat subscription.
 
 The website, [crewtavo.com](https://crewtavo.com), has a 24-second tour, comparisons with
 [Jobber](https://crewtavo.com/jobber-alternative/) and other apps, and the [docs](https://crewtavo.com/docs/)
 for business owners.
+
+## En español
+
+Crewtavo es software gratis y de código abierto para negocios de servicio: cuidado del césped,
+pavimentación, techos, limpieza, HVAC y cualquier oficio que cotiza, programa cuadrillas, trabaja
+en una propiedad y cobra. Solicitudes, cotizaciones, agenda, cuadrillas en el campo, facturas y un
+portal para tus clientes, en una sola aplicación que es tuya.
+
+La aplicación funciona en español, en versión beta: la mayor parte se tradujo con IA, así que
+alguna frase puede sonar rara. Si pasa,
+[repórtala aquí](https://github.com/jviars/crewtavo/issues/new?template=translation.yml). Cada
+persona elige su idioma, incluidos tu cuadrilla y tus subcontratistas, y cada cliente puede tener
+el suyo para sus cotizaciones, facturas, correos y textos.
+
+Cada negocio tiene su propio Crewtavo en su propia cuenta de Railway, que cobra el alojamiento: el
+plan Hobby cuesta $5 al mes e incluye $5 de uso, y un Crewtavo nuevo en reposo usa unos $3.60. No
+necesitas conocimientos técnicos: empieza con el botón **Deploy on Railway** de arriba.
+[crewtavo.com/es/](https://crewtavo.com/es/) y la [documentación en español](https://crewtavo.com/es/docs/)
+explican el resto, también [Usa Crewtavo en español (beta)](https://crewtavo.com/es/docs/getting-started/use-crewtavo-in-spanish/).
+Lo que sigue en este README, para desarrolladores y para quien instala Crewtavo por su cuenta,
+está en inglés.
 
 ## Deploy on Railway
 
