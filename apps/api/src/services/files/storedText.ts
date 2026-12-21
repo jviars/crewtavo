@@ -17,7 +17,6 @@
  *
  * Nothing here costs the business anything per file: no outside service reads them.
  */
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { tavoBeta, type Env } from "../../env";
 import { storedFile } from "../../lib/storedFile";
 import { adminClient, type Db } from "../../lib/supabase";
@@ -62,12 +61,6 @@ export interface StoredText {
   retry: boolean;
 }
 
-/**
- * file_texts and its functions are newer than the generated database types, which are made again
- * once the branches working on Tavo come together: until then they're reached through the client
- * untyped, with the rows' shapes written here.
- */
-export const untyped = (db: Db) => db as unknown as SupabaseClient;
 
 const PHOTO = /\.(jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?|svg)$/i;
 
@@ -241,7 +234,7 @@ export interface KeptText {
  */
 export async function keepStoredText(admin: Db, file: Pick<StoredFileRow, "id" | "company_id" | "path">, read: StoredText, tries = 1, now = Date.now()): Promise<"kept" | "gone"> {
   const again = read.retry && tries < MOST_TRIES ? new Date(now + RETRY_MS * 2 ** (tries - 1)).toISOString() : null;
-  const { error } = await untyped(admin)
+  const { error } = await admin
     .from("file_texts")
     .upsert(
       { file_id: file.id, company_id: file.company_id, path: file.path, kind: read.kind, text: read.text, cut: read.cut, error: read.error, read_at: new Date(now).toISOString(), tries, retry_after: again },
@@ -272,7 +265,7 @@ const RUN_MS = 2 * 60_000;
 export async function indexFileTexts(env: Env, { limit = BATCH, clock = Date.now }: { limit?: number; clock?: () => number } = {}): Promise<{ read: number; unreadable: number; problems?: string[] }> {
   if (!tavoBeta(env)) return { read: 0, unreadable: 0 };
   const admin = adminClient(env);
-  const { data, error } = await untyped(admin).rpc("file_texts_due", { p_limit: limit });
+  const { data, error } = await admin.rpc("file_texts_due", { p_limit: limit });
   if (error) throw new Error(error.message);
   const started = clock();
   let read = 0;

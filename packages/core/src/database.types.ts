@@ -2290,6 +2290,32 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"file_texts": {
+                  Row: {
+                    "company_id": string,"cut": boolean,"error": string | null,"file_id": string,"kind": string,"path": string,"read_at": string,"retry_after": string | null,"search": unknown,"text": string,"tries": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"cut"?: boolean,"error"?: string | null,"file_id": string,"kind": string,"path": string,"read_at"?: string,"retry_after"?: string | null,"search"?: never,"text"?: string,"tries"?: number
+                  }
+                  Update: {
+                    "company_id"?: string,"cut"?: boolean,"error"?: string | null,"file_id"?: string,"kind"?: string,"path"?: string,"read_at"?: string,"retry_after"?: string | null,"search"?: never,"text"?: string,"tries"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "file_texts_company_id_file_id_fkey"
+      columns: ["company_id","file_id"]
+isOneToOne: false
+      referencedRelation: "plan_files"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "file_texts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"form_bookings": {
                   Row: {
                     "address": NonNullable<Json>,"answers": NonNullable<Json>,"booked_at": string | null,"checkout_id": string | null,"client_id": string | null,"company_id": string,"created_at": string,"credited_invoice_id": string | null,"currency": string | null,"deposit": number,"deposit_invoice_id": string | null,"email": string | null,"ends_at": string,"every_weeks": number | null,"files": NonNullable<Json>,"hold_until": string | null,"id": string,"intake_form_id": string | null,"job_id": string | null,"lines": NonNullable<Json>,"makes": string,"name": string,"notes": string | null,"paid_at": string | null,"per_visit": number | null,"phone": string | null,"promo_code": string | null,"property_id": string | null,"request_id": string | null,"starts_at": string,"status": string,"subtotal": number,"tax": number,"tax_rate": number,"title": string,"total": number,"visit_id": string | null,"web_visit": Json | null
@@ -6926,6 +6952,11 @@ isOneToOne: false
               "company_id": string,"links": number,"paths": (string)[]
             }[]
                            },
+"file_texts_due":
+{ Args: { "p_limit"?: number }; Returns: {
+              "company_id": string,"content_type": string,"file_name": string,"id": string,"path": string,"size_bytes": number,"tries": number
+            }[]
+                           },
 "finish_automation_run":
 { Args: { "p_error"?: string,"p_id": number,"p_result": Json,"p_status": string,"p_token": string }; Returns: boolean
                            },
@@ -7553,6 +7584,11 @@ isOneToOne: false
                            },
 "save_social_steps":
 { Args: { "p_claim": string,"p_network": string,"p_post": string,"p_steps": Json }; Returns: boolean
+                           },
+"search_files":
+{ Args: { "p_any"?: boolean,"p_client"?: string,"p_company": string,"p_job"?: string,"p_limit"?: number,"p_property"?: string,"p_query"?: string,"p_quote"?: string,"p_request"?: string }; Returns: {
+              "client_id": string,"client_name": string,"content_type": string,"file_name": string,"folder_id": string,"folder_name": string,"id": string,"job_id": string,"job_number": number,"job_title": string,"property_id": string,"property_label": string,"quote_id": string,"quote_number": number,"quote_title": string,"rank": number,"read": boolean,"request_id": string,"request_title": string,"size_bytes": number,"snippet": string,"title": string,"updated_at": string
+            }[]
                            },
 "search_sops":
 { Args: { "p_any"?: boolean,"p_company": string,"p_limit"?: number,"p_query": string }; Returns: {

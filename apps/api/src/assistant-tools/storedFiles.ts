@@ -18,7 +18,7 @@ import { SALES } from "@crewtavo/core";
 import { z } from "zod";
 import { reportError } from "../lib/monitoring";
 import { adminClient } from "../lib/supabase";
-import { claimedKind, keepStoredText, readStoredText, untyped, type KeptText, type StoredText } from "../services/files/storedText";
+import { claimedKind, keepStoredText, readStoredText, type KeptText, type StoredText } from "../services/files/storedText";
 import { inCompany } from "../services/planFiles";
 import { friendly, tool, type ToolContext } from "./tool";
 
@@ -108,15 +108,17 @@ function linkFor(file: Pick<Hit, "id" | "job_id" | "quote_id" | "request_id" | "
 
 const RECORD_ARGS = { client: "p_client", property: "p_property", request: "p_request", quote: "p_quote", job: "p_job" } as const;
 
-async function search(ctx: ToolContext, args: Record<string, unknown>): Promise<Hit[]> {
-  const { data, error } = await untyped(ctx.db).rpc("search_files", args);
+type SearchArgs = { p_company: string; p_query?: string; p_client?: string; p_property?: string; p_request?: string; p_quote?: string; p_job?: string; p_limit?: number; p_any?: boolean };
+
+async function search(ctx: ToolContext, args: SearchArgs): Promise<Hit[]> {
+  const { data, error } = await ctx.db.rpc("search_files", args);
   if (error) throw new Error(friendly(error.message));
   return (data ?? []) as Hit[];
 }
 
 /** The words kept for a file, read as the person (file_texts is readable as its file is). */
 async function keptText(ctx: ToolContext, id: string): Promise<KeptText | null> {
-  const { data, error } = await untyped(ctx.db).from("file_texts").select("kind, text, cut, error, path, tries, retry_after").eq("file_id", id).maybeSingle();
+  const { data, error } = await ctx.db.from("file_texts").select("kind, text, cut, error, path, tries, retry_after").eq("file_id", id).maybeSingle();
   if (error) throw new Error(friendly(error.message));
   return (data as KeptText | null) ?? null;
 }
@@ -136,7 +138,7 @@ export const storedFileTools = {
     beta: true,
     run: async (ctx, a) => {
       if (!a.query && !a.record) throw new Error("Say what to look for, or which record's files to list.");
-      const args: Record<string, unknown> = { p_company: ctx.companyId, p_query: a.query || null, p_limit: a.limit, p_any: false };
+      const args: SearchArgs = { p_company: ctx.companyId, p_query: a.query || undefined, p_limit: a.limit, p_any: false };
       if (a.record) args[RECORD_ARGS[a.record.kind]] = a.record.id;
       let hits = await search(ctx, args);
       let matched = "every word";
