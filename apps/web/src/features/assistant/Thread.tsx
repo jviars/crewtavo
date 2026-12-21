@@ -17,7 +17,7 @@ import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
 import { useAppLinks } from "./appLinks";
 import RichAnswer, { citationOrder } from "./RichAnswer";
-import { useFailure, useFileLinks } from "./data";
+import { useDoing, useFailure, useFileLinks } from "./data";
 import { changeWords, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
 import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import styles from "./assistant.module.css";
@@ -326,10 +326,12 @@ function Activity({ answer, working, run }: { answer: ChatMessage; working: bool
   const steps = answer.steps;
   const html = useMemo(() => (open && thought?.text ? sanitizeHtml(markdownToGuide(thought.text, { chat: true }).html) : ""), [open, thought?.text]);
   const live = working && !answer.text;
+  // A sheet's rows or a page's markup take a while to write, and a helper to come back: that's said, not "Thinking".
+  const doing = useDoing(answer.id);
   const ended = run && run.status !== "running" && run.status !== "paused" ? run : null;
   const cost = ended ? Number(ended.cost_usd) || 0 : 0;
   const label = live
-    ? steps.length ? stepWords(steps.at(-1)!) : t("Thinking")
+    ? doing ? t(doing) : steps.length ? stepWords(steps.at(-1)!) : t("Thinking")
     : ended
       ? [t("Worked for {time}", { time: workedFor(ended) }), cost > 0 ? runCost(cost) : ""].filter(Boolean).join(" · ")
       : thought?.text || thought?.ms

@@ -1,4 +1,4 @@
-import { LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS, LEVEL_PERMISSIONS } from "@crewtavo/core";
 import type { ChatEvent } from "@crewtavo/core/assistantChat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -490,6 +490,53 @@ describe("the AI chat answering", () => {
     await carryOn(t);
     expect(t.answer.state).toBe("failed");
     expect(events.find((e) => e.type === "error")).toEqual({ type: "error", message: "The AI declined that request. Try rephrasing it." });
+  });
+});
+
+describe("saying what's under way", () => {
+  // The model writes a sheet's rows into the call before the tool runs, and nothing else comes while
+  // it does. The page is told what's begun as the call starts, so its line doesn't sit on "Thinking".
+  const sheet = () => [
+    { content: [toolUse("t1", "export_to_spreadsheet", { title: "Clients", sheets: [] })], stop_reason: "tool_use" },
+    { content: [{ type: "text", text: "Here it is." }], stop_reason: "end_turn" },
+  ];
+
+  it("names a tool that takes a while as soon as the model starts its call, before the tool's step, with the beta on", async () => {
+    state.replies = sheet();
+    const events: ChatEvent[] = [];
+    const t = turn("full", events);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    const kinds = events.map((e) => e.type);
+    expect(events.find((e) => e.type === "doing")).toEqual({ type: "doing", tool: "export_to_spreadsheet", label: "Making a spreadsheet" });
+    expect(kinds.indexOf("doing")).toBeGreaterThan(-1);
+    expect(kinds.indexOf("doing")).toBeLessThan(kinds.indexOf("step"));
+    // Nothing of it is kept with the answer: it's only said.
+    expect(JSON.stringify(t.answer)).not.toContain("Making a spreadsheet");
+  });
+
+  it("only names tools that have a step of their own, so a renamed tool can't keep a line nobody ends", () => {
+    expect(Object.keys(ASSISTANT_TOOL_DOING).filter((tool) => !Object.hasOwn(ASSISTANT_TOOL_LABELS, tool))).toEqual([]);
+  });
+
+  it("says nothing for a tool that's over at once, and nothing at all with the beta off", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "One job." }], stop_reason: "end_turn" },
+    ];
+    const quick: ChatEvent[] = [];
+    const t = turn("full", quick);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    expect(quick.some((e) => e.type === "step")).toBe(true);
+    expect(quick.some((e) => e.type === "doing")).toBe(false);
+
+    state.replies = sheet();
+    const off: ChatEvent[] = [];
+    await carryOn(turn("full", off));
+    expect(off.some((e) => e.type === "doing")).toBe(false);
   });
 });
 

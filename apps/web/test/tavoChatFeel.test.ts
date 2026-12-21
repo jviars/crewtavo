@@ -22,6 +22,7 @@ vi.mock("../src/lib/session", async (original) => ({ ...(await original<typeof i
 vi.mock("../src/lib/html", () => ({ sanitizeHtml: (html: string) => html, isAppPath: (href: string) => href.startsWith("/") }));
 
 const { Thread } = await import("../src/features/assistant/Thread");
+const { wireEvents } = await import("../src/features/assistant/data");
 const { commandMenuChoices } = await import("../src/features/assistant/Composer");
 const { finishedAway } = await import("../src/features/assistant/AssistantPage");
 
@@ -56,6 +57,37 @@ describe("Tavo's working line, with the beta switch on", () => {
     expect(out).not.toContain("Worked for");
     expect(out).not.toContain(">Working<");
     expect(lines(out)).toBe(1);
+  });
+
+  // A sheet's rows take the model a while to write, and nothing else comes until they're whole: the
+  // line used to sit on "Thinking" for all of it. The server says what's begun, and its step ends it.
+  it("says what it's making from the moment a slow tool begins, and what it made once that's done", () => {
+    const wired = wireEvents(new QueryClient(), "co", "c1", undefined, () => undefined);
+    const working = answer({});
+    wired.handle({ type: "start", chat: { id: "c1", title: "Clients" }, question, answer: working });
+    expect(html(working, run({}))).toContain(">Thinking<");
+    wired.handle({ type: "doing", tool: "export_to_spreadsheet", label: "Making a spreadsheet" });
+    const during = html(working, run({}));
+    expect(during).toContain(">Making a spreadsheet<");
+    expect(during).toContain("shimmer");
+    expect(during).not.toContain(">Thinking<");
+    expect(lines(during)).toBe(1);
+    const step = { tool: "export_to_spreadsheet", label: "Made a spreadsheet", ok: true };
+    wired.handle({ type: "step", step });
+    const after = html(answer({ steps: [step] }), run({}));
+    expect(after).toContain(">Made a spreadsheet<");
+    expect(after).not.toContain("Making a spreadsheet");
+  });
+
+  it("drops what was under way when the answer ends without that tool's step", () => {
+    const wired = wireEvents(new QueryClient(), "co", "c1", undefined, () => undefined);
+    const working = answer({});
+    wired.handle({ type: "start", chat: { id: "c1", title: "Clients" }, question, answer: working });
+    wired.handle({ type: "doing", tool: "import_clients", label: "Getting clients ready to import" });
+    expect(html(working, run({}))).toContain("Getting clients ready to import");
+    // It stopped to ask for an OK: nothing is under way while it waits.
+    wired.handle({ type: "done", answer: answer({ state: "waiting" }) });
+    expect(html(working, run({}))).not.toContain("Getting clients ready to import");
   });
 
   it("folds to how long it worked and what it cost once its run ends", () => {

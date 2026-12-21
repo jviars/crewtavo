@@ -181,6 +181,29 @@ export function describeAssistantAccess(access: AssistantAccess): string {
   return t("Read only");
 }
 
+/**
+ * What Tavo is doing while it writes or runs one of the tools that take a while (a sheet, a file, a
+ * page, a helper, the web), for the answer's line: shown from the moment the model starts the call,
+ * where the line otherwise said "Thinking" until the tool had finished. The other tools are over too
+ * soon to name. A change may still wait for an OK, so these say what's being made ready, not that it's done.
+ */
+export const ASSISTANT_TOOL_DOING: Record<string, string> = {
+  export_to_spreadsheet: msg("Making a spreadsheet"),
+  export_to_document: msg("Writing a Word document"),
+  export_to_pdf: msg("Writing a PDF"),
+  write_file: msg("Writing a project file"),
+  edit_file: msg("Editing a project file"),
+  put_board_frame: msg("Drawing a board frame"),
+  put_website_page: msg("Writing a website page"),
+  put_campaign_piece: msg("Writing a campaign piece"),
+  import_clients: msg("Getting clients ready to import"),
+  import_schedule: msg("Getting a schedule ready to import"),
+  save_guide: msg("Writing a guide"),
+  ask_helper: msg("Asking a helper"),
+  search_web: msg("Looking on the web"),
+  read_web_page: msg("Reading a web page"),
+};
+
 /** What each MCP tool did, for Recent assistant activity. A test checks every tool has one. */
 export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   // Clients and requests

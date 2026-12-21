@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
-import { areasForRole, ASSISTANT_TOOL_LABELS, assistantAreaLabel, isMoneyArea, LEVEL_SUMMARY, PERMISSIONS, ROLE_LABELS, type AiLimit, type AssistantAccess, type AssistantArea, type Permission, type Role } from "@crewtavo/core";
+import { areasForRole, ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS, assistantAreaLabel, isMoneyArea, LEVEL_SUMMARY, PERMISSIONS, ROLE_LABELS, type AiLimit, type AssistantAccess, type AssistantArea, type Permission, type Role } from "@crewtavo/core";
 import {
   CHAT_LEVELS_UNDER,
   CLAUDE_CHAT_MODELS,
@@ -1796,7 +1796,18 @@ function noteStep(turn: Turn, call: Call, run: ToolRun): void {
   turn.emit({ type: "step", step: done });
 }
 
+/**
+ * Says what's under way when a tool that takes a while begins (the Tavo beta's line reads it): once
+ * as the model starts writing the call, where the service says so, and again as the tool runs, for
+ * the services whose answers come whole. A helper's own tools aren't said (its emit goes nowhere).
+ */
+export function noteDoing(turn: Turn, tool: string): void {
+  if (!tavoBeta(turn.env) || !Object.hasOwn(ASSISTANT_TOOL_DOING, tool)) return;
+  turn.emit({ type: "doing", tool, label: ASSISTANT_TOOL_DOING[tool]! });
+}
+
 async function step(turn: Turn, call: Call, access: AssistantAccess): Promise<ToolRun> {
+  if (offered(turn, call.name)) noteDoing(turn, call.name);
   // Checked again as it runs: an OK given after the person's role changed runs what the role offers now.
   const run = offered(turn, call.name) ? await runTool(turn, call.name, call.input, access, call.id) : { ok: false, text: NOT_OFFERED };
   noteStep(turn, call, run);
@@ -2695,6 +2706,9 @@ const CLAUDE: Provider = {
           else if (event.type === "content_block_start" && event.content_block.type === "server_tool_use") {
             const name = (event.content_block as { name?: string }).name;
             if (name === "web_search" || name === "web_fetch") nativeWebStep(turn, name);
+          } else if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
+            // A sheet's rows or a page's markup take a while to write: the page says what's being made from the first of it.
+            noteDoing(turn, event.content_block.name);
           } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
             written += event.delta.text.length;
             write(event.delta.text, fresh);

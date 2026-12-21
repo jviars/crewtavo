@@ -474,6 +474,8 @@ export type ChatEvent =
   /** More of what it's thinking (text), or how much longer it thought (ms), as it goes. */
   | { type: "thinking"; text: string; ms: number }
   | { type: "step"; step: ChatStep }
+  /** It has begun a tool that takes a while (ASSISTANT_TOOL_DOING): what to say until that tool's step comes. Never saved. */
+  | { type: "doing"; tool: string; label: string }
   /** The run's state changed (paused, stopped, or picked up again): the page reads the answer itself for its words. */
   | { type: "run"; run: ChatRun }
   | { type: "done"; answer: ChatMessage }

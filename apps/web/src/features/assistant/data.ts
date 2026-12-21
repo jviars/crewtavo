@@ -433,6 +433,16 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
 type Patch = (rows: ChatMessage[]) => ChatMessage[];
 
 /** Run states heard while following them, for paused/stopped/cost display beside the answer. */
+// What an answer is in the middle of (a sheet, a file, a helper), said by the server as that begins
+// and dropped when its step comes: the answer's line reads it while it works. Never saved.
+const doing = new Map<string, string>();
+
+/** What the answer is doing right now, when it's something that takes a while: its words, untranslated. */
+export function useDoing(answerId: string) {
+  const now = () => doing.get(answerId) ?? null;
+  return useSyncExternalStore(subscribe, now, now);
+}
+
 const runs = new Map<string, ChatRun>();
 
 function useRun(runId: string | null) {
@@ -440,7 +450,7 @@ function useRun(runId: string | null) {
 }
 
 /** The streaming events of one answer applied to its chat's React Query cache. Shared by asking and by following a run after a reload. */
-function wireEvents(queryClient: QueryClient, company: string, chatId: string | null, onChat: ((id: string) => void) | undefined, onError: (message: string) => void) {
+export function wireEvents(queryClient: QueryClient, company: string, chatId: string | null, onChat: ((id: string) => void) | undefined, onError: (message: string) => void) {
   let id = chatId;
   let answerId: string | null = null;
   const patch = (change: Patch) => id && queryClient.setQueryData<ChatMessage[]>(assistantKeys.messages(company, id), (rows) => change(rows ?? []));
@@ -449,6 +459,10 @@ function wireEvents(queryClient: QueryClient, company: string, chatId: string | 
     if (!answerId) return onError(message);
     failures.set(answerId, message);
     changed();
+  };
+  // What was under way is over once its step, the answer's words or its end come.
+  const settled = () => {
+    if (answerId && doing.delete(answerId)) changed();
   };
   const handle = (event: ChatEvent) => {
     switch (event.type) {
@@ -474,10 +488,18 @@ function wireEvents(queryClient: QueryClient, company: string, chatId: string | 
         return;
       }
       case "text":
+        settled();
         patchAnswer((a) => ({ ...a, text: a.text + event.text }));
         return;
       case "step":
+        settled();
         patchAnswer((a) => ({ ...a, steps: [...a.steps, event.step] }));
+        return;
+      case "doing":
+        if (answerId && doing.get(answerId) !== event.label) {
+          doing.set(answerId, event.label);
+          changed();
+        }
         return;
       case "thinking":
         patchAnswer((a) => ({ ...a, thought: { text: (a.thought?.text ?? "") + event.text, ms: (a.thought?.ms ?? 0) + event.ms } }));
@@ -487,14 +509,17 @@ function wireEvents(queryClient: QueryClient, company: string, chatId: string | 
         changed();
         return;
       case "done":
+        settled();
         patchAnswer(() => event.answer);
         return;
       case "error":
+        settled();
         failed(errorMessage({ message: event.message }));
         return;
     }
   };
   const finish = () => {
+    settled();
     if (id) {
       answering.delete(id);
       changed();
