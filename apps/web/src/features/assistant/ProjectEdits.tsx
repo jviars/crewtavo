@@ -106,16 +106,14 @@ export function ProjectAnswerFooter({ answer, chatId, busy, run }: { answer: Cha
   const edits = projectEdits(answer);
   const matches = run?.answer_id === answer.id;
   const shownRun = useAnswerRun(answer, run, edits.length > 0 && !matches);
-  const cost = shownRun ? Number(shownRun.cost_usd) || 0 : 0;
+  // Once this answer's own run has ended, its cost is on the line above the answer ("Worked for 12s · 1¢").
+  const live = shownRun ? ["running", "paused"].includes(shownRun.status) : false;
+  const cost = shownRun && (live || !matches) ? Number(shownRun.cost_usd) || 0 : 0;
   if (!edits.length && (!matches || !cost)) return null;
   return (
     <div className={styles.fileUndoLine}>
       <span>
-        {cost > 0
-          ? shownRun && ["running", "paused"].includes(shownRun.status)
-            ? t("{cost} so far", { cost: runCost(cost) })
-            : runCost(cost)
-          : ""}
+        {cost > 0 ? (live ? t("{cost} so far", { cost: runCost(cost) }) : runCost(cost)) : ""}
       </span>
       {edits.length > 0 && <UndoToHere answer={answer} chatId={chatId} disabled={busy || answer.state === "working"} />}
     </div>

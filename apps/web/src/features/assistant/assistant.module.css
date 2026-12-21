@@ -87,6 +87,7 @@
 .prose a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
 .prose a:hover { text-decoration-color: currentColor; }
 .prose code { padding: 1px 4px; border-radius: 4px; background: var(--fill-2); font-size: 0.9em; }
+.prose pre code { padding: 0; border-radius: 0; background: none; font-size: inherit; }
 .prose table { font-size: var(--fs-14); font-variant-numeric: tabular-nums; }
 .prose th, .prose td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--row-divider); text-align: left; vertical-align: top; }
 .prose th { font-weight: 600; color: var(--text-2); border-bottom-color: var(--divider); }
@@ -134,6 +135,18 @@
 .working { margin: 0 0 12px; font-size: var(--fs-14); color: var(--text-3); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .working { animation: none; } }
+
+/* With the Tavo beta, what it's doing now shimmers: a light sweep across quiet words, as ChatGPT's
+   "Thinking" does. With less motion asked for, the words just sit there. */
+.live { margin: 0 0 12px; font-size: var(--fs-14); }
+.shimmer { color: transparent; background: linear-gradient(90deg, var(--text-3) 0%, var(--text-3) 38%, var(--ink) 50%, var(--text-3) 62%, var(--text-3) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 2.2s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .shimmer { color: var(--text-3); background: none; animation: none; } }
+.activity { margin: 0 0 6px; }
+.fadeIn { animation: fadeIn 0.6s ease-out both; }
+@keyframes fadeIn { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fadeIn { animation: none; } }
+.did[data-live]:disabled:hover { background: none; }
 
 /* What it looked at, folded by default. */
 .did { display: inline-flex; vertical-align: top; align-items: center; gap: 7px; max-width: 100%; height: 28px; margin: 0 0 8px -8px; padding: 0 10px 0 8px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-13); font-weight: 500; cursor: pointer; }
@@ -550,13 +563,16 @@ button.questionChoice:hover:not(:disabled) { border-color: var(--green); }
 
 /* The / commands and @ mentions menus: one floating list over the composer, grouped as the Commands screen. */
 .typeMenu { position: absolute; z-index: 20; left: 8px; right: 8px; bottom: calc(100% + 8px); max-height: min(440px, 62dvh); overflow-y: auto; padding: 6px; border: 1px solid var(--divider); border-radius: 16px; background: var(--raised); box-shadow: 0 18px 50px -18px rgb(15 42 53 / 0.36); scrollbar-width: thin; }
-.typeMenuGroup { padding: 9px 10px 5px; font-size: var(--fs-11); font-weight: 650; color: var(--text-3); }
-.typeMenuRow { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.typeMenu[data-below] { top: calc(100% + 8px); bottom: auto; }
+.typeMenuGroup { padding: 8px 10px 4px; font-size: var(--fs-11); font-weight: 650; color: var(--text-3); }
+/* One line a row, as ChatGPT's / menu has it: a bare icon, the name, then what it does, quieter. */
+.typeMenuRow { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .typeMenuRow:hover, .typeMenuRow[data-active] { background: var(--fill-2); }
-.typeMenuIcon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; background: var(--fill); color: var(--text-2); }
-.typeMenuText { display: grid; flex: 1; min-width: 0; gap: 1px; }
-.typeMenuText strong { overflow: hidden; font-size: var(--fs-14); white-space: nowrap; text-overflow: ellipsis; }
-.typeMenuText span { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
+.typeMenuIcon { display: grid; place-items: center; flex: none; width: 20px; height: 20px; color: var(--text-2); }
+.typeMenuText { display: flex; flex: 1; align-items: baseline; gap: 10px; min-width: 0; }
+.typeMenuText strong { flex: none; max-width: 60%; overflow: hidden; font-size: var(--fs-14); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.typeMenuText strong mark { background: none; color: inherit; font-weight: 700; }
+.typeMenuText span { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-13); color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
 .typeMenuRow em { flex: none; font-size: var(--fs-12); font-style: normal; color: var(--text-3); }
 .typeMenuEmpty { padding: 18px 12px; font-size: var(--fs-13); color: var(--text-3); text-align: center; }
 

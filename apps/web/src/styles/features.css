@@ -1008,6 +1008,7 @@ a.who-name:hover { color: var(--ink); text-decoration: underline; text-underline
 .prose a { color: var(--green-dark); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .prose hr { border: 0; border-top: 1px solid var(--divider); margin: 1.6em 0; }
 .prose code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--fill-2); font-size: var(--fs-14); }
+.prose pre code { padding: 0; border-radius: 0; background: none; }
 .prose pre { padding: 12px; border-radius: var(--radius-control); background: var(--fill-2); overflow-x: auto; }
 /* As tall as the .btn-lg buttons beside it. */
 .input-lg { height: var(--control-lg); font-size: var(--fs-16); }

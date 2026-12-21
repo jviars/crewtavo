@@ -6,7 +6,7 @@
 import { parseAnswerChart } from "@crewtavo/core/answerChart";
 import { answerLinks, type ChatSource } from "@crewtavo/core/assistantChat";
 import { markdownAnswerParts, type MarkdownAnswerPart } from "@crewtavo/core/markdown";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Button";
 import { downloadCsv, rowsToCsv, sheetCell } from "@/lib/csv";
@@ -142,14 +142,54 @@ export function citeHtml(html: string, sources: ChatSource[]): string {
   return out;
 }
 
-export default function RichAnswer({ text, sources = [] }: { text: string; sources?: ChatSource[] }) {
+/**
+ * Wraps the words after the first `from` characters of `root` so they fade in: what an answer adds
+ * while it's being written comes in softly, as ChatGPT's does, rather than appearing in jumps. Blank
+ * text between blocks is left alone, so no span lands between a list and its items.
+ */
+export function fadeAfter(root: HTMLElement, from: number, className: string) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+  let at = 0;
+  for (const node of nodes) {
+    const length = node.data.length;
+    const end = at + length;
+    if (end > from && node.data.trim()) {
+      const tail = from > at ? node.splitText(from - at) : node;
+      const wrap = document.createElement("span");
+      wrap.className = className;
+      tail.replaceWith(wrap);
+      wrap.append(tail);
+    }
+    at = end;
+  }
+}
+
+/** One stretch of ordinary words; while the answer is still coming, what's new in it fades in. */
+function HtmlPart({ html, fade }: { html: string; fade: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const length = el.textContent?.length ?? 0;
+    // A finished answer's words don't fade; while one is coming, each new stretch of it does.
+    const from = shown.current ?? (fade ? 0 : length);
+    shown.current = length;
+    if (fade && length > from) fadeAfter(el, from, styles.fadeIn!);
+  }, [html, fade]);
+  return <div ref={ref} className={styles.htmlPart} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export default function RichAnswer({ text, sources = [], streaming = false }: { text: string; sources?: ChatSource[]; streaming?: boolean }) {
   const parts = useMemo(() => markdownAnswerParts(text), [text]);
   const cited = useMemo(() => citationOrder(text, sources), [text, sources]);
   const onLink = useAppLinks();
   return (
     <div className={`prose ${styles.prose}`} onClick={onLink}>
       {parts.map((part, i) => {
-        if (part.type === "html") return <div key={i} className={styles.htmlPart} dangerouslySetInnerHTML={{ __html: sanitizeHtml(citeHtml(part.html, cited)) }} />;
+        if (part.type === "html") return <HtmlPart key={i} html={sanitizeHtml(citeHtml(part.html, cited))} fade={streaming} />;
         if (part.type === "table") return <AnswerTable key={i} table={part} />;
         return <CodePart key={i} language={part.language} code={part.code} />;
       })}

@@ -1,0 +1,114 @@
+/**
+ * How Tavo's chat feels with the beta switch on, brought in line with ChatGPT's: one line says what an
+ * answer is doing while it works (shimmering), and folds to how long it worked once its run ends; the
+ * / menu lists what's typed in the order Return picks it. With the switch off the thread reads as it
+ * always has.
+ */
+import type { ChatMessage, ChatModel, ChatRun } from "@crewtavo/core/assistantChat";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { StaticRouter } from "react-router-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const session: { company: { id: string; settings: Record<string, unknown> }; role: string; userId: string; permissions: string[]; profile: { full_name: string }; config?: { features: { tavoBeta: boolean } } } = {
+  company: { id: "co", settings: {} },
+  role: "owner",
+  userId: "u1",
+  permissions: [],
+  profile: { full_name: "Dana Lee" },
+};
+vi.mock("../src/lib/session", async (original) => ({ ...(await original<typeof import("../src/lib/session")>()), useSession: () => session }));
+vi.mock("../src/lib/html", () => ({ sanitizeHtml: (html: string) => html, isAppPath: (href: string) => href.startsWith("/") }));
+
+const { Thread } = await import("../src/features/assistant/Thread");
+const { commandMenuChoices } = await import("../src/features/assistant/Composer");
+
+const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" };
+const base = { files: [], context: null, model: claude.id, created_at: new Date().toISOString(), changes: [], current: true };
+const question = { ...base, id: "q1", role: "user" as const, reply_to: null, text: "Who owes us?", steps: [], thought: null, state: "done" as const } as ChatMessage;
+const answer = (over: Partial<ChatMessage>) => ({ ...base, id: "a1", role: "assistant" as const, reply_to: "q1", text: "", steps: [], thought: null, state: "working" as const, ...over }) as ChatMessage;
+const run = (over: Partial<ChatRun>): ChatRun => ({ id: "r1", chat_id: "c1", answer_id: "a1", kind: "answer", status: "running", pause_reason: null, stop_requested: false, rounds: 1, cost_usd: 0, created_at: "2026-12-21T10:00:00Z", updated_at: "2026-12-21T10:00:12Z", ...over });
+const actions = { retry: () => undefined, decide: () => undefined, show: () => undefined, build: () => undefined };
+const html = (message: ChatMessage, chatRun: ChatRun | null = null) =>
+  renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(StaticRouter, { location: "/" }, createElement(Thread, { messages: [question, message], models: [claude], busy: message.state === "working", actions, chatId: "c1", run: chatRun }))));
+const lines = (out: string) => (out.match(/role="status"/g) ?? []).length;
+
+describe("Tavo's working line, with the beta switch on", () => {
+  beforeEach(() => {
+    session.config = { features: { tavoBeta: true } };
+  });
+
+  it("says Thinking once, shimmering, before anything else happens", () => {
+    const out = html(answer({}), run({}));
+    expect(out).toContain(">Thinking<");
+    expect(out).toContain("shimmer");
+    expect(out).not.toContain("Thinking…");
+    expect(out).not.toContain("Worked for");
+    expect(lines(out)).toBe(1);
+  });
+
+  it("shows the step it's on as the one line, and no running clock beside it", () => {
+    const out = html(answer({ thought: { text: "Look at invoices.", ms: 4000 }, steps: [{ tool: "list_invoices", label: "Listed invoices", ok: true }] }), run({}));
+    expect(out).toContain("Listed invoices");
+    expect(out).not.toContain("Thought for");
+    expect(out).not.toContain("Worked for");
+    expect(out).not.toContain(">Working<");
+    expect(lines(out)).toBe(1);
+  });
+
+  it("folds to how long it worked and what it cost once its run ends", () => {
+    const done = answer({ state: "done", text: "Two clients owe you.", thought: { text: "Look at invoices.", ms: 4000 }, steps: [{ tool: "list_invoices", label: "Listed invoices", ok: true }] });
+    const out = html(done, run({ status: "done", cost_usd: 0.01, ended_at: "2026-12-21T10:00:12Z" }));
+    expect(out).toContain("Worked for 12s · 1¢");
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).not.toContain("shimmer");
+    expect(out).not.toContain("Thought for");
+  });
+
+  it("says how long it thought when there's no run to time", () => {
+    const out = html(answer({ state: "done", text: "Two clients owe you.", thought: { text: "Look at invoices.", ms: 4000 } }));
+    expect(out).toContain("Thought for 4s");
+    expect(out).not.toContain("Worked for");
+  });
+
+  it("still says when a paused run waits for Crewtavo to be opened", () => {
+    const out = html(answer({ steps: [{ tool: "list_invoices", label: "Listed invoices", ok: true }] }), run({ status: "paused" }));
+    expect(out).toContain("Open Crewtavo to carry on.");
+    expect(out).not.toContain("Worked for");
+  });
+});
+
+describe("Tavo's working line, with the beta switch off", () => {
+  beforeEach(() => {
+    session.config = { features: { tavoBeta: false } };
+  });
+
+  it("reads exactly as before: thinking with its dots, no shimmer", () => {
+    const out = html(answer({}));
+    expect(out).toContain("Thinking<span aria-hidden=\"true\">…</span>");
+    expect(out).not.toContain("shimmer");
+  });
+
+  it("keeps the thought and the steps as their own lines", () => {
+    const out = html(answer({ state: "done", text: "Two clients owe you.", thought: { text: "Look at invoices.", ms: 4000 }, steps: [{ tool: "list_invoices", label: "Listed invoices", ok: true }] }));
+    expect(out).toContain("Thought for 4s");
+    expect(out).toContain("Listed invoices");
+  });
+});
+
+describe("the / menu", () => {
+  const row = (id: string, name: string, personal: boolean, description = "") => ({ id, name, personal, description, template: `${name} $ARGUMENTS`, plan: false, helper: false, enabled: true });
+
+  it("puts the names that start with what's typed before those that only mention it", () => {
+    const names = commandMenuChoices([], "po").map((choice) => choice.name);
+    expect(names.slice(0, 2)).toEqual(["post", "postcard"]);
+    expect(names).toContain("campaign");
+    expect(names.indexOf("campaign")).toBeGreaterThan(names.indexOf("postcard"));
+  });
+
+  it("lists rows in the order the menu draws them, so the row lit is the row Return picks", () => {
+    const names = commandMenuChoices([row("1", "mine", true), row("2", "ours", false), row("3", "also-mine", true)], null).map((choice) => choice.name);
+    expect(names.slice(-3)).toEqual(["ours", "mine", "also-mine"]);
+  });
+});

@@ -6,7 +6,7 @@
  */
 import { CHAT_FILES_MOST, CHAT_LEVELS_UNDER, CHAT_PHOTO_TYPES, CHAT_TEXT_ENDINGS, CHAT_THINKING, chatFileKindFor, modelTakes, type ChatContext, type ChatFile, type ChatFileKind, type ChatMention, type ChatLevel, type ChatModel, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { CHAT_DOCUMENT_LABELS, chatDocumentType, fileSize } from "@crewtavo/core/chatContent";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
@@ -94,6 +94,7 @@ const BUILT_IN_COMMANDS: CommandChoice[] = [
     template: "Build the website from this board's picked design. Call start_website, write the real pages with put_website_page from the design memory, fill the live slots that fit this business, and run check_website before saying it's done. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
 ];
 
+
 const commandChoices = (rows: AssistantCommand[] | undefined): CommandChoice[] => [
   ...BUILT_IN_COMMANDS,
   ...(rows ?? []).map((row) => ({
@@ -106,6 +107,20 @@ const commandChoices = (rows: AssistantCommand[] | undefined): CommandChoice[] =
     command: row,
   })),
 ];
+
+const COMMAND_GROUPS: CommandChoice["group"][] = ["built", "company", "personal"];
+
+/**
+ * The / menu's rows for what's typed after the slash: those whose name or description has it, in the
+ * order the menu draws them — built in, company, yours, and within each the names that start with it,
+ * then names that have it, then descriptions — so the row lit is the row Return picks.
+ */
+export function commandMenuChoices(rows: AssistantCommand[] | undefined, slash: string | null): CommandChoice[] {
+  const all = commandChoices(rows);
+  const shown = slash === null ? all : all.filter((choice) => choice.name.includes(slash) || choice.description.toLowerCase().includes(slash));
+  const fit = (choice: CommandChoice) => (!slash ? 0 : choice.name.startsWith(slash) ? 0 : choice.name.includes(slash) ? 1 : 2);
+  return shown.sort((a, b) => COMMAND_GROUPS.indexOf(a.group) - COMMAND_GROUPS.indexOf(b.group) || fit(a) - fit(b));
+}
 
 /** The command word while its first token is being typed, or null once the cursor is past it. */
 function slashQuery(text: string, cursor: number): string | null {
@@ -197,6 +212,7 @@ export function Composer({
   }, [keep, text, attached]);
   const [over, setOver] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const links = useFileLinks(attached.flatMap((a) => (a.file ? [a.file] : [])));
   // One the model picked can't be shown: said under them, and the question waits.
@@ -204,10 +220,7 @@ export function Composer({
   const commandsOn = options.durable_runs === true;
   const commandRows = useAssistantCommands(commandsOn);
   const slash = commandsOn ? slashQuery(text, cursor) : null;
-  const choices = useMemo(() => {
-    const all = commandChoices(commandRows.data);
-    return slash === null ? all : all.filter((choice) => choice.name.includes(slash) || choice.description.toLowerCase().includes(slash));
-  }, [commandRows.data, slash]);
+  const choices = useMemo(() => commandMenuChoices(commandRows.data, slash), [commandRows.data, slash]);
   const slashOpen = slash !== null && menuClosed !== "slash" && choices.length > 0;
   const mention = commandsOn ? mentionQuery(text, cursor) : null;
   const mentionRows = useMentionSuggestions(mention?.query ?? "", commandsOn && mention !== null && menuClosed !== "mention");
@@ -216,6 +229,7 @@ export function Composer({
     return [...mentionRows.data.clients, ...mentionRows.data.quotes, ...mentionRows.data.files, ...mentionRows.data.boards].slice(0, 10);
   }, [mentionRows.data]);
   const mentionOpen = mention !== null && menuClosed !== "mention";
+  const menuPlace = useMenuPlace(root, slashOpen || mentionOpen);
   useEffect(() => setActive(0), [slash, mention?.query, choices.length, mentionChoices.length]);
   const ready = Boolean(text.trim() || attached.length) && attached.every((a) => a.file) && !cant && (!busy || queueing) && Boolean(model);
 
@@ -324,6 +338,7 @@ export function Composer({
 
   return (
     <div
+      ref={root}
       className={styles.composer}
       data-over={over || undefined}
       onDragOver={(e) => {
@@ -400,8 +415,8 @@ export function Composer({
           {cant.kind === "photo" ? t("{model} can't see photos. Pick another model, or take {name} off.", { model: model.name, name: cant.name }) : t("{model} can't read PDFs. Pick another model, or take {name} off.", { model: model.name, name: cant.name })}
         </p>
       )}
-      {slashOpen && <CommandMenu choices={choices} active={active} onPick={pickCommand} onHover={setActive} />}
-      {mentionOpen && <MentionMenu data={mentionRows.data} loading={mentionRows.isPending} choices={mentionChoices} active={active} onPick={pickMention} onHover={setActive} />}
+      {slashOpen && <CommandMenu choices={choices} query={slash ?? ""} active={active} place={menuPlace} onPick={pickCommand} onHover={setActive} />}
+      {mentionOpen && <MentionMenu data={mentionRows.data} loading={mentionRows.isPending} choices={mentionChoices} active={active} place={menuPlace} onPick={pickMention} onHover={setActive} />}
       <textarea
         ref={box}
         rows={1}
@@ -466,7 +481,65 @@ export function Composer({
   );
 }
 
-function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandChoice[]; active: number; onPick: (choice: CommandChoice) => void; onHover: (index: number) => void }) {
+interface MenuPlace {
+  below: boolean;
+  room: number;
+}
+
+/**
+ * Where a / or @ menu fits: above the box, as in ChatGPT, unless what holds the box would cut its top
+ * off (a new chat's box sits mid-screen under the greeting), then below it when there's more room
+ * there. Either way it's no taller than the room it has, and scrolls past that.
+ */
+function useMenuPlace(root: RefObject<HTMLDivElement | null>, open: boolean): MenuPlace | null {
+  const [place, setPlace] = useState<MenuPlace | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const el = root.current;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      let top = 0;
+      let bottom = window.visualViewport?.height ?? window.innerHeight;
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        if (!/(auto|scroll|hidden|clip)/.test(getComputedStyle(up).overflowY)) continue;
+        const holder = up.getBoundingClientRect();
+        top = Math.max(top, holder.top);
+        bottom = Math.min(bottom, holder.bottom);
+        break;
+      }
+      const above = box.top - top - 16;
+      const below = bottom - box.bottom - 16;
+      const goBelow = above < 280 && below > above;
+      setPlace({ below: goBelow, room: Math.round(Math.max(120, Math.min(440, goBelow ? below : above))) });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [open, root]);
+  return open ? place : null;
+}
+
+const menuStyle = (place: MenuPlace | null): CSSProperties | undefined => (place ? { maxHeight: place.room } : undefined);
+
+/** A command's name with the letters typed so far in bold. */
+function Matched({ text, query }: { text: string; query: string }) {
+  const at = query ? text.indexOf(query) : -1;
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark>{text.slice(at, at + query.length)}</mark>
+      {text.slice(at + query.length)}
+    </>
+  );
+}
+
+function CommandMenu({ choices, query, active, place, onPick, onHover }: { choices: CommandChoice[]; query: string; active: number; place: MenuPlace | null; onPick: (choice: CommandChoice) => void; onHover: (index: number) => void }) {
   let index = 0;
   const groups = [
     ["built", t("Built in")],
@@ -474,7 +547,7 @@ function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandCho
     ["personal", t("Yours")],
   ] as const;
   return (
-    <div className={styles.typeMenu} role="listbox" aria-label={t("Commands")}>
+    <div className={styles.typeMenu} data-below={place?.below || undefined} style={menuStyle(place)} role="listbox" aria-label={t("Commands")}>
       {groups.map(([key, label]) => {
         const rows = choices.filter((choice) => choice.group === key);
         if (!rows.length) return null;
@@ -487,7 +560,7 @@ function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandCho
                 <button key={choice.key} type="button" role="option" aria-selected={rowIndex === active} data-active={rowIndex === active || undefined} className={styles.typeMenuRow} onMouseEnter={() => onHover(rowIndex)} onMouseDown={(e) => { e.preventDefault(); onPick(choice); }}>
                   <span className={styles.typeMenuIcon}><Icon name={choice.icon} size={16} /></span>
                   <span className={styles.typeMenuText}>
-                    <strong>/{choice.name}</strong>
+                    <strong>/<Matched text={choice.name} query={query} /></strong>
                     <span>{choice.description}</span>
                   </span>
                   {choice.end && <em>{choice.end}</em>}
@@ -501,9 +574,9 @@ function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandCho
   );
 }
 
-function MentionMenu({ data, loading, choices, active, onPick, onHover }: { data: { clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[]; boards: MentionSuggestion[] } | undefined; loading: boolean; choices: MentionSuggestion[]; active: number; onPick: (choice: MentionSuggestion) => void; onHover: (index: number) => void }) {
-  if (loading && !data) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("Looking…")}</div></div>;
-  if (!choices.length) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("No matching clients, quotes, files or boards")}</div></div>;
+function MentionMenu({ data, loading, choices, active, place, onPick, onHover }: { data: { clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[]; boards: MentionSuggestion[] } | undefined; loading: boolean; choices: MentionSuggestion[]; active: number; place: MenuPlace | null; onPick: (choice: MentionSuggestion) => void; onHover: (index: number) => void }) {
+  if (loading && !data) return <div className={styles.typeMenu} data-below={place?.below || undefined}><div className={styles.typeMenuEmpty}>{t("Looking…")}</div></div>;
+  if (!choices.length) return <div className={styles.typeMenu} data-below={place?.below || undefined}><div className={styles.typeMenuEmpty}>{t("No matching clients, quotes, files or boards")}</div></div>;
   const sections = [
     ["client", t("Clients"), data?.clients ?? []],
     ["quote", t("Quotes"), data?.quotes ?? []],
@@ -511,7 +584,7 @@ function MentionMenu({ data, loading, choices, active, onPick, onHover }: { data
     ["board", t("Boards"), data?.boards ?? []],
   ] as const;
   return (
-    <div className={styles.typeMenu} role="listbox" aria-label={t("Add a record, file or board")}>
+    <div className={styles.typeMenu} data-below={place?.below || undefined} style={menuStyle(place)} role="listbox" aria-label={t("Add a record, file or board")}>
       {sections.map(([kind, label, rows]) => {
         if (!rows.length) return null;
         return (

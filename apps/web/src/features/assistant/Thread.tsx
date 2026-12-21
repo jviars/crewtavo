@@ -10,7 +10,7 @@ import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
 import { MadeFiles } from "./MadeFiles";
-import { ProjectAnswerFooter, ProjectEdits } from "./ProjectEdits";
+import { ProjectAnswerFooter, ProjectEdits, runCost } from "./ProjectEdits";
 import { FileViewer } from "@/features/files/FileViewer";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
@@ -101,6 +101,9 @@ export function Asking({ text, files = [] }: { text: string; files?: ChatFile[] 
 }
 
 function Working({ label = t("Thinking") }: { label?: string }) {
+  // With the Tavo beta the words shimmer, as ChatGPT's do; without it they pulse as they always have.
+  const rich = useSession().config?.features?.tavoBeta === true;
+  if (rich) return <p className={`${styles.live} ${styles.shimmer}`} role="status">{label}</p>;
   return (
     <p className={styles.working} role="status">
       {label}
@@ -118,10 +121,6 @@ export function workedFor(run: Pick<ChatRun, "created_at" | "ended_at">): string
   return seconds % 60 ? t("{minutes}m {seconds}s", { minutes, seconds: seconds % 60 }) : t("{minutes}m", { minutes });
 }
 
-/** The quiet line under an answer its run wrote: how long it worked, and what it has cost so far. */
-function runLine(run: ChatRun): string {
-  return t("Worked for {time}", { time: workedFor(run) });
-}
 
 function Answer({ answer, question, tries, last, busy, models, actions, chatId, run, planning }: { answer: ChatMessage; question: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean }) {
   const failure = useFailure(answer.id);
@@ -140,21 +139,26 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
     <div className={styles.answer} aria-busy={working || undefined}>
       <span className={styles.who}><BrandMark size={19} /></span>
       <div className={styles.say}>
-        <Thought answer={answer} working={working} />
-        <Steps answer={answer} working={working} />
+        {rich ? (
+          <Activity answer={answer} working={working} run={run?.answer_id === answer.id ? run : null} />
+        ) : (
+          <>
+            <Thought answer={answer} working={working} />
+            <Steps answer={answer} working={working} />
+          </>
+        )}
         {rich && <ProjectEdits answer={answer} />}
-        {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} streaming={working} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
         {rich && <MadeFiles answer={answer} chatId={chatId} />}
         {rich && <ProjectAnswerFooter answer={answer} chatId={chatId} busy={busy} run={run} />}
         {rich && <Sources answer={answer} />}
-        {run?.answer_id === answer.id && (
+        {run?.answer_id === answer.id && (run.status === "paused" || (run.status === "running" && run.stop_requested)) && (
           <div className={styles.runLine} role="status">
-            <span>{runLine(run)}</span>
             {run.status === "paused" && <span>{t("Open Crewtavo to carry on.")}</span>}
             {run.status === "running" && run.stop_requested && <span>{t("Stopping…")}</span>}
           </div>
         )}
-        {working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
+        {!rich && working && !answer.text && !(answer.thought?.text && !answer.steps.length) && <Working label={answer.steps.length ? t("Working") : t("Thinking")} />}
         {settled.length > 0 && (
           <ul className={styles.settled}>
             {settled.map((change) => (
@@ -273,28 +277,73 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} data-working={working || undefined}>
         <span>{summary}</span>
       </button>
+      {open && <StepList steps={steps} />}
+    </>
+  );
+}
+
+/** Every step a run took, with what its helpers did: under an opened Steps or Activity line. */
+function StepList({ steps }: { steps: ChatMessage["steps"] }) {
+  return (
+    <ul className={styles.steps}>
+      {steps.map((step, i) => (
+        <li key={i}>
+          <Icon name={step.tool === "ask_helper" ? "user" : step.ok && !step.uncertain ? "check" : "alert"} size={14} />
+          <div>
+            {step.uncertain ? t("{label} — may or may not have happened", { label: stepWords(step) }) : stepWords(step)}
+            {step.helper_steps?.length ? (
+              <ul className={styles.helperSteps}>
+                {step.helper_steps.map((helperStep, j) => (
+                  <li key={j}>
+                    <Icon name={helperStep.ok ? "check" : "alert"} size={12} />
+                    <span>{stepWords(helperStep)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {step.helper_answer && <p className={styles.helperAnswer}>{step.helper_answer}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * With the Tavo beta, everything an answer did before its words is one line, as in ChatGPT: while it
+ * works, what it's doing now, shimmering ("Thinking", then each step); once its words come, how long it
+ * thought; once its run ends, how long it worked and what that cost. Opening the line shows the
+ * thinking and every step together.
+ */
+function Activity({ answer, working, run }: { answer: ChatMessage; working: boolean; run: ChatRun | null }) {
+  const [open, setOpen] = useState(false);
+  const onLink = useAppLinks();
+  const thought = answer.thought;
+  const steps = answer.steps;
+  const html = useMemo(() => (open && thought?.text ? sanitizeHtml(markdownToGuide(thought.text, { chat: true }).html) : ""), [open, thought?.text]);
+  const live = working && !answer.text;
+  const ended = run && run.status !== "running" && run.status !== "paused" ? run : null;
+  const cost = ended ? Number(ended.cost_usd) || 0 : 0;
+  const label = live
+    ? steps.length ? stepWords(steps.at(-1)!) : t("Thinking")
+    : ended
+      ? [t("Worked for {time}", { time: workedFor(ended) }), cost > 0 ? runCost(cost) : ""].filter(Boolean).join(" · ")
+      : thought?.text || thought?.ms
+        ? thoughtFor(thought.ms)
+        : steps.length === 1 ? stepWords(steps[0]!) : steps.length ? t("{label} and {count} more", { label: stepWords(steps[0]!), count: steps.length - 1 }) : "";
+  if (!label) return null;
+  const opens = Boolean(thought?.text || steps.length);
+  return (
+    <>
+      <button type="button" className={styles.did} aria-expanded={opens ? open : undefined} onClick={() => setOpen(!open)} disabled={!opens} data-live={live || undefined}>
+        <span className={live ? styles.shimmer : undefined} role={live ? "status" : undefined}>{label}</span>
+        {opens && <Icon name="chevronRight" size={14} className={styles.chevron} />}
+      </button>
       {open && (
-        <ul className={styles.steps}>
-          {steps.map((step, i) => (
-            <li key={i}>
-              <Icon name={step.tool === "ask_helper" ? "user" : step.ok && !step.uncertain ? "check" : "alert"} size={14} />
-              <div>
-                {step.uncertain ? t("{label} — may or may not have happened", { label: stepWords(step) }) : stepWords(step)}
-                {step.helper_steps?.length ? (
-                  <ul className={styles.helperSteps}>
-                    {step.helper_steps.map((helperStep, j) => (
-                      <li key={j}>
-                        <Icon name={helperStep.ok ? "check" : "alert"} size={12} />
-                        <span>{stepWords(helperStep)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {step.helper_answer && <p className={styles.helperAnswer}>{step.helper_answer}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className={styles.activity}>
+          {html && <div className={`prose ${styles.prose} ${styles.thought}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
+          {steps.length > 0 && <StepList steps={steps} />}
+        </div>
       )}
     </>
   );
