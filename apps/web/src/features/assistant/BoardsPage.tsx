@@ -12,15 +12,24 @@ import { Field } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { supabase, unwrapOne } from "@/lib/api";
+import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { useBoards, type BoardProject } from "./boardData";
+import { TavoBetaOnly } from "./TavoBetaOnly";
 import styles from "./board.module.css";
 import { t } from "@/lib/i18n";
 
 export function BoardsPage() {
+  return (
+    <TavoBetaOnly>
+      <Boards />
+    </TavoBetaOnly>
+  );
+}
+
+function Boards() {
   const session = useSession();
   const boards = useBoards();
   const navigate = useNavigate();
@@ -29,19 +38,8 @@ export function BoardsPage() {
   const [title, setTitle] = useState("");
 
   const create = useMutation({
-    mutationFn: async (name: string) => {
-      // Company boards are Marketing work. Someone without that area can still keep a board of
-      // their own; the list already says Private on it.
-      const shared = session.role === "owner" || session.role === "admin" || session.permissions.includes("marketing");
-      const row = unwrapOne(
-        await supabase()
-          .from("assistant_projects")
-          .insert({ company_id: session.company.id, user_id: session.userId, kind: "board", personal: !shared, title: name })
-          .select("id")
-          .single(),
-      ) as unknown as { id: string };
-      return row;
-    },
+    // Company boards are Marketing work; someone without that area keeps a board of their own, which the list says is Private.
+    mutationFn: (name: string) => api.post<{ id: string }>("/assistant/boards", { title: name }),
     onSuccess: (row) => {
       void queryClient.invalidateQueries({ queryKey: ["assistant-boards", session.company.id] });
       setMaking(false);

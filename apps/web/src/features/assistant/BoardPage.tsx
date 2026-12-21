@@ -24,6 +24,7 @@ import { PublishWebsiteDialog } from "./PublishWebsiteDialog";
 import { WebsitePreviewPane } from "./WebsitePreview";
 import { useWebsiteState } from "./websiteData";
 import { useAssistantOptions } from "./data";
+import { TavoBetaOnly } from "./TavoBetaOnly";
 import { useRailwayReturn } from "../settings/WebAddressSettings";
 import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
 import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
@@ -57,6 +58,14 @@ const LOCAL_CHAT = (projectId: string, userId: string) => `crewtavo.board.chat.$
 const HighlightedCode = lazy(() => import("./HighlightedCode"));
 
 export function BoardPage() {
+  return (
+    <TavoBetaOnly>
+      <Board />
+    </TavoBetaOnly>
+  );
+}
+
+function Board() {
   const { projectId = null } = useParams();
   const session = useSession();
   const queryClient = useQueryClient();

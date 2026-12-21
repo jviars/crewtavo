@@ -713,6 +713,21 @@ async function writeBoardHtml(c: Context<AppEnv>, projectId: string, path: strin
   return { ...(data as unknown as Record<string, unknown>), note };
 }
 
+// A new board. Company boards are Marketing work; someone without that area can still keep a board
+// of their own, which the list marks Private. The database's rules decide either way.
+assistant.post("/assistant/boards", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const body = await readJson(c, z.object({ title: z.string().trim().min(1).max(200) }));
+  const shared = ADMINS.includes(c.var.role) || c.var.permissions.includes("marketing");
+  const { data, error } = await c.var.db
+    .from("assistant_projects")
+    .insert({ company_id: c.var.companyId, user_id: c.var.userId, kind: "board", personal: !shared, title: body.title })
+    .select("id")
+    .single();
+  if (error) throw dbError(error);
+  return c.json({ id: data.id }, 201);
+});
+
 assistant.post("/assistant/boards/:projectId/word-edit", requireUser, requireCompany(), async (c) => {
   if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
   const projectId = uuid.parse(c.req.param("projectId"));
