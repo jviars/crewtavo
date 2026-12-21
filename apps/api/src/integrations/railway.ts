@@ -272,7 +272,9 @@ export async function addCustomDomain(env: Env, access: RailwayAccess, domain: s
     // The project itself is reachable (checked at sign-in), so this is Railway refusing this one step.
     // Added by hand, the domain is found above next time and Crewtavo carries on from there.
     if (error.denied) {
-      throw new RailwayError(`Railway didn't let Crewtavo add ${domain}. Add it in Railway yourself: open the service in Railway, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.`, error.status, true);
+      // Crewtavo's own address keeps the words it has always had; a website's names its own service.
+      const where = forServiceId && forServiceId !== ids(env).serviceId ? "open the website's service in Railway" : "open the crewtavo service";
+      throw new RailwayError(`Railway didn't let Crewtavo add ${domain}. Add it in Railway yourself: ${where}, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.`, error.status, true);
     }
     // Only Railway's own answers; "couldn't reach Railway" and the like stay as they are.
     if (!error.message.startsWith("Railway said: ")) throw error;

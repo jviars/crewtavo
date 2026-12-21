@@ -1068,6 +1068,8 @@ export const ERRORS: PatternTable = [
   ["Connect Crewtavo to Railway first, in Settings → Web address. Then try again.", "Primero conecta Crewtavo con Railway, en Configuración → Dirección web. Luego inténtalo de nuevo."],
   ["Crewtavo can't find the storage service in this Railway project, so the limit has to be changed by hand.", "Crewtavo no encuentra el servicio de almacenamiento en este proyecto de Railway, así que el límite tiene que cambiarse a mano."],
   ["Crewtavo can't tell which Railway project it's in. Add the address by hand instead.", "Crewtavo no puede saber en qué proyecto de Railway está. Agrega la dirección a mano."],
+  ["Crewtavo can't tell which Railway project it's in.", "Crewtavo no puede saber en qué proyecto de Railway está."],
+  ["That return address isn't inside Crewtavo.", "Esa dirección de regreso no está dentro de Crewtavo."],
   ["Couldn't reach Railway. Crewtavo tries again in a few minutes.", "No se pudo conectar con Railway. Crewtavo lo intenta de nuevo en unos minutos."],
   ["Railway asked Crewtavo to slow down. It tries again in a few minutes.", "Railway le pidió a Crewtavo que espere. Lo intenta de nuevo en unos minutos."],
   ["Railway didn't accept the project token. Make a new one in the project's Settings → Tokens, for this environment.", "Railway no aceptó el token del proyecto. Crea uno nuevo en la sección Settings → Tokens del proyecto, para este entorno."],

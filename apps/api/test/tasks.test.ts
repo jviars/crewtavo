@@ -62,6 +62,17 @@ function serve(answer: (call: Call) => Response | unknown) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+describe("Tavo's website refresh", () => {
+  it("asks nothing of the database while the beta switch is off, and checks due websites when it's on", async () => {
+    const calls = serve(() => []);
+    expect(await runTask("assistant_websites", env)).toEqual({ off: true });
+    expect(calls).toEqual([]);
+
+    expect(await runTask("assistant_websites", { ...env, CREWTAVO_TAVO_BETA: "1" })).toEqual({ swept: 0, checked: 0, published: 0, failed: 0 });
+    expect(calls.some((call) => call.path === "assistant_website_sites")).toBe(true);
+  });
+});
+
 describe("weather holds", () => {
   const today = new Date().toISOString().slice(0, 10);
   const tomorrow = addDays(today, 1);

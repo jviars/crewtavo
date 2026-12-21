@@ -3,7 +3,7 @@
  * with CRON_SECRET). Each is safe to run twice.
  */
 import { addDays, iceNotices, iceRisk, jobWeatherRules, lastDate, localDate, localTime, occurrenceDates, pavingWorkOn, snowNotices, snowPlan, VISIT_HORIZON_DAYS, weatherRisks, zonedTimeToUtc, type DayOutlook, type IceRisk, type SnowDay, type SnowSite } from "@crewtavo/core";
-import type { Env } from "./env";
+import { tavoBeta, type Env } from "./env";
 import { OtherBooks, runAccountingJob, SentButUnrecorded } from "./integrations/accounting";
 import { pushNewlyUpcomingVisits, runCalendarJob, syncDueCalendars } from "./integrations/calendars";
 import { reconcileAutopayProcessing, reconcileBankPayments, syncStripeInvoice } from "./integrations/stripe";
@@ -209,7 +209,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
     case "meetings":
       return { told: await followScheduleChanges(env, adminClient(env), env.APP_URL ? env.APP_URL.replace(/\/+$/, "") : null) };
     case "assistant_websites":
-      return runWebsiteRepublishes(env, adminClient(env));
+      // Tavo's websites are behind the beta switch; with it off this task asks the database nothing.
+      return tavoBeta(env) ? runWebsiteRepublishes(env, adminClient(env)) : { off: true };
     case "assistant_prompts":
       return fireDuePrompts(env);
   }

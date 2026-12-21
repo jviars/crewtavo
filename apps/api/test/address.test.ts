@@ -169,6 +169,18 @@ describe("Railway", () => {
       warn.mockRestore();
     });
 
+    it("keeps its released words (which have their Spanish) for Crewtavo's own address, and names the website's service for a website", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      railway(() => ({ errors: [{ message: "Not Authorized" }], data: null }));
+      expect(await addCustomDomain(env, access, "app.greenlawn.com").catch((e: Error) => e.message)).toBe(
+        "Railway didn't let Crewtavo add app.greenlawn.com. Add it in Railway yourself: open the crewtavo service, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.",
+      );
+      expect(await addCustomDomain(env, access, "www.greenlawn.com", "svc-website", null).catch((e: Error) => e.message)).toBe(
+        "Railway didn't let Crewtavo add www.greenlawn.com. Add it in Railway yourself: open the website's service in Railway, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.",
+      );
+      warn.mockRestore();
+    });
+
     it("explains the plan's domain limit, and passes Railway's other answers on", async () => {
       railway(() => ({ errors: [{ message: "Custom domain limit reached for this plan" }], data: null }));
       await expect(addCustomDomain(env, access, "app.greenlawn.com")).rejects.toThrow("doesn't allow another custom domain");
