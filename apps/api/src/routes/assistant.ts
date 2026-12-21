@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { ADMINS, ASSISTANT_AREAS } from "@crewtavo/core";
-import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, memoryOn, modelTakes, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
@@ -488,6 +488,9 @@ async function runSnapshot(admin: Db, runId: string): Promise<ChatEvent | null> 
   return { type: "start", chat: { id: chat.id, title: chat.title }, question: question ? messageView(question as unknown as MessageRow) : null, answer: messageView(answer as unknown as MessageRow) };
 }
 
+/** How long a run's stream stays open after its answer ended, for the run's own last word. */
+const RUN_LAST_WORD_MS = 1_500;
+
 /**
  * Stream a durable run without owning it. The request that started it is only its first follower:
  * if it goes away, the run carries on; another page can follow the same events, and a run adopted
@@ -500,10 +503,19 @@ function streamRun(c: Context<AppEnv>, runId: string, initial: ChatEvent, follow
     let terminal = false;
     let wake: () => void = () => undefined;
     const finished = new Promise<void>((resolve) => (wake = resolve));
+    const end = () => {
+      terminal = true;
+      wake();
+    };
+    // The answer's last word comes a moment before the run's, which is said once the run is saved
+    // as ended. The page is told the run ended rather than left believing it still works; a run
+    // that says nothing more (it paused, or its save failed) doesn't hold the stream open.
+    let lastWord: ReturnType<typeof setTimeout> | undefined;
     const emit = (event: ChatEvent) => {
-      if (event.type === "done" || event.type === "error" || (event.type === "run" && ["done", "failed", "stopped"].includes(event.run.status))) terminal = true;
       void (sent = sent.then(() => sse.writeSSE({ event: event.type, data: JSON.stringify(event) })).catch(() => undefined));
-      if (terminal) wake();
+      const ending = streamEnding(event);
+      if (ending === "run") end();
+      else if (ending === "answer") lastWord ??= setTimeout(end, RUN_LAST_WORD_MS);
     };
     const admin = adminClient(c.env);
     emit(initial);
@@ -558,6 +570,7 @@ function streamRun(c: Context<AppEnv>, runId: string, initial: ChatEvent, follow
     } finally {
       clearInterval(beat);
       clearInterval(poll);
+      clearTimeout(lastWord);
       attached?.close();
     }
   });

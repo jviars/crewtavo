@@ -12,7 +12,7 @@ import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { Composer, type ComposerMeta } from "./Composer";
 import { AgentDocks } from "./AgentDocks";
-import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useDurableRun, useMessages, useRun, type AssistantOptions } from "./data";
+import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useDurableRun, useMessages, type AssistantOptions } from "./data";
 import { stepWords } from "./changeWords";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
@@ -70,9 +70,7 @@ export function Conversation({
   const answering = useAnswering(chatId);
   // A durable run keeps going through a reload or on another device: open here means presence,
   // and this tab follows it rather than polling a half-written answer.
-  const storedRun = useDurableRun(chatId, options.durable_runs === true);
-  // Events following the run carry its changing to-dos and cost; the database row is the first snapshot.
-  const activeRun = useRun(storedRun?.id ?? null) ?? storedRun;
+  const activeRun = useDurableRun(chatId, options.durable_runs === true);
   const actions = useChatActions();
   // The first question of a new chat, shown until the chat it starts exists.
   const [asking, setAsking] = useState<{ text: string; files: ChatFile[] } | null>(null);

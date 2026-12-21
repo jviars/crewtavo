@@ -5,7 +5,7 @@
  */
 import { msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
-import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
@@ -435,7 +435,7 @@ type Patch = (rows: ChatMessage[]) => ChatMessage[];
 /** Run states heard while following them, for paused/stopped/cost display beside the answer. */
 const runs = new Map<string, ChatRun>();
 
-export function useRun(runId: string | null) {
+function useRun(runId: string | null) {
   return useSyncExternalStore(subscribe, () => (runId ? (runs.get(runId) ?? null) : null), () => null);
 }
 
@@ -554,8 +554,10 @@ export async function followRun(queryClient: QueryClient, company: string, chatI
 }
 
 /**
- * The chat's active durable run, kept open while Crewtavo is. Presence both keeps a presence-bound
- * run awake and picks a paused one up; following streams it into this tab after a reload.
+ * The chat's newest durable run, kept open while Crewtavo is. Presence both keeps a presence-bound
+ * run awake and picks a paused one up; following streams it into this tab after a reload. What its
+ * stream said last stands (it carries the changing to-dos and cost) until the saved run has ended:
+ * a stream that closed before the run's last word doesn't leave the chat waiting on a finished answer.
  */
 export function useDurableRun(chatId: string | null, enabled: boolean) {
   const { company } = useSession();
@@ -578,7 +580,8 @@ export function useDurableRun(chatId: string | null, enabled: boolean) {
       return row ? { ...row, todos: row.run_state?.todos ?? row.todos } : null;
     },
   });
-  const run = query.data ?? null;
+  const saved = query.data ?? null;
+  const run = newestRunState(useRun(saved?.id ?? null), saved);
   const openId = run && (run.status === "running" || run.status === "paused") ? run.id : null;
   useEffect(() => {
     if (!chatId || !enabled || !openId) return;

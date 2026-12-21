@@ -420,6 +420,20 @@ export interface ChatRun {
   ended_at?: string | null;
 }
 
+/** A run that has had its last word: done, failed or stopped. A paused one carries on later. */
+export const runEnded = (run: Pick<ChatRun, "status">): boolean => run.status === "done" || run.status === "failed" || run.status === "stopped";
+
+/**
+ * What a page knows of a chat's newest run: what its stream last said, unless the saved run has
+ * ended since. A stream can close before the run's last word reaches it, and "still working" must
+ * not outlast the run: the chat would wait on an answer that is already finished.
+ */
+export function newestRunState<R extends Pick<ChatRun, "id" | "status">>(heard: R | null, saved: R | null): R | null {
+  if (!heard) return saved;
+  if (saved && saved.id === heard.id && runEnded(saved) && !runEnded(heard)) return saved;
+  return heard;
+}
+
 /** A record, file or board picked with @ for a question. Its id is what Tavo uses; its label is only what it was called then. */
 export interface ChatMention {
   kind: "client" | "quote" | "file" | "board";
@@ -464,6 +478,16 @@ export type ChatEvent =
   | { type: "run"; run: ChatRun }
   | { type: "done"; answer: ChatMessage }
   | { type: "error"; message: string };
+
+/**
+ * What an event says about the stream of a run it came on: "run" when the run itself has ended and
+ * nothing follows, "answer" when the answer has (the run's own last word comes a moment later, once
+ * it is saved), and null while there is more to come.
+ */
+export function streamEnding(event: ChatEvent): "run" | "answer" | null {
+  if (event.type === "run") return runEnded(event.run) ? "run" : null;
+  return event.type === "done" || event.type === "error" ? "answer" : null;
+}
 
 /** Longest the notes an owner or admin writes for Tavo may be (Settings → AI assistants): they go with every question. */
 export const TAVO_NOTES_CHARS = 1500;
