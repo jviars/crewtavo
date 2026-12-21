@@ -510,7 +510,8 @@ button.questionChoice:hover:not(:disabled) { border-color: var(--green); }
 .attachEmpty { color: var(--text-3); padding: 8px 0; }
 
 /* The Sheet screen: the spreadsheet beside the chat (SheetPage.tsx). */
-.sheetScreen { display: flex; height: 100dvh; background: var(--surface); }
+/* As tall as the window under the top bar (--page-top), like the chat's own screen: at the whole window's height its last rows, the message box among them, ran off the bottom. */
+.sheetScreen { display: flex; height: calc(100dvh - var(--page-top)); overflow: hidden; background: var(--surface); }
 .sheetChat { display: flex; flex-direction: column; flex: none; width: 380px; border-right: 1px solid var(--border); min-height: 0; }
 .sheetChatHead { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .sheetHello { display: flex; flex-direction: column; justify-content: flex-end; flex: 1; min-height: 0; padding: 12px; }
@@ -524,9 +525,13 @@ button.questionChoice:hover:not(:disabled) { border-color: var(--green); }
 .sheetAction:disabled { opacity: 0.55; cursor: default; }
 .sheetGrid { position: relative; flex: 1; min-height: 0; }
 .sheetLoading { padding: 24px; font-size: 13px; color: var(--text-3); }
-.sheetMissing { display: grid; place-content: center; gap: 8px; height: 100dvh; text-align: center; }
+.sheetMissing { display: grid; place-content: center; gap: 8px; height: calc(100dvh - var(--page-top)); text-align: center; }
 .sheetMissing a { color: var(--green-dark); font-weight: 600; }
 
+/* Where the tabs sit along the bottom, the screen ends above them. */
+@media (max-width: 900px) {
+  .sheetScreen, .sheetMissing { height: calc(100dvh - var(--page-top) - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
+}
 /* On a phone the two split top to bottom instead: the sheet over the chat. */
 @media (max-width: 760px) {
   .sheetScreen { flex-direction: column-reverse; }
