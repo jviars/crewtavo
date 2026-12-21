@@ -107,7 +107,7 @@ describe("the tools the chat offers", () => {
     expect(beta).toContain("put_board_frame");
     expect(owner.map((d) => d.name)).not.toContain("create_board");
     // In Team chat a reply shows its words, steps, changes and files: what opens on Tavo's own screens isn't there.
-    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos"]));
+    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget"]));
     expect(["export_to_spreadsheet", "export_to_document", "export_to_pdf", "read_web_page", "search_clients", "ask_helper", "use_skill"].every(offeredInTeamChat)).toBe(true);
     // File search is Tavo's beta too: with the switch off, neither tool is offered to anyone.
     expect(beta).toEqual(expect.arrayContaining(["search_files", "read_stored_file"]));

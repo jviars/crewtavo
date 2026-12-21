@@ -471,11 +471,12 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 /**
  * What Tavo isn't offered in Team chat: a project, board, website or campaign opens on Tavo's own
  * screens, and a question card or a to-do list is answered and shown only in Tavo's own chat. A
- * reply there shows its words, its steps, the changes waiting for an OK, and the files it made.
+ * reply there shows its words, its steps, the changes waiting for an OK, and the files it made. Nor
+ * is memory: what's remembered comes only from the person's own chat (ctx.chatMemory).
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
