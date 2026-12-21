@@ -6,7 +6,7 @@
  * campaign) through the same services as the marketing pages; each always waits for the person's
  * OK, so nothing is sent or posted until they say so.
  */
-import { OFFICE } from "@crewtavo/core";
+import { ADMINS, OFFICE } from "@crewtavo/core";
 import { BOARD_SIZES, hasDesignMemory, type BoardSizeKey } from "@crewtavo/core/assistantBoard";
 import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
 import type { CampaignAudience } from "@crewtavo/core/campaigns";
@@ -265,6 +265,8 @@ export const campaignTools = {
         audience: a.audience as CampaignAudience,
         ...(a.expected_count !== undefined ? { expected_count: a.expected_count } : {}),
         ...(a.piece_version !== undefined ? { piece_version: a.piece_version } : {}),
+        // A live Lob key spends the business's money: an owner's or admin's OK, as on the postcards page.
+        sendLive: ADMINS.includes(ctx.role),
       });
     },
   }),

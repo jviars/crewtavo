@@ -323,7 +323,18 @@ export async function executeCampaignPostcards(
   db: Db,
   companyId: string,
   userId: string,
-  args: { project_id: string; piece_path: string; size: "4x6" | "6x9" | "6x11"; name: string; message: string; audience: CampaignAudience; expected_count?: number; piece_version?: number },
+  args: {
+    project_id: string;
+    piece_path: string;
+    size: "4x6" | "6x9" | "6x11";
+    name: string;
+    message: string;
+    audience: CampaignAudience;
+    expected_count?: number;
+    piece_version?: number;
+    /** Whoever OK'd it may spend with a live Lob key: an owner or admin, as on the postcards page. */
+    sendLive?: boolean;
+  },
 ): Promise<{ campaign_id: string; status: string; recipients: number; mode: string | null }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
@@ -349,7 +360,7 @@ export async function executeCampaignPostcards(
   try {
     // What the person approved is the number of cards: with a live key, Lob charges for each, so a
     // count that has drifted since the OK refuses rather than mailing a different number.
-    const started = await startPostcards(env, db, companyId, campaign.id, { confirm: args.expected_count });
+    const started = await startPostcards(env, db, companyId, campaign.id, { confirm: args.expected_count ?? null, sendLive: args.sendLive === true });
     return { campaign_id: campaign.id, ...started };
   } catch (error) {
     // A draft whose start was refused stays a draft, exactly as one written on the postcards page:

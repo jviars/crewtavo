@@ -5,7 +5,7 @@
  * is the memory stand-in and Lob, Meta and Resend are faked; the migration's rules are in
  * supabase/tests.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "./fixtures/memoryDb";
 import { memoryClient, memoryDb, type MemoryDb } from "./fixtures/memoryDb";
 import type { Db } from "../src/lib/supabase";
@@ -19,10 +19,11 @@ vi.mock("../src/lib/supabase", async (original) => ({
 }));
 // Lob and Meta sign-ins are the sandbox keys the tests say they are; the front's picture bytes
 // stand in for the stored file and its JPEG copy, as the postcards tests fake them.
+const keys = vi.hoisted(() => ({ lob: "test_0123456789abcdef0123" }));
 vi.mock("../src/integrations/tokens", async (original) => ({
   ...(await original<typeof import("../src/integrations/tokens")>()),
   loadSecret: async (_env: unknown, _admin: unknown, _company: unknown, provider: string) =>
-    provider === "lob" ? { api_key: "test_0123456789abcdef0123" } : provider === "meta" ? { extra: { page_token: "page-token", page_id: "pg1" } } : null,
+    provider === "lob" ? { api_key: keys.lob } : provider === "meta" ? { extra: { page_token: "page-token", page_id: "pg1" } } : null,
 }));
 vi.mock("../src/lib/storedFile", () => ({ storedFile: async () => new Uint8Array([0xff, 0xd8, 0xff]) }));
 vi.mock("../src/lib/shareImage", async (original) => ({ ...(await original<typeof import("../src/lib/shareImage")>()), shareJpeg: async () => ({ body: new Uint8Array([0xff, 0xd8, 0xff]), width: 1875, height: 1275 }) }));
@@ -425,6 +426,49 @@ describe("executing the sends", () => {
       executeCampaignPostcards(env, dbOf(db), COMPANY, USER, { project_id: PROJECT, piece_path: CARD_PATH, size: "4x6", name: "Spring cards", message: "Hi", audience: {}, expected_count: 3 }),
     ).rejects.toThrow(/isn't current/);
     expect(db.tables.postcard_campaigns ?? []).toHaveLength(0);
+  });
+
+  describe("with a live Lob key, which spends the business's money", () => {
+    afterEach(() => {
+      keys.lob = "test_0123456789abcdef0123";
+    });
+    const liveWorld = () => {
+      keys.lob = "live_0123456789abcdef0123";
+      const db = sendWorld();
+      db.tables.integrations!.find((row) => row.provider === "lob")!.settings = { mode: "live" };
+      return db;
+    };
+    const cardAsk = { piece_path: CARD_PATH, size: "4x6", name: "Spring cards", message: "Hi {{client.first_name}}, book at {{link}}", audience: {} };
+    const toolCtx = (db: MemoryDb, role: string) =>
+      ({
+        db: dbOf(db), env, userId: USER, companyId: COMPANY, timezone: "America/Chicago", role, permissions: ["marketing"], access: null,
+        origin: "https://ops.example.com", assistants: { enabled: true, read_only: false },
+        chatProject: { chatId: "chat-1", answerId: "answer-1", ensure: async () => PROJECT, existing: async () => PROJECT },
+      }) as never;
+    const sendAs = async (db: MemoryDb, role: string) => {
+      const { pinnedInput } = await import("../src/services/assistantChat");
+      const { campaignTools } = await import("../src/assistant-tools/campaigns");
+      const ctx = toolCtx(db, role);
+      const call = JSON.parse(JSON.stringify(await pinnedInput(ctx, "send_campaign_postcards", cardAsk)));
+      const send = campaignTools.send_campaign_postcards;
+      return send.run(ctx, send.input.parse(call));
+    };
+
+    it("an owner's OK mails the cards, the number on the card being the number confirmed", async () => {
+      const db = liveWorld();
+      const result = (await sendAs(db, "owner")) as { status: string; mode: string; recipients: number };
+      expect(result).toMatchObject({ status: "sending", mode: "live", recipients: 3 });
+    });
+
+    it("an admin's does too", async () => {
+      const db = liveWorld();
+      expect(await sendAs(db, "admin")).toMatchObject({ mode: "live" });
+    });
+
+    it("an office member's is refused, as on the postcards page, and the draft is left for an owner or admin to send", async () => {
+      const db = liveWorld();
+      await expect(sendAs(db, "office")).rejects.toThrow(/only an owner or admin can send it/);
+    });
   });
 
   it("the post send says honestly when Facebook isn't connected", async () => {
