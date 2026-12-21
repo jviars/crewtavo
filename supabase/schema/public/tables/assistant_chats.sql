@@ -11,6 +11,8 @@ CREATE TABLE public.assistant_chats (
     chat_message uuid,
     web boolean DEFAULT true NOT NULL,
     compaction jsonb,
+    automation_run_id bigint,
+    automation_action smallint,
     CONSTRAINT assistant_chats_title_check CHECK ((length(title) <= 120))
 );
 
@@ -18,14 +20,21 @@ COMMENT ON COLUMN public.assistant_chats.web IS 'The chat may search the web and
 
 COMMENT ON COLUMN public.assistant_chats.compaction IS 'The chat''s shortened beginning: summary text, the message it reaches through, and any service-native block needed to send it back.';
 
+COMMENT ON COLUMN public.assistant_chats.automation_run_id IS 'The automation run that started this chat (its Ask Tavo action), so trying the run again never asks twice.';
+
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX assistant_chats_automation_idx ON public.assistant_chats USING btree (automation_run_id, automation_action) WHERE (automation_run_id IS NOT NULL);
 
 CREATE INDEX assistant_chats_chat_message_idx ON public.assistant_chats USING btree (chat_message) WHERE (chat_message IS NOT NULL);
 
 CREATE INDEX assistant_chats_company_idx ON public.assistant_chats USING btree (company_id);
 
 CREATE INDEX assistant_chats_owner_idx ON public.assistant_chats USING btree (user_id, company_id, updated_at DESC);
+
+ALTER TABLE ONLY public.assistant_chats
+    ADD CONSTRAINT assistant_chats_automation_run_id_fkey FOREIGN KEY (automation_run_id) REFERENCES public.automation_runs(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_chat_message_fkey FOREIGN KEY (company_id, chat_message) REFERENCES public.chat_messages(company_id, id) ON DELETE CASCADE;

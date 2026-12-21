@@ -33,6 +33,8 @@ CREATE INDEX automation_rules_trigger_idx ON public.automation_rules USING btree
 ALTER TABLE ONLY public.automation_rules
     ADD CONSTRAINT automation_rules_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
+CREATE TRIGGER ask_tavo_actions BEFORE INSERT OR UPDATE OF actions ON public.automation_rules FOR EACH ROW EXECUTE FUNCTION private.ask_tavo_rule_actions();
+
 CREATE TRIGGER assistant_rule_guard BEFORE INSERT OR UPDATE ON public.automation_rules FOR EACH ROW EXECUTE FUNCTION private.assistant_rule_guard();
 
 CREATE TRIGGER autopay_actions BEFORE INSERT OR UPDATE OF trigger, actions ON public.automation_rules FOR EACH ROW EXECUTE FUNCTION private.autopay_rule_actions();
