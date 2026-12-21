@@ -252,6 +252,9 @@ update public.assistant_website_sites set republish_after = null where project_i
 update public.companies set timezone = 'America/Chicago' where id = :'co';
 select tw.check((select republish_after is null from public.assistant_website_sites where project_id = :'project'),
   'a company column the website doesn''t read doesn''t schedule one');
+update public.companies set address = '{"line1": "10 Main Street", "city": "Riverbend"}', email = 'office@websites.test' where id = :'co';
+select tw.check((select republish_after is null from public.assistant_website_sites where project_id = :'project'),
+  'nor does the street address or email, which the website never carries');
 update public.companies set phone = '555-0100' where id = :'co';
 select tw.check((select republish_after between now() + interval '1 minute' and now() + interval '3 minutes' from public.assistant_website_sites where project_id = :'project'),
   'a company detail clients see does');

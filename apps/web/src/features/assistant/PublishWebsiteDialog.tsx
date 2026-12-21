@@ -91,6 +91,8 @@ export function PublishWebsiteDialog({ projectId, state, pageNames, open, onClos
     <div className={styles.publishFacts}>
       <div><Icon name="fileText" size={17} /><span>{pageCount ? t.plural(pageCount, { one: "{count} page: {names}", other: "{count} pages: {names}" }, { count: pageCount, names: pageList }) : t("No pages yet")}</span></div>
       <div><Icon name="refresh" size={17} /><span>{t("Updates itself when you change prices, reviews or service areas")}</span></div>
+      <div><Icon name="tag" size={17} /><span>{t("Prices show only for price list items marked Book online")}</span></div>
+      <div><Icon name="office" size={17} /><span>{t("Search engines are told your business name, phone and service areas, never your street address or email")}</span></div>
       <div><Icon name="undo" size={17} /><span>{t("This version is kept, so you can go back to it")}</span></div>
       <div><Icon name="cloud" size={17} /><span>{canRailway ? t("Hosted free on your Railway account") : t("Without Railway, download the files as a zip for any host")}</span></div>
       <div>

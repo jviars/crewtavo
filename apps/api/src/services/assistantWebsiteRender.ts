@@ -181,7 +181,7 @@ function checkMarkup(action: string, botCheck: "off" | "script" | "turnstile", s
 
 function servicesMarkup(data: WebsiteLiveData, t: Translate, urlFor: (kind: WebsiteRenderAsset["kind"], id: string, storagePath: string) => string, mode: "preview" | "publish") {
   if (!data.services.length) {
-    return mode === "preview" ? `<div class="crewtavo-services-empty"><p>${escapeHtml(t("No services yet — this fills itself from the price list."))}</p></div>` : "";
+    return mode === "preview" ? `<div class="crewtavo-services-empty"><p>${escapeHtml(t("No services yet — this fills itself from price list items marked Book online."))}</p></div>` : "";
   }
   return `<div class="${WEBSITE_SLOT_CLASSES.services}">${data.services
     .map((service: WebsiteService) => {
@@ -282,8 +282,8 @@ function titleAndDescription(document: DefaultTreeAdapterMap["document"], fallba
 
 type LocalBusinessNode = Extract<LocalBusiness, { "@type": "LocalBusiness" }>;
 
+/** The business for search engines: what its public pages already show, never its street address or email. */
 function localBusinessJson(data: WebsiteLiveData, pageUrl: string, image: string | null) {
-  const address = data.company.address;
   const json: WithContext<LocalBusinessNode> = {
     "@context": "https://schema.org",
     "@type": "LocalBusiness",
@@ -291,19 +291,6 @@ function localBusinessJson(data: WebsiteLiveData, pageUrl: string, image: string
     url: pageUrl,
     ...(image ? { image } : {}),
     ...(data.company.phone ? { telephone: data.company.phone } : {}),
-    ...(data.company.email ? { email: data.company.email } : {}),
-    ...(address.line1 || address.city || address.region || address.postal_code
-      ? {
-          address: {
-            "@type": "PostalAddress",
-            ...(address.line1 ? { streetAddress: [address.line1, address.line2].filter(Boolean).join(", ") } : {}),
-            ...(address.city ? { addressLocality: address.city } : {}),
-            ...(address.region ? { addressRegion: address.region } : {}),
-            ...(address.postal_code ? { postalCode: address.postal_code } : {}),
-            addressCountry: data.company.country,
-          },
-        }
-      : {}),
     ...(data.areas.length ? { areaServed: data.areas.map((area) => area.name) } : {}),
     ...(data.reviews?.rating && data.reviews.count ? { aggregateRating: { "@type": "AggregateRating", ratingValue: data.reviews.rating, reviewCount: data.reviews.count } } : {}),
   };

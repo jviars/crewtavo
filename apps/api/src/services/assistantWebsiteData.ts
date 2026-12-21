@@ -1,8 +1,8 @@
 /**
  * The records a generated website's live slots are filled from. Everything here is read with the
  * server's own key because publishing is a company job, but every query is held to the one company
- * whose site it is. Only material already meant for clients or the public goes in: active services
- * and their prices, Google reviews, service areas, published showcases, the public forms and the
+ * whose site it is. Only material already meant for the public goes in: the services offered for
+ * online booking and their prices, Google reviews, service areas, published showcases, the public forms and the
  * booking embed. Never client names, jobs, prices someone hasn't published, or secrets.
  *
  * What is loaded is what the pages show, and nothing else: no clocks, no columns the renderer
@@ -17,13 +17,15 @@ import { moneyShort } from "@crewtavo/core/subOffers";
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 
+/**
+ * The business as its public pages show it: name and phone, as the booking page and a published
+ * showcase show it. The street address and email stay off the website and its search data, as they
+ * do on every page anyone can open; only a client's own Client Hub link shows the address.
+ */
 export interface WebsiteCompany {
   id: string;
   name: string;
   phone: string | null;
-  email: string | null;
-  country: string;
-  address: { line1?: string; line2?: string; city?: string; region?: string; postal_code?: string };
   locale: "en" | "es";
 }
 
@@ -106,7 +108,7 @@ export function slotTranslator(company: WebsiteCompany): Translate {
  */
 export async function loadWebsiteLiveData(admin: Db, companyId: string, base: string): Promise<WebsiteLiveData> {
   const home = base.replace(/\/$/, "");
-  const companyResult = await admin.from("companies").select("id, name, slug, phone, email, website, currency, country, address, settings").eq("id", companyId).maybeSingle();
+  const companyResult = await admin.from("companies").select("id, name, slug, phone, currency, settings").eq("id", companyId).maybeSingle();
   fail(companyResult.error);
   const row = companyResult.data;
   if (!row) throw new HttpError(404, "The company wasn't found.");
@@ -116,17 +118,19 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
     id: row.id,
     name: row.name,
     phone: row.phone ?? null,
-    email: row.email ?? null,
-    country: row.country ?? "US",
-    address: ((row.address ?? {}) as WebsiteCompany["address"]) || {},
     locale: settings.locale === "es" ? "es" : "en",
   };
 
+  // The same items the public booking forms offer (services/formBookings.ts formMenu): marked "Book
+  // online", at a price of their own. A trip charge added to every job, a part, or a formula-priced
+  // line isn't a price anyone chose to show the public.
   const servicesResult = await admin
     .from("services")
     .select("id, name, description, unit_price, picture")
     .eq("company_id", companyId)
     .eq("active", true)
+    .eq("book_online", true)
+    .is("formula", null)
     .order("sort")
     .order("name")
     .limit(80);

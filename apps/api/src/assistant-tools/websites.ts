@@ -62,7 +62,8 @@ export const websiteTools = {
       requireRole(ctx, undefined, "marketing");
       const data = await loadWebsiteLiveData(adminClient(ctx.env), ctx.companyId, ctx.origin);
       return {
-        services: { count: data.services.length, names: data.services.slice(0, 12).map((service) => service.name) },
+        // Only what the public booking forms offer goes on the website: items marked "Book online", at a price of their own.
+        services: { count: data.services.length, names: data.services.slice(0, 12).map((service) => service.name), shows: "price list items marked Book online, without a formula" },
         reviews: data.reviews ? { count: data.reviews.count, rating: data.reviews.rating, examples: data.reviews.items.length } : null,
         areas: { count: data.areas.length, names: data.areas.slice(0, 12).map((area) => area.name) },
         showcases: { count: data.showcases.length, titles: data.showcases.slice(0, 8).map((showcase) => showcase.title) },

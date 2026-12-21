@@ -153,6 +153,8 @@ async function websiteWorld(): Promise<MemoryDb> {
           unit: "visit",
           unit_price: 95,
           active: true,
+          book_online: true,
+          formula: null,
           sort: 1,
           picture: null,
           picture_width: null,
@@ -642,6 +644,39 @@ describe("only the business's own files go into a website", () => {
     expect(body.html).not.toContain("secret.jpg");
     expect(body.html).not.toContain("invoices");
     expect(body.html).toContain(`https://storage.example/${HERO_STORAGE}`);
+  });
+});
+
+describe("what the website makes public", () => {
+  it("shows only the prices the booking forms offer, never a trip charge, a part or a formula line", async () => {
+    const world = await websiteWorld();
+    const extra = (id: string, name: string, more: Record<string, unknown>) => ({ id, company_id: COMPANY, name, description: null, unit: "each", unit_price: 40, active: true, book_online: false, formula: null, sort: 5, picture: null, ...more });
+    world.tables.services.push(
+      extra("svc-trip", "Trip charge", { add_to_every_job: true }),
+      extra("svc-part", "Sprinkler head", { kind: "part", unit_cost: 12, barcode: "SPR-1" }),
+      extra("svc-formula", "Mulch by the yard", { book_online: true, formula: { per: "area" } }),
+      extra("svc-old", "Snow plowing", { book_online: true, active: false }),
+      extra("svc-aeration", "Core aeration", { book_online: true, unit_price: 120, sort: 2 }),
+    );
+
+    const data = await loadWebsiteLiveData(dbOf(world), COMPANY, env.APP_URL!);
+
+    expect(data.services.map((service) => service.name)).toEqual(["Weekly mowing", "Core aeration"]);
+  });
+
+  it("tells search engines the business's name, phone and areas, but not its street address or email", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const release = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version: { ...versionRow(), files: snapshotFiles() } as WebsiteVersionRow, data, siteUrl: `https://${RAILWAY_DOMAIN}` });
+    const html = strFromU8(release.files.find((file) => file.path === "index.html")!.bytes);
+    const json = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1]!);
+
+    expect(json).toMatchObject({ "@type": "LocalBusiness", name: "Riverbend Lawn", telephone: "555-0100", areaServed: ["Riverbend"] });
+    expect(json.address).toBeUndefined();
+    expect(json.email).toBeUndefined();
+    expect(html).not.toContain("10 Main Street");
+    expect(html).not.toContain("hello@riverbend.example");
   });
 });
 

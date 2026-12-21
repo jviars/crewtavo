@@ -531,6 +531,8 @@ export default {
   "No pages yet": "Todavía no hay páginas",
   "Updates itself when you change prices, reviews or service areas": "Se actualiza solo cuando cambias precios, reseñas o áreas de servicio",
   "This version is kept, so you can go back to it": "Esta versión se guarda, así que puedes volver a ella",
+  "Prices show only for price list items marked Book online": "Los precios solo aparecen en los artículos de la lista de precios marcados Reservar en línea",
+  "Search engines are told your business name, phone and service areas, never your street address or email": "A los buscadores se les dice el nombre, el teléfono y las áreas de servicio de tu negocio, nunca tu dirección ni tu correo",
   "Hosted free on your Railway account": "Alojado gratis en tu cuenta de Railway",
   "Without Railway, download the files as a zip for any host": "Sin Railway, descarga los archivos en un zip para cualquier alojamiento",
   "It starts on its own Railway address": "Empieza en su propia dirección de Railway",
@@ -574,7 +576,7 @@ export default {
   // apps/api/src/services/assistantWebsiteRender.ts: the empty slots as the team's own preview shows
   // them (they never publish), so tú. What the filled slots and the careers form say to visitors is
   // in publicPages.ts.
-  "No services yet — this fills itself from the price list.": "Todavía no hay servicios — esto se llena solo de la lista de precios.",
+  "No services yet — this fills itself from price list items marked Book online.": "Todavía no hay servicios — esto se llena solo con los artículos de la lista de precios marcados Reservar en línea.",
   "No reviews yet — this fills itself when Google reviews are synced.": "Todavía no hay reseñas — esto se llena solo cuando se sincronizan las reseñas de Google.",
   "No service areas yet — this fills itself from Areas.": "Todavía no hay áreas de servicio — esto se llena solo de Áreas.",
   "No showcases yet — this fills itself when one is published.": "Todavía no hay muestras de trabajos — esto se llena solo cuando se publica una.",
