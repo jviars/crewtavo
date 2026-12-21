@@ -286,6 +286,8 @@ const NOT_SIGNED_IN_ROUTES = [
   "GET /api/public/social/:file", "HEAD /api/public/social/:file",
   // A postcard campaign's front, fetched by Lob (routes/postcards.ts): a random token each, once it's sent.
   "GET /api/public/postcards/:file", "HEAD /api/public/postcards/:file",
+  // A designed campaign email's pictures, fetched by mail apps (routes/assistantCampaigns.ts): frozen copies under unguessable ids.
+  "GET /api/public/campaign-art/:company/:campaign/:file", "HEAD /api/public/campaign-art/:company/:campaign/:file",
   // A published job showcase and its photos (routes/showcases.ts): by the showcase's random token, only while published.
   "GET /api/public/showcases/:token", "GET /api/public/showcases/:token/:file", "HEAD /api/public/showcases/:token/:file",
   // A guide shared by link (routes/guideShares.ts): by the share's random token, for anyone or for the people added, who prove an address with an emailed code.

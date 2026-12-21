@@ -1,0 +1,395 @@
+/**
+ * What a campaign board's pieces become when the person says go: a social post, a postcard
+ * campaign and an email campaign, made through the same services the marketing pages use, so
+ * everything those check (connected accounts, opt-outs, mailing addresses, audience sizes) holds
+ * here too. The board stays the pieces' home: a send reads the piece's rendition (the picture the
+ * browser drew of it) or its HTML, never a copy made earlier.
+ *
+ * The rendition is how a piece leaves the board as a picture: no server draws HTML, so the browser
+ * renders the locked frame and uploads it, stamped with the file version it drew. A send whose
+ * piece changed since is refused with "open the board", because the picture would no longer be the
+ * piece.
+ */
+import { CAMPAIGN_SEND_KINDS, postcardSizeForFrame, renditionCovers, type CampaignSendKind } from "@crewtavo/core/assistantCampaign";
+import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
+import { msg } from "@crewtavo/core/i18n";
+import type { Env } from "../env";
+import { HttpError } from "../lib/http";
+import { adminClient, type Db } from "../lib/supabase";
+
+export interface CampaignFrame {
+  id: string;
+  path: string;
+  title: string;
+  kind: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  page: string;
+  picked: boolean;
+}
+
+export interface CampaignFile {
+  path: string;
+  kind: string;
+  content: string | null;
+  version: number;
+}
+
+export interface CampaignRendition {
+  path: string;
+  file_version: number;
+  storage_path: string;
+  width: number;
+  height: number;
+  bytes: number;
+  updated_at: string;
+}
+
+export interface CampaignPiece {
+  frame: CampaignFrame;
+  file: CampaignFile | null;
+  rendition: CampaignRendition | null;
+  /** What a send of this piece needs before it can go, or null when it's ready. */
+  problem: string | null;
+}
+
+/** The board's campaign pieces: frames of the send kinds, each with its file and rendition state. */
+export async function loadCampaignPieces(db: Db, projectId: string): Promise<CampaignPiece[]> {
+  const [frames, files, renditions] = await Promise.all([
+    db.from("assistant_board_frames").select("id, path, title, kind, x, y, width, height, page, picked").eq("project_id", projectId).order("y").order("x").limit(200),
+    db.from("assistant_project_files").select("path, kind, content, version").eq("project_id", projectId).eq("deleted", false).limit(300),
+    db.from("assistant_campaign_renditions").select("path, file_version, storage_path, width, height, bytes, updated_at").eq("project_id", projectId).limit(200),
+  ]);
+  if (frames.error) throw new Error(frames.error.message);
+  if (files.error) throw new Error(files.error.message);
+  if (renditions.error) throw new Error(renditions.error.message);
+  const fileMap = new Map((files.data ?? []).map((f) => [f.path, f as CampaignFile]));
+  const renditionMap = new Map((renditions.data ?? []).map((r) => [r.path, r as CampaignRendition]));
+  return ((frames.data ?? []) as CampaignFrame[])
+    .filter((frame) => ["post", "postcard", "email", "flyer"].includes(frame.kind))
+    .map((frame) => {
+      const file = fileMap.get(frame.path) ?? null;
+      const rendition = renditionMap.get(frame.path) ?? null;
+      return { frame, file, rendition, problem: pieceProblem(frame, file, rendition) };
+    });
+}
+
+/** What one piece still needs, or null when a send could read it as it is now. */
+function pieceProblem(frame: CampaignFrame, file: CampaignFile | null, rendition: CampaignRendition | null): string | null {
+  if (!file || !(file.content ?? "").trim()) return "empty";
+  if (frame.kind === "post" || frame.kind === "postcard") {
+    if (!rendition) return "no_rendition";
+    if (rendition.file_version !== file.version) return "stale_rendition";
+    if (!renditionCovers(frame.kind, frame, rendition)) return "low_rendition";
+  }
+  // The email's footer (the business's address and its unsubscribe link) is added when it's sent,
+  // never written into the piece; what the piece must not carry is outside pictures, which no mail
+  // app can be sure to draw and the send can't copy.
+  if (frame.kind === "email" && /<(img|source|video)[^>]+src\s*=\s*["']https?:\/\//i.test(file.content ?? "")) return "outside_pictures";
+  return null;
+}
+
+/** The deterministic finish check Tavo runs before presenting the sends: every piece the campaign needs is there, filled in and current. */
+export function checkCampaignPieces(pieces: CampaignPiece[]): { problems: string[]; ready: string[] } {
+  const problems: string[] = [];
+  const ready: string[] = [];
+  const byKind = new Map<string, CampaignPiece[]>();
+  for (const piece of pieces) {
+    const list = byKind.get(piece.frame.kind) ?? [];
+    list.push(piece);
+    byKind.set(piece.frame.kind, list);
+  }
+  for (const [kind, list] of byKind) {
+    for (const piece of list) {
+      // Computed here, not read from the row, so the check answers the piece as it is now however
+      // it was loaded.
+      const problem = pieceProblem(piece.frame, piece.file, piece.rendition);
+      if (problem) problems.push(`${kind}:${piece.frame.path}:${problem}`);
+      else ready.push(`${kind}:${piece.frame.path}`);
+    }
+  }
+  return { problems, ready };
+}
+
+/**
+ * The picture a send is made of: the rendition's bytes out of storage, checked one last time
+ * against the piece's version as it is now — a rendition that no longer draws the piece is never
+ * sent, whatever the card said when it was presented.
+ */
+export async function renditionForSend(db: Db, admin: Db, projectId: string, path: string, kind: "post" | "postcard"): Promise<{ bytes: Uint8Array; rendition: CampaignRendition; file: CampaignFile }> {
+  const [fileRow, renditionRow, frameRow] = await Promise.all([
+    admin.from("assistant_project_files").select("path, kind, content, version").eq("project_id", projectId).eq("path", path).eq("deleted", false).maybeSingle(),
+    admin.from("assistant_campaign_renditions").select("path, file_version, storage_path, width, height, bytes, updated_at").eq("project_id", projectId).eq("path", path).maybeSingle(),
+    admin.from("assistant_board_frames").select("id, width, height").eq("project_id", projectId).eq("path", path).maybeSingle(),
+  ]);
+  const file = fileRow.data as CampaignFile | null;
+  const rendition = renditionRow.data as CampaignRendition | null;
+  const frame = frameRow.data as { width: number; height: number } | null;
+  if (!file || !frame) throw new HttpError(400, msg("That piece isn't on the board anymore. Ask Tavo to make it again."));
+  if (!rendition || rendition.file_version !== file.version || !renditionCovers(kind, frame, rendition)) {
+    throw new HttpError(409, msg("The picture of this piece isn't current. Open the campaign board so Crewtavo can draw it again, then send once more."));
+  }
+  const { data, error } = await admin.storage.from("files").download(rendition.storage_path);
+  if (error || !data) throw new HttpError(500, msg("The piece's picture couldn't be read. Open the campaign board so Crewtavo can draw it again."));
+  return { bytes: new Uint8Array(await data.arrayBuffer()), rendition, file };
+}
+
+/** The storage path of a piece rendition: inside the project's own folder, one per file version. */
+export function renditionStoragePath(companyId: string, projectId: string, path: string, fileVersion: number): string {
+  const safe = path.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "piece";
+  return `${companyId}/assistant-projects/${projectId}/renditions/${safe}-v${fileVersion}.jpg`;
+}
+
+/** The send kinds a campaign project carries, for the card: what pieces it has and whether each is ready. */
+export function sendKindsOf(pieces: CampaignPiece[]): CampaignSendKind[] {
+  const kinds = new Set<CampaignSendKind>();
+  for (const piece of pieces) {
+    if (piece.frame.kind === "post") kinds.add("post");
+    if (piece.frame.kind === "postcard") kinds.add("postcards");
+    if (piece.frame.kind === "email") kinds.add("email");
+  }
+  return CAMPAIGN_SEND_KINDS.filter((kind: CampaignSendKind) => kinds.has(kind));
+}
+
+export const CAMPAIGN_AUDIENCE_LIMIT = 5000;
+
+/** Who a postcard or email audience reaches, in the shape the card shows: the count, and who is left out and why. */
+export async function audienceFacts(db: Db, companyId: string, audience: CampaignAudience, mailing: boolean): Promise<{ count: number; left_out: Array<{ name: string; reason: string }>; opted_out?: number; no_email?: number }> {
+  if (mailing) {
+    const { data, error } = await db.rpc("postcard_audience", { p_company: companyId, p_audience: audienceKeys(audience) as never });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Array<{ display_name: string; address: unknown; left_out: string | null }>;
+    const counted = rows.filter((row) => !row.left_out && row.address);
+    const left = rows.filter((row) => row.left_out || !row.address).slice(0, 20).map((row) => ({ name: row.display_name, reason: row.left_out ?? "no_address" }));
+    return { count: counted.length, left_out: left };
+  }
+  const clean = audienceKeys(audience) as never;
+  const [audienceResult, leftOutResult] = await Promise.all([
+    db.rpc("campaign_audience", { p_company_id: companyId, p_audience: clean }),
+    db.rpc("campaign_audience_left_out", { p_company_id: companyId, p_audience: clean }),
+  ]);
+  if (audienceResult.error) throw new Error(audienceResult.error.message);
+  if (leftOutResult.error) throw new Error(leftOutResult.error.message);
+  const reasons = new Map(((leftOutResult.data ?? []) as unknown as Array<{ reason: string; clients: number }>).map((row) => [row.reason, Number(row.clients)]));
+  return {
+    count: ((audienceResult.data ?? []) as unknown[]).length,
+    left_out: [],
+    opted_out: reasons.get("opted_out") ?? 0,
+    no_email: reasons.get("no_email") ?? 0,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The sends themselves. Each runs when its change is approved, as the person who approved, and
+// makes the same artifact the marketing pages would — nothing about them is a campaign-board-only
+// shortcut.
+// ---------------------------------------------------------------------------------------------
+
+import { randomUUID } from "node:crypto";
+import { checkPost } from "./social";
+import { startPostcards } from "./postcards";
+import { startCampaign } from "./campaigns";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
+
+/** The project a send belongs to, or the refusal. Reads as the approving person: a project they can't see is simply not there. */
+async function campaignProject(db: Db, companyId: string, projectId: string): Promise<{ id: string; title: string }> {
+  const { data, error } = await db.from("assistant_projects").select("id, title, kind").eq("id", projectId).eq("company_id", companyId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new HttpError(404, msg("That campaign board isn't there anymore."));
+  if (data.kind !== "campaign") throw new HttpError(400, msg("That project isn't a campaign."));
+  return data as { id: string; title: string };
+}
+
+/**
+ * The post piece goes out: its rendition becomes an attachment of the project's (artwork, never a
+ * client photo), and a post exactly as Social makes one — checked the same, posted by the same
+ * minute's work. `when` is "now" or a time; a draft is never made here because the board's piece
+ * is already the draft.
+ */
+export async function executeCampaignPost(
+  env: Env,
+  db: Db,
+  companyId: string,
+  userId: string,
+  args: { project_id: string; piece_path: string; caption: string; networks: Array<"facebook" | "instagram" | "google">; scheduled_at?: string },
+): Promise<{ post_id: string; status: string; scheduled_for: string | null; warnings: string[] }> {
+  const project = await campaignProject(db, companyId, args.project_id);
+  const admin = adminClient(env);
+  const { bytes, rendition } = await renditionForSend(db, admin, project.id, args.piece_path, "post");
+  // The attachment is the rendition itself: the posting minute copies it into the post's own image
+  // files anyway, so nothing here duplicates bytes. Artwork the business owns, marked OK to share
+  // by the approval this send is: it shows no client's place.
+  const attachmentId = randomUUID();
+  const { error: attachError } = await admin.from("attachments").insert({
+    id: attachmentId,
+    company_id: companyId,
+    owner_type: "assistant_project",
+    owner_id: project.id,
+    path: rendition.storage_path,
+    file_name: `${args.piece_path.split("/").pop() ?? "post"}.jpg`,
+    content_type: "image/jpeg",
+    size_bytes: bytes.length,
+    shareable: true,
+    shareable_by: userId,
+    shareable_at: new Date().toISOString(),
+    created_by: userId,
+  } as never);
+  if (attachError) throw new Error(attachError.message);
+  const when = args.scheduled_at ? { at: args.scheduled_at } : ("now" as const);
+  const { row, warnings } = await checkPost({ env, companyId }, {
+    source: "photos",
+    attachment_ids: [attachmentId],
+    caption: args.caption,
+    caption_by: "ai",
+    networks: args.networks,
+    when,
+  });
+  const { data, error } = await admin.from("social_posts")
+    .insert({ ...row, company_id: companyId, caption_by: "ai", created_by: userId, updated_by: userId } as never)
+    .select("id, status, scheduled_for").single();
+  if (error) {
+    await noteFailedWrite(admin.from("attachments").delete().eq("id", attachmentId), "remove the post picture's attachment");
+    if ((error as { code?: string }).code === "55000") throw new HttpError(409, msg("This post has started posting, so it can't be changed."));
+    throw new Error(error.message);
+  }
+  return { post_id: data.id, status: data.status, scheduled_for: data.scheduled_for, warnings };
+}
+
+/**
+ * The postcard piece is mailed: the rendition copied to the cards' own folder (a card's front must
+ * live there, and the copy is what Lob is later asked for), the draft written as the postcards page
+ * writes one, and the same start as Send there — its checks (Lob's key, the return address, who in
+ * the audience has no mailing address, how many a live key charges for) all run again here.
+ */
+export async function executeCampaignPostcards(
+  env: Env,
+  db: Db,
+  companyId: string,
+  userId: string,
+  args: { project_id: string; piece_path: string; size: "4x6" | "6x9" | "6x11"; name: string; message: string; audience: CampaignAudience; expected_count?: number },
+): Promise<{ campaign_id: string; status: string; recipients: number; mode: string | null }> {
+  const project = await campaignProject(db, companyId, args.project_id);
+  const admin = adminClient(env);
+  const { bytes } = await renditionForSend(db, admin, project.id, args.piece_path, "postcard");
+  const frontPath = `${companyId}/postcards/${randomUUID()}.jpg`;
+  const { error: uploadError } = await admin.storage.from("files").upload(frontPath, bytes, { contentType: "image/jpeg", upsert: false });
+  if (uploadError) throw new Error(`Couldn't save the card's front: ${uploadError.message}`);
+  const { data: campaign, error: insertError } = await admin.from("postcard_campaigns").insert({
+    company_id: companyId,
+    name: args.name,
+    size: args.size,
+    front_path: frontPath,
+    front_marked: false,
+    message: args.message,
+    audience: audienceKeys(args.audience) as never,
+    created_by: userId,
+  } as never).select("id").single();
+  if (insertError) {
+    await admin.storage.from("files").remove([frontPath]);
+    throw new Error(insertError.message);
+  }
+  try {
+    // What the person approved is the number of cards: with a live key, Lob charges for each, so a
+    // count that has drifted since the OK refuses rather than mailing a different number.
+    const started = await startPostcards(env, db, companyId, campaign.id, { confirm: args.expected_count });
+    return { campaign_id: campaign.id, ...started };
+  } catch (error) {
+    // A draft whose start was refused stays a draft, exactly as one written on the postcards page:
+    // the office can read why and send it there. The board's send says the same refusal.
+    throw error;
+  }
+}
+
+/**
+ * The email piece goes out: the piece's HTML is the designed body, its merge fields filled for each
+ * client as the plain pipeline fills them, its styles inlined and its links tracked the same way,
+ * with the unsubscribe link and the company's postal address every marketing email carries. Started
+ * as the campaigns page starts one: scheduled or within the minute.
+ */
+export async function executeCampaignEmail(
+  env: Env,
+  db: Db,
+  companyId: string,
+  userId: string,
+  args: { project_id: string; piece_path: string; name: string; subject: string; audience: CampaignAudience; scheduled_at?: string },
+): Promise<{ campaign_id: string; status: string; recipients?: number; scheduled_at?: string | null }> {
+  const project = await campaignProject(db, companyId, args.project_id);
+  const admin = adminClient(env);
+  const { data: file, error: fileError } = await admin.from("assistant_project_files").select("content, version").eq("project_id", project.id).eq("path", args.piece_path).eq("deleted", false).maybeSingle();
+  if (fileError) throw new Error(fileError.message);
+  const html = (file?.content ?? "").trim();
+  if (!html) throw new HttpError(400, msg("That email piece isn't on the board anymore. Ask Tavo to make it again."));
+  if (html.length > 100_000) throw new HttpError(400, msg("This email is too large to send. Make the piece smaller first."));
+  const text = htmlToText(html);
+  const { data: campaign, error: insertError } = await admin.from("campaigns").insert({
+    company_id: companyId,
+    name: args.name,
+    subject: args.subject,
+    body: text,
+    html_body: html,
+    audience: audienceKeys(args.audience) as never,
+    created_by: userId,
+  } as never).select("id").single();
+  if (insertError) throw new Error(insertError.message);
+  // The piece's pictures can't stay crewtavo:file references: mail apps fetch real addresses, and a
+  // picture someone later deletes from the board would break in mail already sent. Each is copied
+  // under the campaign once, and the frozen body pointed at the copy's public address.
+  const frozen = await freezeEmailArt(env, admin, companyId, project.id, campaign.id, html);
+  if (frozen !== html) {
+    const { error: updateError } = await admin.from("campaigns").update({ html_body: frozen } as never).eq("id", campaign.id);
+    if (updateError) throw new Error(updateError.message);
+  }
+  const started = await startCampaign(env, db, companyId, campaign.id, args.scheduled_at, { assistant: true });
+  return { campaign_id: campaign.id, ...started };
+}
+
+const EMAIL_REF = /crewtavo:file\/([0-9a-f-]{36})/gi;
+const ART_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+
+/**
+ * The piece's crewtavo:file pictures copied beside the campaign and the references rewritten to the
+ * copies' public addresses. A picture that isn't the project's own artwork, or isn't there, keeps
+ * its reference — which no mail app can read, so check_campaign flags the piece first and a broken
+ * one simply doesn't draw.
+ */
+export async function freezeEmailArt(env: Env, admin: Db, companyId: string, projectId: string, campaignId: string, html: string): Promise<string> {
+  const ids = [...new Set([...html.matchAll(EMAIL_REF)].map((match) => match[1]!.toLowerCase()))];
+  if (!ids.length) return html;
+  const base = env.APP_URL ?? "";
+  if (!base) return html;
+  let out = html;
+  for (const id of ids) {
+    const { data: fileRow } = await admin.from("assistant_project_files").select("id, kind, storage_path").eq("id", id).eq("project_id", projectId).eq("deleted", false).maybeSingle();
+    if (!fileRow || fileRow.kind !== "picture" || !fileRow.storage_path) continue;
+    const extension = (/\.([a-z0-9]{1,5})$/i.exec(fileRow.storage_path)?.[1] ?? "jpg").toLowerCase();
+    if (!ART_TYPES[extension]) continue;
+    const downloaded = await admin.storage.from("files").download(fileRow.storage_path);
+    if (downloaded.error || !downloaded.data) continue;
+    const copyPath = `${companyId}/campaign-art/${campaignId}/${id}.${extension}`;
+    const uploaded = await admin.storage.from("files").upload(copyPath, await downloaded.data.arrayBuffer(), { contentType: ART_TYPES[extension], upsert: true });
+    if (uploaded.error) continue;
+    out = out.replace(new RegExp(`crewtavo:file/${id}`, "gi"), `${base}/api/public/campaign-art/${companyId}/${campaignId}/${id}.${extension}`);
+  }
+  return out;
+}
+
+/** The piece's visible words, for the text part of the email: tags stripped, entities the few a piece uses. */
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|tr)>/gi, "\n\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

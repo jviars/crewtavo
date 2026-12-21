@@ -56,7 +56,7 @@ async function renderOffscreen(html: string, width: number, height: number): Pro
   return { document: doc, close: () => iframe.remove() };
 }
 
-async function captureCanvas(html: string, width: number, height: number, scale: number): Promise<HTMLCanvasElement> {
+export async function captureCanvas(html: string, width: number, height: number, scale: number): Promise<HTMLCanvasElement> {
   const rendered = await renderOffscreen(html, width, height);
   try {
     const { snapdom } = await import("@zumer/snapdom");
@@ -75,7 +75,7 @@ async function captureCanvas(html: string, width: number, height: number, scale:
   }
 }
 
-function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+export function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error(t("The picture couldn't be written.")))), type, quality));
 }
 

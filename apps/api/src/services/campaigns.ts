@@ -26,7 +26,7 @@ import { inTextQuietHours, marketingOn, textQuietHoursEnd } from "@crewtavo/core
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
-import { firstName, renderEmail } from "../lib/email";
+import { firstName, htmlLinks, renderDesignedEmail, renderEmail } from "../lib/email";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
@@ -101,6 +101,8 @@ interface SendingCampaign {
   company_id: string;
   subject: string;
   body: string;
+  /** A designed (HTML) campaign body from a board piece; null for the plain-text kind. */
+  html_body: string | null;
   channels: string[] | null;
   sms_body: string | null;
   company: CampaignCompany;
@@ -132,7 +134,7 @@ export async function processCampaigns(env: Env, options: { campaignId?: string;
   // Filtered in the query, so companies with Marketing uninstalled don't fill the batch.
   let query = admin
     .from("campaigns")
-    .select("id, company_id, subject, body, channels, sms_body, company:companies!inner(name, email, phone, address, country, timezone, settings)")
+    .select("id, company_id, subject, body, html_body, channels, sms_body, company:companies!inner(name, email, phone, address, country, timezone, settings)")
     .eq("status", "sending")
     .eq("company.settings->marketing->>enabled", "true")
     .limit(5);
@@ -232,18 +234,33 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
         link: await clientLink(env, baseUrl, { c: campaign.company_id, t: "client", id: r.client_id }, CAMPAIGN_LINK_DAYS),
       };
       const unsubscribe = await clientLink(env, baseUrl, { c: campaign.company_id, t: "unsub", id: r.client_id });
-      const text = renderTemplate(campaign.body, vars);
-      const links = trackableLinks(text);
-      const message = renderEmail({
-        companyName: company.name,
-        logo: logoImage(baseUrl, campaign.company_id, company.settings),
-        text,
-        footer: [company.name, companyAddress(company.address)].filter(Boolean).join(" · "),
-        unsubscribeUrl: unsubscribe,
-        ...trackedLinks(baseUrl, r.track_token, links),
-        buttons: { [vars.link]: HUB_HOME_BUTTON },
-        locale: reads.locale,
-      });
+      // A designed campaign (html_body, from a board piece) renders its own HTML with the same
+      // merge fields filled, its styles inlined and its links tracked; the plain one is as before.
+      // Either way the footer's postal address, unsubscribe link and tracking image are added by
+      // the pipeline, so nothing a design carries can drop them.
+      const designed = typeof campaign.html_body === "string" && Boolean(campaign.html_body.trim());
+      const text = renderTemplate(designed ? (campaign.html_body as string) : campaign.body, vars);
+      const links = designed ? htmlLinks(text) : trackableLinks(text);
+      const tracked = trackedLinks(baseUrl, r.track_token, links);
+      const message = designed
+        ? renderDesignedEmail({
+            html: text,
+            footer: [company.name, companyAddress(company.address)].filter(Boolean).join(" · "),
+            unsubscribeUrl: unsubscribe,
+            href: tracked.href,
+            pixel: tracked.pixel,
+            locale: reads.locale,
+          })
+        : renderEmail({
+            companyName: company.name,
+            logo: logoImage(baseUrl, campaign.company_id, company.settings),
+            text,
+            footer: [company.name, companyAddress(company.address)].filter(Boolean).join(" · "),
+            unsubscribeUrl: unsubscribe,
+            ...tracked,
+            buttons: { [vars.link]: HUB_HOME_BUTTON },
+            locale: reads.locale,
+          });
       // The claim is renewed right before each email, with the links it carries (its tracked links
       // go only to these). A slow mail server can take minutes per message, so a batch can outlast
       // its claim; by now another run may have claimed this recipient, and then it's theirs to email.

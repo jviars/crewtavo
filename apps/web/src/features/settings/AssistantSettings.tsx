@@ -17,7 +17,7 @@ import { mergeSettings } from "@/lib/companySettings";
 import { hasRole, useSession } from "@/lib/session";
 import { AssistantAccess, ConnectedAssistants, TeamAssistants } from "@/features/apps/AssistantAccess";
 import { ChatGptPlanCard } from "@/features/apps/ChatGptPlan";
-import { AssistantCommandsSettings, AssistantSkillsSettings } from "./AssistantTavoTools";
+import { AssistantCommandsSettings, AssistantPromptsSettings, AssistantSkillsSettings } from "./AssistantTavoTools";
 import { CONNECTOR_STEPS } from "@/features/apps/assistantConnections";
 import styles from "./settings.module.css";
 import { msg, t } from "@/lib/i18n";
@@ -52,6 +52,7 @@ export function AssistantSettings() {
       {session.role !== "subcontractor" && <ChatGptPlanCard where="settings" />}
       <AssistantSkillsSettings />
       <AssistantCommandsSettings />
+      <AssistantPromptsSettings />
       {hasRole(session, "admin") && (
         <Section level={3} title={t("For everyone at {company}", { company: session.company.name })}>
           <AssistantAccess />

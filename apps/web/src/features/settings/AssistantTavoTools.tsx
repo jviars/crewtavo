@@ -5,6 +5,8 @@
  * never permissions, as the database policies enforce.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { addDays, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { useRef, useState, type FormEvent } from "react";
 import { BUILT_IN_SKILLS } from "@crewtavo/core/assistantSkills";
 import { Button } from "@/components/ui/Button";
@@ -541,6 +543,204 @@ function CommandDialog({ row, admin, onClose, onSaved }: { row: CommandRow | nul
         <div className="dialog-actions">
           <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add command")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scheduled prompts
+// ---------------------------------------------------------------------------------------------
+
+interface PromptRow {
+  id: string;
+  user_id: string;
+  prompt: string;
+  timezone: string;
+  fire_at: string;
+  every_unit: "day" | "week" | "month" | null;
+  time_of_day: string;
+  active: boolean;
+  last_fired_at: string | null;
+  last_chat_id: string | null;
+}
+
+function usePromptRows() {
+  const session = useSession();
+  return useQuery({
+    queryKey: ["assistant-prompts", session.company.id],
+    queryFn: async () =>
+      unwrap(
+        await supabase()
+          .from("assistant_scheduled_prompts")
+          .select("id, user_id, prompt, timezone, fire_at, every_unit, time_of_day, active, last_fired_at, last_chat_id")
+          .eq("company_id", session.company.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
+      ) as PromptRow[],
+  });
+}
+
+/** When a prompt goes off, in words: "every week at 8:00 AM", or "once, Tue Apr 7, 8:00 AM". */
+function promptSchedule(row: PromptRow): string {
+  const time = row.time_of_day.slice(0, 5);
+  if (row.every_unit === "day") return t("Every day at {time}", { time });
+  if (row.every_unit === "week") return t("Every week at {time}", { time });
+  if (row.every_unit === "month") return t("Every month at {time}", { time });
+  return t("Once, {when}", { when: new Date(row.fire_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) });
+}
+
+export function AssistantPromptsSettings() {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const rows = usePromptRows();
+  const admin = hasRole(session, "admin");
+  const [editing, setEditing] = useState<PromptRow | "new" | null>(null);
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["assistant-prompts", session.company.id] });
+  };
+  const saveRow = useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<PromptRow, "active">> }) => {
+      const result = await supabase().from("assistant_scheduled_prompts").update(patch).eq("id", id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: invalidate,
+    onError: (error: Error) => toast.error(error.message),
+  });
+  const remove = useMutation({
+    mutationFn: async (row: PromptRow) => {
+      const result = await supabase().from("assistant_scheduled_prompts").delete().eq("id", row.id);
+      if (result.error) throw result.error;
+    },
+    onSuccess: async () => {
+      toast.success(t("The scheduled prompt was removed"));
+      await invalidate();
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+  if (!session.config?.features?.tavoBeta) return null;
+  return (
+    <Section level={3} title={t("Scheduled prompts")} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New scheduled prompt")}</Button>}>
+      <div className="set-stack">
+        <p className="set-note">{t("A scheduled prompt asks Tavo on its own, in a chat of its own. It runs unattended, so everything it would change waits for your OK.")}</p>
+        {rows.isSuccess && rows.data.length === 0 && <EmptyState inline title={t("No scheduled prompts")} action={<Button onClick={() => setEditing("new")}>{t("Schedule your first prompt")}</Button>} />}
+        {(rows.data ?? []).map((row) => {
+          const canChange = row.user_id === session.userId || admin;
+          return (
+            <div className="set-row" key={row.id}>
+              <span className={styles.skillIcon}><Icon name="clock" size={17} /></span>
+              <div className={styles.toolRowText}>
+                <span className="set-row-label">{row.prompt.length > 90 ? `${row.prompt.slice(0, 90)}…` : row.prompt}</span>
+                <span className="set-row-hint">
+                  {promptSchedule(row)}
+                  {row.last_chat_id && <> · <Link to={`/assistant/chats/${row.last_chat_id}`}>{t("Last chat")}</Link></>}
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                className="switch"
+                checked={row.active}
+                disabled={!canChange || saveRow.isPending}
+                aria-label={t("This prompt runs")}
+                onChange={(e) => saveRow.mutate({ id: row.id, patch: { active: e.target.checked } })}
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="trash"
+                disabled={!canChange || remove.isPending}
+                aria-label={t("Remove this prompt")}
+                onClick={async () => {
+                  if (await confirm({ title: t("Remove this scheduled prompt?"), body: t("It won't run again. Chats it already made stay as they are."), confirmLabel: t("Remove") })) remove.mutate(row);
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      {editing === "new" && <PromptDialog onClose={() => setEditing(null)} onSaved={invalidate} />}
+    </Section>
+  );
+}
+
+function PromptDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
+  const { company, userId } = useSession();
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: async (input: { prompt: string; every_unit: "day" | "week" | "month" | null; time: string; date: string }) => {
+      const timezone = company.timezone || "America/Chicago";
+      // The first fire: a repeating prompt at its next clock time; a one-time one on its day.
+      let fireAt: Date;
+      if (input.every_unit) {
+        const today = localDate(new Date(), timezone);
+        let at = zonedTimeToUtc(today, input.time, timezone);
+        if (at.getTime() <= Date.now() + 60_000) {
+          const next = input.every_unit === "day" ? addDays(today, 1) : input.every_unit === "week" ? addDays(today, 7) : addDays(today, 30);
+          at = zonedTimeToUtc(next, input.time, timezone);
+        }
+        fireAt = at;
+      } else {
+        fireAt = zonedTimeToUtc(input.date, input.time, timezone);
+        if (fireAt.getTime() <= Date.now()) throw new Error(t("Pick a time in the future."));
+      }
+      const result = await supabase().from("assistant_scheduled_prompts").insert({
+        company_id: company.id,
+        user_id: userId,
+        prompt: input.prompt,
+        timezone,
+        fire_at: fireAt.toISOString(),
+        every_unit: input.every_unit,
+        time_of_day: `${input.time}:00`,
+      });
+      if (result.error) throw result.error;
+    },
+    onSuccess: async () => {
+      toast.success(t("The prompt is scheduled"));
+      await queryClient.invalidateQueries({ queryKey: ["assistant-prompts", company.id] });
+      await onSaved();
+      onClose();
+    },
+    onError: (error: Error) => setError(error.message),
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError(null);
+    const data = new FormData(e.currentTarget);
+    const prompt = String(data.get("prompt") ?? "").trim();
+    const repeat = String(data.get("repeat") ?? "once");
+    const time = String(data.get("time") ?? "08:00");
+    const date = String(data.get("date") ?? "");
+    if (!prompt) return setError(t("Write what Tavo should do."));
+    if (repeat === "once" && !date) return setError(t("Pick its day."));
+    save.mutate({ prompt, every_unit: repeat === "once" ? null : (repeat as "day" | "week" | "month"), time, date });
+  };
+  const tomorrow = addDays(localDate(new Date(), company.timezone || "America/Chicago"), 1);
+  return (
+    <Dialog open title={t("New scheduled prompt")} onClose={onClose}>
+      <form className="dialog-stack" onSubmit={submit}>
+        <Field label={t("What should Tavo do?")} hint={t("Written the way you'd ask it in chat. It runs unattended, so changes wait for your OK.")}>
+          <textarea name="prompt" rows={3} maxLength={4000} required autoFocus placeholder={t("Draft this week's spring-aeration push on the campaign board")} />
+        </Field>
+        <Field label={t("How often")}>
+          <select name="repeat" defaultValue="week">
+            <option value="once">{t("Just once")}</option>
+            <option value="day">{t("Every day")}</option>
+            <option value="week">{t("Every week")}</option>
+            <option value="month">{t("Every month")}</option>
+          </select>
+        </Field>
+        <Field label={t("At what time")}>
+          <input name="time" type="time" defaultValue="08:00" required />
+        </Field>
+        <Field label={t("On which day")} hint={t("Only for one that runs once.")}>
+          <input name="date" type="date" min={tomorrow} defaultValue={tomorrow} />
+        </Field>
+        <FormError error={error} />
+        <div className="dialog-actions">
+          <Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? t("Scheduling…") : t("Schedule it")}</Button>
         </div>
       </form>
     </Dialog>

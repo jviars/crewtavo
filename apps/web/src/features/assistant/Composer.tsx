@@ -74,11 +74,24 @@ interface CommandChoice {
   icon: IconName;
   end?: string;
   command?: AssistantCommand;
+  template?: string;
 }
 
 const BUILT_IN_COMMANDS: CommandChoice[] = [
   { key: "built-plan", name: "plan", description: msg("Plan it first. Nothing changes until you say go."), group: "built", icon: "checklist" },
   { key: "built-compact", name: "compact", description: msg("Sum up this chat so it can keep going"), group: "built", icon: "history" },
+  { key: "built-campaign", name: "campaign", description: msg("Build a whole campaign on the board: post, postcard, email and flyer"), group: "built", icon: "marketing",
+    template: "Build this campaign on the board beside us, from its picked design: the post picture and its caption, the postcard front and the words for its back, the email, and the flyer. Make each piece with put_campaign_piece at its marketing size, read campaign_send_facts for the audiences you mean, run check_campaign, and when the pieces are ready present what would go out — how many clients each send reaches, who has no mailing address, who opted out — then call the send tools so everything waits for the one OK. Nothing is sent or posted until the person says so. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
+  { key: "built-post", name: "post", description: msg("A social post piece on the board, ready to post"), group: "built", icon: "share",
+    template: "Make a social post for the board beside us from its picked design: the picture piece with put_campaign_piece (square, unless I say otherwise) and its caption as a piece beside it. Then offer to post it with send_campaign_post. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
+  { key: "built-postcard", name: "postcard", description: msg("A postcard piece on the board, ready to mail"), group: "built", icon: "mailbox",
+    template: "Make a postcard for the board beside us from its picked design: the front piece with put_campaign_piece and the words for its back. Read campaign_send_facts for the audience I mean so you can tell me how many cards it is and who has no mailing address, then offer to mail them with send_campaign_postcards. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
+  { key: "built-email", name: "email", description: msg("An email piece on the board, ready to send"), group: "built", icon: "mail",
+    template: "Make a marketing email for the board beside us from its picked design, with put_campaign_piece: one column, simple blocks, its links as full addresses. Write it the way mail apps read. Then offer to send it with send_campaign_email. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
+  { key: "built-flyer", name: "flyer", description: msg("A printable flyer piece on the board"), group: "built", icon: "filePdf",
+    template: "Make a printable flyer for the board beside us from its picked design, with put_campaign_piece at letter size. It's a print PDF: nothing is sent. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
+  { key: "built-website", name: "website", description: msg("Build the website from the board's picked design"), group: "built", icon: "globe",
+    template: "Build the website from this board's picked design. Call start_website, write the real pages with put_website_page from the design memory, fill the live slots that fit this business, and run check_website before saying it's done. The details:\n\n$ARGUMENTS" }, // i18n-ignore: what the command asks of Tavo, English like every word a model is told
 ];
 
 const commandChoices = (rows: AssistantCommand[] | undefined): CommandChoice[] => [
@@ -113,8 +126,12 @@ function commandForSend(text: string, rows: AssistantCommand[] | undefined): Com
   const match = /^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
   if (!match) return undefined;
   const row = rows?.find((command) => command.name.toLowerCase() === match[1]!.toLowerCase() && command.enabled);
-  if (!row) return undefined;
-  return { name: row.name, template: row.template, arguments: (match[2] ?? "").trim(), plan: row.plan, helper: row.helper };
+  if (row) return { name: row.name, template: row.template, arguments: (match[2] ?? "").trim(), plan: row.plan, helper: row.helper };
+  // A built-in command with a template (/campaign, /post and the rest) resolves the same way;
+  // /plan and /compact carry none because the server reads them from the text itself.
+  const built = BUILT_IN_COMMANDS.find((command) => command.name === match[1]!.toLowerCase() && command.template);
+  if (built?.template) return { name: built.name, template: built.template, arguments: (match[2] ?? "").trim(), plan: false, helper: false };
+  return undefined;
 }
 
 const MENTION_ICONS: Record<ChatMention["kind"], IconName> = { client: "clients", quote: "quote", file: "fileText", board: "palette" };

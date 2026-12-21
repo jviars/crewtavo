@@ -7,6 +7,10 @@ CREATE OR REPLACE FUNCTION private.photo_share_problem(p_company uuid, p_owner_t
 declare v_client uuid;
 begin
   if lower(coalesce(p_content_type, '')) not in ('image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png') then return 'format'; end if;
+  if p_owner_type = 'assistant_project' then
+    if exists (select 1 from public.assistant_projects p where p.company_id = p_company and p.id = p_owner_id) then return null; end if;
+    return 'no_client';
+  end if;
   v_client := private.attachment_client(p_company, p_owner_type, p_owner_id);
   if v_client is null then return 'no_client'; end if;
   if exists (select 1 from public.clients c where c.id = v_client and c.social_photos_opt_out) then return 'client_opt_out'; end if;

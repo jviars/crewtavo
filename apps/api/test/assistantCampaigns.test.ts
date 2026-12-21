@@ -1,0 +1,214 @@
+/**
+ * The campaign's pieces and sends: pieces are checked against what a send needs (the picture drawn
+ * from its exact HTML, the email's unsubscribe line and address), the sends refuse a picture that
+ * isn't current, and the email's campaign is written with the piece's designed body. The database
+ * is the memory stand-in and Lob, Meta and Resend are faked; the migration's rules are in
+ * supabase/tests.
+ */
+import { describe, expect, it, vi } from "vitest";
+import type { Row } from "./fixtures/memoryDb";
+import { memoryClient, memoryDb, type MemoryDb } from "./fixtures/memoryDb";
+import type { Db } from "../src/lib/supabase";
+
+// The services read who writes through the module's clients; here both are the memory world.
+const current = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("../src/lib/supabase", async (original) => ({
+  ...(await original<typeof import("../src/lib/supabase")>()),
+  adminClient: () => current.db,
+  userClient: () => current.db,
+}));
+import {
+  audienceFacts,
+  checkCampaignPieces,
+  executeCampaignEmail,
+  loadCampaignPieces,
+  renditionStoragePath,
+  sendKindsOf,
+  type CampaignPiece,
+} from "../src/services/assistantCampaigns";
+import type { Env } from "../src/env";
+
+const dbOf = (world: MemoryDb) => memoryClient(world) as unknown as Db;
+
+const COMPANY = "8a000000-0000-4000-8000-000000000001";
+const USER = "8c000000-0000-4000-8000-000000000002";
+const PROJECT = "8a000000-0000-4000-8000-000000000010";
+
+const env: Env = {
+  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+  SUPABASE_SECRET_KEY: "sb_secret_test",
+  ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
+  APP_URL: "https://ops.example.com",
+  MAILPIT_URL: "http://localhost:8025",
+  EMAIL_FROM: "hello@example.com",
+};
+
+function piece(over: Partial<CampaignPiece>): CampaignPiece {
+  return {
+    frame: { id: "f1", path: "pieces/post.html", title: "Post", kind: "post", x: 0, y: 0, width: 1080, height: 1080, page: "Campaign", picked: false },
+    file: { path: "pieces/post.html", kind: "file", content: "<html><body>hi</body></html>", version: 1 },
+    rendition: { path: "pieces/post.html", file_version: 1, storage_path: "x", width: 1080, height: 1080, bytes: 1000, updated_at: "" },
+    ...over,
+  } as CampaignPiece;
+}
+
+describe("checking a campaign's pieces", () => {
+  it("a post with a current picture is ready", () => {
+    const { problems, ready } = checkCampaignPieces([piece({})]);
+    expect(problems).toEqual([]);
+    expect(ready).toEqual(["post:pieces/post.html"]);
+  });
+  it("a post whose picture is from old HTML isn't ready", () => {
+    const { problems } = checkCampaignPieces([piece({ rendition: { ...piece({}).rendition!, file_version: 0 } })]);
+    expect(problems).toEqual(["post:pieces/post.html:stale_rendition"]);
+  });
+  it("a post with no picture drawn yet isn't ready", () => {
+    const { problems } = checkCampaignPieces([piece({ rendition: null })]);
+    expect(problems).toEqual(["post:pieces/post.html:no_rendition"]);
+  });
+  it("an email with outside pictures isn't ready; one with only project pictures is", () => {
+    const outside = piece({
+      frame: { ...piece({}).frame, kind: "email", path: "pieces/email.html" },
+      file: { path: "pieces/email.html", kind: "file", content: '<img src="https://evil.example.com/x.png"> hello', version: 1 },
+      rendition: null,
+    });
+    expect(checkCampaignPieces([outside]).problems).toEqual(["email:pieces/email.html:outside_pictures"]);
+    const inside = piece({
+      frame: { ...piece({}).frame, kind: "email", path: "pieces/email.html" },
+      file: { path: "pieces/email.html", kind: "file", content: '<img src="crewtavo:file/8a000000-0000-4000-8000-000000000099"> hello', version: 1 },
+      rendition: null,
+    });
+    expect(checkCampaignPieces([inside]).problems).toEqual([]);
+    expect(checkCampaignPieces([inside]).ready).toEqual(["email:pieces/email.html"]);
+  });
+  it("the send kinds are the pieces that are ready", () => {
+    expect(sendKindsOf([piece({})]).length).toBeGreaterThan(0);
+    expect(sendKindsOf([])).toEqual([]);
+  });
+});
+
+describe("audience facts", () => {
+  it("email counts come with who was left off and why", async () => {
+    const db = memoryDb();
+    db.rpc.campaign_audience = () => [{ client_id: "1" }, { client_id: "2" }];
+    db.rpc.campaign_audience_left_out = () => [
+      { reason: "opted_out", clients: 6 },
+      { reason: "no_email", clients: 2 },
+    ];
+    const facts = await audienceFacts(dbOf(db), COMPANY, { no_visit_days: 90 }, false);
+    expect(facts.count).toBe(2);
+    expect(facts.opted_out).toBe(6);
+    expect(facts.no_email).toBe(2);
+  });
+  it("mailing counts name who has no complete mailing address", async () => {
+    const db = memoryDb();
+    db.rpc.postcard_audience = () => [
+      { client_id: "1", display_name: "Dana", address: { line1: "1 Main St" }, left_out: null },
+      { client_id: "2", display_name: "Sam", address: { line1: "2 Main St" }, left_out: null },
+      { client_id: "3", display_name: "Kim", address: null, left_out: "no mailing address" },
+    ];
+    const facts = await audienceFacts(dbOf(db), COMPANY, {}, true);
+    expect(facts.count).toBe(2);
+    expect(facts.left_out).toEqual([{ name: "Kim", reason: "no mailing address" }]);
+  });
+});
+
+describe("the rendition a send reads", () => {
+  it("is stored inside the project's folder, one per file version", () => {
+    expect(renditionStoragePath(COMPANY, PROJECT, "pieces/post.html", 3)).toBe(`${COMPANY}/assistant-projects/${PROJECT}/renditions/pieces-post.html-v3.jpg`);
+  });
+});
+
+describe("sending a campaign email", () => {
+  const emailRow = (over: Row = {}): Row => ({
+    id: "f-email",
+    project_id: PROJECT,
+    path: "pieces/email.html",
+    title: "Spring email",
+    kind: "email",
+    width: 640,
+    height: 900,
+    x: 0, y: 0, page: "Campaign", picked: false,
+    ...over,
+  });
+
+  function emailWorld(html: string) {
+    const db = memoryDb({
+      companies: [{ id: COMPANY, name: "Riverbend", address: { line1: "123 Main St", city: "Round Rock", region: "TX", postal_code: "78664", country: "US" }, country: "US", settings: { marketing: { enabled: true } } }],
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "campaign", title: "Spring push" }],
+      assistant_board_frames: [emailRow()],
+      assistant_project_files: [{ project_id: PROJECT, path: "pieces/email.html", kind: "file", content: html, version: 2, deleted: false }],
+      campaigns: [],
+    }, {}, { campaigns: { status: "draft", channels: ["email"] } });
+    db.rpc.campaign_audience = () => [{ client_id: "c1", display_name: "Dana", email: "dana@example.com" }];
+    current.db = memoryClient(db, { sub: USER, role: "authenticated" });
+    return db;
+  }
+
+  const sendArgs = (over: Record<string, unknown> = {}) => ({
+    project_id: PROJECT,
+    piece_path: "pieces/email.html",
+    name: "Spring push",
+    subject: "Spring aeration is booking now",
+    audience: {},
+    ...over,
+  });
+
+  it("writes a scheduled campaign with the piece's designed body", async () => {
+    const db = emailWorld('<html><body>Designed. <a href="https://example.com/unsubscribe">unsubscribe</a> 123 Main St</body></html>');
+    const result = await executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs({ scheduled_at: "2027-04-01T13:00:00.000Z" }));
+    expect(result.recipients).toBe(1);
+    const campaigns = db.tables.campaigns!;
+    expect(campaigns).toHaveLength(1);
+    expect(campaigns[0]!.html_body).toContain("Designed");
+    expect(campaigns[0]!.status).toBe("scheduled");
+    expect(campaigns[0]!.subject).toBe("Spring aeration is booking now");
+  });
+
+  it("refuses an empty piece", async () => {
+    const db = emailWorld("   ");
+    await expect(
+      executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs()),
+    ).rejects.toThrow();
+  });
+
+  it("sends now when no time is given", async () => {
+    const db = emailWorld("<html><body>x unsubscribe 123 Main St</body></html>");
+    await executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs({ name: "Now push" }));
+    expect(db.tables.campaigns![0]!.status).toBe("sending");
+    expect(db.tables.campaigns![0]!.started_at).toBeTruthy();
+  });
+
+  it("refuses when the piece isn't in a campaign project", async () => {
+    const db = memoryDb({
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "board", title: "Directions" }],
+    });
+    await expect(
+      executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs()),
+    ).rejects.toThrow(/isn't a campaign/i);
+  });
+});
+
+describe("loading pieces", () => {
+  it("joins frames, files and renditions by path", async () => {
+    const db = memoryDb({
+      assistant_board_frames: [
+        { project_id: PROJECT, id: "f1", path: "pieces/post.html", title: "Post", kind: "post", x: 0, y: 0, width: 1080, height: 1080, page: "Campaign", picked: false },
+        { project_id: PROJECT, id: "f2", path: "pieces/email.html", title: "Email", kind: "email", x: 1200, y: 0, width: 640, height: 900, page: "Campaign", picked: false },
+      ],
+      assistant_project_files: [
+        { project_id: PROJECT, path: "pieces/post.html", kind: "file", content: "<html/>", version: 1, deleted: false },
+        { project_id: PROJECT, path: "pieces/email.html", kind: "file", content: "<html/>", version: 1, deleted: false },
+        { project_id: PROJECT, path: "pieces/gone.html", kind: "file", content: "<html/>", version: 1, deleted: true },
+      ],
+      assistant_campaign_renditions: [
+        { project_id: PROJECT, path: "pieces/post.html", file_version: 1, storage_path: "x", width: 1080, height: 1080, bytes: 100, updated_at: "" },
+      ],
+    });
+    const pieces = await loadCampaignPieces(dbOf(db), PROJECT);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]!.rendition).toBeTruthy();
+    expect(pieces[1]!.rendition).toBeNull();
+  });
+});

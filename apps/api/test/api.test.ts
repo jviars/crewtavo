@@ -7,7 +7,7 @@ import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { decryptJson, encryptJson, hmacSha256Hex, signToken, verifyToken } from "../src/lib/crypto";
 import { z } from "zod";
-import { isEmail, renderEmail } from "../src/lib/email";
+import { isEmail, renderDesignedEmail, renderEmail } from "../src/lib/email";
 import { friendlyIssue, isClientPath } from "../src/lib/http";
 import { cronMatches } from "../src/lib/cron";
 import { setOwnersAllowErrorReports } from "../src/lib/monitoring";
@@ -852,6 +852,31 @@ describe("email rendering", () => {
     expect(plain.html).toContain('href="https://acme.example/book"');
     expect(plain.html).not.toContain("<img");
     expect(plain.text).toBe("Book at https://acme.example/book.");
+  });
+
+  it("renders a designed piece inside the email's own document, never nested in the piece's", () => {
+    const piece = `<!doctype html><html><head><style>h1 { color: #1d4a2a; } .btn { background: #1d4a2a; }</style></head><body style="margin:0;font-family:sans-serif"><h1 id="headline">Time to aerate</h1><a class="btn" href="https://acme.example/book">Book</a></body></html>`;
+    const { html, text } = renderDesignedEmail({
+      html: piece,
+      footer: "Acme Lawn · 1 Main St",
+      unsubscribeUrl: "https://ops.example.com/u/unsub",
+      href: (url) => `https://ops.example.com/api/public/c/tok/0`,
+      pixel: null,
+    });
+    // One document only: the wrapper's. The piece's doctype, html and body tags are gone, and its
+    // head's styles have become inline before the envelope was dropped.
+    expect(html.match(/<!doctype html>/gi)).toHaveLength(1);
+    expect(html.match(/<body/gi)).toHaveLength(1);
+    expect(html).not.toContain("<style");
+    expect(html).toContain('<h1 id="headline" style="color: #1d4a2a');
+    // The body tag's own style survives on the div that takes its place.
+    expect(html).toContain('<div style="margin:0;font-family:sans-serif">');
+    // Links are tracked, the footer carries the address and unsubscribing.
+    expect(html).toContain('href="https://ops.example.com/api/public/c/tok/0"');
+    expect(html).toContain("Acme Lawn · 1 Main St");
+    expect(html).toContain('href="https://ops.example.com/u/unsub"');
+    expect(text).toContain("Book: https://ops.example.com/api/public/c/tok/0");
+    expect(text).toContain("Unsubscribe: https://ops.example.com/u/unsub");
   });
 
   it("names autopay's buttons for what they do: a tip on the invoice, or the client's autopay page", () => {

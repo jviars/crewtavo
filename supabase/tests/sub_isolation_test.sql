@@ -695,7 +695,10 @@ select t1070.check(array(
   'attach_unknown_texts(uuid, text, uuid, text, text)',
   'automated_campaign_states(uuid)',
   'autopay_pause(uuid, boolean)', 'autopay_set_settings(uuid, jsonb)', 'autopay_vouch(uuid, uuid[], text)', 'call_off_autopay_charge(uuid)',
-  'campaign_audience(uuid, jsonb)', 'campaign_audience_choices(uuid)', 'campaign_recipient_results(uuid, integer, integer, text)', 'campaign_results(uuid, uuid)',
+  'campaign_audience(uuid, jsonb)', 'campaign_audience_choices(uuid)',
+  -- Who an email audience leaves out and why, counted: runs as the caller like campaign_audience, so a sub counts nobody.
+  'campaign_audience_left_out(uuid, jsonb)',
+  'campaign_recipient_results(uuid, integer, integer, text)', 'campaign_results(uuid, uuid)',
   -- Who a campaign's text would reach, with their numbers: runs as the caller, so the office's clients only, none for a sub.
   'campaign_text_audience(uuid, jsonb)',
   'careers_set_enabled(uuid, boolean)',

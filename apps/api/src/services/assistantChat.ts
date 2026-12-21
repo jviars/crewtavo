@@ -62,6 +62,7 @@ import { MADE_FILE } from "../assistant-tools/files";
 import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
 import { websiteTools } from "../assistant-tools/websites";
+import { campaignTools } from "../assistant-tools/campaigns";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
@@ -187,7 +188,13 @@ export const agentTools = {
 };
 
 /** The tools an assistant from outside has (mcp.ts), and those only the chat has. */
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools, ...websiteTools };
+// The merge of every tool is built on first use, not at module scope: the tool modules and this one
+// import each other through the services, and a namespace read while its module is still evaluating
+// spreads as empty. First use is always after every module finished.
+let allToolsCache: Record<string, AnyTool> | null = null;
+function TOOLS(): Record<string, AnyTool> {
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools });
+}
 
 // ---------------------------------------------------------------------------------------------
 // Services and models
@@ -423,7 +430,7 @@ export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions" | "env">)
   let defs = byAreas.get(key);
   // The chat's own photo tool is everyone's: a photo goes where the person may file one, which a crew lead may
   // anywhere and field crew on the visits and jobs they see (private.may_file_under), whatever their areas.
-  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS[d.name]!.beta) && (!TOOLS[d.name]!.area || areas.includes(TOOLS[d.name]!.area!) || Object.hasOwn(chatFileTools, d.name)))));
+  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS()[d.name]!.beta) && (!TOOLS()[d.name]!.area || areas.includes(TOOLS()[d.name]!.area!) || Object.hasOwn(chatFileTools, d.name)))));
   return defs;
 }
 
@@ -450,7 +457,7 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
  * services keep each cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page"]);
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
 export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper">): ToolDef[] {
@@ -458,10 +465,10 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
   const filterMode = (defs: ToolDef[]) => {
     let out = defs;
     // Plan mode reads and plans only: nothing that changes Crewtavo's records or a project file is even offered.
-    if (turn.plan) out = out.filter((d) => !TOOLS[d.name]!.area && !changesProject(d.name));
+    if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name));
     // A helper is one level deep and read-only in this phase: no helper of its own, no questions to
     // the person, and no project writes (the parent makes every change with its own OK cards).
-    if (turn.helper) out = out.filter((d) => !TOOLS[d.name]!.area && !changesProject(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
+    if (turn.helper) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
     return out;
   };
   if (!base.some((d) => Object.hasOwn(webTools, d.name))) return filterMode(base);
@@ -476,7 +483,7 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
 
 /** Whether the person is offered the tool: the AI is given only those, but may name another. */
 function offered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan">, name: string): boolean {
-  return !Object.hasOwn(TOOLS, name) || toolsOffered(turn).some((d) => d.name === name);
+  return !Object.hasOwn(TOOLS(), name) || toolsOffered(turn).some((d) => d.name === name);
 }
 
 /** A list of tools as a service takes it, made once for each list (toolsFor). */
@@ -488,7 +495,7 @@ function shaped<T>(made: WeakMap<ToolDef[], T[]>, defs: ToolDef[], shape: (d: To
 
 /** Every tool, always in the same order with the same words, so the services can keep them cached between asks. */
 export function chatToolDefs(): ToolDef[] {
-  return (toolDefs ??= Object.entries(TOOLS).map(([name, t]) => {
+  return (toolDefs ??= Object.entries(TOOLS()).map(([name, t]) => {
     const schema = z.toJSONSchema(t.input, { target: "draft-2020-12", io: "input" }) as Record<string, unknown>;
     delete schema.$schema;
     // The company is the one the chat is in, never one it names.
@@ -510,8 +517,8 @@ export function chatToolDefs(): ToolDef[] {
 const TO_DO: Record<string, string> = {
   Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock", Counted: "Count",
   Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
-  Made: "Make", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
-  Saved: "Save", Scheduled: "Schedule", Sent: "Send", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
+  Made: "Make", Mailed: "Mail", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
+  Saved: "Save", Scheduled: "Schedule", Sent: "Send", Shared: "Share", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
 };
 export function changeLabel(tool: string): string {
   const done = ASSISTANT_TOOL_LABELS[tool] ?? tool;
@@ -654,7 +661,7 @@ async function loadChatSkill(turn: Turn, key: string): Promise<{ name: string; b
 }
 
 async function runTool(turn: Turn, name: string, input: unknown, access: AssistantAccess, callId?: string): Promise<ToolRun> {
-  const t = Object.hasOwn(TOOLS, name) ? TOOLS[name] : undefined;
+  const t = Object.hasOwn(TOOLS(), name) ? TOOLS()[name] : undefined;
   if (!t) return { ok: false, text: `There's no tool called ${name}.` };
   const args = { ...((input && typeof input === "object" ? input : {}) as Record<string, unknown>) };
   delete args[CHANGE_SUMMARY];
@@ -1187,7 +1194,7 @@ async function journalPlanned(turn: Turn, call: Call, round: number): Promise<vo
   if (!turn.run) return;
   const ledger = await ledgerMap(turn);
   if (ledger.has(call.id)) return;
-  const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
+  const t = Object.hasOwn(TOOLS(), call.name) ? TOOLS()[call.name] : undefined;
   const row: LedgerRow = {
     call_id: call.id,
     tool: call.name,
@@ -1370,7 +1377,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
     // Handed on (this server is stopping, or lost its lease): the call under way has finished, and
     // the rest are the next server's, which picks them up from the journal.
     if (runHalt(turn) === "handoff") break;
-    const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
+    const t = Object.hasOwn(TOOLS(), call.name) ? TOOLS()[call.name] : undefined;
     let immediate: ToolRun | null = null;
     if (turn.stopped?.aborted) immediate = { ok: false, text: STOPPED };
     else if (call.malformed) immediate = { ok: false, text: MALFORMED_ARGS };
@@ -1643,7 +1650,7 @@ function noteStep(turn: Turn, call: Call, run: ToolRun): void {
   // A resumed round reuses journaled results. Its steps were already saved with the answer as far
   // as the old server got, so they aren't written down (or shown) a second time.
   if (turn.answer.steps.some((existing) => existing.call_id === call.id)) return;
-  const changes = Object.hasOwn(TOOLS, call.name) && Boolean(TOOLS[call.name]!.area);
+  const changes = Object.hasOwn(TOOLS(), call.name) && Boolean(TOOLS()[call.name]!.area);
   const done: ChatStep = { tool: call.name, call_id: call.id, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok, ...(changes ? { changed: true } : {}), ...(run.uncertain ? { uncertain: true } : {}), ...(run.fileEdit ? { file_edit: run.fileEdit } : {}), ...(run.helper ? { helper_answer: run.helper.answer, helper_steps: run.helper.steps } : {}) };
   turn.answer.steps = [...turn.answer.steps, done];
   turn.emit({ type: "step", step: done });
@@ -1735,7 +1742,7 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   const summary = typeof given[CHANGE_SUMMARY] === "string" && given[CHANGE_SUMMARY].trim() ? given[CHANGE_SUMMARY].trim().slice(0, 300) : changeLabel(call.name);
   // What the tool fills in by itself is part of what runs: a switch it turns on unasked (moving the whole series) shows too.
   const args = { ...given };
-  const t = Object.hasOwn(TOOLS, call.name) ? TOOLS[call.name] : undefined;
+  const t = Object.hasOwn(TOOLS(), call.name) ? TOOLS()[call.name] : undefined;
   const { [CHANGE_SUMMARY]: _line, company_id: _company, ...asked } = given;
   const parsed = t?.input.safeParse(asked);
   if (parsed?.success && parsed.data && typeof parsed.data === "object") {
@@ -1744,7 +1751,10 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   const details = changeDetails(args, await namesFor(turn.ctx.db, args));
   // Its words and audience were saved in an earlier step, unasked: the card shows what goes out, not only the campaign's name.
   if (call.name === "send_campaign" && typeof given.campaign_id === "string") details.push(...(await campaignWords(turn.ctx.db, turn.ctx.companyId, given.campaign_id)));
-  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting" };
+  // A campaign send's exact arguments ride with the change: the review walks the person through
+  // what goes out — the piece, its words, who it reaches and when — before the one OK covers it.
+  const input = ["send_campaign_post", "send_campaign_postcards", "send_campaign_email"].includes(call.name) ? ({ ...asked } as Record<string, unknown>) : undefined;
+  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting", ...(input ? { input } : {}) };
 }
 
 /** A campaign's subject, words and how many clients it reaches, read as the person, for the card asking to send it. */

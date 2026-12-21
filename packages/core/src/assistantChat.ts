@@ -58,11 +58,12 @@ export function runsWithoutAsking(access: ChatAccess, area: AssistantArea, delet
 export const CHAT_REACHES_OUT: readonly string[] = [
   "send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person",
   "answer_change_request", "save_document_template", "save_contract_section", "save_booking_form",
+  "send_campaign_post", "send_campaign_postcards", "send_campaign_email",
 ];
 /** Of update_company_settings, what clients see: on every quote, invoice and email, and as where their replies go. */
 export const CLIENT_FACING_DETAILS: readonly string[] = ["name", "phone", "email", "website", "address"];
 /** What waits for an OK even at Full access: a campaign goes to many clients at once, and can't be taken back. */
-export const FULL_ACCESS_ASKS: readonly string[] = ["send_campaign"];
+export const FULL_ACCESS_ASKS: readonly string[] = ["send_campaign", "send_campaign_post", "send_campaign_postcards", "send_campaign_email"];
 export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): boolean {
   if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
   const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -255,6 +256,8 @@ export interface ChatChange {
   state: "waiting" | "done" | "skipped" | "failed";
   /** Why it failed, when it did. */
   note?: string;
+  /** The arguments a campaign send would run with, so the review can show exactly what goes out (only those tools carry one). */
+  input?: Record<string, unknown>;
 }
 
 /** What the person answers to one question in Tavo's card: option labels or their own words, or a skip and why. */

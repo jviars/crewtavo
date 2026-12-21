@@ -267,8 +267,32 @@ async function requestDownload(path: string, body: unknown, options: RequestOpti
   return res.blob();
 }
 
+async function sendForm<T>(path: string, form: FormData, options: RequestOptions = {}): Promise<T> {
+  const attempt = async () => {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (client) {
+      const { data } = await client.auth.getSession();
+      if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
+    }
+    const companyId = options.companyId ?? activeCompanyId;
+    if (companyId) headers["X-Company-Id"] = companyId;
+    if (languageChoice()) headers["X-Crewtavo-Locale"] = getLocale();
+    try {
+      return await fetch(`/api${path}`, { method: "POST", headers, body: form });
+    } catch {
+      throw new ApiError(OFFLINE, 0, "network");
+    }
+  };
+  let res = await attempt();
+  if (res.status === 401 && client && (await refreshSignIn()) === "ok") res = await attempt();
+  const json = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new ApiError(json.error ?? msg("Something went wrong. Try again."), res.status);
+  return json as T;
+}
+
 export const api = {
   get: <T>(path: string, options?: RequestOptions) => request<T>("GET", path, undefined, options),
+  upload: <T>(path: string, form: FormData, options?: RequestOptions) => sendForm<T>(path, form, options),
   blob: (path: string, options?: RequestOptions) => requestBlob(path, options),
   download: (path: string, body: unknown, options?: RequestOptions) => requestDownload(path, body, options),
   post: <T>(path: string, body: unknown = {}, options?: RequestOptions) => request<T>("POST", path, body, options),

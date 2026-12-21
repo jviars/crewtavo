@@ -18,6 +18,7 @@ import { useAppLinks } from "./appLinks";
 import RichAnswer, { citationOrder } from "./RichAnswer";
 import { useFailure, useFileLinks } from "./data";
 import { changeWords, detailName, detailValue, stepWords, summaryWords } from "./changeWords";
+import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
 
@@ -161,7 +162,13 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
             ))}
           </ul>
         )}
-        {answer.state === "waiting" && waiting.length > 0 && <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />}
+        {answer.state === "waiting" && waiting.length > 0 && (
+          allCampaignSends(waiting) ? (
+            <CampaignApproval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />
+          ) : (
+            <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />
+          )
+        )}
         {(answer.state === "failed" || stale) && (
           <p className={styles.failed}>
             <Icon name="alertCircle" size={16} />

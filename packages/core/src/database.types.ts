@@ -196,6 +196,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"assistant_campaign_renditions": {
+                  Row: {
+                    "bytes": number,"company_id": string,"created_at": string,"created_by": string | null,"file_version": number,"height": number,"path": string,"project_id": string,"storage_path": string,"updated_at": string,"width": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bytes": number,"company_id": string,"created_at"?: string,"created_by"?: string | null,"file_version": number,"height": number,"path": string,"project_id": string,"storage_path": string,"updated_at"?: string,"width": number
+                  }
+                  Update: {
+                    "bytes"?: number,"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"file_version"?: number,"height"?: number,"path"?: string,"project_id"?: string,"storage_path"?: string,"updated_at"?: string,"width"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_campaign_renditions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_campaign_renditions_project_company_fkey"
+      columns: ["company_id","project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "assistant_campaign_renditions_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assistant_chats": {
                   Row: {
                     "chat_message": string | null,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
@@ -413,6 +445,32 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_scheduled_prompts": {
+                  Row: {
+                    "active": boolean,"company_id": string,"created_at": string,"every_unit": string | null,"fire_at": string,"id": string,"last_chat_id": string | null,"last_fired_at": string | null,"prompt": string,"time_of_day": string,"timezone": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"company_id": string,"created_at"?: string,"every_unit"?: string | null,"fire_at": string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"prompt": string,"time_of_day"?: string,"timezone": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "active"?: boolean,"company_id"?: string,"created_at"?: string,"every_unit"?: string | null,"fire_at"?: string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"prompt"?: string,"time_of_day"?: string,"timezone"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_scheduled_prompts_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_scheduled_prompts_last_chat_id_fkey"
+      columns: ["last_chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
       referencedColumns: ["id"]
     }
                   ]
@@ -914,14 +972,14 @@ isOneToOne: false
                   ]
                 },"campaigns": {
                   Row: {
-                    "audience": NonNullable<Json>,"body": string,"channels": (string)[],"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"sms_body": string,"sms_limit": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
+                    "audience": NonNullable<Json>,"body": string,"channels": (string)[],"company_id": string,"created_at": string,"created_by": string | null,"failed_count": number,"finished_at": string | null,"html_body": string | null,"id": string,"kind": string,"name": string,"recipients_count": number,"scheduled_at": string | null,"sent_count": number,"sms_body": string,"sms_limit": number,"started_at": string | null,"status": string,"subject": string,"template_key": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id": string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"html_body"?: string | null,"id"?: string,"kind"?: string,"name": string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
+                    "audience"?: NonNullable<Json>,"body"?: string,"channels"?: (string)[],"company_id"?: string,"created_at"?: string,"created_by"?: string | null,"failed_count"?: number,"finished_at"?: string | null,"html_body"?: string | null,"id"?: string,"kind"?: string,"name"?: string,"recipients_count"?: number,"scheduled_at"?: string | null,"sent_count"?: number,"sms_body"?: string,"sms_limit"?: number,"started_at"?: string | null,"status"?: string,"subject"?: string,"template_key"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -6089,6 +6147,28 @@ isOneToOne: false
 "assistant_project_picture_change":
 { Args: { "p_actor_kind"?: string,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_path": string,"p_project_id": string,"p_run_id"?: string,"p_size_bytes": number,"p_storage_path": string }; Returns: Json
                            },
+"assistant_prompts_claim":
+{ Args: { "p_limit"?: number }; Returns: {
+              "active": boolean,
+"company_id": string,
+"created_at": string,
+"every_unit": string | null,
+"fire_at": string,
+"id": string,
+"last_chat_id": string | null,
+"last_fired_at": string | null,
+"prompt": string,
+"time_of_day": string,
+"timezone": string,
+"updated_at": string,
+"user_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "assistant_scheduled_prompts"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "assistant_switch":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -6197,6 +6277,11 @@ isOneToOne: false
                            },
 "campaign_audience_choices":
 { Args: { "p_company": string }; Returns: Json
+                           },
+"campaign_audience_left_out":
+{ Args: { "p_audience": Json,"p_company_id": string }; Returns: {
+              "clients": number,"reason": string
+            }[]
                            },
 "campaign_recipient_results":
 { Args: { "p_campaign": string,"p_filter"?: string,"p_limit"?: number,"p_offset"?: number }; Returns: Json

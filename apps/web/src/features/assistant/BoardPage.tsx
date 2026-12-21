@@ -3,9 +3,11 @@
  * comments and sticky notes pin to real places, and small edits go through the API as new versions.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
+import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
+import { POSTCARD_SIZE_INFO } from "@crewtavo/core/postcards";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
@@ -26,6 +28,7 @@ import { useRailwayReturn } from "../settings/WebAddressSettings";
 import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
 import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
 import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
+import { useCampaignRenditions } from "./campaignRenditions";
 import styles from "./board.module.css";
 import { t } from "@/lib/i18n";
 
@@ -119,6 +122,7 @@ export function BoardPage() {
   const bounds = useMemo(() => boundsFor(visibleFrames, data?.comments ?? []), [visibleFrames, data?.comments]);
   const firstFrameId = visibleFrames[0]?.id ?? null;
   const websiteProject = data?.project.kind === "website";
+  const campaignProject = data?.project.kind === "campaign";
   const websiteFilesStamp = useMemo(() => (data?.files ?? []).map((file) => [file.id, file.path, file.kind, file.version, file.size_bytes, file.storage_path ?? "", file.deleted ? 1 : 0].join(":")).join("|"), [data?.files]);
   const websiteState = useWebsiteState(projectId ?? undefined, websiteProject === true, websiteFilesStamp);
   const websitePageNames = useMemo(
@@ -330,6 +334,9 @@ export function BoardPage() {
     const file = fileFor(frame);
     return file?.content ? hydrateBoardHtml(file.content, data?.files ?? [], pictureUrls.data ?? {}) : "";
   };
+  // While a campaign board is open its post and postcard pieces' pictures are drawn and kept
+  // current: a send reads only a picture stamped with the piece's own version.
+  useCampaignRenditions(projectId ?? null, campaignProject === true, data?.frames ?? [], data?.files ?? [], hydratedFor);
 
   const doExport = async (format: "png" | "pdf" | "html", all: boolean) => {
     const targetFrames = all ? visibleFrames : [selected ?? visibleFrames[0]].filter((frame): frame is BoardFrame => Boolean(frame));
@@ -419,8 +426,11 @@ export function BoardPage() {
               threadTail={designMemory ? (
                 <DesignMemoryCard
                   memory={designMemory}
+                  campaign={campaignProject === true}
                   onEdit={() => void ask(t("I want to change the design memory saved for this board. Ask me what should change, then update it."))}
-                  onBuild={() => void ask(t("Build the website from this board's picked design."))}
+                  onBuild={() => void ask(campaignProject
+                    ? t("Build the campaign on this board from its picked design: the post picture and its caption, the postcard front and the words for its back, the email, and the flyer — then show me what would go out.")
+                    : t("Build the website from this board's picked design."))}
                   onPost={() => void ask(t("Make a matching social post from this board's picked design."))}
                 />
               ) : null}
@@ -443,15 +453,17 @@ export function BoardPage() {
         <main className={styles.workspace}>
           <div className={styles.tabs}>
             <div className={styles.viewTabs} role="tablist" aria-label={t("Board views")}>
-              <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => { viewTouched.current = true; setView("preview"); }}>{t("Preview")}</button>
-              <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => { viewTouched.current = true; setCodePath((selected ?? visibleFrames[0])?.path ?? null); setView("code"); }}>{t("Code")}</button>
+              {websiteProject && <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => { viewTouched.current = true; setView("preview"); }}>{t("Preview")}</button>}
               <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => { viewTouched.current = true; setView("board"); }}>{t("Board")}</button>
+              <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => { viewTouched.current = true; setCodePath((selected ?? visibleFrames[0])?.path ?? null); setView("code"); }}>{t("Code")}</button>
             </div>
+            {campaignProject && <span className={styles.pieceCount}>{pieceCountLabel(data?.frames ?? [])}</span>}
             <div className={styles.pageTabs} aria-label={t("Board pages")}>
               {pages.map((name) => (
                 <button key={name} type="button" className={styles.tab} data-current={name === page || undefined} onClick={() => setPage(name)}>{name}</button>
               ))}
             </div>
+            {campaignProject && <AddSize onPick={(label) => void ask(t("Add a {size} version of the campaign's pieces to this board, in the same design.", { size: label }))} />}
             <button type="button" className={styles.commentCount} onClick={() => setCommentsOpen((open) => !open)}>
               {t.plural(openComments, { one: "{count} comment", other: "{count} comments" }, { count: openComments })}
             </button>
@@ -475,6 +487,8 @@ export function BoardPage() {
                     {visibleFrames.map((frame) => {
                       const placed = { ...frame, x: frame.x - bounds.minX, y: frame.y - bounds.minY };
                       return (
+                        <Fragment key={frame.id}>
+                          {campaignProject && pieceTag(placed, zoom)}
                         <BoardFrameArt
                           key={frame.id}
                           frame={placed}
@@ -496,6 +510,7 @@ export function BoardPage() {
                           onUseDesign={useDesign}
                           onAsk={askAboutFrame}
                         />
+                        </Fragment>
                       );
                     })}
                     {(data?.comments ?? [])
@@ -669,7 +684,8 @@ export function BoardPage() {
 }
 
 /** The picked direction as typed memory in the chat, with the work it is meant to start. */
-function DesignMemoryCard({ memory, onEdit, onBuild, onPost }: { memory: DesignMemory; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
+function DesignMemoryCard({ memory, campaign, onEdit, onBuild, onPost }: { memory: DesignMemory; campaign?: boolean; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
+  const buildLabel = campaign ? t("Build the campaign") : t("Build the website");
   const type = [...new Set([memory.typography.heading?.family, memory.typography.body?.family].filter(Boolean) as string[])].join(" and ");
   const shape = [memory.shape.radius, memory.shape.spacing, memory.shape.shadow, memory.shape.layout].filter(Boolean).join(", ");
   const voice = memory.tone.voice?.toLowerCase() ?? "";
@@ -693,7 +709,7 @@ function DesignMemoryCard({ memory, onEdit, onBuild, onPost }: { memory: DesignM
       {shape && <div className={styles.designRow}><span>{t("Shapes")}</span><p>{shape}</p></div>}
       {tone && <div className={styles.designRow}><span>{t("Tone")}</span><p>{tone}</p></div>}
       <div className={styles.designActions}>
-        <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button>
+        <Button variant="dark" size="sm" onClick={onBuild}>{buildLabel}</Button>
         <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button>
       </div>
     </section>
@@ -722,4 +738,72 @@ function boundsFor(frames: BoardFrame[], comments: BoardComment[]): Bounds {
   const maxX = Math.max(...rights) + 220;
   const maxY = Math.max(...bottoms) + 190;
   return { minX, minY, width: maxX - minX, height: maxY - minY };
+}
+
+/** The campaign workspace's piece count, as the tabs row says it: "4 pieces, one design". */
+function pieceCountLabel(frames: BoardFrame[]): string {
+  const pieces = frames.filter((frame) => ["post", "postcard", "email", "flyer", "piece"].includes(frame.kind)).length;
+  return pieces ? t.plural(pieces, { one: "{count} piece, one design", other: "{count} pieces, one design" }) : t("One design");
+}
+
+const PIECE_TAG_ICON: Record<string, Parameters<typeof Icon>[0]["name"]> = { post: "share", postcard: "mailbox", email: "mail", flyer: "filePdf", piece: "chat" };
+
+/** The small tag over a campaign piece: what it is and its exact size, zooming with the board. */
+function pieceTag(frame: BoardFrame, zoom: number) {
+  if (!["post", "postcard", "email", "flyer", "piece"].includes(frame.kind)) return null;
+  const words: Record<string, string> = {
+    get post() { return t("Post"); },
+    get postcard() { return t("Postcard front"); },
+    get email() { return t("Email"); },
+    get flyer() { return t("Flyer"); },
+    get piece() { return frame.title; },
+  };
+  const size = frame.kind === "post" ? `${frame.width} × ${frame.height}`
+    : frame.kind === "postcard" ? postcardInches(frame)
+    : frame.kind === "email" ? t("{width} wide", { width: frame.width })
+    : frame.kind === "flyer" ? t("letter, print PDF")
+    : null;
+  return (
+    <span className={styles.pieceTag} style={{ left: frame.x - 0, top: frame.y - 30 / zoom, transform: `scale(${1 / zoom})`, transformOrigin: "bottom left" }} data-kind={frame.kind}>
+      <Icon name={PIECE_TAG_ICON[frame.kind] ?? "chat"} size={11} />
+      {words[frame.kind]}{size ? ` · ${size}` : ""}
+    </span>
+  );
+}
+
+/** A postcard frame's size as Lob names it ("6 × 9 in"), or its inches when it matches none. */
+function postcardInches(frame: BoardFrame): string {
+  const size = postcardSizeForFrame(frame);
+  if (size) return t(POSTCARD_SIZE_INFO[size].label);
+  return `${Math.round(frame.width / 100)} × ${Math.round(frame.height / 100)} in`;
+}
+
+/** "+ Add a size": the standard marketing sizes, asked of Tavo as a new piece beside the rest. */
+function AddSize({ onPick }: { onPick: (label: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const sizes: Array<[string, string]> = [
+    ["square_post", t("Square post")],
+    ["portrait_post", t("Portrait post")],
+    ["story", t("Story")],
+    ["postcard_4x6", t("4×6 postcard")],
+    ["postcard_6x9", t("6×9 postcard")],
+    ["letter_flyer", t("Letter flyer")],
+    ["door_hanger", t("Door hanger")],
+    ["yard_sign", t("Yard sign")],
+  ];
+  return (
+    <span style={{ position: "relative" }}>
+      <button type="button" className={styles.addSize} onClick={() => setOpen((was) => !was)} aria-expanded={open}>
+        <Icon name="plus" size={13} />
+        {t("Add a size")}
+      </button>
+      {open && (
+        <div className={styles.addSizeMenu} role="menu">
+          {sizes.map(([key, label]) => (
+            <button key={key} type="button" role="menuitem" onClick={() => { setOpen(false); onPick(label); }}>{label}</button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
 }

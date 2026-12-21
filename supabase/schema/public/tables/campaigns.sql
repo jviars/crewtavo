@@ -22,10 +22,12 @@ CREATE TABLE public.campaigns (
     channels text[] DEFAULT '{email}'::text[] NOT NULL,
     sms_body text DEFAULT ''::text NOT NULL,
     sms_limit integer DEFAULT 500 NOT NULL,
+    html_body text,
     CONSTRAINT campaigns_audience_check CHECK ((jsonb_typeof(audience) = 'object'::text)),
     CONSTRAINT campaigns_automated_check CHECK ((((kind = 'automated'::text) = (status = 'automated'::text)) AND ((kind = 'automated'::text) = (template_key IS NOT NULL)))),
     CONSTRAINT campaigns_body_check CHECK ((length(body) <= 20000)),
     CONSTRAINT campaigns_channels_check CHECK ((((cardinality(channels) >= 1) AND (cardinality(channels) <= 2)) AND (channels <@ ARRAY['email'::text, 'sms'::text]))),
+    CONSTRAINT campaigns_html_body_check CHECK (((html_body IS NULL) OR (length(html_body) <= 100000))),
     CONSTRAINT campaigns_kind_check CHECK ((kind = ANY (ARRAY['one_off'::text, 'automated'::text]))),
     CONSTRAINT campaigns_name_check CHECK (((length(TRIM(BOTH FROM name)) >= 1) AND (length(TRIM(BOTH FROM name)) <= 120))),
     CONSTRAINT campaigns_sms_body_check CHECK ((char_length(sms_body) <= 1600)),
@@ -33,6 +35,8 @@ CREATE TABLE public.campaigns (
     CONSTRAINT campaigns_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'scheduled'::text, 'sending'::text, 'sent'::text, 'cancelled'::text, 'automated'::text]))),
     CONSTRAINT campaigns_subject_check CHECK ((length(subject) <= 200))
 );
+
+COMMENT ON COLUMN public.campaigns.html_body IS 'A designed (HTML) campaign body from a board piece: the same merge fields as the text body, styles inlined as it goes out. null for the usual plain-text campaign.';
 
 ALTER TABLE ONLY public.campaigns
     ADD CONSTRAINT campaigns_company_id_id_key UNIQUE (company_id, id);
