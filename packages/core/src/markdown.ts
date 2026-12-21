@@ -57,7 +57,8 @@ export interface MarkdownTableCell {
 /** An answer's ordinary Markdown, a fenced block, or a table, for a screen that draws the rich kinds itself. */
 export type MarkdownAnswerPart =
   | { type: "html"; html: string }
-  | { type: "code"; language: string; code: string }
+  /** `open`: its closing fence hasn't come, as while it's being written. */
+  | { type: "code"; language: string; code: string; open?: true }
   | { type: "table"; head: MarkdownTableCell[] | null; rows: MarkdownTableCell[][] };
 
 const tableRow = (line: string, inline: (source: string) => { html: string; text: string }): MarkdownTableCell[] =>
@@ -93,7 +94,7 @@ export function markdownAnswerParts(markdown: string): MarkdownAnswerPart[] {
       plain(i);
       const code: string[] = [];
       while (++i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i]);
-      parts.push({ type: "code", language: (fence[1] ?? "").toLowerCase(), code: code.join("\n") });
+      parts.push({ type: "code", language: (fence[1] ?? "").toLowerCase(), code: code.join("\n"), ...(i >= lines.length ? { open: true as const } : {}) });
       start = i + 1;
       continue;
     }

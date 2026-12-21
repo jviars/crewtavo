@@ -18,7 +18,9 @@ vi.mock("../src/lib/html", () => ({
 const { default: RichAnswer } = await import("../src/features/assistant/RichAnswer");
 const { default: AnswerChart } = await import("../src/features/assistant/AnswerChart");
 
-const render = (text: string) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(RichAnswer, { text })));
+const { default: AnswerCalculator } = await import("../src/features/assistant/AnswerCalculator");
+
+const render = (text: string, streaming = false) => renderToStaticMarkup(createElement(MemoryRouter, null, createElement(RichAnswer, { text, streaming })));
 
 describe("richer answers", () => {
   it("keeps ordinary markdown as it was, and gives a table Copy and Download as CSV", () => {
@@ -66,6 +68,26 @@ describe("richer answers", () => {
     expect(html).toContain("recharts-responsive-container");
     expect(html).toContain("Revenue");
     expect(html).toContain("$1,200.00");
+  });
+
+  it("shows a calculator's boxes with their labels and what they come to, and one it can't work out as code", () => {
+    const code = JSON.stringify({ title: "Mulch", inputs: [{ key: "yards", label: "Yards", unit: "yd³", value: 4 }, { key: "price", label: "Kind", options: [{ label: "Hardwood", value: 42 }, { label: "Cedar", value: 58 }] }], results: [{ label: "Price", formula: "yards * price", format: "money" }], note: "From your price list." });
+    const html = renderToStaticMarkup(createElement(AnswerCalculator, { code }));
+    expect(html).toMatch(/<label for="([^"]+)">Yards<\/label>.*id="\1"/);
+    expect(html).toContain("Hardwood");
+    expect(html).toContain("<dt>Price</dt><dd>$168.00</dd>");
+    expect(html).toContain("From your price list.");
+    expect(renderToStaticMarkup(createElement(AnswerCalculator, { code: code.replace("yards * price", "yards * tax") }))).toContain("CALCULATOR");
+  });
+
+  it("shows a calculator, map or chart being made while it's written, never its data going by", () => {
+    for (const [language, doing] of [["calculator", "Making the calculator"], ["map", "Drawing the map"], ["chart", "Drawing the chart"]]) {
+      const html = render(`Here:\n\n\`\`\`${language}\n{"title":"Mu`, true);
+      expect(html).toContain(doing);
+      expect(html).not.toContain("&quot;title&quot;");
+    }
+    // Stopped part of the way through, it's what was written.
+    expect(render('```chart\n{"title":"Mu')).toContain("&quot;title&quot;");
   });
 
   it("lets chart and mermaid blocks be drawn by their own components, and leaves malformed chart JSON as code", () => {

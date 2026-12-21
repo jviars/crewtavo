@@ -821,6 +821,14 @@ export default {
   "Look into something on the web and write a report with its sources": "Investigar algo en la web y escribir un informe con sus fuentes",
   "Download as Word": "Descargar en Word",
   "Make a picture of ": "Haz una imagen de ",
+  "Making the calculator": "Haciendo la calculadora",
+  "Drawing the map": "Dibujando el mapa",
+  "Use Ctrl + scroll to zoom the map": "Usa Ctrl + la rueda para acercar el mapa",
+  "Use ⌘ + scroll to zoom the map": "Usa ⌘ + la rueda para acercar el mapa",
+  "Use two fingers to move the map": "Usa dos dedos para mover el mapa",
+  "The map couldn't be loaded. Check your connection and open the chat again.": "No se pudo cargar el mapa. Revisa tu conexión y abre el chat de nuevo.",
+  "None of these has a map location yet.": "Ninguno de estos tiene ubicación en el mapa todavía.",
+  "No longer there, or not yours to see": "Ya no existe, o no puedes verlo",
   "For a flyer, a post or a website, made with AI": "Para un volante, una publicación o un sitio web, hecha con IA",
 
 } satisfies Catalog;

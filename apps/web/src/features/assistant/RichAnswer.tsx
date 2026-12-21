@@ -18,7 +18,9 @@ import { CodeFrame, useCopied } from "./CodeFrame";
 
 const HighlightedCode = lazy(() => import("./HighlightedCode"));
 const MermaidDiagram = lazy(() => import("./MermaidDiagram"));
+const AnswerCalculator = lazy(() => import("./AnswerCalculator"));
 const AnswerChart = lazy(() => import("./AnswerChart"));
+const AnswerMap = lazy(() => import("./AnswerMap"));
 
 type TablePart = Extract<MarkdownAnswerPart, { type: "table" }>;
 
@@ -73,16 +75,34 @@ function AnswerTable({ table, cited }: { table: TablePart; cited: ChatSource[] }
   );
 }
 
-function ChartLoading() {
+/** The blocks that are drawn from data, with what each is called and what's happening while it comes. */
+const DRAWN: Record<string, () => { name: string; doing: string }> = {
+  chart: () => ({ name: t("Chart"), doing: t("Drawing the chart") }),
+  calculator: () => ({ name: t("Calculator"), doing: t("Making the calculator") }),
+  map: () => ({ name: t("Map"), doing: t("Drawing the map") }),
+};
+
+function DrawnLoading({ language }: { language: string }) {
+  const { name, doing } = DRAWN[language]!();
   return (
-    <section className={styles.chartBlock} aria-label={t("Chart")}>
-      <header className={styles.visualHead}><span>{t("Chart")}</span></header>
-      <div className={styles.visualLoading}><Spinner size={18} label={t("Drawing the chart")} /></div>
+    <section className={styles.chartBlock} aria-label={name}>
+      <header className={styles.visualHead}><span>{name}</span></header>
+      <div className={styles.visualLoading}><Spinner size={18} label={doing} /></div>
     </section>
   );
 }
 
-function CodePart({ language, code }: { language: string; code: string }) {
+function CodePart({ language, code, coming }: { language: string; code: string; coming: boolean }) {
+  // Still being written: its frame, rather than the data it's drawn from going by.
+  if (coming && Object.hasOwn(DRAWN, language)) return <DrawnLoading language={language} />;
+  if (language === "calculator" || language === "map") {
+    const Drawer = language === "map" ? AnswerMap : AnswerCalculator;
+    return (
+      <Suspense fallback={<DrawnLoading language={language} />}>
+        <Drawer code={code} />
+      </Suspense>
+    );
+  }
   if (language === "mermaid") {
     return (
       <Suspense fallback={<CodeFrame language={language} code={code} />}>
@@ -94,7 +114,7 @@ function CodePart({ language, code }: { language: string; code: string }) {
     const spec = parseAnswerChart(code);
     if (spec) {
       return (
-        <Suspense fallback={<ChartLoading />}>
+        <Suspense fallback={<DrawnLoading language="chart" />}>
           <AnswerChart spec={spec} />
         </Suspense>
       );
@@ -182,7 +202,7 @@ export default function RichAnswer({ text, sources = [], streaming = false }: { 
       {parts.map((part, i) => {
         if (part.type === "html") return <HtmlPart key={i} html={citeHtml(sanitizeHtml(part.html), cited)} fade={streaming} />;
         if (part.type === "table") return <AnswerTable key={i} table={part} cited={cited} />;
-        return <CodePart key={i} language={part.language} code={part.code} />;
+        return <CodePart key={i} language={part.language} code={part.code} coming={streaming && part.open === true} />;
       })}
     </div>
   );

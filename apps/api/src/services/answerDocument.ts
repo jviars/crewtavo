@@ -4,7 +4,9 @@
  * lists, tables, links, and the pages it used, numbered as the chips under the answer are and
  * listed at the end with their addresses, for whoever reads it on paper.
  */
+import { parseAnswerCalculator, startingValues, workOut } from "@crewtavo/core/answerCalculator";
 import { parseAnswerChart } from "@crewtavo/core/answerChart";
+import { parseAnswerMap } from "@crewtavo/core/answerMap";
 import { answerHeading, citationOrder, type ChatSource } from "@crewtavo/core/assistantChat";
 import { markdownAnswerParts } from "@crewtavo/core/markdown";
 import { AlignmentType, Document, ExternalHyperlink, HeadingLevel, LevelFormat, Packer, Paragraph, TextRun, type IParagraphOptions, type ParagraphChild, type Table } from "docx";
@@ -112,6 +114,30 @@ export async function answerDocument(input: {
       if (chart) {
         if (chart.title) body.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [new TextRun({ text: chart.title, bold: true })] }));
         body.push(wordTable(["", ...chart.series.map((s) => s.label)], chart.data.map((row) => [chart.x, ...chart.series.map((s) => s.key)].map((key) => ({ text: String(row[key] ?? "") })))));
+        body.push(new Paragraph({ children: [] }));
+        continue;
+      }
+      // A calculator's boxes and what they come to as it was given, and a map's stops, since a page can't be typed in or moved about.
+      const calculator = part.language === "calculator" ? parseAnswerCalculator(part.code) : null;
+      const map = part.language === "map" ? parseAnswerMap(part.code) : null;
+      const title = calculator?.title ?? map?.title;
+      if (title) body.push(new Paragraph({ spacing: { before: 120, after: 60 }, children: [new TextRun({ text: title, bold: true })] }));
+      if (calculator) {
+        const results = workOut(calculator, startingValues(calculator));
+        const amount = (n: number | null, unit?: string) => (n === null ? "" : [n.toLocaleString("en-US", { maximumFractionDigits: 4 }), unit].filter(Boolean).join(" "));
+        body.push(
+          wordTable(null, [
+            ...calculator.inputs.map((input) => [{ text: input.label }, { text: input.options?.find((o) => o.value === input.value)?.label ?? amount(input.value, input.unit) }]),
+            ...calculator.results.map((result, i) => {
+              const n = results[i] ?? null;
+              const text = amount(n === null ? null : Number(n.toFixed(result.digits)), result.format === "percent" ? "%" : result.unit);
+              return [result.label, text].map((words) => ({ text: words, children: [new TextRun({ text: words, bold: true })] }));
+            }),
+          ]),
+        );
+        body.push(new Paragraph({ spacing: { after: 120 }, children: calculator.note ? [new TextRun(calculator.note)] : [] }));
+      } else if (map) {
+        map.stops.forEach((stop, i) => body.push(new Paragraph({ spacing: { after: 60 }, indent: { left: 440, hanging: 440 }, children: [new TextRun(`${i + 1}.  ${stop.label}`)] })));
         body.push(new Paragraph({ children: [] }));
       } else for (const line of part.code.split("\n")) body.push(new Paragraph({ children: [run(line, { code: true })] }));
     } else for (const node of tree(part.html).childNodes) block(node);

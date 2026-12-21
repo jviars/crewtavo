@@ -655,3 +655,28 @@ button.questionChoice:focus-visible { outline: 2px solid var(--green); outline-o
 .campaignBlocked { display: flex; gap: 6px; align-items: flex-start; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--warning-tint); color: var(--ink); font-size: var(--fs-13); line-height: 1.4; }
 .campaignBlocked svg { flex-shrink: 0; margin-top: 1px; color: var(--warning); }
 .campaignFlyerNote { margin: 8px 16px 4px; font-size: var(--fs-13); color: var(--text-3); }
+
+/* A calculator in an answer: its boxes side by side while there's room, then what they come to, the last of it largest. */
+.calcInputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 14px; padding: 14px; }
+.calcInput { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.calcInput label { color: var(--text-2); font-size: var(--fs-13); font-weight: 600; }
+.calcBox { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.calcBox > :first-child { flex: 1; min-width: 0; }
+.calcUnit { flex: none; color: var(--text-2); font-size: var(--fs-13); }
+.calcResults { display: grid; margin: 0; padding: 6px 14px 10px; border-top: 1px solid var(--divider); }
+.calcResults > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.calcResults dt { color: var(--text-2); font-size: var(--fs-14); }
+.calcResults dd { margin: 0; text-align: right; font-size: var(--fs-14); font-weight: 600; font-variant-numeric: tabular-nums; }
+.calcResults > div:last-child dt { color: var(--ink); font-weight: 600; }
+.calcResults > div:last-child dd { font-size: 20px; }
+.prose .calcNote { margin: 0; padding: 0 14px 12px; color: var(--text-2); font-size: var(--fs-13); }
+
+/* A map in an answer: the schedule's map, shorter, with its stops listed under it. */
+.mapDraw :global(.schedule-map-frame:not([data-extended]) .schedule-map) { height: 300px; border-radius: 0; box-shadow: none; }
+.prose .mapNothing { margin: 0; padding: 22px 14px; color: var(--text-2); font-size: var(--fs-14); }
+.prose .mapStops { display: grid; margin: 0; padding: 6px 14px; border-top: 1px solid var(--divider); list-style: none; }
+.prose .mapStops li { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 7px 0; }
+.mapStop { display: grid; gap: 1px; min-width: 0; font-size: var(--fs-14); }
+.mapStop :global(.address-link), .mapStop small { color: var(--text-2); font-size: var(--fs-13); text-align: left; }
+.prose a.visualAction { color: var(--text-2); text-decoration: none; }
+.prose a.visualAction:hover { color: var(--ink); }

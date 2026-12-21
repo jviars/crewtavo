@@ -38,6 +38,15 @@ const opened = async (text: string) => {
 };
 
 describe("an answer as a Word document", () => {
+  it("writes a calculator as what it started with and came to, and a map as its stops", async () => {
+    const block = (language: string, data: object) => `\`\`\`${language}\n${JSON.stringify(data)}\n\`\`\`\n\n`;
+    const { words } = await opened(
+      `## Beds\n\n${block("calculator", { title: "Mulch", inputs: [{ key: "area", label: "Bed area", unit: "sq ft", value: 1400 }, { key: "price", label: "Kind", options: [{ label: "Hardwood", value: 42.5 }] }], results: [{ key: "yards", label: "Yards", formula: "ceil(area * 0.25 / 27)", digits: 0 }, { label: "Price", formula: "yards * price", format: "money" }], note: "Three inches deep." })}${block("map", { title: "Monday", stops: [{ visit: "48bea154-c25a-4428-b046-b64e5d499948", label: "7:00 AM, Stone base" }] })}`,
+    );
+    for (const line of ["Mulch", "1,400 sq ft", "Hardwood", "13", "552.5", "Three inches deep.", "Monday", "1.  7:00 AM, Stone base"]) expect(words).toContain(line);
+    expect(words).not.toMatch(/formula|48bea154|\{/);
+  });
+
   it("is called by its own heading, said once", async () => {
     const { name, words } = await opened(report);
     expect(name).toBe("Mulch prices in Austin.docx");

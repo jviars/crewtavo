@@ -233,7 +233,7 @@ describe("guides from Markdown", () => {
   it("keeps an unclosed fence as its code so an answer still streaming doesn't lose it", () => {
     expect(markdownAnswerParts("Try this:\n\n```sql\nselect 1")).toEqual([
       { type: "html", html: "<p>Try this:</p>" },
-      { type: "code", language: "sql", code: "select 1" },
+      { type: "code", language: "sql", code: "select 1", open: true },
     ]);
   });
 

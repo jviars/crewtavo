@@ -25,7 +25,16 @@ export interface MapPin {
 // The same street map as MeasureMap (features/measure/MeasureMap.tsx).
 const STREETS = "https://tiles.openfreemap.org/styles/liberty";
 
-export function ScheduleMap({ pins, onOpen }: { pins: MapPin[]; onOpen: (id: string) => void }) {
+interface ScheduleMapProps {
+  pins: MapPin[];
+  onOpen: (id: string) => void;
+  /** What the map is of, for a screen reader. Unset: the day's visits. */
+  label?: string;
+  /** Among words that scroll (an answer of Tavo's): one finger or the wheel scrolls past it, and two fingers, or the wheel with Ctrl or ⌘, move the map. */
+  inline?: boolean;
+}
+
+export function ScheduleMap({ pins, onOpen, label, inline = false }: ScheduleMapProps) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const [failed, setFailed] = useState(false);
@@ -45,6 +54,12 @@ export function ScheduleMap({ pins, onOpen }: { pins: MapPin[]; onOpen: (id: str
         attributionControl: { compact: true },
         dragRotate: false,
         pitchWithRotate: false,
+        cooperativeGestures: inline,
+        locale: {
+          "CooperativeGesturesHandler.WindowsHelpText": t("Use Ctrl + scroll to zoom the map"),
+          "CooperativeGesturesHandler.MacHelpText": t("Use ⌘ + scroll to zoom the map"),
+          "CooperativeGesturesHandler.MobileHelpText": t("Use two fingers to move the map"),
+        },
       });
     } catch {
       setFailed(true);
@@ -59,6 +74,13 @@ export function ScheduleMap({ pins, onOpen }: { pins: MapPin[]; onOpen: (id: str
     // The map is made once; the pins effect below follows the day.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Filling the screen there's nothing behind it to scroll, so it moves like any other map.
+  useEffect(() => {
+    if (!inline) return;
+    if (extend.extended) mapRef.current?.cooperativeGestures.disable();
+    else mapRef.current?.cooperativeGestures.enable();
+  }, [inline, extend.extended]);
 
   // Redrawn only when the pins themselves change, so a refresh every 20 seconds doesn't undo a pan.
   const key = JSON.stringify(pins);
@@ -79,7 +101,8 @@ export function ScheduleMap({ pins, onOpen }: { pins: MapPin[]; onOpen: (id: str
     if (pins.length) {
       const bounds = new maplibregl.LngLatBounds();
       for (const p of pins) bounds.extend([p.lng, p.lat]);
-      map.fitBounds(bounds, { padding: 56, maxZoom: 15, duration: 0 });
+      // A small map leaves room under the pins for the map's credits, two lines of them on a phone.
+      map.fitBounds(bounds, { padding: inline ? { top: 40, right: 56, bottom: 84, left: 40 } : 56, maxZoom: 15, duration: 0 });
     }
     return () => markers.forEach((m) => m.remove());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -88,7 +111,7 @@ export function ScheduleMap({ pins, onOpen }: { pins: MapPin[]; onOpen: (id: str
   if (failed) return <p className="muted">{t("This browser can't show the map (WebGL is turned off or not supported). Try an up-to-date Chrome, Edge, Safari or Firefox, or turn on hardware acceleration.")}</p>;
   return (
     <div className="schedule-map-frame" data-extended={extend.extended || undefined}>
-      <div ref={el} className="schedule-map" role="region" aria-label={t("Map of the day's visits")} />
+      <div ref={el} className="schedule-map" role="region" aria-label={label ?? t("Map of the day's visits")} />
       {extend.available && (
         <button type="button" className="map-extend" onClick={() => extend.setExtended(!extend.extended)} title={extend.extended ? t("Back to the page") : t("Fill the screen with the map")} aria-label={t("Full-screen map")} aria-pressed={extend.extended}>
           <Icon name={extend.extended ? "minimize" : "maximize"} size={16} />

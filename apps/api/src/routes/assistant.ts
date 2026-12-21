@@ -6,6 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { ADMINS, ASSISTANT_AREAS } from "@crewtavo/core";
+import { MOST_MAP_STOPS, type AnswerPlace } from "@crewtavo/core/answerMap";
 import { answerPieces, answerTurns, CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
@@ -1402,6 +1403,34 @@ assistant.get("/assistant/runs/:id/follow", requireUser, requireCompany(), async
   const snapshot = await runSnapshot(admin, runId);
   if (!snapshot) throw new HttpError(404, NOT_FOUND);
   return streamRun(c, { runId, initial: snapshot, following: true });
+});
+
+/**
+ * Where the visits and properties on an answer's map are (core answerMap.ts), read as the person
+ * looking, so one they may not see, or that has been deleted, is simply missing from it.
+ */
+assistant.get("/assistant/places", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const ids = z.array(uuid).max(MOST_MAP_STOPS);
+  const asked = (name: string) => {
+    const read = ids.safeParse([...new Set((c.req.query(name) ?? "").split(",").filter(Boolean))]);
+    if (!read.success) throw new HttpError(404, NOT_FOUND);
+    return read.data;
+  };
+  const [visitIds, propertyIds] = [asked("visits"), asked("properties")];
+  const where = "line1, line2, city, region, postal_code, lat, lng";
+  const [visits, properties] = await Promise.all([
+    visitIds.length ? c.var.db.from("visits").select(`id, scheduled_on, address, property:properties(${where})`).eq("company_id", c.var.companyId).in("id", visitIds) : { data: [], error: null },
+    propertyIds.length ? c.var.db.from("properties").select(`id, client_id, ${where}`).eq("company_id", c.var.companyId).in("id", propertyIds) : { data: [], error: null },
+  ]);
+  if (visits.error) throw dbError(visits.error);
+  if (properties.error) throw dbError(properties.error);
+  const nowhere = { line1: null, line2: null, city: null, region: null, postal_code: null, lat: null, lng: null };
+  const places: AnswerPlace[] = [
+    ...visits.data.map((v) => ({ ...nowhere, ...v.property, id: v.id, text: v.address, href: `/schedule?${v.scheduled_on ? `date=${v.scheduled_on}&` : ""}visit=${v.id}` })),
+    ...properties.data.map(({ client_id, ...p }) => ({ ...p, text: null, href: `/clients/${client_id}` })),
+  ];
+  return c.json({ places });
 });
 
 /** A written-up answer (one with a heading of its own) as a Word document: the words on the screen, turned here with no AI. */
