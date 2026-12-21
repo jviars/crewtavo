@@ -70,6 +70,23 @@ vi.mock("../src/assistant-tools", async () => {
     TOOLS: {
       list_jobs: { description: "List jobs", input: z.object({ status: z.string().optional() }), run: async (_ctx: unknown, args: unknown) => (state.ran.push({ tool: "list_jobs", args }), [{ id: "j1", title: "Smith roof repair" }]) },
       add_note: { description: "Add a note", area: "records", input: z.object({ text: z.string() }), run: async (_ctx: unknown, args: unknown) => (state.ran.push({ tool: "add_note", args }), { id: "n1" }) },
+      // A change whose card pins what it will run (as a campaign send pins its piece and count).
+      pinned_note: {
+        description: "Add a pinned note",
+        area: "records",
+        input: z.object({ text: z.string(), version: z.string().optional() }),
+        pin: async () => ({ version: "as-on-the-card" }),
+        run: async (_ctx: unknown, args: unknown) => (state.ran.push({ tool: "pinned_note", args }), { id: "n2" }),
+      },
+      unpinnable_note: {
+        description: "Add a note that can't be pinned",
+        area: "records",
+        input: z.object({ text: z.string() }),
+        pin: async () => {
+          throw new Error("That piece isn't on the board anymore.");
+        },
+        run: async (_ctx: unknown, args: unknown) => (state.ran.push({ tool: "unpinnable_note", args }), { id: "n3" }),
+      },
     },
   };
 });
@@ -368,5 +385,34 @@ describe("a chat with tool calls switched between services and back", () => {
       ["t2", true],
     ]);
     expect(t1.answer.parts.map((p) => p.type)).toEqual(["tool-call", "tool-call", "tool-result", "tool-result", "text"]);
+  });
+
+  it("runs a change after its OK with what its card pinned, whatever the model writes", async () => {
+    state.claudeReplies = [
+      { content: [toolUse("t1", "pinned_note", { text: "Spring push", version: "the-models-own", change_summary: "Add a note" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" },
+    ];
+    const t1 = turn(MODELS.claude, [question("q1", "Add the spring note")], "a1");
+    await carryOn(t1);
+    expect(t1.answer.state).toBe("waiting");
+    // The saved call, the one the OK runs, carries the pin.
+    expect(t1.answer.pending?.calls[0]?.input).toMatchObject({ text: "Spring push", version: "as-on-the-card" });
+    const { decide } = await import("../src/services/assistantChat");
+    await decide(t1, new Set(["t1"]));
+    expect(state.ran).toEqual([{ tool: "pinned_note", args: { text: "Spring push", version: "as-on-the-card" } }]);
+  });
+
+  it("shows no card for a change that can't be pinned, and tells the model why", async () => {
+    state.claudeReplies = [
+      { content: [toolUse("t1", "unpinnable_note", { text: "Spring push", change_summary: "Add a note" })], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "The piece is gone." }], stop_reason: "end_turn" },
+    ];
+    const t1 = turn(MODELS.claude, [question("q1", "Add the spring note")], "a1");
+    await carryOn(t1);
+    expect(t1.answer.state).toBe("done");
+    expect(t1.answer.changes).toEqual([]);
+    expect(state.ran).toEqual([]);
+    const result = t1.answer.parts.find((p) => p.type === "tool-result") as { ok: boolean; text: string } | undefined;
+    expect(result).toMatchObject({ ok: false, text: "That piece isn't on the board anymore." });
   });
 });
