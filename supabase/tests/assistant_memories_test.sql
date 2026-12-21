@@ -19,6 +19,15 @@ begin
   begin execute p_sql; exception when others then raise notice 'ok - % (%)', p_what, sqlerrm; return; end;
   raise exception 'FAIL (expected an error): %', p_what;
 end $$;
+-- Refused by row-level security itself, not by some other rule that happened to fire first.
+create function t_amem.expect_refused(p_sql text, p_what text) returns void language plpgsql as $$
+begin
+  begin execute p_sql; exception when others then
+    if sqlerrm like '%row-level security%' then raise notice 'ok - % (%)', p_what, sqlerrm; return; end if;
+    raise exception 'FAIL (refused, but not by row-level security: %): %', sqlerrm, p_what;
+  end;
+  raise exception 'FAIL (expected an error): %', p_what;
+end $$;
 -- How many rows an update or delete reached: one refused by USING reaches none, without an error.
 create function t_amem.reached(p_sql text) returns integer language plpgsql as $$
 declare v_count integer;
@@ -139,6 +148,11 @@ select t_amem.as_user('d7710000-0000-0000-0000-000000000001');
 select t_amem.check(t_amem.reached($q$delete from public.assistant_memories where id = 'd7712000-0000-0000-0000-000000000004'$q$) = 1, 'an owner deletes a company memory');
 
 -- Someone who leaves the business no longer reads, changes or deletes their own memories there.
+-- One deleted first, so they're under the cap and it's the business's rules that refuse a new one.
+select t_amem.as_user('d7710000-0000-0000-0000-000000000003');
+select t_amem.check(t_amem.reached($q$delete from public.assistant_memories where text = 'Office memory 100'$q$) = 1, 'a person deletes one of their own');
+-- The owner takes them off the team.
+select t_amem.as_user('d7710000-0000-0000-0000-000000000001');
 reset role;
 update public.memberships set active = false where company_id = :'co' and user_id = 'd7710000-0000-0000-0000-000000000003';
 set local role authenticated;
@@ -146,7 +160,7 @@ select t_amem.as_user('d7710000-0000-0000-0000-000000000003');
 select t_amem.check((select count(*) from public.assistant_memories) = 0, 'someone who left reads none of them');
 select t_amem.check(t_amem.reached($q$update public.assistant_memories set text = 'Still here' where id = 'd7712000-0000-0000-0000-000000000001'$q$) = 0, 'or changes one');
 select t_amem.check(t_amem.reached($q$delete from public.assistant_memories where id = 'd7712000-0000-0000-0000-000000000001'$q$) = 0, 'or deletes one');
-select t_amem.expect_error(format($q$insert into public.assistant_memories (company_id, user_id, text) values (%L, 'd7710000-0000-0000-0000-000000000003', 'New one')$q$, :'co'), 'or saves a new one');
+select t_amem.expect_refused(format($q$insert into public.assistant_memories (company_id, user_id, text) values (%L, 'd7710000-0000-0000-0000-000000000003', 'New one')$q$, :'co'), 'or saves a new one');
 
 -- Another business's owner sees none of them.
 select t_amem.as_user('d7710000-0000-0000-0000-000000000005');

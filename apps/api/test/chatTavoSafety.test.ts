@@ -609,3 +609,81 @@ describe("Tavo's memory in the person's own chat", () => {
     expect(turns()[0]!.ctx.chatMemory).toBeUndefined();
   });
 });
+
+describe("Tavo's memory when a question is OK'd or asked again", () => {
+  const CHAT = "00000000-0000-4000-8000-0000000000f1";
+  const QUESTION = "00000000-0000-4000-8000-0000000000f2";
+  const ANSWER = "00000000-0000-4000-8000-0000000000f3";
+  const beta = { ...env, CREWTAVO_TAVO_BETA: "1" } as Env;
+  const settings = { model: "claude-sonnet-5-5", access: { level: "full", areas: [] }, web: false };
+
+  /** A question in the person's own chat, its answer waiting to save a company memory, first answered with memory or without (a scheduled question). */
+  function seed(memory: boolean, seq: number) {
+    // New ids each time, so a run isn't taken for one the runner still remembers.
+    state.seq = seq;
+    const call = { id: "call-1", name: "remember", input: { text: "Gate codes are in the client notes", scope: "company" } };
+    const base = { chat_id: CHAT, files: [], context: null, steps: [], thought: null, model: "claude-sonnet-5-5", current: true };
+    state.tables.assistant_chats = [{ id: CHAT, title: "Gate codes", user_id: PEOPLE.owner, company_id: CO, web: false, chat_message: null, created_at: "2026-12-21T10:00:00.000Z" }];
+    state.tables.assistant_messages = [
+      { ...base, id: QUESTION, role: "user", reply_to: null, text: "Remember gate codes are in the client notes, for everyone", note: "It's Monday.", changes: [], transcript: [], pending: null, state: "done", created_at: "2026-12-21T10:00:00.000Z" },
+      {
+        ...base,
+        id: ANSWER,
+        role: "assistant",
+        reply_to: QUESTION,
+        text: "I can save that once you OK it.",
+        note: null,
+        state: "waiting",
+        pending: { calls: [call], results: {} },
+        transcript: [{ role: "assistant", content: [{ type: "tool_use", ...call }] }],
+        changes: [{ id: call.id, tool: "remember", label: "Save to memory", summary: "Save to memory", details: [], state: "waiting" }],
+        created_at: "2026-12-21T10:00:01.000Z",
+      },
+    ];
+    state.tables.assistant_runs = [
+      { id: `00000000-0000-4000-8000-${String(seq - 1).padStart(12, "0")}`, company_id: CO, user_id: PEOPLE.owner, chat_id: CHAT, answer_id: ANSWER, kind: "answer", status: "done", payload: { question_id: QUESTION, ...(memory ? { memory: true } : {}) }, created_at: "2026-12-21T10:00:01.000Z" },
+    ];
+    state.tables.assistant_memories = [{ id: "00000000-0000-4000-8000-0000000000e7", company_id: CO, user_id: PEOPLE.admin, personal: false, text: "We never mow on Sundays", created_at: "2026-12-20T11:00:00Z" }];
+  }
+  const post = async (path: string, body: Row) => {
+    const res = await app.request(`/api/assistant/answers/${ANSWER}/${path}`, { method: "POST", headers: as("owner"), body: JSON.stringify(body) }, beta);
+    expect(res.status).toBe(200);
+    res.body?.cancel().catch(() => undefined);
+  };
+  const newRun = () => rows("assistant_runs").at(-1)!;
+
+  it("an OK keeps the memory the question was first answered with", async () => {
+    seed(true, 1000);
+    await post("decide", { approve: ["call-1"], ...settings });
+    expect(newRun()).toMatchObject({ kind: "decide", payload: expect.objectContaining({ memory: true }) });
+    await vi.waitFor(() => expect(state.decided).toHaveLength(1));
+    expect((state.decided[0]!.turn as Turn).ctx.chatMemory).toEqual({ chatId: CHAT });
+  });
+
+  it("an OK to a question first answered without it doesn't gain it", async () => {
+    seed(false, 1100);
+    await post("decide", { approve: ["call-1"], ...settings });
+    expect(newRun()).toMatchObject({ kind: "decide" });
+    expect(newRun().payload).not.toHaveProperty("memory");
+    await vi.waitFor(() => expect(state.decided).toHaveLength(1));
+    expect((state.decided[0]!.turn as Turn).ctx.chatMemory).toBeUndefined();
+  });
+
+  it("asking again keeps it, memories and all", async () => {
+    seed(true, 1200);
+    await post("retry", settings);
+    expect(rows("assistant_messages").find((m) => m.id === QUESTION)!.note).toMatch(/For everyone at Green Lawn:\n- We never mow on Sundays/);
+    expect(newRun()).toMatchObject({ kind: "answer", payload: expect.objectContaining({ memory: true }) });
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(turns()[0]!.ctx.chatMemory).toEqual({ chatId: CHAT });
+  });
+
+  it("asking a question again that was first answered without it doesn't gain it", async () => {
+    seed(false, 1300);
+    await post("retry", settings);
+    expect(rows("assistant_messages").find((m) => m.id === QUESTION)!.note).not.toMatch(/Your memory|We never mow on Sundays/);
+    expect(newRun().payload).not.toHaveProperty("memory");
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(turns()[0]!.ctx.chatMemory).toBeUndefined();
+  });
+});

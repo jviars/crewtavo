@@ -413,19 +413,23 @@ async function loadChat(c: Context<AppEnv>, admin: Db, chatId: string) {
 /**
  * Whether Tavo's memory goes with an answer in this chat: the beta and the business's memory on, and
  * the person's own chat, not the one behind Team chat's @Tavo (assistant_chats.chat_message), whose
- * question holds what others wrote. A new chat is the person's own.
+ * question holds what others wrote. A new chat is the person's own. Never a subcontractor's, whom
+ * the database doesn't let read or save one (and who has no Tavo chat today).
  */
 function memoryHere(c: Context<AppEnv>, p: Prepared, chat: { chat_message: string | null } | null): boolean {
-  return tavoBeta(c.env) && memoryOn((p.company.settings as { assistants?: { memory?: unknown } } | null)?.assistants) && !chat?.chat_message;
+  return tavoBeta(c.env) && c.var.role !== "subcontractor" && memoryOn((p.company.settings as { assistants?: { memory?: unknown } } | null)?.assistants) && !chat?.chat_message;
 }
 
 /**
  * Whether a question was first answered with Tavo's memory, so asking it again or OKing its changes
  * keeps to what it was: a scheduled question's never had it, and doesn't gain it when the person
- * opens its answer. Read from the question's first run (assistant_runs.payload.memory).
+ * opens its answer. Read from the question's first run (assistant_runs.payload.memory), found by
+ * the answers it has had (`rows`, the chat's messages).
  */
-async function askedWithMemory(admin: Db, chatId: string, questionId: string): Promise<boolean> {
-  const { data, error } = await admin.from("assistant_runs").select("payload").eq("chat_id", chatId).eq("kind", "answer").filter("payload->>question_id", "eq", questionId).order("created_at").limit(1).maybeSingle();
+async function askedWithMemory(admin: Db, rows: readonly MessageRow[], questionId: string): Promise<boolean> {
+  const answers = rows.filter((r) => r.role === "assistant" && r.reply_to === questionId).map((r) => r.id);
+  if (!answers.length) return false;
+  const { data, error } = await admin.from("assistant_runs").select("payload").in("answer_id", answers).eq("kind", "answer").order("created_at").limit(1).maybeSingle();
   if (error) throw dbError(error);
   return (data?.payload as { memory?: unknown } | undefined)?.memory === true;
 }
@@ -1027,7 +1031,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
     // Asked again with what's chosen now: the question's note says so, and what the earlier tries already changed.
     const already = rows.filter((r) => r.reply_to === question.id).flatMap((r) => r.steps.filter((s) => s.changed && s.ok).map((s) => s.label));
     const planning = durable && (question.plan === true || planMode(question.text));
-    const memory = memoryHere(c, p, chat) && (await askedWithMemory(p.admin, chat.id, question.id));
+    const memory = memoryHere(c, p, chat) && (await askedWithMemory(p.admin, rows, question.id));
     const memories = memory ? await memoriesFor(c.var.db, c.var.companyId) : undefined;
     let note = questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: question.context, already: already.slice(0, 40), locale: c.var.locale, web: body.web && p.webAllowed, plan: planning, memories });
     // Which cell of the spreadsheet they had selected still holds from when they asked.
@@ -1095,7 +1099,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
     const { models } = chatModels(c.env, p.services);
     const model = modelOf(models, answer.model, p.model);
     if (!p.services[model.service]) throw new HttpError(409, msg("The AI that asked for this isn't connected anymore. Ask again with another model."));
-    const memory = memoryHere(c, p, chat) && (await askedWithMemory(p.admin, chat.id, question.id));
+    const memory = memoryHere(c, p, chat) && (await askedWithMemory(p.admin, rows, question.id));
     // Taken only while it's still waiting, so an OK sent twice (or to two servers) makes its changes once.
     const working = await p.admin.from("assistant_messages").update({ state: "working" }).eq("id", answer.id).eq("state", "waiting").select("id");
     if (working.error) throw dbError(working.error);

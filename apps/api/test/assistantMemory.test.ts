@@ -54,7 +54,7 @@ vi.mock("../src/assistant-tools", async () => {
   const { z } = await import("zod");
   return { TOOLS: { list_jobs: { description: "List jobs", input: z.object({}), run: async () => [] } } };
 });
-const { carryOn, memoriesKept, NOT_OFFERED, questionNote, toolsOffered } = await import("../src/services/assistantChat");
+const { carryOn, decide, memoriesKept, NOT_OFFERED, questionNote, toolsOffered } = await import("../src/services/assistantChat");
 const { COMPANY_NEEDS_ADMIN, memoryTools } = await import("../src/assistant-tools/memory");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
@@ -291,6 +291,48 @@ describe("forgetting", () => {
     await carryOn(t);
     expect(t.answer.changes).toEqual([]);
     expect(firstResult(t)).toMatchObject({ is_error: true, content: expect.stringMatching(/isn't saved/) });
+  });
+});
+
+describe("an OK", () => {
+  it("saves the business's memory it asked about", async () => {
+    state.replies = [{ content: [remember("Gate codes are in the client notes", "company")], stop_reason: "tool_use" }, said("Saved for everyone.")];
+    const t = turn("full");
+    await carryOn(t);
+    expect(t.answer.state).toBe("waiting");
+    await decide(t, new Set(["t1"]));
+    expect(t.answer.changes).toEqual([expect.objectContaining({ tool: "remember", state: "done" })]);
+    expect(t.answer.steps).toEqual([expect.objectContaining({ tool: "remember", label: "Saved to memory", ok: true, changed: true })]);
+    expect(memories().at(-1)).toMatchObject({ company_id: "co1", user_id: ME, personal: false, text: "Gate codes are in the client notes", source_chat_id: "c1" });
+  });
+
+  it("forgets the business's memory it asked about", async () => {
+    state.replies = [{ content: [forget(COMPANY_ID)], stop_reason: "tool_use" }, said("Forgotten.")];
+    const t = turn("full");
+    await carryOn(t);
+    await decide(t, new Set(["t1"]));
+    expect(t.answer.changes).toEqual([expect.objectContaining({ tool: "forget", state: "done" })]);
+    expect(memories().map((m) => m.id)).toEqual([PERSONAL_ID]);
+  });
+
+  it("saves a personal one asked about at Ask first", async () => {
+    state.replies = [{ content: [remember("Give prices with tax", "personal")], stop_reason: "tool_use" }, said("Saved.")];
+    const t = turn("ask");
+    await carryOn(t);
+    await decide(t, new Set(["t1"]));
+    expect(memories().at(-1)).toMatchObject({ personal: true, text: "Give prices with tax" });
+  });
+
+  it("saves nothing when it reaches a turn without the chat's memory", async () => {
+    state.replies = [{ content: [remember("Gate codes are in the client notes", "company")], stop_reason: "tool_use" }, said("Couldn't.")];
+    const t = turn("full");
+    await carryOn(t);
+    // As if the memory was turned off, or the OK came from a question that never had it.
+    const { chatMemory: _gone, ...ctx } = t.ctx;
+    t.ctx = ctx as Turn["ctx"];
+    await decide(t, new Set(["t1"]));
+    expect(t.answer.changes).toEqual([expect.objectContaining({ tool: "remember", state: "failed", note: NOT_OFFERED })]);
+    expect(memories()).toHaveLength(2);
   });
 });
 
