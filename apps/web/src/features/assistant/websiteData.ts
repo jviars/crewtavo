@@ -52,7 +52,7 @@ export interface WebsiteState {
   site: WebsiteSite | null;
   versions: WebsiteVersion[];
   publishes: WebsitePublish[];
-  railway: { connected: boolean; on_railway: boolean; oauth: boolean; tokensUrl: string | null; projectName: string | null; error: string | null };
+  railway: { connected: boolean; on_railway: boolean; can_connect: boolean; oauth: boolean; tokensUrl: string | null; projectName: string | null; error: string | null };
   design: { matches: boolean; checked: boolean };
 }
 

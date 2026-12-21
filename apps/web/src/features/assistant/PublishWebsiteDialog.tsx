@@ -146,7 +146,14 @@ export function PublishWebsiteDialog({ projectId, state, pageNames, open, onClos
 
         {facts}
 
-        {!canRailway && state?.railway.on_railway && (
+        {!canRailway && state?.railway.on_railway && !state.railway.can_connect && (
+          <section className={styles.connectRailway}>
+            <h3>{t("Railway isn't connected yet")}</h3>
+            <p>{t("An owner or admin connects Railway once, in Settings → Hosting. Ask one to, and the website can be published here after that. Until then, the download below works on any host.")}</p>
+          </section>
+        )}
+
+        {!canRailway && state?.railway.on_railway && state.railway.can_connect && (
           <section className={styles.connectRailway}>
             <h3>{t("Connect Railway to publish")}</h3>
             <p>{t("The website goes out free on your own Railway project, beside Crewtavo. Connect once; publishing and its automatic updates use that access after this.")}</p>

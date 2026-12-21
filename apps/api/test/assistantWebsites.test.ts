@@ -681,6 +681,30 @@ describe("what the website makes public", () => {
   });
 });
 
+describe("connecting Railway from the Publish sheet", () => {
+  const MARKETER = "8a000000-0000-4000-8000-000000000077";
+  async function stateFor(userId: string) {
+    const world = await websiteWorld();
+    world.tables.integrations = [];
+    world.tables.integration_secrets = [];
+    world.tables.memberships.push({ company_id: COMPANY, user_id: MARKETER, role: "office", active: true });
+    world.tables.assistant_project_files = [];
+    world.tables.assistant_board_frames = [];
+    current.db = memoryClient(world, { sub: userId, role: "authenticated" });
+    const res = await app.request(`/api/assistant/websites/${PROJECT}`, { headers: { Authorization: "Bearer token", "X-Company-Id": COMPANY } }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { railway: { connected: boolean; on_railway: boolean; can_connect: boolean } }).railway;
+  }
+
+  it("offers the connection to an owner or admin, who can make it", async () => {
+    expect(await stateFor(OWNER)).toMatchObject({ connected: false, on_railway: true, can_connect: true });
+  });
+
+  it("tells someone with Marketing to ask, since connecting Railway is only for an owner or admin with Settings", async () => {
+    expect(await stateFor(MARKETER)).toMatchObject({ connected: false, on_railway: true, can_connect: false });
+  });
+});
+
 describe("links between the website's pages", () => {
   const page = (title: string, body: string) =>
     `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="site.css"></head><body><header><nav><a href="index.html">Home</a></nav></header><main>${body}</main><footer>Riverbend Lawn</footer></body></html>`;

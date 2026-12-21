@@ -534,6 +534,8 @@ export default {
   "Prices show only for price list items marked Book online": "Los precios solo aparecen en los artículos de la lista de precios marcados Reservar en línea",
   "Search engines are told your business name, phone and service areas, never your street address or email": "A los buscadores se les dice el nombre, el teléfono y las áreas de servicio de tu negocio, nunca tu dirección ni tu correo",
   "Hosted free on your Railway account": "Alojado gratis en tu cuenta de Railway",
+  "Railway isn't connected yet": "Railway todavía no está conectado",
+  "An owner or admin connects Railway once, in Settings → Hosting. Ask one to, and the website can be published here after that. Until then, the download below works on any host.": "Un dueño o administrador conecta Railway una sola vez, en Configuración → Alojamiento. Pídeselo a uno y después el sitio web se podrá publicar aquí. Mientras tanto, la descarga de abajo sirve en cualquier alojamiento.",
   "Without Railway, download the files as a zip for any host": "Sin Railway, descarga los archivos en un zip para cualquier alojamiento",
   "It starts on its own Railway address": "Empieza en su propia dirección de Railway",
   "No web address yet": "Todavía sin dirección web",

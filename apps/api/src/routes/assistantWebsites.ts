@@ -4,7 +4,7 @@
  * these routes are for what the database can't do: render records into slots, copy files out of
  * Storage, call Railway, and hand back a zip.
  */
-import { OFFICE } from "@crewtavo/core";
+import { ADMINS, OFFICE } from "@crewtavo/core";
 import { designMemoryFrom, hasDesignMemory } from "@crewtavo/core/assistantBoard";
 import { normalizeDomain } from "@crewtavo/core/address";
 import { msg } from "@crewtavo/core/i18n";
@@ -147,12 +147,16 @@ assistantWebsites.get("/assistant/websites/:projectId", ...marketing, async (c) 
   for (const result of [site, versions, publishes, files, frames]) if (result.error) throw dbError(result.error);
   const memory = hasDesignMemory(project.design_memory) ? designMemoryFrom(project.design_memory) : null;
   const check = memory ? checkWebsiteFiles({ memory, files: files.data ?? [], frames: frames.data ?? [] }) : null;
+  const onRailway = platformOf(c.env) === "railway" && Boolean(railwayIds(c.env));
+  // Connecting Railway is Settings → Hosting's (routes/railway.ts): an owner or admin with Settings, on a
+  // one-business Crewtavo. Anyone else who can publish is told to ask one rather than shown a button that refuses.
+  const canConnect = onRailway && c.env.CREWTAVO_SINGLE_COMPANY === "1" && ADMINS.includes(c.var.role) && c.var.permissions.includes("settings");
   return c.json({
     project,
     site: site.data,
     versions: versions.data ?? [],
     publishes: publishes.data ?? [],
-    railway: { ...railway, on_railway: platformOf(c.env) === "railway" && Boolean(railwayIds(c.env)) },
+    railway: { ...railway, on_railway: onRailway, can_connect: canConnect },
     design: { matches: check?.ok === true && check.finish?.close === true, checked: check?.ok === true },
   });
 });
