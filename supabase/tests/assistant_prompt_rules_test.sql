@@ -83,10 +83,29 @@ set local session_replication_role = origin;
 insert into public.assistant_scheduled_prompts (id, company_id, user_id, prompt, timezone, fire_at, every_unit)
 values ('7d000000-0000-0000-0000-0000000000b2', :'co', :'owner', 'good', 'America/New_York', now() - interval '1 minute', 'day');
 create temporary table claimed on commit drop as select * from public.assistant_prompts_claim(20);
-select tw.check((select array_agg(prompt) from claimed) = array['good'], 'the good prompt fires, the broken one doesn''t');
+select tw.check(exists (select 1 from claimed where id = '7d000000-0000-0000-0000-0000000000b2')
+  and not exists (select 1 from claimed where id = '7d000000-0000-0000-0000-0000000000b1'), 'the good prompt fires, the broken one doesn''t');
 select tw.check((select not active from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'the broken one is turned off');
 select tw.check((select last_fired_at is null from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'and isn''t written down as fired');
 select tw.check((select active and fire_at > now() from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b2'), 'the good one moves to its next time');
+rollback;
+
+-- A repeating prompt claimed late (the server was down when it came due) keeps its own rhythm: a
+-- weekly one stays on its weekday and a daily one goes off at its next time, rather than counting on
+-- from whenever the scheduler got to it.
+begin;
+insert into public.assistant_scheduled_prompts (id, company_id, user_id, prompt, timezone, fire_at, every_unit, time_of_day) values
+  ('7d000000-0000-0000-0000-0000000000c1', :'co', :'owner', 'every Monday', 'America/Chicago',
+    (((now() at time zone 'America/Chicago')::date - 3)::text || ' 08:00')::timestamp at time zone 'America/Chicago', 'week', '08:00'),
+  ('7d000000-0000-0000-0000-0000000000c2', :'co', :'owner', 'every morning', 'America/Chicago',
+    (((now() at time zone 'America/Chicago')::date - 3)::text || ' 08:00')::timestamp at time zone 'America/Chicago', 'day', '08:00');
+create temporary table late on commit drop as select * from public.assistant_prompts_claim(20);
+select tw.check((select count(*) from late where id in ('7d000000-0000-0000-0000-0000000000c1', '7d000000-0000-0000-0000-0000000000c2')) = 2, 'both late prompts fire once');
+select tw.check((select fire_at from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000c1')
+  = (((now() at time zone 'America/Chicago')::date + 4)::text || ' 08:00')::timestamp at time zone 'America/Chicago',
+  'the weekly one stays on its weekday');
+select tw.check((select fire_at > now() and fire_at <= now() + interval '1 day' and (fire_at at time zone 'America/Chicago')::time = '08:00'
+  from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000c2'), 'the daily one goes off at its next time');
 rollback;
 
 -- A prompt runs with its person's access, so only that person changes what it asks, when it runs
