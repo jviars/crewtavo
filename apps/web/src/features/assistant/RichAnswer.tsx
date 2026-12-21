@@ -4,7 +4,7 @@
  * and chart blocks drawn from their JSON. Each heavy drawer downloads only when that kind appears.
  */
 import { parseAnswerChart } from "@crewtavo/core/answerChart";
-import { answerLinks, type ChatSource } from "@crewtavo/core/assistantChat";
+import { citationOrder, type ChatSource } from "@crewtavo/core/assistantChat";
 import { markdownAnswerParts, type MarkdownAnswerPart } from "@crewtavo/core/markdown";
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
@@ -41,7 +41,7 @@ function CopyTable({ table }: { table: TablePart }) {
 /** A phone number, a price, a date: kept on one line. A table too wide for the chat scrolls sideways. */
 const isShort = (words: string) => words.length <= 20 || undefined;
 
-function AnswerTable({ table }: { table: TablePart }) {
+function AnswerTable({ table, cited }: { table: TablePart; cited: ChatSource[] }) {
   const download = () => downloadCsv("table.csv", rowsToCsv(tableRows(table).map((row) => row.map((cell) => cell.text))));
   return (
     <section className={styles.tableBlock} aria-label={t("Table")}>
@@ -59,12 +59,12 @@ function AnswerTable({ table }: { table: TablePart }) {
         <table>
           {table.head && (
             <thead>
-              <tr>{table.head.map((cell, i) => <th key={i} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
+              <tr>{table.head.map((cell, i) => <th key={i} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: citeHtml(sanitizeHtml(cell.html), cited) }} />)}</tr>
             </thead>
           )}
           <tbody>
             {table.rows.map((row, r) => (
-              <tr key={r}>{row.map((cell, c) => <td key={c} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
+              <tr key={r}>{row.map((cell, c) => <td key={c} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: citeHtml(sanitizeHtml(cell.html), cited) }} />)}</tr>
             ))}
           </tbody>
         </table>
@@ -105,17 +105,6 @@ function CodePart({ language, code }: { language: string; code: string }) {
       <HighlightedCode language={language} code={code} />
     </Suspense>
   );
-}
-
-/**
- * The pages an answer used, numbered in the order they're first linked in it: the numbers the
- * citations in the text point to, and what the chips under it open. A page the answer linked that
- * isn't among them (a Crewtavo screen, say) is no source of its.
- */
-export function citationOrder(text: string, sources: ChatSource[]): ChatSource[] {
-  const linked = answerLinks(text);
-  const first = sources.filter((s) => linked.includes(s.url)).sort((a, b) => linked.indexOf(a.url) - linked.indexOf(b.url));
-  return [...first, ...sources.filter((s) => !first.includes(s))];
 }
 
 /**
@@ -192,7 +181,7 @@ export default function RichAnswer({ text, sources = [], streaming = false }: { 
     <div className={`prose ${styles.prose}`} onClick={onLink}>
       {parts.map((part, i) => {
         if (part.type === "html") return <HtmlPart key={i} html={citeHtml(sanitizeHtml(part.html), cited)} fade={streaming} />;
-        if (part.type === "table") return <AnswerTable key={i} table={part} />;
+        if (part.type === "table") return <AnswerTable key={i} table={part} cited={cited} />;
         return <CodePart key={i} language={part.language} code={part.code} />;
       })}
     </div>

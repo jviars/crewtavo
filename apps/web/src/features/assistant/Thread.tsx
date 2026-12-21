@@ -4,7 +4,7 @@
  * wants an OK for, and, under the last one, asking again and the tries it has had (2 / 2).
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
-import { answerPieces, answerTurns, chatFileKind, runEnded, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestion, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
+import { answerHeading, answerPieces, answerTurns, chatFileKind, citationOrder, runEnded, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestion, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
@@ -13,10 +13,13 @@ import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
 import { MadeFiles } from "./MadeFiles";
 import { DesignCards, ProjectAnswerFooter, ProjectEdits, runCost } from "./ProjectEdits";
 import { FileViewer } from "@/features/files/FileViewer";
+import { api } from "@/lib/api";
+import { downloadBlob } from "@/lib/csv";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useAppLinks } from "./appLinks";
-import RichAnswer, { citationOrder } from "./RichAnswer";
+import RichAnswer from "./RichAnswer";
 import { useDoing, useFailure, useFileLinks, useWorked, useWriting, type Worked } from "./data";
 import { changeWords, detailLine, detailName, detailValue, doneWords, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
 import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
@@ -247,6 +250,7 @@ function Answer({ answer, whole, ends, question, tries, last, busy, models, acti
         {ends && !working && answer.state !== "waiting" && (
           <div className={styles.acts}>
             {words && <CopyButton text={words} />}
+            {rich && answer.state === "done" && answerHeading(words) && <WordButton answerId={whole.id} name={answerHeading(words)!} />}
             {last && (
               <button type="button" className={styles.iconButton} onClick={() => actions.retry(whole)} disabled={busy} aria-label={t("Ask again")} title={t("Ask again")}>
                 <Icon name="refresh" size={16} />
@@ -570,6 +574,26 @@ function Settled({ change, rich }: { change: ChatChange; rich: boolean }) {
       <Icon name="alertCircle" size={16} />
       <span>{change.note ? `${what} ${change.note}` : t("{what} didn't work.", { what })}</span>
     </li>
+  );
+}
+
+/** A written-up answer as a Word document, to send or print: the words already here, so no AI is asked. */
+function WordButton({ answerId, name }: { answerId: string; name: string }) {
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      downloadBlob(`${name.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Tavo"}.docx`, await api.download(`/assistant/answers/${answerId}/document`, {}));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("That file couldn't be downloaded. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className={styles.iconButton} onClick={() => void save()} disabled={busy} aria-label={t("Download as Word")} title={t("Download as Word")}>
+      <Icon name="fileText" size={16} />
+    </button>
   );
 }
 

@@ -20,6 +20,8 @@ import { tool } from "./tool";
 export interface ChatWeb {
   /** The links read_web_page may open: ones the person typed, and every result a search returned. */
   urls: Set<string>;
+  /** What the pages found on the way are called, so one linked in the answer is listed by its name and not only its site. */
+  titles?: Map<string, string>;
   /** Web content is in the answer already: changes from here wait for the person's OK. */
   read: boolean;
   /** The business's own search backend (Apps → Tavily, Brave Search or SearXNG); null where none is connected. */
@@ -104,7 +106,11 @@ export const webTools = {
           if (!web.backend) throw new Error("There's no web search connected here. An owner or admin can connect Tavily, Brave Search or SearXNG in Apps.");
           hits = await searchWeb(ctx.env, web.backend, a.query, count, AbortSignal.timeout(30_000));
         }
-        for (const hit of hits.hits) web.urls.add(linkKey(hit.url));
+        const titles = (web.titles ??= new Map<string, string>());
+        for (const hit of hits.hits) {
+          web.urls.add(linkKey(hit.url));
+          if (hit.title) titles.set(linkKey(hit.url), hit.title);
+        }
         web.read = true;
         if (hits.cost > 0) {
           await recordAiUse(adminClient(ctx.env), { companyId: ctx.companyId, userId: ctx.userId }, web.model, { input: 0, cached: 0, cacheWrite: 0, output: 0 }, hits.cost);

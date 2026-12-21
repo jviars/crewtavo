@@ -816,6 +816,10 @@ export default {
   "Add memory": "Agregar recuerdo",
   "Made with AI": "Hecha con IA",
   "Make a picture": "Hacer una imagen",
+  "Research something": "Investigar algo",
+  "A longer report with its sources. Takes a few minutes and more AI than a question": "Un informe más largo con sus fuentes. Tarda unos minutos y usa más IA que una pregunta",
+  "Look into something on the web and write a report with its sources": "Investigar algo en la web y escribir un informe con sus fuentes",
+  "Download as Word": "Descargar en Word",
   "Make a picture of ": "Haz una imagen de ",
   "For a flyer, a post or a website, made with AI": "Para un volante, una publicación o un sitio web, hecha con IA",
 

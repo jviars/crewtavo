@@ -378,6 +378,20 @@ export function answerLinks(text: string): string[] {
 }
 
 /**
+ * The pages an answer used, numbered in the order they're first linked in it: the numbers the
+ * citations in the text point to, and what the chips under it open. A page the answer linked that
+ * isn't among them (a Crewtavo screen, say) is no source of its.
+ */
+export function citationOrder(text: string, sources: ChatSource[]): ChatSource[] {
+  const linked = answerLinks(text);
+  const first = sources.filter((s) => linked.includes(s.url)).sort((a, b) => linked.indexOf(a.url) - linked.indexOf(b.url));
+  return [...first, ...sources.filter((s) => !first.includes(s))];
+}
+
+/** The first heading in an answer, which is what a written-up one (a research report) is called. Null when it has none. */
+export const answerHeading = (text: string): string | null => /^ {0,3}#{1,4} +(.+?) *#* *$/m.exec(text.replace(/^```[\s\S]*?^```/gm, ""))?.[1]?.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]/g, "").trim() || null;
+
+/**
  * The writing service's own record of a piece of thinking, kept with it: Claude's signed thinking
  * block, OpenAI's sealed reasoning, OpenRouter's reasoning_details. It goes back only to the same
  * model on the same key — Claude ties its signatures to what it was written under, and OpenAI's

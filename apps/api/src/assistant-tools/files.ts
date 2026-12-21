@@ -13,13 +13,14 @@ import { randomUUID } from "node:crypto";
 import type { ChatPartFile } from "@crewtavo/core/assistantChat";
 import { z } from "zod";
 import { adminClient } from "../lib/supabase";
+import { DOCUMENT_STYLES, wordTable } from "../lib/wordDoc";
 import { chatFolder } from "../services/chatFolder";
 import { dateSerial, isDatePattern } from "../services/sheets/editBook";
 import { sheetBookToXlsx, type SheetBook } from "../services/sheets/sheetIO";
 import { reportPdf } from "../services/documentPdf";
 import { companyArg, rows as fetchRows, tool, type ToolContext } from "./tool";
 import type { ICellData, IStyleData } from "@univerjs/core";
-import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IStylesOptions } from "docx";
+import { Document, HeadingLevel, Packer, Paragraph, TextRun, type Table } from "docx";
 
 /** The mark a made file travels on: a symbol, so the model's copy of the result never carries it (runTool picks it up). */
 export const MADE_FILE = Symbol.for("crewtavo.madeFile");
@@ -298,20 +299,6 @@ async function resolveRows(ctx: ToolContext, spec: z.infer<typeof sheetInput>, a
   return rowList(spec.rows ?? []);
 }
 
-/** How a Word document Tavo makes looks: Calibri, headings in the green its spreadsheets' headers have, and room between the parts. */
-const DOCUMENT_STYLES: IStylesOptions = {
-  default: {
-    document: { run: { font: "Calibri", size: 22 }, paragraph: { spacing: { line: 276 } } },
-    title: { run: { font: "Calibri", size: 44, bold: true, color: "1D4A34" }, paragraph: { spacing: { after: 200 } } },
-    heading2: { run: { font: "Calibri", size: 28, bold: true, color: "1D4A34" }, paragraph: { spacing: { before: 320, after: 100 }, keepNext: true } },
-  },
-};
-const CELL_MARGINS = { top: 70, bottom: 70, left: 110, right: 110 };
-const TABLE_LINE = { style: BorderStyle.SINGLE, size: 4, color: "D5DBD7" };
-const NO_LINE = { style: BorderStyle.NONE, size: 0, color: "auto" };
-/** A column of nothing but numbers, money and percents, which sits to the right. */
-const numbersOnly = (rows: string[][], c: number) => rows.some((row) => row[c]?.trim()) && rows.every((row) => !row[c]?.trim() || /^[^\w\s]?\s*-?[\d.,]+\s*%?$/.test(row[c]!.trim()));
-
 export const fileTools = {
   export_to_spreadsheet: tool({
     description:
@@ -360,27 +347,7 @@ export const fileTools = {
         for (const text of section.paragraphs ?? []) children.push(new Paragraph({ children: [new TextRun(text)], spacing: { after: 120 } }));
         for (const bullet of section.bullets ?? []) children.push(new Paragraph({ children: [new TextRun(bullet)], bullet: { level: 0 } }));
         if (section.table) {
-          const right = section.table.columns.map((_, i) => numbersOnly(section.table!.rows, i));
-          const align = (i: number) => (right[i] ? { alignment: AlignmentType.RIGHT } : {});
-          children.push(
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              borders: { top: TABLE_LINE, bottom: TABLE_LINE, left: NO_LINE, right: NO_LINE, insideHorizontal: TABLE_LINE, insideVertical: NO_LINE },
-              margins: CELL_MARGINS,
-              rows: [
-                new TableRow({
-                  tableHeader: true,
-                  children: section.table.columns.map((c, i) => new TableCell({ shading: { type: ShadingType.CLEAR, color: "auto", fill: "1D4A34" }, children: [new Paragraph({ ...align(i), children: [new TextRun({ text: c, bold: true, color: "FFFFFF" })] })] })),
-                }),
-                ...section.table.rows.map(
-                  (row) =>
-                    new TableRow({
-                      children: section.table!.columns.map((_, i) => new TableCell({ children: [new Paragraph({ ...align(i), children: [new TextRun(String(row[i] ?? ""))] })] })),
-                    }),
-                ),
-              ],
-            }),
-          );
+          children.push(wordTable(section.table.columns, section.table.rows.map((row) => row.slice(0, section.table!.columns.length).map((text) => ({ text })))));
         }
       }
       const doc = new Document({ styles: DOCUMENT_STYLES, sections: [{ children }], title: a.title });

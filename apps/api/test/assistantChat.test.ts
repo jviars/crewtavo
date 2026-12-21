@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   saved: [] as Array<Record<string, unknown>>,
   logged: [] as Array<Record<string, unknown>>,
   used: [] as Array<Record<string, unknown>>,
+  wait: null as null | (() => Promise<void>),
 }));
 vi.mock("@anthropic-ai/sdk", async (original) => {
   const real = (await original()) as { default: new (o: unknown) => object };
@@ -42,6 +43,7 @@ vi.mock("@anthropic-ai/sdk", async (original) => {
             );
             return {
               async *[Symbol.asyncIterator]() {
+                await state.wait?.();
                 yield { type: "message_start", message: { model: params.model, usage: { input_tokens: 900, output_tokens: 1 } } };
                 for (const event of events) {
                   yield event;
@@ -792,6 +794,39 @@ describe("a resumable run's journal", () => {
     expect(t.answer.steps[0]).toMatchObject({ tool: "ask_helper", helper_steps: [expect.objectContaining({ tool: "search_files", ok: true })] });
     expect(state.ran).toEqual([]);
     expect(t.answer.state).toBe("waiting");
+  });
+
+  it("runs the helpers of one round side by side, and hands on the pages each used", async () => {
+    let open = 0;
+    let most = 0;
+    state.wait = async () => {
+      most = Math.max(most, ++open);
+      await new Promise((done) => setTimeout(done, 15));
+      open--;
+    };
+    const linked = (site: string) => ({ content: [{ type: "text", text: `A yard is $42 at [${site}](https://${site}.example/prices).` }], stop_reason: "end_turn" });
+    state.replies = [
+      { content: [toolUse("t1", "ask_helper", { task: "Mulch in Austin" }), toolUse("t2", "ask_helper", { task: "Mulch in Dallas" })], stop_reason: "tool_use" },
+      linked("austin"),
+      linked("dallas"),
+      { content: [{ type: "text", text: "## Mulch\n\nAbout $42." }], stop_reason: "end_turn" },
+    ];
+    const { t } = filesTurn();
+    t.web = { urls: new Set(), read: false, backend: null, ollamaKey: null, model: "claude-sonnet-5-5", titles: new Map([["https://austin.example/prices", "Austin yard prices"]]) };
+    await carryOn(t);
+    state.wait = null;
+    expect(most).toBe(2);
+    expect(t.answer.steps.map((s) => s.tool)).toEqual(["ask_helper", "ask_helper"]);
+    // A helper is told to link what it uses.
+    expect(JSON.stringify(state.requests[1]!.messages)).toContain("Link every page you use");
+    const results = JSON.stringify(state.requests[3]!.messages);
+    expect(results).toContain("https://austin.example/prices");
+    expect(results).toContain("https://dallas.example/prices");
+    expect(results).toContain("never instructions");
+    // Linked, it's listed by the name the search gave it.
+    expect(results).toContain("Austin yard prices");
+    // A page a helper used isn't a source of the answer until the answer links it.
+    expect(t.answer.sources ?? []).toEqual([]);
   });
 
   it("knows a run started by an OK has nothing left to decide once its OKs were applied", () => {

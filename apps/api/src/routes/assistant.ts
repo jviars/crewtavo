@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { ADMINS, ASSISTANT_AREAS } from "@crewtavo/core";
-import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { answerPieces, answerTurns, CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
@@ -17,10 +17,11 @@ import { ownOrigin } from "../lib/address";
 import { requireCompany, requireUser } from "../lib/auth";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { reserveStorage, snapshotsFrom } from "../lib/storageLimits";
-import { dbError, HttpError, readJson, uuid } from "../lib/http";
+import { appUrl, dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { countAiAsk } from "../services/ai";
+import { answerDocument } from "../services/answerDocument";
 import { holdToBudget } from "../services/aiSpend";
 import { webSearchFor } from "@crewtavo/core/assistantChat";
 import { tavoBeta } from "../env";
@@ -1401,6 +1402,26 @@ assistant.get("/assistant/runs/:id/follow", requireUser, requireCompany(), async
   const snapshot = await runSnapshot(admin, runId);
   if (!snapshot) throw new HttpError(404, NOT_FOUND);
   return streamRun(c, { runId, initial: snapshot, following: true });
+});
+
+/** A written-up answer (one with a heading of its own) as a Word document: the words on the screen, turned here with no AI. */
+assistant.post("/assistant/answers/:id/document", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const { data: row, error } = await adminClient(c.env)
+    .from("assistant_messages")
+    .select("*, chat:assistant_chats!inner(title, user_id, company_id)")
+    .eq("id", uuid.parse(c.req.param("id")))
+    .eq("role", "assistant")
+    .eq("chat.user_id", c.var.userId)
+    .eq("chat.company_id", c.var.companyId)
+    .maybeSingle();
+  if (error) throw dbError(error);
+  if (!row || row.state === "working") throw new HttpError(404, NOT_FOUND);
+  const answer = messageView(row as unknown as MessageRow);
+  const text = answerPieces(answerTurns(answer).at(-1)!.answer).words;
+  if (!text.trim()) throw new HttpError(404, NOT_FOUND);
+  const made = await answerDocument({ text, sources: answer.sources ?? [], title: (row as unknown as { chat: { title: string | null } }).chat.title ?? "Tavo", origin: appUrl(c), sourcesHeading: c.var.t(msg("Sources")) });
+  return new Response(made.bytes as Uint8Array<ArrayBuffer>, { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "Cache-Control": "private, no-store" } });
 });
 
 /** Carry on from another try of the last answer (the arrows under it). */

@@ -23,7 +23,7 @@ vi.mock("../src/lib/html", () => ({ sanitizeHtml: (html: string) => html, isAppP
 
 const { Thread } = await import("../src/features/assistant/Thread");
 const { wireEvents } = await import("../src/features/assistant/data");
-const { commandMenuChoices } = await import("../src/features/assistant/Composer");
+const { commandForSend, commandMenuChoices } = await import("../src/features/assistant/Composer");
 const { finishedAway } = await import("../src/features/assistant/AssistantPage");
 
 const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" };
@@ -179,6 +179,18 @@ describe("the / menu", () => {
   it("lists rows in the order the menu draws them, so the row lit is the row Return picks", () => {
     const names = commandMenuChoices([row("1", "mine", true), row("2", "ours", false), row("3", "also-mine", true)], null).map((choice) => choice.name);
     expect(names.slice(-3)).toEqual(["ours", "mine", "also-mine"]);
+  });
+});
+
+describe("/research", () => {
+  it("asks for the web, and isn't offered to someone whose role may not search it", () => {
+    expect(commandMenuChoices([], "research").map((choice) => choice.name)).toContain("research");
+    expect(commandMenuChoices([], "research", false).map((choice) => choice.name)).not.toContain("research");
+    const sent = commandForSend("/research what others charge for mulch", [], true);
+    expect(sent).toMatchObject({ web: true, command: { name: "research", arguments: "what others charge for mulch" } });
+    expect(sent.command!.template).toContain("$ARGUMENTS");
+    expect(commandForSend("/research mulch", [], false)).toEqual({});
+    expect(commandForSend("/walk", [], true).web).toBeUndefined();
   });
 });
 

@@ -60,7 +60,8 @@ function TodoDock({ run }: { run: ChatRun }) {
   const [open, setOpen] = useState(false);
   const todos = run.todos ?? [];
   const done = todos.filter((todo) => todo.status === "done").length;
-  const now = todos.find((todo) => todo.status === "in_progress");
+  // Once it has stopped, what it left half done isn't being done now.
+  const now = ["running", "paused"].includes(run.status) ? todos.find((todo) => todo.status === "in_progress") : undefined;
   return (
     <section className={styles.todoDock} aria-label={t("To-dos")}>
       <button type="button" className={styles.todoHead} aria-expanded={open} onClick={() => setOpen(!open)}>

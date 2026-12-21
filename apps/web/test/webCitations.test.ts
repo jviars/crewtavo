@@ -3,6 +3,7 @@
  * the numbers follow the order the pages are first linked in the words, the sup after a link points
  * to the same page, and a page the words never link still shows among the chips, after the cited ones.
  */
+import { citationOrder } from "@crewtavo/core/assistantChat";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
@@ -15,7 +16,7 @@ vi.mock("../src/lib/html", () => ({
   isAppPath: (href: string) => href.startsWith("/"),
 }));
 
-const { default: RichAnswer, citationOrder, citeHtml } = await import("../src/features/assistant/RichAnswer");
+const { default: RichAnswer, citeHtml } = await import("../src/features/assistant/RichAnswer");
 
 const copper = { url: "https://news.example.com/copper", title: "Copper prices today", host: "news.example.com" };
 const lumber = { url: "https://trade.example.com/lumber", title: "Lumber outlook", host: "trade.example.com" };

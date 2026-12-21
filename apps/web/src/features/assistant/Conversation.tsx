@@ -116,7 +116,7 @@ export function Conversation({
     const mentions = [...(mention ? [mention] : []), ...(meta?.mentions ?? [])].filter((row, index, all) => all.findIndex((other) => other.kind === row.kind && other.id === row.id) === index);
     let turnedAway = false;
     await beforeAsk?.();
-    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(mentions.length ? { mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
+    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(mentions.length ? { mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings(), ...(meta?.web ? { web: true } : {}) }, {
       chatId,
       onChat: (id) => {
         if (!here.current) return;

@@ -52,7 +52,7 @@ export interface ToolContext {
     existing?: () => Promise<string | null>;
   };
   /** In Tavo: run a read-only helper on a piece of the work. */
-  chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[] }>;
+  chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[]; pages: Array<{ url: string; title: string | null }> }>;
   /** In Tavo: load one skill's full body by key. */
   chatSkill?: (key: string) => Promise<{ name: string; body: string }>;
   /** In Tavo: the skills this question may use (names and descriptions only until use_skill). */
@@ -60,6 +60,7 @@ export interface ToolContext {
   /** In Tavo with its web search on: this answer's web state (assistant-tools/web.ts). None where the web is off, and none for an assistant from outside. */
   chatWeb?: {
     urls: Set<string>;
+    titles?: Map<string, string>;
     read: boolean;
     backend: import("../integrations/websearch").SearchBackend | null;
     ollamaKey: string | null;
