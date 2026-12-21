@@ -149,7 +149,7 @@ export const isBoardHtmlPath = (path: string) => /\.html?$/i.test(path);
 /** An id selector only: the board's own anchors, never a query language the person has to know. */
 export function boardSelectorId(selector: string): string {
   const trimmed = selector.trim();
-  if (!/^#[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(trimmed)) throw new Error("Pick an element on the frame first.");
+  if (!/^#[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(trimmed)) throw new Error(msg("Pick an element on the frame first."));
   return trimmed.slice(1);
 }
 
@@ -157,7 +157,7 @@ function elementFor(html: string, selector: string): { document: DefaultTreeAdap
   const document = parse(html);
   const id = boardSelectorId(selector);
   const element = [...walk(document as Node)].find((node) => attr(node, "id") === id);
-  if (!element) throw new Error("That element isn't in the frame anymore. Select it again.");
+  if (!element) throw new Error(msg("That element isn't in the frame anymore. Select it again."));
   return { document, element };
 }
 
@@ -189,7 +189,7 @@ export interface BoardWords {
  * are replaced only when it holds nothing but text, so a whole section never becomes one line.
  */
 export function replaceBoardText(html: string, selector: string, words: string, picked?: BoardWords): string {
-  if (!words.trim() || words.length > 2000) throw new Error("Write between 1 and 2,000 characters.");
+  if (!words.trim() || words.length > 2000) throw new Error(msg("Write between 1 and 2,000 characters."));
   const { document, element } = elementFor(html, selector);
   if (picked) {
     const want = picked.text.trim();
@@ -210,10 +210,10 @@ export function replaceBoardText(html: string, selector: string, words: string, 
  * holding one; a slot with no <img> can't take a photo because its shape would be invented here.
  */
 export function replaceBoardPicture(html: string, selector: string, source: string): string {
-  if (!/^crewtavo:file\/[0-9a-f-]{36}$/i.test(source)) throw new Error("That isn't a picture in this project.");
+  if (!/^crewtavo:file\/[0-9a-f-]{36}$/i.test(source)) throw new Error(msg("That isn't a picture in this project."));
   const { document, element } = elementFor(html, selector);
   const image = element.tagName.toLowerCase() === "img" ? element : [...walk(element as Node)].find((node) => node.tagName.toLowerCase() === "img");
-  if (!image) throw new Error("That spot isn't a picture slot.");
+  if (!image) throw new Error(msg("That spot isn't a picture slot."));
   setAttr(image, "src", source);
   removeAttr(image, "srcset");
   return serialize(document);

@@ -9,6 +9,42 @@ interface RenderedFrame {
   close: () => void;
 }
 
+/** How long one picture may take to load and decode before the export goes on without it. */
+const PICTURE_WAIT = 8000;
+
+/** Waits for `promise`, or `ms`, whichever comes first. */
+const within = (promise: Promise<unknown>, ms: number) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
+
+/**
+ * Gives a frame's pictures their chance to load before it's captured, never longer than `wait`
+ * each. Drawn off-screen, a lazy picture would wait for a scroll that never comes, so each is
+ * loaded at once; one that never loads leaves snapdom's own placeholder rather than an export that
+ * never finishes.
+ */
+export async function settlePictures(images: Iterable<HTMLImageElement>, wait = PICTURE_WAIT): Promise<void> {
+  await within(
+    Promise.allSettled(
+      [...images].map(async (image) => {
+        image.loading = "eager";
+        if (!image.complete) {
+          await within(
+            new Promise((resolve) => {
+              image.addEventListener("load", resolve, { once: true });
+              image.addEventListener("error", resolve, { once: true });
+            }),
+            wait,
+          );
+        }
+        await within(
+          image.decode().catch(() => undefined),
+          wait,
+        );
+      }),
+    ),
+    wait * 2,
+  );
+}
+
 async function renderOffscreen(html: string, width: number, height: number): Promise<RenderedFrame> {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-same-origin");
@@ -17,17 +53,22 @@ async function renderOffscreen(html: string, width: number, height: number): Pro
   iframe.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none;`;
   iframe.srcdoc = frameDocument(html);
   document.body.appendChild(iframe);
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(t("The frame took too long to draw."))), 10_000);
-    iframe.onload = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    iframe.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error(t("The frame couldn't draw.")));
-    };
-  }).finally(() => undefined);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(t("The frame took too long to draw."))), 10_000);
+      iframe.onload = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      iframe.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error(t("The frame couldn't draw.")));
+      };
+    });
+  } catch (error) {
+    iframe.remove();
+    throw error;
+  }
   const doc = iframe.contentDocument;
   if (!doc) {
     iframe.remove();
@@ -43,16 +84,7 @@ async function renderOffscreen(html: string, width: number, height: number): Pro
   doc.body.style.height = `${height}px`;
   doc.body.style.overflow = "hidden";
   await Promise.race([doc.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 4000))]);
-  await Promise.allSettled(
-    [...doc.images].map(async (image) => {
-      try {
-        if (!image.complete) await new Promise((resolve) => { image.onload = image.onerror = resolve; });
-        await image.decode();
-      } catch {
-        // snapdom draws its own placeholder for a picture that can't be read.
-      }
-    }),
-  );
+  await settlePictures(doc.images);
   return { document: doc, close: () => iframe.remove() };
 }
 

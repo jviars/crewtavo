@@ -3,7 +3,9 @@
  * it did before boards, 404, whoever is signed in. The database's rules for boards are in
  * supabase/tests; here the memory database stands in for it.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLanguageChoice } from "@crewtavo/core/i18n";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { forgetStorageUsage } from "../src/lib/storageLimits";
@@ -243,5 +245,47 @@ describe("Undo to here on a shared board", () => {
     expect(db.tables.assistant_project_file_versions).toHaveLength(before);
     expect(live(db, "directions/one.html")!.content).toBe("<h1>One, warmer</h1>");
     expect(live(db, "directions/two.html")!.content).toBe("<h1>Two, later</h1>");
+  });
+});
+
+describe("why a word or picture change on a board was refused", () => {
+  installSpanish();
+  afterEach(() => setLanguageChoice(false));
+
+  it("is said in Spanish to someone using Crewtavo in Spanish", async () => {
+    setLanguageChoice(true);
+    world(OWNER);
+    const spanish = (path: string, body: unknown) => app.request(`/api${path}`, { method: "POST", headers: { ...headers, "x-crewtavo-locale": "es" }, body: JSON.stringify(body) }, beta);
+    const said = async (path: string, body: unknown) => ((await (await spanish(path, body)).json()) as { error: string }).error;
+    expect(await said(`/assistant/boards/${BOARD}/word-edit`, { path: "directions/one.html", selector: "t!", text: "Hola", expected_version: 1 })).toBe("Primero elige un elemento del marco.");
+    expect(await said(`/assistant/boards/${BOARD}/word-edit`, { path: "directions/one.html", selector: "#gone", text: "Hola", expected_version: 1 })).toBe("Ese elemento ya no está en el marco. Selecciónalo de nuevo.");
+    expect(await said(`/assistant/boards/${BOARD}/word-edit`, { path: "directions/one.html", selector: "#t", text: "Hola", words: { text: "Adiós", nth: 0 }, expected_version: 1 })).toBe("Ese texto ya no está en el marco. Selecciónalo de nuevo.");
+  });
+
+  it("has Spanish for each message the frame edits can give", async () => {
+    const { replaceBoardPicture, replaceBoardText } = await import("../src/services/boardHtml");
+    const { translator } = await import("@crewtavo/core/i18n");
+    setLanguageChoice(true);
+    const es = translator("es");
+    const page = `<html><body><h1 id="t">Hi <em>there</em></h1><img id="hero" src="crewtavo:file/8b000000-0000-4000-8000-0000000000aa"></body></html>`;
+    const refusals = [
+      () => replaceBoardText(page, "t!", "x"),
+      () => replaceBoardText(page, "#gone", "x"),
+      () => replaceBoardText(page, "#t", " "),
+      () => replaceBoardText(page, "#t", "x"),
+      () => replaceBoardText(page, "#t", "x", { text: "Bye", nth: 0 }),
+      () => replaceBoardPicture(page, "#hero", "https://example.com/a.png"),
+      () => replaceBoardPicture(page, "#t", "crewtavo:file/8b000000-0000-4000-8000-0000000000aa"),
+    ];
+    for (const refuse of refusals) {
+      let said = "";
+      try {
+        refuse();
+      } catch (error) {
+        said = (error as Error).message;
+      }
+      expect(said).not.toBe("");
+      expect(es(said), said).not.toBe(said);
+    }
   });
 });
