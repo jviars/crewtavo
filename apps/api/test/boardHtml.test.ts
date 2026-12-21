@@ -45,6 +45,40 @@ describe("board HTML edits", () => {
     expect(clean).toContain('background: url("crewtavo:file/11111111-1111-1111-1111-111111111111")');
   });
 
+  it("keeps nothing that loads from outside, however it's written", () => {
+    const attacks = [
+      `<!--<head>--><html><head><style>.a{color:red}</style></head><body><!-- https://evil.example/c --><p>hi</p></body></html>`,
+      `<html><body background="https://evil.example/body.png"><table background="https://evil.example/t.png"><tr><td background="https://evil.example/td.png">x</td></tr></table></body></html>`,
+      `<div style="background:url(&quot;https://evil.example/a'b&quot;)">x</div><style>.x{background:url("https://evil.example/a'b")}</style>`,
+      `<div style="background-image:image-set(&quot;https://evil.example/set.png&quot; 1x)">x</div><style>.y{background-image:-webkit-image-set("https://evil.example/s2.png" 1x)}</style>`,
+      `<div style="background:u\\72l(https://evil.example/esc.png)">x</div><style>.z{background:\\75rl(https://evil.example/esc2.png)}</style>`,
+      `<style>@import "https://evil.example/x.css"; @IMPORT url(https://evil.example/y.css);</style>`,
+      `<link rel="stylesheet" href="\\\\evil.example/x.css"><link rel="stylesheet" href="/\\evil.example/y.css"><a href="\\\\evil.example">x</a>`,
+      `<noscript><img src="https://evil.example/noscript.png"></noscript><div><template shadowrootmode="open"><img src="https://evil.example/shadow.png"></template></div>`,
+      `<svg><image href="#ok"><set attributeName="href" to="https://evil.example/set.svg"/></image><rect fill="url(https://evil.example/p.svg#g)"/></svg>`,
+      `<a href="#top" ping="https://evil.example/ping">x</a><link rel="preload" as="image" imagesrcset="https://evil.example/pre.png 1x">`,
+    ];
+    for (const dirty of attacks) {
+      const clean = sanitizeBoardHtml(dirty);
+      expect(clean, dirty).not.toContain("evil.example");
+      expect(clean, dirty).not.toContain("<!--");
+    }
+  });
+
+  it("keeps the design itself: ids, inline pictures, in-frame references and quoted semicolons", () => {
+    const page = `<!doctype html><html><head><style>.hero{background:url("data:image/png;base64,iVBORw0KGgo=") center}.q::before{content:"a;b"}</style></head><body><h1 id="title">Fresh</h1><svg><rect fill="url(#g)"/></svg><link rel="stylesheet" href="css/site.css"></body></html>`;
+    const clean = sanitizeBoardHtml(page);
+    expect(clean).toContain('url("data:image/png;base64,iVBORw0KGgo=") center');
+    expect(clean).toContain('content:"a;b"');
+    expect(clean).toContain('id="title"');
+    expect(clean).toContain('fill="url(#g)"');
+    expect(clean).toContain('href="css/site.css"');
+  });
+
+  it("keeps a piece of a page a piece, not a whole page", () => {
+    expect(sanitizeBoardHtml(`<header id="top"><a href="index.html">Home</a></header>`)).toBe(`<header id="top"><a href="index.html">Home</a></header>`);
+  });
+
   it("reads the fixed file references in a frame", () => {
     expect(boardPictureRefs(PAGE)).toEqual(["crewtavo:file/11111111-1111-1111-1111-111111111111"]);
   });

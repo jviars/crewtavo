@@ -27,7 +27,7 @@ import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { boardProjectMentioned, chatProjectFor, lineCounts } from "../assistant-tools/projectFiles";
-import { replaceBoardPicture, replaceBoardText } from "../services/boardHtml";
+import { isBoardHtmlPath, lockBoardHtml, replaceBoardPicture, replaceBoardText, sanitizeBoardHtml } from "../services/boardHtml";
 import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, type AssistantCompany } from "../services/assistantShared";
 import { activeRun, createRun, listenToRun, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
@@ -695,7 +695,9 @@ async function boardFile(c: Context<AppEnv>, projectId: string, path: string) {
   return data as unknown as { id: string; path: string; kind: string; content: string | null; storage_path: string | null; version: number; deleted: boolean };
 }
 
-async function writeBoardHtml(c: Context<AppEnv>, projectId: string, path: string, before: string, html: string, expectedVersion: number, note: string) {
+async function writeBoardHtml(c: Context<AppEnv>, projectId: string, path: string, before: string, edited: string, expectedVersion: number, note: string) {
+  // The frame may have been written past the API; whatever it held, it's stored locked from here on.
+  const html = sanitizeBoardHtml(edited);
   const counts = lineCounts(before, html);
   const { data, error } = await c.var.db.rpc("assistant_project_file_change", {
     p_project_id: projectId,
@@ -1082,6 +1084,9 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
     }
   }
 
+  const projectRow = await c.var.db.from("assistant_projects").select("kind").eq("id", target.project_id).maybeSingle();
+  if (projectRow.error) throw dbError(projectRow.error);
+  const designProject = !projectRow.data || ["board", "website", "campaign"].includes(projectRow.data.kind);
   const filesResult = await c.var.db.from("assistant_project_files").select("id, path, kind, content, storage_path, version, deleted").eq("project_id", target.project_id).limit(1000);
   if (filesResult.error) throw dbError(filesResult.error);
   const files = filesResult.data;
@@ -1143,7 +1148,8 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
       }
       continue;
     }
-    const content = wantedVersion!.content;
+    // A version from before frames were locked as they're stored is locked as it comes back.
+    const content = designProject && isBoardHtmlPath(wantedVersion!.path) ? lockBoardHtml(wantedVersion!.content) : wantedVersion!.content;
     if (file.deleted || (file.content ?? "") !== content) await rpc({ ...file, path: wantedVersion!.path }, "write", content);
   }
   return c.json({ ok: true, changed });

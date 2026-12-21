@@ -114,4 +114,38 @@ describe("project file tools", () => {
     expect(removed[PROJECT_FILE_EDIT]).toMatchObject({ action: "delete", removed: 1 });
     expect(world.tables.assistant_project_file_versions!.map((row) => row.change)).toEqual(["create", "move", "delete"]);
   });
+
+  it("stores a board's HTML locked, however the model writes it, and leaves other files and scratch projects as written", async () => {
+    const board = worldWithProjectRpc();
+    board.tables.assistant_projects = [{ id: "p1", kind: "board" }];
+    const ctx = ctxFor(board);
+    const dirty = `<!--<head>--><html><head><script>alert(1)</script></head><body background="https://evil.example/b.png"><h1 id="t" style="background:u\\72l(https://evil.example/e.png)">Hi</h1></body></html>`;
+    const written = (await projectFileTools.write_file.run(ctx, { path: "directions/one.html", content: dirty })) as Record<string, unknown>;
+    const stored = () => board.tables.assistant_project_files!.find((row) => row.path === "directions/one.html")!.content as string;
+    expect(stored()).not.toContain("evil.example");
+    expect(stored()).not.toContain("<script");
+    expect(stored()).not.toContain("<!--");
+    expect(stored()).toContain('id="t"');
+    expect(written.locked).toMatch(/Read the file again/);
+
+    const read = (await projectFileTools.read_file.run(ctx, { path: "directions/one.html", start: 0, length: 5000 })) as { version: number };
+    await projectFileTools.edit_file.run(ctx, { path: "directions/one.html", old_text: ">Hi<", new_text: '>Hi<img src="https://evil.example/p.png"><', version: read.version });
+    expect(stored()).not.toContain("evil.example");
+
+    await projectFileTools.write_file.run(ctx, { path: "notes.txt", content: `<img src="https://evil.example/n.png">` });
+    await projectFileTools.move_file.run(ctx, { path: "notes.txt", new_path: "directions/two.html" });
+    expect(board.tables.assistant_project_files!.find((row) => row.path === "directions/two.html")!.content).not.toContain("evil.example");
+
+    const plain = `<h1>Hello</h1>\n`;
+    const kept = (await projectFileTools.write_file.run(ctx, { path: "directions/three.html", content: plain })) as Record<string, unknown>;
+    expect(board.tables.assistant_project_files!.find((row) => row.path === "directions/three.html")!.content).toBe(plain);
+    expect(kept.locked).toBeUndefined();
+    await projectFileTools.write_file.run(ctx, { path: "css/site.css", content: "a{background:url(https://evil.example/x.png)}" });
+    expect(board.tables.assistant_project_files!.find((row) => row.path === "css/site.css")!.content).toContain("evil.example");
+
+    const scratch = worldWithProjectRpc();
+    scratch.tables.assistant_projects = [{ id: "p1", kind: "scratch" }];
+    await projectFileTools.write_file.run(ctxFor(scratch), { path: "page.html", content: dirty });
+    expect(scratch.tables.assistant_project_files![0]!.content).toBe(dirty);
+  });
 });

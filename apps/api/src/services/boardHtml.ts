@@ -4,7 +4,11 @@
  * reference Crewtavo already knows. The selectors the board keeps are element ids (#headline),
  * which name the element's place in its file.
  */
-import { parse, serialize } from "parse5";
+import { BOARD_PICTURE_REF, boardAddress, boardCssValueLoads, cleanBoardCss } from "@crewtavo/core/assistantBoard";
+import { parse, parseFragment, serialize } from "parse5";
+
+/** The one CSS cleaner, shared with the board screen (packages/core); the website's pages use it from here. */
+export { cleanBoardCss };
 import type { DefaultTreeAdapterMap } from "parse5";
 
 type Node = DefaultTreeAdapterMap["node"];
@@ -29,45 +33,71 @@ function* walk(node: Node): Generator<Element> {
   for (const child of childrenOf(node)) yield* walk(child);
 }
 
-/** CSS with no network fetch in it: imports go, and url() keeps only project pictures, inline images and fragments. */
-export function cleanBoardCss(css: string): string {
-  return css
-    .replace(/@import\b[^;]*;?/gi, "")
-    .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (whole, quote: string, value: string) => {
-      const clean = value.trim().replace(/[\u0000-\u0020\u007f]+/g, "").toLowerCase();
-      if (clean.startsWith("#") || /^crewtavo:file\/[0-9a-f-]{36}$/.test(clean) || clean.startsWith("data:image/")) return whole;
-      return "none";
-    });
-}
+const isComment = (node: Node) => node.nodeName === "#comment";
 
 function cleanStyleText(element: Element) {
   for (const child of element.childNodes as Node[]) if (child.nodeName === "#text") (child as TextNode).value = cleanBoardCss((child as TextNode).value);
 }
 
+/** Elements that run, embed, animate or redirect: never part of a design file, and removed with what's inside them. */
+const REMOVED_ELEMENTS = new Set(["script", "iframe", "frame", "frameset", "object", "embed", "applet", "portal", "fencedframe", "base", "noscript", "template", "set", "animate", "animatemotion", "animatetransform", "animatecolor", "discard"]);
+/** Attributes that load or send by themselves (or once clicked): never kept, whatever they name. */
+const DROPPED_ATTRIBUTES = new Set(["srcset", "imagesrcset", "imagesizes", "background", "ping", "lowsrc", "dynsrc", "longdesc", "manifest", "codebase", "archive", "classid", "data", "icon", "profile", "xml:base", "srcdoc", "action", "formaction", "shadowrootmode", "attributename"]);
+/** Attributes holding an address, each kept only where its address is allowed below. */
+const ADDRESS_ATTRIBUTES = new Set(["src", "href", "xlink:href", "poster"]);
+/** Elements a project picture (or an inline image) may be the source of. */
+const PICTURE_ELEMENTS = new Set(["img", "source", "video", "audio", "track", "image", "feimage"]);
+
+/** Whether an address attribute may stay on its element in a stored frame. */
+function addressAllowed(tag: string, name: string, raw: string, rel: string | null): boolean {
+  const value = boardAddress(raw);
+  if (value.startsWith("javascript:") || value.startsWith("vbscript:") || value.startsWith("//")) return false;
+  if (value.startsWith("#")) return true;
+  if (value.startsWith("data:")) return tag === "img" && name === "src" && value.startsWith("data:image/");
+  if (BOARD_PICTURE_REF.test(value)) return (PICTURE_ELEMENTS.has(tag) && name !== "poster") || (name === "poster" && tag === "video");
+  if (/^[a-z][a-z0-9+.-]*:/.test(value)) return tag === "a" && name === "href" && (value.startsWith("tel:") || value.startsWith("mailto:"));
+  // A website page may link its stylesheet project file; publishing folds that file in. The
+  // board frame itself still cannot load it: its policy allows inline styles only.
+  return (tag === "a" && name === "href") || (tag === "link" && name === "href" && (rel ?? "").toLowerCase() === "stylesheet");
+}
+
+/** A whole page, rather than a piece of one (a header, say), so it's kept as a page. */
+const isWholePage = (html: string) => /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|html|head|body)[\s>]/i.test(html);
 
 /**
- * Lock frame HTML before it is stored. The iframe's CSP is the enforcement, but scripts, embedded
- * documents, refresh metadata and inline event handlers never belong in a design file at all: an
- * export or a later surface should not be able to carry them somewhere the CSP isn't written.
- * Forms are unwrapped rather than deleted so a mocked-up booking form still looks like one.
+ * Lock frame HTML before it is stored. The iframe's policy is the enforcement, but scripts,
+ * embedded documents, animation, refresh metadata, comments and anything that loads from an
+ * outside address never belong in a design file at all: an export, a publish or an email isn't
+ * drawn under that policy. Forms are unwrapped rather than deleted so a mocked-up booking form
+ * still looks like one. A piece of a page stays a piece; a page stays a page.
  */
 export function sanitizeBoardHtml(html: string): string {
-  const document = parse(html);
-  const detach = (element: Element) => {
-    const parent = element.parentNode as ParentNode | null;
+  const whole = isWholePage(html);
+  const document = whole ? parse(html) : parseFragment(html);
+  const detach = (node: Node) => {
+    const parent = (node as { parentNode?: ParentNode | null }).parentNode;
     if (!parent || !("childNodes" in parent)) return;
     const children = parent.childNodes as Node[];
-    const at = children.indexOf(element as Node);
+    const at = children.indexOf(node);
     if (at >= 0) children.splice(at, 1);
   };
+  const comments: Node[] = [];
+  const findComments = (node: Node) => {
+    for (const child of childrenOf(node)) {
+      if (isComment(child)) comments.push(child);
+      else findComments(child);
+    }
+  };
+  findComments(document as Node);
+  for (const comment of comments) detach(comment);
   for (const element of [...walk(document as Node)]) {
     const tag = element.tagName.toLowerCase();
-    if (tag === "script" || tag === "iframe" || tag === "object" || tag === "embed" || tag === "base") {
-      detach(element);
+    if (REMOVED_ELEMENTS.has(tag)) {
+      detach(element as Node);
       continue;
     }
-    if (tag === "meta" && (attr(element, "http-equiv") ?? "").toLowerCase() === "refresh") {
-      detach(element);
+    if (tag === "meta" && (attr(element, "http-equiv") ?? "").trim().toLowerCase() === "refresh") {
+      detach(element as Node);
       continue;
     }
     if (tag === "form") {
@@ -85,29 +115,35 @@ export function sanitizeBoardHtml(html: string): string {
       continue;
     }
     if (tag === "style") cleanStyleText(element);
+    const rel = attr(element, "rel");
     element.attrs = element.attrs.filter((attribute) => {
-      const name = attribute.name.toLowerCase();
+      const name = (attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name).toLowerCase();
       if (name === "style") {
         attribute.value = cleanBoardCss(attribute.value);
         return true;
       }
-      if (name.startsWith("on")) return false;
-      if (!["src", "srcset", "href", "xlink:href", "action", "formaction", "poster"].includes(name)) return true;
-      const value = attribute.value.replace(/[\u0000-\u0020\u007f]+/g, "").toLowerCase();
-      if (value.startsWith("javascript:") || value.startsWith("vbscript:") || value.startsWith("//")) return false;
-      if (name === "srcset") return false;
-      if (value.startsWith("data:")) return tag === "img" && name === "src" && value.startsWith("data:image/");
-      const fixedPicture = /^crewtavo:file\/[0-9a-f-]{36}$/.test(value);
-      if (fixedPicture) return (name === "src" && ["img", "source", "video", "audio", "track", "image"].includes(tag)) || (name === "poster" && tag === "video");
-      if (/^[a-z][a-z0-9+.-]*:/.test(value)) return tag === "a" && name === "href" && (value.startsWith("tel:") || value.startsWith("mailto:"));
-      if (value.startsWith("#")) return true;
-      // A website page may link its stylesheet project file; publishing folds that file in. The
-      // board frame itself still cannot load it: its CSP allows inline styles only.
-      return (tag === "a" && name === "href") || (tag === "link" && name === "href" && (attr(element, "rel") ?? "").toLowerCase() === "stylesheet");
+      if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name) || DROPPED_ATTRIBUTES.has(attribute.name.toLowerCase())) return false;
+      if (ADDRESS_ATTRIBUTES.has(name) || attribute.name.toLowerCase() === "href") return addressAllowed(tag, name === "xlink:href" ? "href" : name, attribute.value, rel);
+      // Anything else written like CSS (fill="url(#shine)") may only point inside the frame.
+      return !attribute.value.includes("(") || !boardCssValueLoads(attribute.value);
     });
   }
-  return serialize(document);
+  return serialize(document as DefaultTreeAdapterMap["parentNode"]);
 }
+
+/**
+ * HTML written into a board, website or campaign project, as it's stored: the writer's own text
+ * when the sanitizer finds nothing to take out (so the model's next exact edit still matches it),
+ * and the sanitized page when it does.
+ */
+export function lockBoardHtml(html: string): string {
+  const clean = sanitizeBoardHtml(html);
+  const same = serialize((isWholePage(html) ? parse(html) : parseFragment(html)) as DefaultTreeAdapterMap["parentNode"]);
+  return clean === same ? html : clean;
+}
+
+/** A project path the board may draw as a frame, or a website publishes as a page. */
+export const isBoardHtmlPath = (path: string) => /\.html?$/i.test(path);
 
 /** An id selector only: the board's own anchors, never a query language the person has to know. */
 export function boardSelectorId(selector: string): string {

@@ -229,3 +229,110 @@ export function designMemoryWords(memory: DesignMemory): string {
   const tone = memory.tone.keywords.slice(0, 5).join(", ") || memory.tone.voice || "";
   return [colors && `colors: ${colors}`, type, tone && `tone: ${tone}`].filter(Boolean).join("; ");
 }
+
+// ---------------------------------------------------------------------------------------------
+// What a frame may fetch. A frame is drawn in a locked iframe whose policy blocks the network, but
+// its HTML is also exported, published and sent, where no such policy is written, so the HTML
+// itself never names an outside address. The server's pass (parse5, as it is stored) and the
+// board's pass (DOMPurify, as it is drawn) both clean CSS here, so the two can't drift apart.
+// ---------------------------------------------------------------------------------------------
+
+/** A project picture's fixed reference, written in place of any address. */
+export const BOARD_PICTURE_REF = /^crewtavo:file\/[0-9a-f-]{36}$/;
+
+/** An address as a browser reads it: no spaces or control characters, backslashes as slashes. */
+export function boardAddress(value: string): string {
+  return value.replace(/[\u0000-\u0020\u007f]+/g, "").replace(/\\/g, "/").toLowerCase();
+}
+
+/** The addresses CSS in a stored frame may name: fragments, project pictures and inline images. */
+export function boardCssAddressAllowed(value: string): boolean {
+  const address = boardAddress(value);
+  return address.startsWith("#") || BOARD_PICTURE_REF.test(address) || address.startsWith("data:image/");
+}
+
+/** CSS functions that load whatever address they're given; each is checked against the allowed ones. */
+const ADDRESS_FUNCTIONS = new Set(["url", "src"]);
+/** CSS functions that can load from a bare string, or that no design needs: never kept. */
+const LOADING_FUNCTIONS = new Set(["image", "image-set", "-webkit-image-set", "cross-fade", "-webkit-cross-fade", "element", "-moz-element", "paint", "-webkit-canvas"]);
+
+/** The address in url(…) or src(…) starting at `start` (just past the parenthesis), or null when it isn't one plain address. */
+function functionAddress(text: string, start: number): string | null {
+  let at = start;
+  while (/\s/.test(text[at] ?? "")) at++;
+  const quote = text[at];
+  if (quote === '"' || quote === "'") {
+    const end = text.indexOf(quote, at + 1);
+    if (end < 0) return null;
+    let after = end + 1;
+    while (/\s/.test(text[after] ?? "")) after++;
+    return text[after] === ")" ? text.slice(at + 1, end) : null;
+  }
+  const end = text.indexOf(")", at);
+  if (end < 0) return null;
+  const value = text.slice(at, end).trim();
+  return /["'(\s]/.test(value) ? null : value;
+}
+
+/**
+ * Whether CSS text could load anything from outside. Backslash escapes are refused outright, so the
+ * only way left to write url(, image-set( or @import is in plain letters, which this reads.
+ */
+function cssLoads(text: string, allowed: (address: string) => boolean): boolean {
+  if (text.includes("\\") || /@import/i.test(text)) return true;
+  for (const match of text.matchAll(/([A-Za-z0-9_-]*)\s*\(/g)) {
+    const name = match[1]!.toLowerCase();
+    if (LOADING_FUNCTIONS.has(name)) return true;
+    if (!ADDRESS_FUNCTIONS.has(name)) continue;
+    const address = functionAddress(text, match.index! + match[0].length);
+    if (address === null || !allowed(address)) return true;
+  }
+  return false;
+}
+
+/** CSS split at its top-level semicolons and braces, so one declaration or selector can go without the rest. */
+function cssPieces(css: string): Array<[piece: string, delimiter: string]> {
+  const pieces: Array<[string, string]> = [];
+  let start = 0;
+  let depth = 0;
+  let quote: string | null = null;
+  for (let at = 0; at < css.length; at++) {
+    const c = css[at]!;
+    if (c === "\\") {
+      at++;
+      continue;
+    }
+    if (quote) {
+      if (c === quote || c === "\n") quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === "(") depth++;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (depth === 0 && (c === ";" || c === "{" || c === "}")) {
+      pieces.push([css.slice(start, at), c]);
+      start = at + 1;
+    }
+  }
+  pieces.push([css.slice(start), ""]);
+  return pieces;
+}
+
+/**
+ * CSS with nothing in it that loads from outside: comments go, and any declaration (or selector)
+ * with a backslash escape, @import, image-set() or a url() to an address that isn't allowed is
+ * dropped whole. Whatever is left is read once more, and if anything could still load, none of it
+ * is kept: a design loses a style rather than reaching the network.
+ */
+export function cleanBoardCss(css: string, allowed: (address: string) => boolean = boardCssAddressAllowed): string {
+  const text = css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "");
+  const kept = cssPieces(text)
+    .map(([piece, delimiter]) => (cssLoads(piece, allowed) ? "" : piece) + delimiter)
+    .join("");
+  return cssLoads(kept, allowed) ? "" : kept;
+}
+
+/** Whether an attribute value written like CSS (SVG's fill="url(#shine)", say) could load from outside. */
+export function boardCssValueLoads(value: string, allowed: (address: string) => boolean = boardCssAddressAllowed): boolean {
+  return cssLoads(value.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, ""), allowed);
+}

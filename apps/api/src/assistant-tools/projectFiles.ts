@@ -6,6 +6,7 @@
  */
 import { diffLines } from "diff";
 import { z } from "zod";
+import { isBoardHtmlPath, lockBoardHtml } from "../services/boardHtml";
 import { friendly, tool, type ToolContext } from "./tool";
 
 /** The edit a tool made rides under a symbol, as a made file does: the model reads only the small result. */
@@ -124,6 +125,23 @@ async function fileAt(ctx: ToolContext, project: string, path: string): Promise<
   return (data as FileRow | null) ?? null;
 }
 
+/**
+ * HTML in a board, website or campaign project is drawn in the board's locked frames, exported and
+ * published, so it's stored with scripts, comments and outside addresses taken out, however it's
+ * written. Other files, and every file of a chat's own scratch project, are stored as written.
+ */
+async function lockedFor(ctx: ToolContext, project: string, path: string, content: string): Promise<string> {
+  if (!isBoardHtmlPath(path)) return content;
+  const { data, error } = await ctx.db.from("assistant_projects").select("kind").eq("id", project).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  // A project that can't be read is treated as a design project: the write is refused anyway if it isn't theirs.
+  if (data && !["board", "website", "campaign"].includes(data.kind)) return content;
+  return lockBoardHtml(content);
+}
+
+/** What the model is told when its HTML was stored cleaned rather than as written. */
+const LOCKED_NOTE = "Crewtavo took scripts, comments and outside addresses out of this HTML as it was stored. Read the file again before editing it.";
+
 export function lineCounts(before: string, after: string): { added: number; removed: number } {
   let added = 0;
   let removed = 0;
@@ -237,10 +255,11 @@ export const projectFileTools = {
     beta: true,
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
+      const content = await lockedFor(ctx, project, a.path, a.content);
       const before = (await fileAt(ctx, project, a.path))?.content ?? "";
-      const counts = lineCounts(before, a.content);
-      const result = await change(ctx, { path: a.path, action: "write", project: a.project_id, content: a.content, ...counts });
-      return withEdit(result, { bytes: a.content.length, unchanged: result.unchanged === true });
+      const counts = lineCounts(before, content);
+      const result = await change(ctx, { path: a.path, action: "write", project, content, ...counts });
+      return withEdit(result, { bytes: content.length, unchanged: result.unchanged === true, ...(content !== a.content ? { locked: LOCKED_NOTE } : {}) });
     },
   }),
 
@@ -268,9 +287,10 @@ export const projectFileTools = {
         const count = content.split(a.old_text).length - 1;
         throw new Error(count === 0 ? "That exact text isn't in the file. Read it again and copy the text exactly." : "That text appears more than once. Include more context so it appears exactly once.");
       }
-      const counts = lineCounts(content, next);
-      const result = await change(ctx, { path: a.path, action: "edit", project: a.project_id, content: next, expectedVersion: a.version, ...counts });
-      return withEdit(result);
+      const locked = await lockedFor(ctx, project, a.path, next);
+      const counts = lineCounts(content, locked);
+      const result = await change(ctx, { path: a.path, action: "edit", project, content: locked, expectedVersion: a.version, ...counts });
+      return withEdit(result, locked !== next ? { locked: LOCKED_NOTE } : {});
     },
   }),
 
@@ -283,7 +303,7 @@ export const projectFileTools = {
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
       const removed = lineCounts(file.content ?? "", "").removed;
-      const result = await change(ctx, { path: a.path, action: "delete", project: a.project_id, removed });
+      const result = await change(ctx, { path: a.path, action: "delete", project, removed });
       return withEdit(result);
     },
   }),
@@ -296,8 +316,14 @@ export const projectFileTools = {
       const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
-      const result = await change(ctx, { path: a.path, action: "move", project: a.project_id, newPath: a.new_path });
-      return withEdit(result, { new_path: result.path });
+      const result = await change(ctx, { path: a.path, action: "move", project, newPath: a.new_path });
+      // Moved to where the board draws HTML from: what it carries is stored as a frame would be.
+      const content = file.content ?? "";
+      const locked = await lockedFor(ctx, project, result.path, content);
+      if (locked === content) return withEdit(result, { new_path: result.path });
+      const counts = lineCounts(content, locked);
+      const cleaned = await change(ctx, { path: result.path, action: "write", project, content: locked, expectedVersion: result.version, ...counts });
+      return withEdit(cleaned, { new_path: cleaned.path, locked: LOCKED_NOTE });
     },
   }),
 };

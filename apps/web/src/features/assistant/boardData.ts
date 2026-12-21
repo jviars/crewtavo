@@ -1,5 +1,7 @@
 /** Reads and small edits for the Board: project rows, their frames, comments and files. */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import DOMPurify, { type Config, type DOMPurify as DOMPurifyInstance } from "dompurify";
+import { boardAddress, boardCssAddressAllowed, boardCssValueLoads, cleanBoardCss } from "@crewtavo/core/assistantBoard";
 import { supabase, supabaseUrl, unwrap, unwrapOne } from "@/lib/api";
 import { signedUrls } from "@/lib/files";
 import { useSession } from "@/lib/session";
@@ -138,8 +140,92 @@ function storageOrigin(): string | null {
   }
 }
 
-/** HTML safe to draw in a locked frame: no network beyond the pictures and fonts Crewtavo stores. */
+/** Where signed project pictures are read from: the instance's own storage, nothing else. */
+function storageObjects(): string | null {
+  try {
+    const url = supabaseUrl();
+    return url ? `${new URL(url).href.replace(/\/+$/, "")}/storage/v1/object/`.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Addresses a drawn frame may load: what a stored frame may name, plus the signed pictures the board swaps its references for. */
+function drawnAddressAllowed(value: string): boolean {
+  if (boardCssAddressAllowed(value)) return true;
+  const address = boardAddress(value);
+  const objects = storageObjects();
+  return Boolean(objects) && address.startsWith(objects!);
+}
+
+/** Elements that can hold a picture. */
+const PICTURE_ELEMENTS = new Set(["img", "source", "video", "audio", "track", "image", "feimage"]);
+/** Attributes that load or send by themselves (or once clicked), whatever they name. */
+const DROPPED_ATTRIBUTES = new Set(["srcset", "imagesrcset", "imagesizes", "background", "ping", "lowsrc", "dynsrc", "longdesc", "manifest", "codebase", "archive", "classid", "data", "icon", "profile", "xml:base", "srcdoc", "action", "formaction", "shadowrootmode", "attributename"]);
+const ADDRESS_ATTRIBUTES = new Set(["src", "href", "xlink:href", "poster"]);
+
+/** Whether an address attribute may stay on its element in a drawn frame. */
+function drawnAddressOk(tag: string, name: string, raw: string): boolean {
+  const value = boardAddress(raw);
+  if (value.startsWith("#")) return true;
+  // A link between artboards, a phone number or an email: followed only by the board's own Play.
+  if (tag === "a" && (name === "href" || name === "xlink:href")) return value.startsWith("tel:") || value.startsWith("mailto:") || !(value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/.test(value));
+  const picture = (name === "src" && PICTURE_ELEMENTS.has(tag)) || (name === "poster" && tag === "video") || ((name === "href" || name === "xlink:href") && (tag === "image" || tag === "feimage"));
+  return picture && drawnAddressAllowed(raw);
+}
+
+let framePurifier: DOMPurifyInstance | null | undefined;
+
+/** DOMPurify of its own for frames, so the board's rules never reach the app's other sanitizing. */
+function purifier(): DOMPurifyInstance | null {
+  if (framePurifier !== undefined) return framePurifier;
+  if (typeof window === "undefined" || typeof DOMParser === "undefined") return (framePurifier = null);
+  const instance = DOMPurify(window);
+  if (!instance.isSupported) return (framePurifier = null);
+  instance.addHook("uponSanitizeElement", (node, data) => {
+    if (data.tagName === "style" && node.textContent) node.textContent = cleanBoardCss(node.textContent, drawnAddressAllowed);
+  });
+  instance.addHook("uponSanitizeAttribute", (node, data) => {
+    const name = data.attrName.toLowerCase();
+    const tag = node.nodeName.toLowerCase();
+    if (name === "style") data.attrValue = cleanBoardCss(data.attrValue, drawnAddressAllowed);
+    else if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name)) data.keepAttr = false;
+    else if (ADDRESS_ATTRIBUTES.has(name)) data.keepAttr = drawnAddressOk(tag, name, data.attrValue);
+    // Anything else written like CSS (fill="url(#shine)") may only point inside the frame.
+    else if (data.attrValue.includes("(") && boardCssValueLoads(data.attrValue, drawnAddressAllowed)) data.keepAttr = false;
+  });
+  return (framePurifier = instance);
+}
+
+const FRAME_PURIFY: Config & { RETURN_DOM: true } = {
+  WHOLE_DOCUMENT: true,
+  RETURN_DOM: true,
+  // Frames run no scripts, so an id like "title" can't clobber anything; ids are how comments and word edits find their place.
+  SANITIZE_DOM: false,
+  // A website page's live slots (<crewtavo-services> and the rest) are drawn as the empty places they are.
+  CUSTOM_ELEMENT_HANDLING: { tagNameCheck: /^crewtavo-[a-z]+(?:-[a-z]+)*$/, attributeNameCheck: /^(?:data-[a-z0-9-]+|class|id|style|title)$/, allowCustomizedBuiltInElements: false },
+  FORBID_TAGS: ["script", "iframe", "frame", "frameset", "object", "embed", "applet", "portal", "fencedframe", "base", "noscript", "template", "link", "meta", "form", "set", "animate", "animatemotion", "animatetransform", "discard"],
+};
+
+/** An element's own start tag, with its sanitized attributes, as the browser writes it. */
+function startTag(element: Element): string {
+  const shell = element.cloneNode(false) as Element;
+  const outer = shell.outerHTML;
+  return outer.slice(0, outer.length - `</${shell.localName}>`.length);
+}
+
+/** Frame documents already drawn, by their HTML: the board reads its frames again every few seconds. */
+const drawn = new Map<string, string>();
+
+/**
+ * HTML safe to draw in a locked frame: no network beyond the pictures and fonts Crewtavo stores.
+ * The frame is cleaned with DOMPurify, then written into a document whose first element is the
+ * content policy, so nothing in the frame (a comment, a tag before its head) can come before it.
+ * Where the browser can't clean it, nothing of the frame is drawn.
+ */
 export function frameDocument(html: string): string {
+  const known = drawn.get(html);
+  if (known !== undefined) return known;
   const storage = storageOrigin();
   const media = [`'self'`, `data:`, `blob:`, ...(storage ? [storage] : [])].join(" ");
   const csp = [
@@ -153,7 +239,17 @@ export function frameDocument(html: string): string {
     "base-uri 'none'",
   ].join("; ");
   const meta = `<meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, "&quot;")}">`;
-  if (/<head[\s>]/i.test(html)) return html.replace(/<head([^>]*)>/i, `<head$1>${meta}`);
-  if (/<html[\s>]/i.test(html)) return html.replace(/<html([^>]*)>/i, `<html$1><head>${meta}</head>`);
-  return `<!doctype html><html><head>${meta}</head><body>${html}</body></html>`;
+  const purify = purifier();
+  let out = `<!doctype html><html><head>${meta}</head><body></body></html>`;
+  if (purify) {
+    const root = purify.sanitize(html, FRAME_PURIFY);
+    if (root) {
+      const head = [...root.children].find((element) => element.localName === "head");
+      const body = [...root.children].find((element) => element.localName === "body");
+      out = `<!doctype html>${startTag(root)}<head>${meta}${head?.innerHTML ?? ""}</head>${body ? startTag(body) : "<body>"}${body?.innerHTML ?? ""}</body></html>`;
+    }
+  }
+  if (drawn.size >= 24) drawn.delete(drawn.keys().next().value!);
+  drawn.set(html, out);
+  return out;
 }

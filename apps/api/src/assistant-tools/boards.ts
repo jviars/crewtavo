@@ -156,7 +156,7 @@ export const boardTools = {
 
   put_board_frame: tool({
     description:
-      "Create or replace one artboard frame on a board: write its complete HTML at its exact width and height and place it. Use an id on every meaningful element (#headline, #price, #hero-photo); ids are how comments, word edits and picture slots find their way back. Use fixed project picture references crewtavo:file/<file id>, never signed URLs. The HTML is locked in the app: no forms and no outside scripts or requests.",
+      "Create or replace one artboard frame on a board: write its complete HTML at its exact width and height and place it. Use an id on every meaningful element (#headline, #price, #hero-photo); ids are how comments, word edits and picture slots find their way back. Use fixed project picture references crewtavo:file/<file id>, never signed URLs. The HTML is locked in the app: no forms and no outside scripts or requests. Comments, CSS backslash escapes, image-set() and any address outside the project are taken out, so write characters as themselves.",
     input: z.object({
       project_id: projectInput,
       path: boardPathInput.describe("The frame HTML's project path, such as directions/fresh-cut.html."),
