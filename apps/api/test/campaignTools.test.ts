@@ -63,3 +63,18 @@ describe("writing a campaign piece", () => {
     expect(content("pieces/post.html")).not.toContain("riverbend.example.com");
   });
 });
+
+describe("who works on a campaign's pieces", () => {
+  it("only someone with marketing, as the campaign itself", async () => {
+    const world = campaignWorld();
+    const crew = ctxFor(world, { role: "field_crew", permissions: ["schedule"] });
+    await expect(
+      campaignTools.put_campaign_piece.run(crew, { project_id: PROJECT, path: "pieces/post.html", title: "Post", kind: "post", html: page("x") }),
+    ).rejects.toThrow(/role in Crewtavo doesn't allow that/);
+    await expect(campaignTools.check_campaign.run(crew, { project_id: PROJECT })).rejects.toThrow(/role in Crewtavo doesn't allow that/);
+    expect(world.tables.assistant_project_files).toEqual([]);
+    const office = ctxFor(world, { role: "office", permissions: ["marketing"] });
+    await campaignTools.put_campaign_piece.run(office, { project_id: PROJECT, path: "pieces/post.html", title: "Post", kind: "post", html: page("x") });
+    expect(world.tables.assistant_project_files).toHaveLength(1);
+  });
+});

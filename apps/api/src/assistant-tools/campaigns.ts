@@ -121,6 +121,8 @@ export const campaignTools = {
     }),
     beta: true,
     run: async (ctx, a) => {
+      // A campaign's pieces are marketing's, as the campaign itself is (start_campaign).
+      requireRole(ctx, OFFICE, "marketing");
       const project = await campaignProjectOf(ctx, a.project_id);
       const sizeKey = a.size ?? PIECE_SIZES[a.kind];
       const size = a.kind === "caption" ? null : BOARD_SIZES[sizeKey as BoardSizeKey];
@@ -163,6 +165,7 @@ export const campaignTools = {
     input: z.object({ project_id: projectInput }),
     beta: true,
     run: async (ctx, a) => {
+      requireRole(ctx, OFFICE, "marketing");
       const project = await campaignProjectOf(ctx, a.project_id);
       const pieces = await loadCampaignPieces(ctx.db, project.id);
       const { problems, ready } = checkCampaignPieces(pieces);
