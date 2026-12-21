@@ -128,6 +128,37 @@ select tw.expect_error(format('select public.assistant_website_snapshot(%L)', :'
 select tw.expect_error(format('select public.assistant_website_snapshot(%L)', :'empty_project'), 'a website with no publishable page can''t be published');
 commit;
 
+-- Field crew and people outside the company can't make a version at all, now the snapshot runs
+-- with the table owner's rights and checks the caller itself.
+begin;
+set local role authenticated;
+select tw.as_user(:'crew');
+select tw.expect_error(format('select public.assistant_website_snapshot(%L)', :'project'), 'field crew can''t snapshot the website');
+select tw.as_user(:'outsider');
+select tw.expect_error(format('select public.assistant_website_snapshot(%L)', :'project'), 'nor can someone outside the company');
+rollback;
+
+-- A project file's stored picture is always in that project's own folder of the files bucket, so
+-- nothing written straight through the API can point a published website at another company's
+-- files, or at this company's own invoices. The picture function itself still works.
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+select tw.expect_error(format($$insert into public.assistant_project_files (project_id, company_id, path, kind, storage_path, version, size_bytes) values (%L, %L, 'pictures/stolen.jpg', 'picture', %L, 1, 10)$$,
+  :'project', :'co', '8a000000-0000-0000-0000-0000000000c2/assistant-projects/' || :'other_project' || '/hero.jpg'),
+  'a picture row can''t point at another company''s files');
+select tw.expect_error(format($$update public.assistant_project_files set storage_path = %L where id = '8a000000-0000-0000-0000-000000000107'$$, :'co' || '/invoices/inv-1.pdf'),
+  'or be moved onto this company''s invoices');
+select tw.expect_error(format($$update public.assistant_project_files set storage_path = %L where id = '8a000000-0000-0000-0000-000000000107'$$, :'co' || '/assistant-projects/' || :'project' || '/../../invoices/inv-1.pdf'),
+  'or climb out of the project''s folder');
+select tw.expect_error(format($$update public.assistant_project_files set storage_path = %L where id = '8a000000-0000-0000-0000-000000000107'$$, :'co' || '/assistant-projects/' || :'empty_project' || '/hero.jpg'),
+  'or borrow another project''s pictures');
+select tw.expect_error(format($$update public.assistant_project_files set storage_path = %L where id = '8a000000-0000-0000-0000-000000000101'$$, '8a000000-0000-0000-0000-0000000000c2/x.jpg'),
+  'and a text file can''t carry a stray storage path either');
+select tw.check((public.assistant_project_picture_change(:'project', 'pictures/second.jpg', :'co' || '/assistant-projects/' || :'project' || '/second.jpg', 2000) ->> 'version')::int = 1,
+  'while a picture in the project''s own folder is still written');
+rollback;
+
 -- Composite keys stop a row quietly pointing across projects or companies.
 select tw.expect_error(format($$insert into public.assistant_website_versions (project_id, company_id, version, files, source_hash) values (%L, %L, 9, '{}', '%s')$$, :'project', '8a000000-0000-0000-0000-0000000000c2', repeat('a', 64)),
   'a version can''t belong to one project and another company');
@@ -175,8 +206,8 @@ select tw.check((select count(*) from public.assistant_website_versions where pr
 select tw.check((select count(*) from public.assistant_website_publishes where project_id = :'project') = 1, 'and its publishes');
 select tw.check((select count(*) from public.assistant_website_sites where project_id = :'project') = 1, 'and its publishing row');
 select tw.check((select count(*) from public.assistant_website_versions where project_id = :'own_project') = 0, 'but not Ora''s private website');
-select tw.check(tw.changed(format($$insert into public.assistant_website_versions (project_id, company_id, version, files, source_hash) values (%L, %L, 8, '{}', '%s')$$, :'project', :'co', repeat('d', 64))) = 1,
-  'Marketing can add a version');
+select tw.expect_error(format($$insert into public.assistant_website_versions (project_id, company_id, version, files, source_hash) values (%L, %L, 8, '{"pictures/x.jpg":{"kind":"picture","storage_path":"8a000000-0000-0000-0000-0000000000c2/invoices/one.pdf"}}', '%s')$$, :'project', :'co', repeat('d', 64)),
+  'Marketing can''t write a version by hand: only the snapshot makes one, from the project''s own files');
 select tw.expect_error(format($$insert into public.assistant_website_publishes (project_id, company_id, version_id, automatic, queued_by) values (%L, %L, %L, true, %L)$$, :'project', :'co', :'snap2', :'office'),
   'but not write an automatic refresh themselves');
 select tw.expect_error(format($$insert into public.assistant_website_publishes (project_id, company_id, version_id, state, started_at, finished_at, queued_by) values (%L, %L, %L, 'live', now(), now(), %L)$$, :'project', :'co', :'snap2', :'office'),
@@ -191,7 +222,8 @@ select tw.expect_error(format('delete from public.assistant_website_publishes wh
   'nor can a publish be erased');
 select tw.expect_error(format('update public.assistant_website_publishes set state = %L where id = %L', 'failed', '8a000000-0000-0000-0000-000000000301'),
   'or its state be moved by the team');
-select tw.check(not has_table_privilege('authenticated', 'public.assistant_website_versions', 'update')
+select tw.check(not has_table_privilege('authenticated', 'public.assistant_website_versions', 'insert')
+  and not has_table_privilege('authenticated', 'public.assistant_website_versions', 'update')
   and not has_table_privilege('authenticated', 'public.assistant_website_versions', 'delete')
   and not has_table_privilege('authenticated', 'public.assistant_website_publishes', 'update')
   and not has_table_privilege('authenticated', 'public.assistant_website_publishes', 'delete')

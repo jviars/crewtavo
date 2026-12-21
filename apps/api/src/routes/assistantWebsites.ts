@@ -19,7 +19,7 @@ import { addCustomDomain, certificateOf, checkWebsiteService, customDomainStatus
 import { findZone, publicLookup } from "../lib/dns";
 import { checkWebsiteFiles } from "../services/assistantWebsiteCheck";
 import { loadWebsiteLiveData, type WebsiteLiveData } from "../services/assistantWebsiteData";
-import { renderWebsitePage, type WebsiteSnapshotFile } from "../services/assistantWebsiteRender";
+import { renderWebsitePage, websiteFileAllowed, type WebsiteFileOwner, type WebsiteSnapshotFile } from "../services/assistantWebsiteRender";
 import {
   buildWebsiteRelease,
   queueWebsitePublish,
@@ -85,13 +85,20 @@ async function currentWebsiteFiles(c: Ctx, projectId: string) {
   return derivedFiles(filesResult.data ?? [], framesResult.data ?? []);
 }
 
-/** Sign every project picture and live-record photo a preview can ask for, for five minutes. */
-async function previewUrls(c: Ctx, files: Record<string, WebsiteSnapshotFile>, data: Awaited<ReturnType<typeof loadWebsiteLiveData>>) {
+/**
+ * Sign every project picture and live-record photo a preview can ask for, for five minutes. Only the
+ * project's own pictures and this company's record photos are signed: a file row pointing anywhere
+ * else in the bucket is never handed to the browser with the server's key.
+ */
+async function previewUrls(c: Ctx, owner: WebsiteFileOwner, files: Record<string, WebsiteSnapshotFile>, data: Awaited<ReturnType<typeof loadWebsiteLiveData>>) {
   const paths = new Set<string>();
-  for (const file of Object.values(files)) if (file.storage_path) paths.add(file.storage_path);
-  for (const service of data.services) if (service.picture) paths.add(service.picture);
-  for (const showcase of data.showcases) for (const photo of showcase.photos) if (photo.public_path) paths.add(photo.public_path);
-  if (data.company.logo_path) paths.add(data.company.logo_path);
+  const add = (kind: Parameters<typeof websiteFileAllowed>[0], path: string | null | undefined) => {
+    if (path && websiteFileAllowed(kind, path, owner)) paths.add(path);
+  };
+  for (const file of Object.values(files)) add("project", file.storage_path);
+  for (const service of data.services) add("service", service.picture);
+  for (const showcase of data.showcases) for (const photo of showcase.photos) add("showcase", photo.public_path);
+  add("company", data.company.logo_path);
   const urls = new Map<string, string>();
   const list = [...paths];
   if (!list.length) return urls;
@@ -110,11 +117,13 @@ assistantWebsites.get("/assistant/websites/:projectId/preview", ...marketing, as
   if (!pages.length) throw new HttpError(409, c.var.t(msg("The website needs at least one page before it can be previewed.")));
   const page = c.req.query("page") && pages.includes(c.req.query("page")!) ? c.req.query("page")! : pages.includes("index.html") ? "index.html" : pages[0]!;
   const data = await loadWebsiteLiveData(adminClient(c.env), c.var.companyId, appUrl(c));
-  const signed = await previewUrls(c, files, data);
+  const owner: WebsiteFileOwner = { companyId: c.var.companyId, projectId };
+  const signed = await previewUrls(c, owner, files, data);
   const rendered = renderWebsitePage({
     pagePath: page,
     files,
     data,
+    owner,
     t: slotTranslator(data.company),
     mode: "preview",
     previewUrl: (path) => signed.get(path) ?? null,

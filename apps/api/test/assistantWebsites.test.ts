@@ -492,6 +492,88 @@ describe("data-only website refreshes", () => {
   });
 });
 
+describe("only the business's own files go into a website", () => {
+  const OTHER_COMPANY = "8a000000-0000-4000-8000-0000000000c2";
+  const STOLEN_FILE = "8a000000-0000-4000-8000-000000000041";
+  const INVOICE_FILE = "8a000000-0000-4000-8000-000000000042";
+  const STOLEN = `${OTHER_COMPANY}/assistant-projects/8a000000-0000-4000-8000-0000000000d0/secret.jpg`;
+  const INVOICE = `${COMPANY}/invoices/inv-1001.jpg`;
+  const CLIMB = `${COMPANY}/assistant-projects/${PROJECT}/../../invoices/inv-1001.jpg`;
+  const SERVICE_PHOTO = `${COMPANY}/services/8a000000-0000-4000-8000-000000000050.jpg`;
+  const pageWith = (...ids: string[]) =>
+    HOME_HTML.replace("<crewtavo-services></crewtavo-services>", `<crewtavo-services></crewtavo-services>${ids.map((id) => `<img class="extra" src="crewtavo:file/${id}" alt="">`).join("")}`);
+
+  function strayFiles(): WebsiteVersionRow["files"] {
+    return {
+      ...snapshotFiles(),
+      "index.html": { id: "file-index", kind: "page", version: 1, publish: true, content: pageWith(STOLEN_FILE, INVOICE_FILE, "8a000000-0000-4000-8000-000000000043") },
+      "pictures/secret.jpg": { id: STOLEN_FILE, kind: "picture", version: 1, publish: false, storage_path: STOLEN, size_bytes: 3 },
+      "pictures/invoice.jpg": { id: INVOICE_FILE, kind: "picture", version: 1, publish: false, storage_path: INVOICE, size_bytes: 3 },
+      "pictures/climb.jpg": { id: "8a000000-0000-4000-8000-000000000043", kind: "picture", version: 1, publish: false, storage_path: CLIMB, size_bytes: 3 },
+    };
+  }
+
+  async function strayWorld() {
+    const world = await websiteWorld();
+    for (const path of [STOLEN, INVOICE, CLIMB]) world.files[path] = new Uint8Array([9, 9, 9]);
+    world.files[SERVICE_PHOTO] = new Uint8Array([5, 6, 7]);
+    Object.assign(world.tables.services[0]!, { picture: SERVICE_PHOTO, picture_width: 800, picture_height: 600 });
+    return world;
+  }
+
+  it("publishes without a picture whose file row points outside the project's own folder, and never reads it", async () => {
+    const world = await strayWorld();
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const read: string[] = [];
+    const storage = db.storage.from("files");
+    const spy = { ...db, storage: { from: () => ({ ...storage, download: (path: string) => (read.push(path), storage.download(path)) }) } } as unknown as Db;
+    const release = await buildWebsiteRelease({ admin: spy, appUrl: env.APP_URL!, version: { ...versionRow(), files: strayFiles() } as WebsiteVersionRow, data, siteUrl: `https://${RAILWAY_DOMAIN}` });
+
+    expect(read).not.toContain(STOLEN);
+    expect(read).not.toContain(INVOICE);
+    expect(read).not.toContain(CLIMB);
+    expect(release.files.some((file) => [...file.bytes].join() === "9,9,9")).toBe(false);
+    const html = strFromU8(release.files.find((file) => file.path === "index.html")!.bytes);
+    expect(html).toContain('<img class="extra" src="" alt="">');
+    // The project's own hero and the service's own photo still go out.
+    expect(release.files.some((file) => file.path.startsWith("assets/project/hero-"))).toBe(true);
+    const servicePhoto = release.files.find((file) => file.path.startsWith("assets/service/"));
+    expect(servicePhoto && [...servicePhoto.bytes]).toEqual([5, 6, 7]);
+    expect(html).toContain(`src="/${servicePhoto!.path}"`);
+  });
+
+  it("signs only the project's own pictures and the company's record photos for the preview", async () => {
+    const world = await strayWorld();
+    world.tables.assistant_project_files = Object.entries(strayFiles()).map(([path, file]) => ({
+      id: file.id,
+      project_id: PROJECT,
+      company_id: COMPANY,
+      path,
+      kind: file.kind === "picture" ? "picture" : "text",
+      content: file.content ?? null,
+      storage_path: file.storage_path ?? null,
+      version: file.version,
+      size_bytes: file.size_bytes ?? 0,
+      deleted: false,
+    }));
+    world.tables.assistant_board_frames = [];
+    current.db = memoryClient(world, { sub: OWNER, role: "authenticated" });
+    const res = await app.request(`/api/assistant/websites/${PROJECT}/preview`, { headers: { Authorization: "Bearer token", "X-Company-Id": COMPANY } }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { html: string };
+
+    expect(world.signed).toContain(HERO_STORAGE);
+    expect(world.signed).toContain(SERVICE_PHOTO);
+    expect(world.signed).not.toContain(STOLEN);
+    expect(world.signed).not.toContain(INVOICE);
+    expect(world.signed).not.toContain(CLIMB);
+    expect(body.html).not.toContain("secret.jpg");
+    expect(body.html).not.toContain("invoices");
+    expect(body.html).toContain(`https://storage.example/${HERO_STORAGE}`);
+  });
+});
+
 describe("the zip fallback", () => {
   it("downloads the same rendered static files where Railway isn't connected, without a package file", async () => {
     const world = await websiteWorld();

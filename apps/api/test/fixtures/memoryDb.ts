@@ -17,6 +17,8 @@ export interface MemoryDb {
   rpcs: Array<{ fn: string; args: Row }>;
   /** Files in storage, by path. */
   files: Record<string, Uint8Array<ArrayBuffer>>;
+  /** Every storage path a signed address was made for, in order. */
+  signed?: string[];
 }
 
 export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}, defaults: Record<string, Row> = {}): MemoryDb => ({ tables, keys, defaults, rpc: {}, rpcs: [], files: {} });
@@ -29,6 +31,10 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
     storage: {
       from: () => ({
         download: async (path: string) => (world().files[path] ? { data: new Blob([world().files[path]!]), error: null } : { data: null, error: { message: "not found" } }),
+        createSignedUrls: async (paths: string[]) => {
+          (world().signed ??= []).push(...paths);
+          return { data: paths.map((path) => ({ path, signedUrl: `https://storage.example/${path}`, error: null })), error: null };
+        },
         upload: async (path: string, body: Uint8Array | ArrayBuffer | Blob) => {
           const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body instanceof ArrayBuffer ? new Uint8Array(body) : body;
           world().files[path] = bytes as Uint8Array<ArrayBuffer>;

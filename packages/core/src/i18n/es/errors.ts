@@ -1350,6 +1350,7 @@ export const ERRORS: PatternTable = [
   ["Crewtavo doesn't know its own web address yet.", "Crewtavo todavía no sabe su propia dirección web."],
   ["The website needs at least one page before it can be published.", "El sitio web necesita al menos una página antes de poderse publicar."],
   ["A file the website uses couldn't be read ({name}).", "No se pudo leer un archivo que el sitio web usa ({name})."],
+  ["A file the website uses isn't one of this business's own ({name}).", "Un archivo que el sitio web usa no es de este negocio ({name})."],
   ["A picture the website uses ({name}) couldn't be resized for publishing. Save it as a smaller JPEG and try again.", "No se pudo achicar una foto que el sitio web usa ({name}) para publicar. Guárdala como un JPEG más chico e intenta de nuevo."],
   ["A picture the website uses ({name}) is still over Railway's 25 MB file limit after resizing. Save it smaller and try again.", "Una foto que el sitio web usa ({name}) sigue pasando del límite de 25 MB por archivo de Railway después de achicarla. Guárdala más chica e intenta de nuevo."],
   ["Two website files would both be {path}.", "Dos archivos del sitio web quedarían los dos como {path}."],

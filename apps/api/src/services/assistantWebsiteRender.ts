@@ -41,6 +41,8 @@ export interface WebsiteRenderOptions {
   pagePath: string;
   files: Record<string, WebsiteSnapshotFile>;
   data: WebsiteLiveData;
+  /** Whose website this is: its pictures may only come from this company's and this project's folders. */
+  owner: WebsiteFileOwner;
   t: Translate;
   /** publish writes asset paths into the site; preview uses the address this callback returns. */
   mode: "preview" | "publish";
@@ -101,6 +103,26 @@ const extensionOf = (path: string) => {
   const ext = /\.([A-Za-z0-9]{1,8})$/.exec(path)?.[1]?.toLowerCase();
   return ext && /^[a-z0-9]+$/.test(ext) ? ext : "bin";
 };
+
+export interface WebsiteFileOwner {
+  companyId: string;
+  projectId: string;
+}
+
+/** The one folder of the files bucket a website project's own pictures are kept in (assistant_project_picture_change). */
+export const websiteProjectFolder = (owner: WebsiteFileOwner) => `${owner.companyId}/assistant-projects/${owner.projectId}/`;
+
+/**
+ * Whether a stored file may go into a website. Publishing copies files with the server's key, so the
+ * path itself is checked rather than trusted from a row: a project picture must be in that project's
+ * own folder and a record's picture (a service's, a showcase's) in its company's, as one plain key
+ * with no empty, "." or ".." part. Anything else is left out of the page and never read.
+ */
+export function websiteFileAllowed(kind: WebsiteRenderAsset["kind"], storagePath: string, owner: WebsiteFileOwner): boolean {
+  if (!storagePath || storagePath.length > 600 || storagePath.includes("\\")) return false;
+  if (storagePath.split("/").some((part) => part === "" || part === "." || part === "..")) return false;
+  return storagePath.startsWith(kind === "project" ? websiteProjectFolder(owner) : `${owner.companyId}/`);
+}
 
 /** The fixed project picture reference inside HTML or CSS, as one lower-case id. */
 const PROJECT_REF = /crewtavo:file\/[0-9a-f-]{36}/gi;
@@ -163,7 +185,8 @@ function servicesMarkup(data: WebsiteLiveData, t: Translate, urlFor: (kind: Webs
   }
   return `<div class="${WEBSITE_SLOT_CLASSES.services}">${data.services
     .map((service: WebsiteService) => {
-      const picture = service.picture ? `<div class="service-photo"><img src="${escapeHtml(urlFor("service", service.id, service.picture))}" alt="${escapeHtml(service.name)}" loading="lazy"></div>` : "";
+      const src = service.picture ? urlFor("service", service.id, service.picture) : "";
+      const picture = src ? `<div class="service-photo"><img src="${escapeHtml(src)}" alt="${escapeHtml(service.name)}" loading="lazy"></div>` : "";
       const price = service.unit_price > 0 ? `<p class="service-price">${escapeHtml(service.price)}</p>` : "";
       return `<article class="service-item" data-service-id="${escapeHtml(service.id)}">${picture}<div class="service-copy"><h3 class="service-name">${escapeHtml(service.name)}</h3>${service.description ? `<p class="service-description">${escapeHtml(service.description)}</p>` : ""}${price}</div></article>`;
     })
@@ -193,7 +216,9 @@ function showcasesMarkup(data: WebsiteLiveData, t: Translate, urlFor: (kind: Web
   if (!data.showcases.length) return mode === "preview" ? `<div class="crewtavo-showcases-empty"><p>${escapeHtml(t("No showcases yet — this fills itself when one is published."))}</p></div>` : "";
   const showcaseHtml = (showcase: WebsiteShowcase) => {
     const photos = showcase.photos
-      .map((photo) => `<img class="showcase-photo showcase-${escapeHtml(photo.role)}" src="${escapeHtml(urlFor("showcase", String(photo.id), photo.public_path!))}" alt="${escapeHtml(showcase.title)}" loading="lazy">`)
+      .map((photo) => ({ photo, src: photo.public_path ? urlFor("showcase", String(photo.id), photo.public_path) : "" }))
+      .filter(({ src }) => src)
+      .map(({ photo, src }) => `<img class="showcase-photo showcase-${escapeHtml(photo.role)}" src="${escapeHtml(src)}" alt="${escapeHtml(showcase.title)}" loading="lazy">`)
       .join("");
     return `<article class="showcase-item"><div class="showcase-photos">${photos}</div><div class="showcase-copy"><h3>${escapeHtml(showcase.title)}</h3>${showcase.description ? `<p>${escapeHtml(showcase.description)}</p>` : ""}</div></article>`;
   };
@@ -306,6 +331,7 @@ export function renderWebsitePage(options: WebsiteRenderOptions): WebsiteRenderR
   const byId = new Map(Object.values(options.files).filter((file) => file.storage_path).map((file) => [file.id, file]));
 
   const urlForStorage = (kind: WebsiteRenderAsset["kind"], storagePath: string) => {
+    if (!websiteFileAllowed(kind, storagePath, options.owner)) return "";
     if (options.mode === "preview") return options.previewUrl?.(storagePath) ?? "";
     const outputPath = assetPath(kind, storagePath, extensionOf(storagePath));
     const key = `${kind}:${storagePath}`;

@@ -21,7 +21,7 @@ import { asJson, dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { shareJpeg } from "../lib/shareImage";
 import { loadWebsiteLiveData, slotTranslator, websiteLiveDataJson, type WebsiteLiveData } from "./assistantWebsiteData";
-import { renderWebsiteFiles, type WebsiteRenderAsset, type WebsiteSnapshotFile } from "./assistantWebsiteRender";
+import { renderWebsiteFiles, websiteFileAllowed, type WebsiteFileOwner, type WebsiteRenderAsset, type WebsiteSnapshotFile } from "./assistantWebsiteRender";
 import { railwayAccess } from "./railway";
 
 export interface WebsiteFileOut {
@@ -126,7 +126,9 @@ function robotsTxt(origin: string) {
   return `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
 }
 
-async function downloadAsset(admin: Db, asset: WebsiteRenderAsset): Promise<Uint8Array> {
+async function downloadAsset(admin: Db, asset: WebsiteRenderAsset, owner: WebsiteFileOwner): Promise<Uint8Array> {
+  // The renderer already leaves such a file out; this is the last check before the server's key reads it.
+  if (!websiteFileAllowed(asset.kind, asset.storage_path, owner)) throw new Error(`A file the website uses isn't one of this business's own (${asset.storage_path.split("/").pop() ?? "file"}).`);
   const { data, error } = await admin.storage.from("files").download(asset.storage_path);
   if (error || !data) throw new Error(`A file the website uses couldn't be read (${asset.storage_path.split("/").pop() ?? "file"}).`);
   return new Uint8Array(await data.arrayBuffer());
@@ -136,8 +138,8 @@ async function downloadAsset(admin: Db, asset: WebsiteRenderAsset): Promise<Uint
 const RESIZE_PHOTOS_AT = 15 * 1024 * 1024;
 const PHOTO_WIDTHS = [2400, 1600, 1000];
 
-async function prepareAsset(admin: Db, asset: WebsiteRenderAsset): Promise<{ path: string; bytes: Uint8Array }> {
-  let bytes = await downloadAsset(admin, asset);
+async function prepareAsset(admin: Db, asset: WebsiteRenderAsset, owner: WebsiteFileOwner): Promise<{ path: string; bytes: Uint8Array }> {
+  let bytes = await downloadAsset(admin, asset, owner);
   let path = asset.output_path;
   if (!/\.(jpe?g|png)$/i.test(path) || bytes.length < RESIZE_PHOTOS_AT) return { path, bytes };
   let problem: unknown = null;
@@ -175,9 +177,11 @@ export async function buildWebsiteRelease(input: {
   const paths = websitePublishPagePaths(files);
   if (!paths.length) throw new Error("The website needs at least one page before it can be published.");
   const origin = input.siteUrl?.replace(/\/+$/, "") || null;
+  const owner: WebsiteFileOwner = { companyId: input.version.company_id, projectId: input.version.project_id };
   const rendered = renderWebsiteFiles({
     files,
     data: input.data,
+    owner,
     t: slotTranslator(input.data.company),
     mode: "publish",
     siteUrl: origin,
@@ -188,7 +192,7 @@ export async function buildWebsiteRelease(input: {
   const prepared = new Map<string, { path: string; bytes: Uint8Array }>();
   // Pictures are held whole while they are resized; copying them one at a time keeps a large
   // release from multiplying that memory inside one publish.
-  for (const asset of assets.values()) prepared.set(asset.key, await prepareAsset(input.admin, asset));
+  for (const asset of assets.values()) prepared.set(asset.key, await prepareAsset(input.admin, asset, owner));
   // A PNG or .jpeg photo that became a publish-sized JPEG keeps its stable id but changes ending;
   // the pages were rendered before its size was known, so their references move with it.
   const pagesHtml = rendered.pages.map((page) => {
