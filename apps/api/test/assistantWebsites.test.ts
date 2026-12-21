@@ -17,6 +17,7 @@ import {
   dataHashFor,
   runWebsitePublish,
   runWebsiteRepublishes,
+  sweepStuckWebsitePublishes,
   websiteZip,
   type WebsiteVersionRow,
 } from "../src/services/assistantWebsites";
@@ -449,7 +450,7 @@ describe("data-only website refreshes", () => {
 
   it("does nothing when the live records hash to what is already published", async () => {
     const { world, db } = await liveWorld();
-    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 0, failed: 0 });
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ swept: 0, checked: 1, published: 0, failed: 0 });
     expect(world.tables.assistant_website_publishes).toHaveLength(1);
     expect(siteRow(world).republish_after).toBeNull();
   });
@@ -460,7 +461,7 @@ describe("data-only website refreshes", () => {
     world.tables.services[0]!.updated_at = "2026-12-22T11:00:00.000Z";
     const railway = serveRailway({ generated: true });
 
-    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 1, failed: 0 });
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ swept: 0, checked: 1, published: 1, failed: 0 });
 
     expect(world.tables.assistant_website_publishes).toHaveLength(2);
     const next = world.tables.assistant_website_publishes.find((row) => row.id !== "pub-live")!;
@@ -473,12 +474,26 @@ describe("data-only website refreshes", () => {
     expect(siteRow(world)).toMatchObject({ live_publish_id: next.id, republish_after: null, last_error: null });
   });
 
+  it("tries a refresh a restart cut off again in the same minute, without bothering the owner", async () => {
+    const { world, db } = await liveWorld();
+    world.tables.services[0]!.unit_price = 110;
+    world.tables.assistant_website_publishes.push(
+      publishRow("pub-cut-off", { automatic: true, queued_by: null, state: "going", created_at: new Date(Date.now() - 40 * 60_000).toISOString(), started_at: new Date(Date.now() - 40 * 60_000).toISOString() }),
+    );
+    serveRailway({ generated: true });
+
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ swept: 1, checked: 1, published: 1, failed: 0 });
+    expect(publishById(world, "pub-cut-off").state).toBe("failed");
+    expect(siteRow(world).live_publish_id).not.toBe("pub-live");
+    expect(world.tables.notifications).toEqual([]);
+  });
+
   it("backs a failed refresh off for six hours and tells the owner what to do", async () => {
     const { world, db } = await liveWorld();
     world.tables.services[0]!.unit_price = 110;
     serveRailway({ generated: true, uploadStatus: 400 });
 
-    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 0, failed: 1 });
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ swept: 0, checked: 1, published: 0, failed: 1 });
 
     const next = world.tables.assistant_website_publishes.find((row) => row.id !== "pub-live")!;
     expect(next.state).toBe("failed");
@@ -489,6 +504,47 @@ describe("data-only website refreshes", () => {
     expect(note).toMatchObject({ company_id: COMPANY, user_id: OWNER, kind: "hosting", link: `/assistant/boards/${PROJECT}` });
     expect(note?.body).toContain("new prices");
     expect(note?.body).toContain("use Publish to try again");
+  });
+});
+
+describe("a publish a restart cut off", () => {
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const active = (world: MemoryDb) => world.tables.assistant_website_publishes.filter((row) => row.state === "queued" || row.state === "going");
+
+  it("is ended after twenty minutes, so the website can be published again, and whoever pressed Publish hears why", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    world.tables.assistant_website_publishes.push(publishRow("pub-stuck", { state: "going", created_at: minutesAgo(31), started_at: minutesAgo(30) }));
+    world.tables.assistant_website_sites.push({ project_id: PROJECT, company_id: COMPANY, railway_service_id: "svc-website", railway_domain: RAILWAY_DOMAIN, live_publish_id: null, republish_after: null, last_error: null });
+
+    expect(await runWebsiteRepublishes(env, db)).toMatchObject({ swept: 1, checked: 0 });
+
+    const ended = publishById(world, "pub-stuck");
+    expect(ended).toMatchObject({ state: "failed", error: "This publish stopped partway, most likely because Crewtavo restarted while it was going out." });
+    expect(ended.finished_at).toBeTruthy();
+    expect(active(world)).toEqual([]);
+    expect(siteRow(world).last_error).toContain("stopped partway");
+    const note = world.tables.notifications.find((row) => row.title === "The website didn't go out");
+    expect(note).toMatchObject({ user_id: OWNER, kind: "hosting", link: `/assistant/boards/${PROJECT}` });
+    expect(note?.body).toBe("This publish stopped partway, most likely because Crewtavo restarted while it was going out. Open the website project and use Publish to try again.");
+  });
+
+  it("ends one that never started too, giving it the start time a finished publish needs", async () => {
+    const world = await websiteWorld();
+    world.tables.assistant_website_publishes.push(publishRow("pub-never", { state: "queued", created_at: minutesAgo(25), started_at: null }));
+    expect(await sweepStuckWebsitePublishes(dbOf(world))).toBe(1);
+    expect(publishById(world, "pub-never")).toMatchObject({ state: "failed" });
+    expect(publishById(world, "pub-never").started_at).toBeTruthy();
+  });
+
+  it("leaves a publish that is still building alone", async () => {
+    const world = await websiteWorld();
+    world.tables.assistant_website_publishes.push(publishRow("pub-building", { state: "going", created_at: minutesAgo(9), started_at: minutesAgo(8) }));
+    world.tables.assistant_website_publishes.push(publishRow("pub-just-asked", { project_id: "other-project", state: "queued", created_at: minutesAgo(1) }));
+    expect(await sweepStuckWebsitePublishes(dbOf(world))).toBe(0);
+    expect(publishById(world, "pub-building").state).toBe("going");
+    expect(publishById(world, "pub-just-asked").state).toBe("queued");
+    expect(world.tables.notifications).toEqual([]);
   });
 });
 

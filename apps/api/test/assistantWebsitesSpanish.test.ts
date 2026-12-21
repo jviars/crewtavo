@@ -11,6 +11,12 @@ import { translateError } from "@crewtavo/core/i18n/patterns";
 installSpanish();
 
 describe("website publishing in Spanish", () => {
+  it("says why a publish a restart cut off didn't go out", () => {
+    expect(translateError("es", "This publish stopped partway, most likely because Crewtavo restarted while it was going out.")).toBe(
+      "Esta publicación se detuvo a medias, probablemente porque Crewtavo se reinició mientras salía.",
+    );
+  });
+
   it("says a file that isn't the business's own was refused", () => {
     expect(translateError("es", "A file the website uses isn't one of this business's own (secret.jpg).")).toBe("Un archivo que el sitio web usa no es de este negocio (secret.jpg).");
   });

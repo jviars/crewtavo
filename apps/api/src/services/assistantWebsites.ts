@@ -490,12 +490,54 @@ export async function snapshotAndQueueWebsitePublish(db: Db, input: { projectId:
   return { version: row, publish };
 }
 
+/** How long a publish may stay queued or going before it is taken for one a restart cut off. */
+export const STUCK_PUBLISH_MINUTES = 20;
+const STUCK_PUBLISH = "This publish stopped partway, most likely because Crewtavo restarted while it was going out.";
+
+/**
+ * End the publishes a server restart cut off. Left alone, one stays queued or going for good: the
+ * project's one active publish then refuses every later Publish and Go back, refreshes skip the site,
+ * and the sheet waits forever. The longest real publish (copying pictures, the upload, ten minutes of
+ * Railway's build) is well inside STUCK_PUBLISH_MINUTES, so only an abandoned one is ended. Whoever
+ * pressed Publish hears it in the bell; a refresh cut off is simply tried again, since its records
+ * are still due.
+ */
+export async function sweepStuckWebsitePublishes(admin: Db, now = Date.now()): Promise<number> {
+  const cutoff = new Date(now - STUCK_PUBLISH_MINUTES * 60_000).toISOString();
+  const fields = "id, project_id, company_id, automatic, queued_by, started_at";
+  const [going, queued] = await Promise.all([
+    admin.from("assistant_website_publishes").select(fields).eq("state", "going").lt("started_at", cutoff).limit(50),
+    admin.from("assistant_website_publishes").select(fields).eq("state", "queued").lt("created_at", cutoff).limit(50),
+  ]);
+  if (going.error) throw dbError(going.error);
+  if (queued.error) throw dbError(queued.error);
+  let swept = 0;
+  for (const row of [...(going.data ?? []), ...(queued.data ?? [])]) {
+    const finished = new Date(now).toISOString();
+    // Only a row still queued or going is ended: one that finished meanwhile keeps its own ending.
+    const { data: ended, error } = await admin
+      .from("assistant_website_publishes")
+      .update({ state: "failed", error: STUCK_PUBLISH, started_at: row.started_at ?? finished, finished_at: finished } as never)
+      .eq("id", row.id)
+      .in("state", ["queued", "going"])
+      .select("id");
+    if (error) throw dbError(error);
+    if (!ended?.length) continue;
+    swept++;
+    await mustWrite(admin.from("assistant_website_sites").update({ last_error: STUCK_PUBLISH, updated_at: finished } as never).eq("project_id", row.project_id));
+    if (!row.automatic) await tellManualPublish(admin, { companyId: row.company_id, projectId: row.project_id, userId: row.queued_by, error: STUCK_PUBLISH }).catch(() => undefined);
+  }
+  return swept;
+}
+
 /**
  * Data-only republishes whose time has come. They reuse the live publish's immutable version: a
  * changed price, review or service area never republishes a file Tavo or someone has since edited.
  * File edits always need someone to press Publish again.
  */
-export async function runWebsiteRepublishes(env: Env, admin: Db, limit = 3): Promise<{ checked: number; published: number; failed: number }> {
+export async function runWebsiteRepublishes(env: Env, admin: Db, limit = 3): Promise<{ swept: number; checked: number; published: number; failed: number }> {
+  // A publish a restart cut off would hold its site's one active slot forever; it ends first.
+  const swept = await sweepStuckWebsitePublishes(admin);
   const due = await admin.from("assistant_website_sites").select("project_id, company_id, live_publish_id, railway_domain, custom_domain, custom_domain_status").not("live_publish_id", "is", null).lte("republish_after", new Date().toISOString()).order("republish_after").limit(limit);
   if (due.error) throw dbError(due.error);
   let published = 0;
@@ -534,5 +576,5 @@ export async function runWebsiteRepublishes(env: Env, admin: Db, limit = 3): Pro
       await mustWrite(admin.from("assistant_website_sites").update({ republish_after: new Date(Date.now() + 6 * 60 * 60_000).toISOString(), last_error: failure(error), updated_at: new Date().toISOString() } as never).eq("project_id", site.project_id)).catch(() => undefined);
     }
   }
-  return { checked: due.data?.length ?? 0, published, failed };
+  return { swept, checked: due.data?.length ?? 0, published, failed };
 }

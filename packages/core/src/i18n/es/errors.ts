@@ -1372,6 +1372,7 @@ export const ERRORS: PatternTable = [
   ["Railway took the website upload but didn't say where it went.", "Railway aceptó la subida del sitio web pero no dijo a dónde fue."],
   ["That website version isn't there anymore.", "Esa versión del sitio web ya no existe."],
   ["That publish isn't there anymore.", "Esa publicación ya no existe."],
+  ["This publish stopped partway, most likely because Crewtavo restarted while it was going out.", "Esta publicación se detuvo a medias, probablemente porque Crewtavo se reinició mientras salía."],
   // The database's own publishing rules (public.assistant_website_snapshot)
   ["That project is not there to publish.", "Ese proyecto no está ahí para publicar."],
   ["That project is not a website.", "Ese proyecto no es un sitio web."],
