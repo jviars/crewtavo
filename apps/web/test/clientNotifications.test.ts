@@ -104,11 +104,11 @@ describe("Client notifications in Settings", () => {
   const group = (role: string, permissions: string[], title: string) => settingsGroups(session(role, permissions)).find((g) => g.title === title)?.items.map((i) => i.label) ?? [];
 
   it("is for the people who see Automations, with booking and email", () => {
-    expect(group("owner", [], "Client communication")).toEqual(["Online booking", "Client notifications", "Email"]);
-    expect(group("office", ["automations"], "Client communication")).toContain("Client notifications");
-    expect(group("office", ["settings"], "Client communication")).not.toContain("Client notifications");
-    expect(group("estimator", ["automations"], "Client communication")).not.toContain("Client notifications");
-    expect(group("owner", [], "About")).toEqual(["Storage", "Web address", "Hosting", "Terms and license"]);
-    expect(group("crew_lead", [], "About")).toEqual(["Terms and license"]);
+    expect(group("owner", [], "Clients")).toEqual(["Client notifications", "Email", "Online booking"]);
+    expect(group("office", ["automations"], "Clients")).toContain("Client notifications");
+    expect(group("office", ["settings"], "Clients")).not.toContain("Client notifications");
+    expect(group("estimator", ["automations"], "Clients")).not.toContain("Client notifications");
+    expect(group("owner", [], "This Crewtavo")).toEqual(["Storage", "Web address", "Hosting", "Terms and license"]);
+    expect(group("crew_lead", [], "This Crewtavo")).toEqual(["Terms and license"]);
   });
 });

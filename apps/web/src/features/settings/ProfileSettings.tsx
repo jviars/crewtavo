@@ -1,6 +1,7 @@
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { useMutation } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Face } from "@/components/ui/Avatar";
@@ -17,10 +18,10 @@ import { CalendarFeedCard } from "./CalendarFeedCard";
 import { LanguageCard } from "./Language";
 import { NotificationSettings } from "./NotificationSettings";
 import { PhotoButtons } from "./ProfilePhoto";
-import { SaveBar } from "./SettingsKit";
+import { ChangedDot, SaveBar, usePagePart } from "./SettingsKit";
 import { SignatureCard } from "./SignatureCard";
 import { SpareKeysCard } from "./SpareKeysCard";
-import { languageChoice, msg, t } from "@/lib/i18n";
+import { languageChoice, msg, T, t } from "@/lib/i18n";
 
 const COLORS = ["#0f2a35", "#3b7d23", "#3474d4", "#c9852a", "#d2445c", "#8b5cf6", "#0e7490", "#57534e"];
 
@@ -65,10 +66,30 @@ export function ProfileSettings() {
   });
   const saved = useJustDone(save);
   const changed = useJustDone(changePassword);
+  // Your details go with the page's save bar; the password keeps its own button.
+  const form = useRef<HTMLFormElement>(null);
+  const was = { name: session.profile.full_name, phone: session.profile.phone ?? "", color: session.profile.color ?? COLORS[0] };
+  const edits = { name: name !== was.name, phone: phone !== was.phone, color: !sub && color !== was.color };
+  const bar = usePagePart({
+    count: Object.values(edits).filter(Boolean).length,
+    save: () => save.mutateAsync(),
+    discard: () => {
+      setName(was.name);
+      setPhone(was.phone);
+      setColor(was.color);
+    },
+    form,
+  });
   return (
     <>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Section level={3} title={t("Your details")}>
+      {/* Notifications moved to a page of their own; a sub's stay here, on the one page they have. */}
+      {!sub && (
+        <p className="set-note set-moved">
+          <T text="What reaches you, and how, is under <notifications>Notifications</notifications> now." notifications={(s) => <Link to="?tab=notifications">{s}</Link>} />
+        </p>
+      )}
+      <form ref={form} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        <Section level={3} title={t("Your details")} id="details">
           <div className="set-me">
             <span className="avatar" style={{ background: color }}><Face name={name || email} photo={session.profile.avatar_url} /></span>
             <div className="set-me-text">
@@ -78,8 +99,8 @@ export function ProfileSettings() {
             </div>
           </div>
           <div className="set-grid">
-            <Field label={t("Full name")}><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} autoComplete="name" /></Field>
-            <Field label={t("Mobile phone")} optional hint={madeForSub ? t("Texts about your jobs go here. Leave it empty to get them at the number {company} has for you.", { company: session.company.name }) : undefined}>
+            <Field label={<>{t("Full name")}{edits.name && <ChangedDot />}</>}><input className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} autoComplete="name" /></Field>
+            <Field label={<>{t("Mobile phone")}{edits.phone && <ChangedDot />}</>} optional hint={madeForSub ? t("Texts about your jobs go here. Leave it empty to get them at the number {company} has for you.", { company: session.company.name }) : undefined}>
               <input className="input" type="tel" value={phone} onChange={(e) => setPhone(formatPhoneTyping(e.target.value))} maxLength={40} autoComplete="tel" />
             </Field>
             {!sub && <div className="field set-full">
@@ -93,12 +114,12 @@ export function ProfileSettings() {
           </div>
         </Section>
         <FormError error={save.error} />
-        <SaveBar><Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save profile")}</Button><FormChecks /></SaveBar>
+        {!bar && <SaveBar><Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save profile")}</Button><FormChecks /></SaveBar>}
       </form>
       {signs && <SignatureCard />}
-      <NotificationSettings phone={session.profile.phone} />
+      {sub && <NotificationSettings phone={session.profile.phone} />}
       {/* Everyone picks their own language here, subs included, while people may choose one (languageChoice); without it the heading doesn't promise one. */}
-      <Section level={3} title={languageChoice() ? t("Appearance and language") : t("Appearance")}>
+      <Section level={3} title={languageChoice() ? t("Appearance and language") : t("Appearance")} id="appearance">
         <div className="set-items">
           <Appearance />
           {languageChoice() && <LanguageCard />}
@@ -111,7 +132,7 @@ export function ProfileSettings() {
           {!sub && <MeasureMapSetting />}
         </div>
       </Section>
-      {!sub && <CalendarFeedCard />}
+      {!sub && <div id="calendar-feed"><CalendarFeedCard /></div>}
       <SpareKeysCard />
       {madeForSub && (
         <Section level={3} title={t("Signing in")}>
@@ -119,7 +140,7 @@ export function ProfileSettings() {
         </Section>
       )}
       {!madeForSub && (
-        <Section level={3} title={t("Password")}>
+        <Section level={3} title={t("Password")} id="password">
           <form className="set-grid" onSubmit={(e: FormEvent) => { e.preventDefault(); changePassword.mutate(); }}>
             <Field label={t("Current password")} className="set-full set-half" hint={t("Leave it empty if you don't have one yet.")}><input className="input" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></Field>
             <Field label={t("New password")} hint={t("At least 8 characters.")}><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={8} /></Field>

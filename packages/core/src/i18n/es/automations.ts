@@ -9,7 +9,6 @@ export default {
   "Español": "Español",
   "Clients who read Spanish are sent this version. Where it's empty, they're sent the English one.": "A los clientes que leen español se les envía esta versión. Si está vacía, reciben la versión en inglés.",
   "Changing the English doesn't change the Spanish version. Check the Español tab too.": "Cambiar el inglés no cambia la versión en español. Revisa también la pestaña Español.",
-  "Spanish": "Español",
   "Clients who read Spanish are sent Spanish where a message has it, and English where it doesn't. This adds Spanish to the messages above that still say what Crewtavo wrote. Anything you changed is left as it is.": "A los clientes que leen español se les envía el mensaje en español cuando lo tiene, y en inglés cuando no. Esto agrega el español a los mensajes de arriba que todavía dicen lo que escribió Crewtavo. Lo que cambiaste se queda como está.",
   "Add Spanish versions": "Agregar versiones en español",
   "Added Spanish to: {names}.": "Se agregó el español a: {names}.",

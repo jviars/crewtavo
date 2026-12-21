@@ -2150,46 +2150,215 @@ button.material-result:focus-visible { outline: 2px solid var(--green); outline-
 .promo-entry { display: flex; gap: 6px; align-items: center; }
 .promo-entry .input { text-transform: uppercase; }
 
-/* Settings: grouped sections on the left, the chosen one on the right */
+/* Settings: a screen of its own on a computer, its list on the left, the open section on a panel */
 /*
- * Page-Settings.dc.html: a quiet list of the sections (30px rows, 13px words, sentence-case group
- * names), and the chosen one beside it under its title and a line on what it's for. Its parts are
- * hairline groups (Section level 3, its heading 13px here) of fields two across, switches with a
- * quiet line, and one save button on a hairline under them (SettingsKit.tsx).
+ * Settings-redesign canvas, A: on a computer Settings has no app sidebar or top bar (AppShell sets
+ * .shell[data-focus]). Its own list sits on the ground color, 248px, with the way back and a search
+ * at the top; the section is on the white panel beside it (the panel the app's screens have), under
+ * its group's name, a 28px title and a line on what it's for. Its fields are label-left rows, and
+ * whatever's changed is saved with one dark bar at the bottom (SettingsKit PageSaveProvider).
  */
-.settings-layout { display: flex; gap: 36px; align-items: flex-start; margin-top: -6px; }
-.settings-nav { flex: none; width: 196px; display: flex; flex-direction: column; }
-/* It stays in view while a long section scrolls only where all of it fits (an owner's list is about 990px tall); on a shorter screen it scrolls with the page, so no section is out of reach. */
-@media (min-height: 1080px) { .settings-nav { position: sticky; top: calc(var(--topbar-height) + 16px); } }
+:root { --settings-rail: 248px; }
+@media (min-width: 901px) {
+  /* The screen draws its own panel beside its list, so the app's frame (its sidebar, top bar and
+     rounded opening) steps aside. Nothing is fixed: the page scrolls, the list stays in view. */
+  .shell[data-focus] > .sidebar, .shell[data-focus] .topbar { display: none; }
+  .shell[data-focus]::after { display: none; }
+  .shell[data-focus] .main { margin: 0; min-height: 100vh; background: var(--ground); }
+  .shell[data-focus] .content { padding: 0; gap: 0; }
+  .settings-screen { display: flex; align-items: flex-start; min-height: calc(100vh - var(--demo-bar-height, 0px)); }
+  .settings-rail {
+    position: sticky; z-index: 2; top: var(--demo-bar-height, 0px); flex: none; width: var(--settings-rail); height: calc(100dvh - var(--demo-bar-height, 0px));
+    display: flex; flex-direction: column; gap: 6px; padding: 14px 12px 0 max(12px, env(safe-area-inset-left)); background: var(--ground);
+  }
+  /* The list scrolls by itself when it's taller than the window; the search's results stay on top of the panel. */
+  .settings-rail > .settings-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 0 4px 24px; }
+  .settings-panel { flex: 1; min-width: 0; align-self: stretch; margin: var(--panel-inset) var(--panel-inset) var(--panel-inset) 0; border-radius: 14px; background: var(--page); }
+}
+.settings-back { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-13); font-weight: 500; color: var(--text-3); text-decoration: none; }
+.settings-back > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-back:hover { background: var(--ground-hover); color: var(--ink); text-decoration: none; }
+.settings-back > svg { flex: none; }
+.settings-nav { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; }
 .settings-group { display: flex; flex-direction: column; gap: 1px; }
-.settings-group-title { padding: 12px 10px 4px; font-size: var(--fs-11); font-weight: 600; color: var(--quiet); }
-.settings-group:first-child > .settings-group-title { padding-top: 0; }
-.settings-link { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 0 10px; border-radius: 6px; font-size: var(--fs-13); font-weight: 500; color: var(--text-2); text-decoration: none; transition: background var(--dur-fast), color var(--dur-fast); }
-.settings-link:hover { background: var(--fill-2); color: var(--ink); text-decoration: none; }
-.settings-link[aria-current="page"] { background: var(--fill-2); color: var(--ink); font-weight: 600; }
+.settings-group-title { padding: 16px 10px 5px; font-size: var(--fs-11); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
+.settings-link { display: flex; align-items: center; gap: 9px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--text-2); text-decoration: none; transition: background var(--dur-fast), color var(--dur-fast); }
+.settings-link:hover { background: var(--ground-hover); color: var(--ink); text-decoration: none; }
+.settings-link[aria-current="page"] { background: var(--ground-hover); color: var(--ink); font-weight: 600; }
 .settings-link:focus-visible { outline-offset: -2px; }
 /* Each section's icon, quiet as in menus; the one you're on green, as in the sidebar. */
 .settings-link svg { flex: none; color: var(--text-3); }
 .settings-link[aria-current="page"] svg { color: var(--green); }
-.settings-main { flex: 1; min-width: 0; max-width: 660px; }
-.settings-main[data-wide] { max-width: 980px; }
-.settings-main[data-wide="fill"] { max-width: none; }
-.settings-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+/* A row that opens a screen of its own (Packages, Online booking, Automations): a small arrow says so. */
+.settings-link-out { margin-left: auto; color: var(--quiet) !important; }
+
+/* The search: on the list a 34px box with its results under it; on the home a 42px one. */
+.settings-search { position: relative; }
+.settings-search-field { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border: 1px solid var(--ground-border); border-radius: 8px; background: var(--page); color: var(--text-3); transition: border-color var(--dur-fast); }
+.settings-search-field:focus-within { border-color: var(--border-strong); }
+.settings-search-field > input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: var(--fs-13); color: var(--ink); outline: none; }
+.settings-search-field > input::-webkit-search-cancel-button { display: none; }
+.settings-search-field > .kbd { flex: none; }
+.settings-search-home { max-width: 560px; margin-top: 22px; }
+.settings-search-home .settings-search-field { height: 42px; padding: 0 12px 0 14px; border-color: var(--border); border-radius: 10px; }
+.settings-search-home .settings-search-field > input { font-size: var(--fs-15); }
+.settings-results { display: flex; flex-direction: column; gap: 1px; padding: 6px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--border); }
+.settings-search-rail .settings-results { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: 320px; max-height: min(480px, 70vh); overflow-y: auto; }
+.settings-search-home .settings-results { margin-top: 8px; box-shadow: none; padding: 4px 0; background: none; }
+.settings-results-title { margin: 0; padding: 8px 10px 4px; font-size: var(--fs-11); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
+.settings-results-none { margin: 0; padding: 10px; font-size: var(--fs-13); color: var(--text-3); }
+.settings-result { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 4px 10px; border-radius: 6px; font-size: var(--fs-13); color: var(--ink); text-decoration: none; }
+.settings-result:hover { color: var(--ink); text-decoration: none; }
+.settings-result[aria-selected="true"] { background: var(--fill-2); }
+.settings-result > svg { flex: none; color: var(--text-3); }
+.settings-result-label { flex: 1; min-width: 0; }
+.settings-result-label mark { background: none; color: inherit; font-weight: 700; }
+.settings-result-field { display: grid; gap: 0; }
+.settings-result-where { font-size: var(--fs-12); color: var(--text-3); }
+.settings-search-home .settings-result { min-height: 38px; font-size: var(--fs-14); }
+
+/* The panel: the section's words at the panel's own width, its lists and previews wider. */
+.settings-panel-inner { max-width: 760px; padding: 40px 56px 64px; }
+.settings-panel[data-wide] .settings-panel-inner { max-width: 1000px; }
+.settings-panel[data-wide="fill"] .settings-panel-inner { max-width: none; }
+.settings-head { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 28px; }
 .settings-head-text { flex: 1; min-width: 0; }
-.settings-title { margin: 0; font-size: var(--fs-18); font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.25; }
-.settings-lede { max-width: 600px; margin: 4px 0 0; font-size: var(--fs-13); line-height: 1.5; color: var(--text-3); }
-.settings-head-actions { flex: none; flex-wrap: nowrap; }
+.settings-crumb { margin: 0 0 6px; font-size: var(--fs-13); font-weight: 500; color: var(--quiet); }
+.settings-title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.2; }
+.settings-lede { max-width: 640px; margin: 8px 0 0; font-size: var(--fs-15); line-height: 1.5; color: var(--text-3); }
+.settings-head-actions { flex: none; flex-wrap: nowrap; padding-top: 22px; }
 .settings-head-actions:empty, .settings-page .page-actions:empty { display: none; }
-.settings-body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-content: start; }
-/* Its groups' headings: the board's 13px, under the 18px title. */
+.settings-body { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; align-content: start; }
+/* Its groups' headings: 16px under the 28px title, a hairline under them. */
+.settings-panel .sec-head { min-height: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); }
+.settings-panel .sec-title { font-size: var(--fs-16); font-weight: 650; letter-spacing: normal; }
+.settings-panel .sec-count { font-size: var(--fs-12); }
+.settings-panel .sec-body { padding-top: 14px; }
 .settings-main .sec-head { min-height: 36px; }
 .settings-main .sec-title { font-size: var(--fs-13); font-weight: 600; letter-spacing: normal; }
 .settings-main .sec-count { font-size: var(--fs-12); }
 .settings-main .sec-body { padding-top: 14px; }
+/* Only a sub's own Profile uses it now, the one settings page they have: as wide as it was. */
+.settings-main { min-width: 0; max-width: 660px; }
 /* A section's own words before its groups (an intro, a callout): no hairline over them. A filter keeps its width. */
 .settings-body > :is(p, .callout) { margin: 0; }
 .settings-body > :is(.tabs, .segmented) { justify-self: start; }
 .settings-body > .tabs + .sec { margin-top: -10px; }
+/* Where a part that moved went: a quiet line at the top. */
+.set-moved { font-size: var(--fs-13); }
+/* The part a search or an old link opened at, marked for a moment. */
+[data-flash] { animation: set-flash 1600ms var(--ease-out); border-radius: 8px; }
+@keyframes set-flash { 0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--green) 18%, transparent); background: color-mix(in srgb, var(--green) 6%, transparent); } 100% { box-shadow: 0 0 0 6px transparent; background: transparent; } }
+@media (prefers-reduced-motion: reduce) { [data-flash] { animation: none; } }
+
+/* Fields as rows: the label and a line under it on the left, the control on the right, a hairline between. */
+.set-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.set-side { display: grid; gap: 8px; }
+.set-side-text { display: grid; gap: 2px; align-content: start; }
+.set-side-label { display: inline-flex; align-items: center; font-size: var(--fs-13); font-weight: 600; color: var(--ink); }
+.set-side-text > .hint { font-size: var(--fs-12); color: var(--text-3); }
+.set-side-control { min-width: 0; }
+/* What's changed and not saved yet: a small green dot by the label. */
+.set-changed { display: inline-block; flex: none; width: 6px; height: 6px; margin-left: 7px; border-radius: 50%; background: var(--green); vertical-align: 2px; }
+@media (min-width: 901px) {
+  .settings-panel .sec-body > .set-form:first-child { margin-top: -14px; }
+  .set-form { gap: 0; }
+  .set-form > :is(.field, .set-side) { display: grid; grid-template-columns: 240px minmax(0, 440px); column-gap: 40px; row-gap: 2px; padding: 14px 0; border-bottom: 1px solid var(--row-divider); }
+  .set-form > :is(.field, .set-side):last-child { border-bottom: 0; }
+  .set-form > .field > .field-label { grid-column: 1; grid-row: 1; align-self: start; font-size: var(--fs-14); font-weight: 600; line-height: 36px; }
+  .set-form > .field > .hint { grid-column: 1; grid-row: 2; font-size: var(--fs-13); line-height: 1.45; }
+  .set-form > .field > :not(.field-label, .hint, .field-error) { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+  .set-form > .field > .field-error { grid-column: 2; grid-row: 3; }
+  .set-form > .set-side > .set-side-text { grid-column: 1; }
+  .set-form > .set-side > .set-side-control { grid-column: 2; align-self: center; min-height: 36px; display: flex; align-items: center; }
+  .set-side-label { font-size: var(--fs-14); min-height: 36px; }
+  .set-side-text > .hint { font-size: var(--fs-13); line-height: 1.45; }
+  /* Anything else in the rows (a switch row, a note): the whole width, on the same hairlines. */
+  .set-form > :not(.field, .set-side) { padding: 14px 0; border-bottom: 1px solid var(--row-divider); }
+  .set-form > :not(.field, .set-side):last-child { border-bottom: 0; }
+  .set-form > .set-rows > .set-row:first-child { padding-top: 0; }
+  .set-form > .set-rows > .set-row:last-child { padding-bottom: 0; }
+}
+
+/* The one save bar: dark, at the bottom of the screen, while anything on the page isn't saved. */
+.set-pagebar {
+  position: sticky; z-index: 20; bottom: 16px; display: flex; align-items: center; gap: 12px; width: fit-content; min-width: min(520px, 100%); max-width: 100%;
+  margin: 28px auto 0; padding: 8px 8px 8px 18px; border-radius: 12px; background: var(--solid); color: var(--on-solid);
+  box-shadow: 0 12px 32px rgb(15 42 53 / 0.22), 0 2px 6px rgb(15 42 53 / 0.12); animation: pagebar-in var(--dur) var(--ease-out);
+}
+@keyframes pagebar-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .set-pagebar { animation: none; } }
+.set-pagebar-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7fc25a; }
+.set-pagebar-text { flex: 1; min-width: 0; font-size: var(--fs-14); font-weight: 500; }
+.set-pagebar-discard { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: var(--fs-13); font-weight: 600; color: inherit; opacity: 0.8; cursor: pointer; }
+.set-pagebar-discard:hover { opacity: 1; background: color-mix(in srgb, var(--on-solid) 12%, transparent); }
+.set-pagebar-discard:disabled { opacity: 0.4; cursor: default; }
+@media (max-width: 900px) {
+  .set-pagebar { bottom: calc(var(--mobile-nav-height) + 12px + env(safe-area-inset-bottom)); width: auto; min-width: 0; margin-top: 8px; gap: 8px; padding-left: 14px; }
+  .set-pagebar-text { overflow: hidden; font-size: var(--fs-13); text-overflow: ellipsis; white-space: nowrap; }
+  .set-pagebar-discard { padding: 0 10px; }
+}
+
+/* Settings' home: who you are here, a search, what's still to set up, then every section and its value, four across. */
+.settings-home-title { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: var(--tracking-tight); line-height: 1.2; }
+.settings-home .settings-lede { margin-top: 8px; }
+.settings-home-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--divider); }
+.settings-home-head h2 { margin: 0; font-size: var(--fs-16); font-weight: 650; }
+.settings-home-count { font-size: var(--fs-13); color: var(--quiet); }
+.settings-home-hide { margin-left: auto; font-size: var(--fs-13); }
+.settings-todo { margin-top: 36px; }
+.settings-todo > ul { margin: 0; padding: 0; list-style: none; }
+.settings-todo-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--row-divider); }
+.settings-todo-row:last-child { border-bottom: 0; }
+.settings-todo-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.settings-todo-text > strong { font-size: var(--fs-15); font-weight: 600; }
+.settings-todo-text > span { font-size: 13.5px; line-height: 1.45; color: var(--text-3); }
+.settings-every { margin-top: 40px; }
+.settings-cols { columns: 4 200px; column-gap: 40px; margin-top: 18px; }
+.settings-col { break-inside: avoid; margin-bottom: 26px; }
+.settings-col > h3 { margin: 0 0 6px; padding: 0 8px; font-size: var(--fs-12); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet); }
+.settings-col > ul { margin: 0; padding: 0; list-style: none; }
+.settings-col-link { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-14); font-weight: 500; color: var(--ink); text-decoration: none; }
+.settings-col-link:hover { background: var(--fill-2); color: var(--ink); text-decoration: none; }
+.settings-col-link > svg { flex: none; color: var(--text-3); }
+.settings-col-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-col-link .settings-link-out { margin-left: 0; }
+.settings-status { margin-left: auto; flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-13); font-weight: 400; color: var(--quiet); }
+.settings-status[data-warn] { display: inline-flex; align-items: center; gap: 6px; color: var(--warning); }
+.settings-status[data-warn]::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--req, #e8590c); }
+
+@media (max-width: 900px) {
+  /* A setting opened from search lands below the top bar, not under it. */
+  .settings-page [id] { scroll-margin-top: calc(var(--page-top) + 12px); }
+  /* On a phone what's still to set up is an inset card, as the lists under it are. */
+  .settings-todo { margin-top: 0; }
+  .settings-todo .settings-home-head { padding: 0 4px 8px; border-bottom: 0; }
+  .settings-todo .settings-home-head h2 { font-size: var(--fs-13); font-weight: 600; color: var(--text-3); }
+  .settings-todo > ul { padding: 0 16px; border-radius: 14px; background: var(--m-card); }
+  .settings-todo-row { gap: 12px; }
+  .settings-todo-text > strong { font-size: var(--fs-15); }
+  .settings-index-count.settings-status { max-width: 40%; font-size: var(--fs-14); }
+}
+
+/* Client notifications (and rows like them): the name, one line on how and when, How it works for
+   the rest, then Edit message and the switch at the end. A message that's off has its name in grey. */
+.set-row-end-switch .set-row-label { font-size: var(--fs-14); font-weight: 600; }
+.set-row-off .set-row-label { color: var(--text-3); }
+.set-how { display: inline; padding: 0; border: 0; background: none; font: inherit; color: var(--text-3); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; cursor: pointer; }
+.set-how:hover { color: var(--ink); text-decoration-color: currentColor; }
+.set-row-note { margin: 6px 0 2px; padding-left: 12px; border-left: 2px solid var(--divider); font-size: var(--fs-13); line-height: 1.5; color: var(--text-3); max-width: 560px; }
+.set-row-edit { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+@media (min-width: 901px) {
+  /* The switch at the end of the row, after Edit message, as the board has it. */
+  .set-row.set-row-end-switch { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; column-gap: 20px; padding: 14px 0; }
+  .set-row.set-row-end-switch > .switch { grid-column: 3; grid-row: 1; margin-top: 1px; }
+  .set-row.set-row-end-switch > .set-row-text { grid-column: 1; grid-row: 1; }
+  .set-row.set-row-end-switch > .set-row-end { grid-column: 2; grid-row: 1; min-height: 22px; font-weight: 500; font-size: var(--fs-13); }
+}
+@media (max-width: 900px) {
+  .set-how { position: relative; z-index: 1; min-height: 32px; }
+}
+
 /* A choice of one (a radio) in a row of its own. */
 .set-choice { cursor: pointer; }
 .set-choice > input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--green-solid); }

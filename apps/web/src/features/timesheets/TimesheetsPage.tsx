@@ -416,7 +416,7 @@ export function TimesheetsPage() {
                                 {r.notes && <span>{r.notes}</span>}
                                 {placeOf(r.id) && <ClockPlaces places={placeOf(r.id)!} userId={r.user_id} name={name} />}
                                 {atPropertyNote(r) && (
-                                  <span className={styles.place} title={t("The phone did this by itself as they got to or left a visit's property, not a tap (Settings → Company → Time clock).")}>
+                                  <span className={styles.place} title={t("The phone did this by itself as they got to or left a visit's property, not a tap (Settings → Workday and time clock).")}>
                                     <Icon name="clock" size={12} />
                                     {atPropertyNote(r)}
                                   </span>

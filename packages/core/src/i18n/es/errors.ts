@@ -124,7 +124,7 @@ export const ERRORS: PatternTable = [
   ["That code is on {name} already.", "Ese código ya lo tiene {name}."],
 
   // Getting paid on site (routes/fieldPay.ts)
-  ["Taking payments on site is off for your role. The office can turn it on in Settings → Company.", "Cobrar en el sitio está desactivado para tu rol. La oficina lo puede activar en Configuración → Empresa."],
+  ["Taking payments on site is off for your role. The office can turn it on in Settings → Payments.", "Cobrar en el sitio está desactivado para tu rol. La oficina lo puede activar en Configuración → Pagos."],
   ["This isn't one of your visits.", "Esta no es una de tus visitas."],
   ["This visit isn't on a job, so there's nothing to bill.", "Esta visita no es de un trabajo, así que no hay nada que cobrar."],
   ["This job is a fixed price the office bills by the month, so there's nothing to pay on site.", "Este trabajo tiene un precio fijo que la oficina cobra cada mes, así que no hay nada que pagar en el sitio."],
@@ -738,7 +738,7 @@ export const ERRORS: PatternTable = [
   ["This visit has started or changed since. Decline the request, or change the visit yourself.", "Esta visita ya empezó o cambió. Rechaza la solicitud o cambia la visita tú mismo."],
   ["You can put people and equipment from your own crew on its visits.", "Puedes poner en sus visitas a personas y maquinaria de tu propia cuadrilla."],
   ["You can change who's on your own crew's visits, using people and equipment from your crew. Ask the office for this one.", "Puedes cambiar quién está en las visitas de tu propia cuadrilla, con personas y maquinaria de tu cuadrilla. Pídele esta a la oficina."],
-  ["Reading receipts is off. An owner or admin can turn it on in Settings → Company.", "La lectura de recibos está desactivada. Un dueño o administrador puede activarla en Configuración → Empresa."],
+  ["Reading receipts is off. An owner or admin can turn it on in Settings → Jobs and costing.", "La lectura de recibos está desactivada. Un dueño o administrador puede activarla en Configuración → Trabajos y costeo."],
   ["Offers are for subs. Agree pay for your team yourself.", "Las ofertas son para subcontratistas. El pago de tu equipo lo acuerdas tú."],
   ["This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill a deposit.", "Este trabajo ya tiene su factura final (#{number}), que cobra todo lo que quedaba. Anúlala primero para cobrar un anticipo."],
   ["This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill part of the job.", "Este trabajo ya tiene su factura final (#{number}), que cobra todo lo que quedaba. Anúlala primero para cobrar una parte del trabajo."],

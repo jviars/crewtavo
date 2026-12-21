@@ -35,7 +35,7 @@ type Ctx = Context<AppEnv>;
 /** Whether the company has reading turned on (settings.receipt_reading). */
 export const readingOn = (settings: unknown) => (settings as { receipt_reading?: unknown } | null)?.receipt_reading === true;
 
-const OFF = "Reading receipts is off. An owner or admin can turn it on in Settings → Company.";
+const OFF = "Reading receipts is off. An owner or admin can turn it on in Settings → Jobs and costing.";
 const USED_UP = "That's all the receipts that can be read this hour. Fill this one in by hand, or add it again later.";
 
 async function companySettings(c: Ctx) {

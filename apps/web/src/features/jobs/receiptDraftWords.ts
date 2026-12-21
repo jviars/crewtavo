@@ -52,8 +52,8 @@ export function dropZoneOff(readingOn: boolean, admin: boolean): { hint: string 
   if (readingOn) return null;
   return {
     hint: admin
-      ? t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. Turn reading on in Settings → Company to have them filled in for you.")
-      : t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. An owner or admin can turn reading on in Settings → Company."),
+      ? t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. Turn reading on in Settings → Jobs and costing to have them filled in for you.")
+      : t("Photos or PDFs. Reading receipts is off, so each one waits here for you to fill in and save: none counts in job costing until it is. An owner or admin can turn reading on in Settings → Jobs and costing."),
   };
 }
 

@@ -206,7 +206,7 @@ export default {
   "How these are counted": "Cómo se cuentan",
   "Revenue is each visit's value, shared by the people on it, over the paid hours they worked.": "Los ingresos son el valor de cada visita, repartido entre las personas que estuvieron en ella, sobre las horas pagadas que trabajaron.",
   "On time is clocking in by the end of the {minutes}-minute arrival window, on visits with a start time. Amber means under 90%.": "A tiempo es marcar la entrada antes de que termine la ventana de llegada de {minutes} minutos, en visitas con hora de inicio. Ámbar significa menos del 90%.",
-  "On time is clocking in by the start time (there's no arrival window in Settings → Company), on visits with a start time. Amber means under 90%.": "A tiempo es marcar la entrada para la hora de inicio (no hay ventana de llegada en Configuración → Empresa), en visitas con hora de inicio. Ámbar significa menos del 90%.",
+  "On time is clocking in by the start time (there's no arrival window in Settings → Workday and time clock), on visits with a start time. Amber means under 90%.": "A tiempo es marcar la entrada para la hora de inicio (no hay ventana de llegada en Configuración → Jornada y reloj de horas), en visitas con hora de inicio. Ámbar significa menos del 90%.",
   "A callback is a return visit for the same property and service, booked within {days}. A red count is half again the team's rate or more.": "Un regreso es una visita de vuelta a la misma propiedad y servicio, agendada dentro de {days}. Un número rojo es vez y media la tasa del equipo o más.",
   "No visits, time, quotes or reviews in these dates": "No hay visitas, tiempo, cotizaciones ni reseñas en estas fechas",
   "Side by side": "Lado a lado",

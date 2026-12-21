@@ -20,8 +20,8 @@ describe("Settings → Weather rules", () => {
     }
   });
 
-  it("is in Scheduling, found by searching for the weather", () => {
-    const scheduling = settingsGroups({ role: "owner", permissions: [], config: { singleCompany: false, platform: "docker" } } as never).find((g) => g.title === "Scheduling")!.items;
+  it("is in Work, found by searching for the weather", () => {
+    const scheduling = settingsGroups({ role: "owner", permissions: [], config: { singleCompany: false, platform: "docker" } } as never).find((g) => g.title === "Work")!.items;
     const weather = scheduling.find((i) => i.label === "Weather rules")!;
     expect(weather).toMatchObject({ tab: "weather", icon: "sun" });
     expect(weather.keywords).toContain("weather rain wind temperature hold");

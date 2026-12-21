@@ -112,8 +112,8 @@ describe("Settings → Payments in the menu", () => {
     as("owner", []);
     const groups = settingsGroups(session.current as never);
     const labels = (title: string) => groups.find((g) => g.title === title)!.items.map((i) => i.label);
-    expect(labels("Business")).toEqual(["Company", "Payments", "Your data"]);
-    const quotes = labels("Quotes and invoices");
+    expect(labels("Business")).toEqual(["Company", "Payments", "Custom fields", "Your data"]);
+    const quotes = labels("Sales");
     expect(quotes.indexOf("Contract terms")).toBe(quotes.indexOf("Document style") + 1);
   });
 
@@ -237,16 +237,23 @@ describe("Settings → Payments", () => {
     expect(invoice).toContain("{!noOk && <Button");
   });
 
-  it("says where tips stand and links to the one switch, in Settings → Company", () => {
+  it("has the one tip switch, and who takes payments on site, under autopay", () => {
     as("owner", []);
-    const on = render(createElement(PaymentSettings), (client) => client.setQueryData(["company", COMPANY, "payments"], STATUS));
-    expect(text(on)).toContain("Tips are on");
-    expect(text(on)).toContain("Clients choose a tip before they pay, and from the receipt after an automatic charge.");
-    expect(on).toContain('href="/settings?tab=company"');
-    const off = paymentsPage({ tips: false });
-    expect(off).toContain("Tips are off");
-    expect(off).toContain("no tip is charged");
-    expect(off).not.toContain("Clients choose a tip");
+    const page = (hub_tips: boolean) =>
+      render(createElement(PaymentSettings), (client) => {
+        client.setQueryData(["company", COMPANY, "payments"], STATUS);
+        client.setQueryData(["company", COMPANY], { name: "Acme", timezone: "America/Chicago", currency: "USD", country: "US", trade_preset: "lawn_exterior", settings: { hub_tips } });
+      });
+    const tipSwitch = (html: string) => html.match(/<input[^>]*class="switch"[^>]*>(?:(?!<input)[\s\S])*?Let clients add a tip when they pay online/)?.[0] ?? "";
+    const on = page(true);
+    expect(on).toContain('id="tips"');
+    expect(tipSwitch(on)).toContain('checked=""');
+    expect(text(on)).toContain("Off: no tip choice anywhere, and no tip is charged.");
+    expect(on).toContain('id="on-site"');
+    expect(text(on)).toContain("Who takes payments on site");
+    expect(tipSwitch(page(false))).not.toContain('checked=""');
+    // Nothing on the page points back to Company for tips any more.
+    expect(on).not.toContain('href="/settings?tab=company"');
   });
 
   it("lists the cards brought in from Stripe only when there are some", () => {

@@ -1,6 +1,6 @@
 /**
  * Delivers notifications beyond the bell: email, text and phone push, by each person's choices
- * (Settings → Profile → Notifications). Runs every minute, about a minute after each is made so
+ * (Settings → Notifications). Runs every minute, about a minute after each is made so
  * quick changes have folded together; one already read in the app is skipped. One email and one text
  * per person per run, however many notifications there are. A sub on a sign-in Crewtavo made for
  * them is reached at the phone and email the office keeps on their record
@@ -196,8 +196,8 @@ export async function deliverNotifications(env: Env, options: { minAgeSeconds?: 
             forEmail.length === 1 ? "" : t("{count} updates from {company}:", { count: forEmail.length, company: company.name }),
             ...forEmail.map(shown).map((i) => [oneLine(i.title), i.body && i.body !== i.title ? oneLine(i.body) : null, url(i.link)].filter(Boolean).join("\n")),
             base
-              ? t("You get these because of your notification settings. Change them in Crewtavo under Settings → Profile: {link}", { link: `${base}/settings?tab=profile` })
-              : t("You get these because of your notification settings. Change them in Crewtavo under Settings → Profile."),
+              ? t("You get these because of your notification settings. Change them in Crewtavo under Settings → Notifications: {link}", { link: `${base}/settings?tab=notifications` })
+              : t("You get these because of your notification settings. Change them in Crewtavo under Settings → Notifications."),
           ].filter(Boolean).join("\n\n");
           const result = await sendEmail(
             env,

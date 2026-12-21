@@ -412,7 +412,7 @@ describe("someone who uses Crewtavo in Spanish (profiles.locale)", () => {
     const [email] = sent.emails();
     expect(email!.subject).toBe("Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m.");
     expect(email!.html).toContain('<html lang="es-US">');
-    expect(email!.text).toContain("Te llegan por tu configuración de notificaciones. Cámbiala en Crewtavo en Configuración → Perfil: https://ops.example.com/settings?tab=profile");
+    expect(email!.text).toContain("Te llegan por tu configuración de notificaciones. Cámbiala en Crewtavo en Configuración → Notificaciones: https://ops.example.com/settings?tab=notifications");
     expect(sent.texts()[0]!.Body).toBe("November Lawn: Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m. https://ops.example.com/field/visits/v1");
     expect(sendPush.mock.calls[0]![2]).toMatchObject({ title: "Te asignaron a Smith mowing: jue, 12 de nov, 7:00 a.m.", body: "November Lawn" });
   });
@@ -433,7 +433,7 @@ describe("someone who uses Crewtavo in Spanish (profiles.locale)", () => {
     await deliverNotifications(env);
     expect(sent.emails()[0]!.subject).toBe("You're on Smith mowing: Thu Nov 12, 7:00 AM");
     expect(sent.emails()[0]!.html).toContain('<html lang="en-US">');
-    expect(sent.emails()[0]!.text).toContain("You get these because of your notification settings. Change them in Crewtavo under Settings → Profile: https://ops.example.com/settings?tab=profile");
+    expect(sent.emails()[0]!.text).toContain("You get these because of your notification settings. Change them in Crewtavo under Settings → Notifications: https://ops.example.com/settings?tab=notifications");
     expect(sent.texts()[0]!.Body).toBe("November Lawn: You're on Smith mowing: Thu Nov 12, 7:00 AM https://ops.example.com/field/visits/v1");
   });
 });

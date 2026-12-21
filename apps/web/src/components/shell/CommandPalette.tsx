@@ -17,7 +17,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, searchTerm, supabase, unwrap } from "@/lib/api";
 import { type AppsData, categoryName, infoFor } from "@/features/apps/catalog";
-import { settingsGroups } from "@/features/settings/sections";
+import { settingsFields, settingsGroups } from "@/features/settings/sections";
 import { managesSubs } from "@/features/subs/subsData";
 import { afterExit, announceTopLayer } from "@/lib/motion";
 import { getRecents } from "@/lib/recent";
@@ -248,12 +248,18 @@ export function CommandPalette() {
       .map((n) => ({ id: `go-${n.to}`, group: msg("Go to"), icon: n.icon, title: t(n.label), keywords: `${english(n.label)} ${n.to} ${n.keywords ?? ""}`, kbd: n.go ? keys("G", n.go) : undefined, run: () => go(n.to) }));
     screens.push({ id: "go-settings", group: msg("Go to"), icon: "settings", title: t("Settings"), keywords: "preferences options setup", run: () => go("/settings") });
     // Their section's name and "Settings" go last, after commas, so the words that found a row are its own (paletteMatch.ts).
-    const settings: Item[] = settingsGroups(session).flatMap((g) =>
+    const groups = settingsGroups(session);
+    const settings: Item[] = groups.flatMap((g) =>
       g.items.map((s) => {
         const to = "tab" in s ? `/settings?tab=${s.tab}` : s.to;
         return { id: `go-${to}`, group: msg("Settings"), icon: s.icon, title: t(s.label), keywords: `${s.keywords}, ${g.title}, ${t("Settings")}`, run: () => go(to) };
       }),
     );
+    // A single setting inside a page ("Late fee", "Breaks"), opening its page at it, on the pages this person sees.
+    for (const f of settingsFields(groups, session)) {
+      const to = `/settings?tab=${f.tab}#${f.id}`;
+      settings.push({ id: `go-${to}-${f.label}`, group: msg("Settings"), icon: "settings", title: t(f.label), subtitle: t(f.part), keywords: `${f.label} ${f.keywords}, ${f.part}, ${t("Settings")}`, run: () => go(to) });
+    }
     const appItems: Item[] = (apps.data?.apps ?? []).map((a) => ({
       id: `app-${a.id}`, group: msg("Apps"), icon: "apps", title: a.name, subtitle: categoryName(a.category),
       // i18n-ignore: words to find it by, never shown

@@ -1,23 +1,23 @@
 /**
- * Settings → Company → Invoice email: the business's own words for the email that sends an invoice
+ * Settings → Quotes and invoices → Invoice email: the business's own words for the email that sends an invoice
  * (settings.invoice_email, core invoiceEmail.ts), with fields from the invoice in them. The send
  * dialog fills them in for each invoice (quotes/SendDialog.tsx). Saved on their own
  * (merge_company_settings), so they never undo a change made elsewhere meanwhile. Off, an invoice
  * goes with Crewtavo's usual email, in each client's own language.
  */
 import { INVOICE_EMAIL_BODY_MAX, INVOICE_EMAIL_FIELDS, INVOICE_EMAIL_SUBJECT_MAX, invoiceEmail, starterInvoiceEmail } from "@crewtavo/core/invoiceEmail";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Field, FormError } from "@/components/ui/Field";
 import { Section } from "@/components/ui/Section";
 import { TokenButtons } from "@/components/ui/TokenButtons";
 import { supabase, unwrap } from "@/lib/api";
-import { loadSettings } from "@/lib/companySettings";
+import { useCompanyDetails } from "./companyDetails";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import p from "./Prefs.module.css";
-import { SwitchRow } from "./SettingsKit";
+import { SwitchRow, usePagePart } from "./SettingsKit";
 
 export interface InvoiceEmailForm {
   on: boolean;
@@ -44,13 +44,7 @@ export function InvoiceEmailSettings() {
   const session = useSession();
   const { company } = session;
   const queryClient = useQueryClient();
-  const details = useQuery({
-    queryKey: ["company", company.id],
-    queryFn: async () => {
-      const [row, settings] = await Promise.all([supabase().from("companies").select("name, slug, phone, email, website, address, timezone, currency, trade_preset").eq("id", company.id).single(), loadSettings(company.id)]);
-      return { ...unwrap(row), settings };
-    },
-  });
+  const details = useCompanyDetails();
   const [f, setF] = useState<InvoiceEmailForm | null>(null);
   useEffect(() => {
     if (details.data && !f) setF(invoiceEmailForm(details.data.settings));
@@ -70,13 +64,15 @@ export function InvoiceEmailSettings() {
     },
   });
   const saved = useJustDone(save);
-  if (!f) return null;
+  const form = useRef<HTMLFormElement>(null);
   const was = details.data ? invoiceEmailForm(details.data.settings) : f;
   // Off, the words below it don't count: turning it off and on again isn't a change.
-  const dirty = f.on !== was.on || (f.on && (f.subject !== was.subject || f.body !== was.body));
+  const dirty = Boolean(f && was) && (f!.on !== was!.on || (f!.on && (f!.subject !== was!.subject || f!.body !== was!.body)));
+  const bar = usePagePart({ count: dirty ? 1 : 0, save: () => save.mutateAsync(f!), discard: () => was && setF(was), form });
+  if (!f) return null;
   const starter = starterInvoiceEmail(t);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); save.mutate(f); }}>
+    <form ref={form} onSubmit={(e) => { e.preventDefault(); save.mutate(f); }}>
       <Section level={3} title={t("Invoice email")}>
         <div className="set-rows">
           <SwitchRow
@@ -106,10 +102,12 @@ export function InvoiceEmailSettings() {
           </div>
         )}
         <FormError error={save.error} />
-        <div className={p.groupSave}>
-          <Button type="submit" size="sm" loading={save.isPending} done={saved} disabled={!dirty && !saved}>{t("Save")}</Button>
-          {dirty && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
-        </div>
+        {!bar && (
+          <div className={p.groupSave}>
+            <Button type="submit" size="sm" loading={save.isPending} done={saved} disabled={!dirty && !saved}>{t("Save")}</Button>
+            {dirty && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
+          </div>
+        )}
       </Section>
     </form>
   );

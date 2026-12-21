@@ -131,7 +131,7 @@ export function DraftedCallout({ quoteId, message, drafted, lines, requestId, ad
         {rest.map((line, i) => <span key={i} style={{ fontWeight: 400 }}>{line}</span>)}
         {d.by === "price_list" && (!d.note || d.lines === 0) && (
           <span className="small" style={{ fontWeight: 400 }}>
-            {admin ? <T text="Turn on <link>Draft quotes with AI</link> in Settings → Company to draft them better." link={(s) => <Link to="/settings?tab=company">{s}</Link>} /> : t("An owner or admin can turn on Draft quotes with AI in Settings → Company, which drafts them better.")}
+            {admin ? <T text="Turn on <link>Draft quotes with AI</link> in Settings → Quotes and invoices to draft them better." link={(s) => <Link to="/settings?tab=quotes-invoices#quote-alerts">{s}</Link>} /> : t("An owner or admin can turn on Draft quotes with AI in Settings → Quotes and invoices, which drafts them better.")}
           </span>
         )}
         {descriptionWaiting(d, message) && (

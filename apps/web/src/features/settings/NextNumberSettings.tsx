@@ -1,10 +1,10 @@
 /**
- * Settings → Company → Numbering: the number the next request, quote, job and invoice gets. A
+ * Settings → Quotes and invoices → Numbering: the number the next request, quote, job and invoice gets. A
  * business coming from another system sets each to carry on from there (invoice #4311 after #4310)
  * rather than starting again at 1. Owners and admins only, which the database checks (nextNumbers.ts).
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { Section } from "@/components/ui/Section";
@@ -16,7 +16,7 @@ import p from "./Prefs.module.css";
 import { changedNumbers, HIGHEST_NUMBER, nextNumberProblem, NUMBER_KINDS, type NextNumber } from "./nextNumbers";
 import { NumberInput } from "@/components/ui/NumberInput";
 import { t } from "@/lib/i18n";
-import { unsavedNote } from "./SettingsKit";
+import { unsavedNote, usePagePart } from "./SettingsKit";
 
 export function NextNumbers() {
   const { company } = useSession();
@@ -45,12 +45,14 @@ export function NextNumbers() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
   const done = useJustDone(save);
+  const form = useRef<HTMLFormElement>(null);
+  const bar = usePagePart({ count: changes.length, save: () => save.mutateAsync(), discard: () => setTyped({}), form });
 
   if (numbers.isPending) return <Loading label={t("Loading the next numbers")}><SectionSkeleton rows={2} /></Loading>;
   if (numbers.error) return <ErrorState error={numbers.error} onRetry={() => numbers.refetch()} />;
 
   return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+    <form ref={form} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
       <Section level={3} title={t("Numbering")}>
         <p className="set-note">
           {t("The number the next one of each gets. Coming from another system, set each to one more than the last you used there: 4311 if your last invoice was #4310. It can't be a number already used here, or one below it.")}
@@ -75,11 +77,13 @@ export function NextNumbers() {
           })}
         </div>
         <FormError error={save.error} />
-        <div className={p.groupSave}>
-          <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changes.length}>{t("Save numbers")}</Button>
-          {changes.length > 0 && !save.isPending && <span className="set-save-note">{unsavedNote(changes.length)}</span>}
-          <FormChecks />
-        </div>
+        {!bar && (
+          <div className={p.groupSave}>
+            <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changes.length}>{t("Save numbers")}</Button>
+            {changes.length > 0 && !save.isPending && <span className="set-save-note">{unsavedNote(changes.length)}</span>}
+            <FormChecks />
+          </div>
+        )}
       </Section>
     </form>
   );

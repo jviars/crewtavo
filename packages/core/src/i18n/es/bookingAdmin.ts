@@ -104,7 +104,7 @@ export default {
   "The next times a client would see": "Los próximos horarios que un cliente vería",
   "Looking at your schedule…": "Mirando tu agenda…",
   "The open times couldn't be read just now. They'll show here once they can.": "Los horarios libres no se pudieron leer ahora mismo. Aparecerán aquí cuando se pueda.",
-  "Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Company, and what's on the schedule.": "No hay nada libre en los próximos 60 días con estos ajustes. Revisa tus días y horas de trabajo en Configuración → Empresa, y lo que hay en la agenda.",
+  "Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Workday and time clock, and what's on the schedule.": "No hay nada libre en los próximos 60 días con estos ajustes. Revisa tus días y horas de trabajo en Configuración → Jornada y reloj de horas, y lo que hay en la agenda.",
   "In {zone}, from your working hours and what's already on the schedule.": "En {zone}, según tus horas de trabajo y lo que ya está en la agenda.",
 
   // The embed instructions. A builder's own buttons stay as they read on its screen.

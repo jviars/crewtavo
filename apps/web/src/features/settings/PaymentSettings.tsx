@@ -3,13 +3,14 @@
  * company's own Stripe account, a key that can save cards, Stripe's own emails off), then the
  * terms clients agree to, when finished work is charged, the most to charge without asking,
  * receipts and new jobs. Kept in companies.settings.autopay, which only autopay_set_settings writes
- * (PUT /autopay/settings): Settings → Company saves the rest of the settings and keeps it as it is.
- * Tips stay one switch, in Settings → Company; this page only says where it stands. Cards brought
- * in from Stripe are listed under it (StripeCards).
+ * (PUT /autopay/settings): the other pages save the rest of the settings and keep it as it is.
+ * Under it, the tip switch and who takes payments on site (CompanySettings PaymentExtras) and
+ * scheduled payments (QuoteSettings), each saved with the page's one save bar, then the cards
+ * brought in from Stripe (StripeCards).
  */
-import { AUTOPAY_BANK_NOTE, AUTOPAY_NO_LIMIT_NOTE, AUTOPAY_TERMS_MAX, autopayBankText, autopayCoversMonthly, autopayTimingText, starterAutopayTerms, TIPS_LAW_NOTE, type AutopaySettings, type AutopayTiming } from "@crewtavo/core/autopay";
+import { AUTOPAY_BANK_NOTE, AUTOPAY_NO_LIMIT_NOTE, AUTOPAY_TERMS_MAX, autopayBankText, autopayCoversMonthly, autopayTimingText, starterAutopayTerms, type AutopaySettings, type AutopayTiming } from "@crewtavo/core/autopay";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { DecimalInput } from "@/components/ui/DecimalInput";
@@ -18,12 +19,13 @@ import { Icon } from "@/components/ui/Icon";
 import { Section } from "@/components/ui/Section";
 import { Loading, SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { StatusPill } from "@/components/ui/StatusPill";
 import { api } from "@/lib/api";
 import { currencySymbol } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import p from "./Prefs.module.css";
-import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
+import { PaymentExtras } from "./CompanySettings";
+import { QuoteSettings } from "./QuoteSettings";
+import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote, usePagePart } from "./SettingsKit";
 import { StripeCards } from "./StripeCards";
 import { msg, T, t } from "@/lib/i18n";
 
@@ -39,7 +41,7 @@ export interface AutopayStatus {
   webhook_current: boolean;
   /** settings.autopay with the starter terms filled in. */
   settings: AutopaySettings;
-  /** settings.hub_tips, the one switch for tips (Settings → Company). */
+  /** settings.hub_tips, the one switch for tips (on this page, PaymentExtras). */
   tips: boolean;
   /** Cards brought in from Stripe whose clients haven't agreed to autopay here yet. */
   stripe_cards: number;
@@ -140,6 +142,10 @@ export function PaymentSettings() {
   });
 
   const saved = useJustDone(save);
+  const form = useRef<HTMLFormElement>(null);
+  // How many of the form's values differ from what's saved: the page's save bar says so.
+  const unsaved = status.data && f ? unsavedCount({ ...f }, { ...paymentForm(status.data.settings) }) : 0;
+  const bar = usePagePart({ count: unsaved, save: () => save.mutateAsync(), discard: () => status.data && setF(paymentForm(status.data.settings)), form });
   if (status.isPending || !f) return status.error ? <ErrorState error={status.error} onRetry={() => status.refetch()} /> : <Loading label={t("Loading payment settings")}><div className="settings-body"><SectionSkeleton rows={3} /><SectionSkeleton rows={5} /></div></Loading>;
   const s = status.data!;
   const set = <K extends keyof PaymentForm>(key: K, value: PaymentForm[K]) => {
@@ -151,8 +157,6 @@ export function PaymentSettings() {
   const days = Math.min(14, Math.max(1, Math.round(Number(f.days)) || 1));
   const cantTurnOn = !s.can_autopay && !f.enabled;
 
-  // How many of the form's values differ from what's saved: the save bar says so.
-  const unsaved = unsavedCount({ ...f }, { ...paymentForm(s.settings) });
 
   return (
     <>
@@ -176,7 +180,7 @@ export function PaymentSettings() {
         </ul>
       </Section>
 
-      <form className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+      <form ref={form} className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
         <Section level={3} title={t("Autopay")}>
           {f.enabled && !s.can_autopay && (
             <div className={`callout callout-warning ${p.lead}`}>
@@ -254,23 +258,17 @@ export function PaymentSettings() {
         </Section>
 
         <FormError error={save.error} />
-        <SaveBar note={unsavedNote(unsaved)}>
-          <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save payment settings")}</Button>
-          <FormChecks />
-        </SaveBar>
+        {!bar && (
+          <SaveBar note={unsavedNote(unsaved)}>
+            <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save payment settings")}</Button>
+            <FormChecks />
+          </SaveBar>
+        )}
       </form>
 
-      {/* Read only: the tip switch is Settings → Company's, and the Pay screen, the receipt and the server all follow it. */}
-      <Section level={3} title={t("Tips", { context: "gratuity" })} action={<Link to="/settings?tab=company">{t("Change in Company")}</Link>}>
-        <div className={p.status}>
-          <p className="set-note">
-            {s.tips
-              ? `${t("Clients choose a tip before they pay, and from the receipt after an automatic charge.")} ${t(TIPS_LAW_NOTE)}`
-              : t("Clients aren't offered a tip when they pay or on the receipt, and no tip is charged to a saved card.")}
-          </p>
-          <StatusPill label={s.tips ? t("Tips are on") : t("Tips are off")} tone={s.tips ? "good" : "muted"} />
-        </div>
-      </Section>
+      {/* Tips, payments on site and scheduled payments: their own settings, saved with this page's save bar. */}
+      <PaymentExtras />
+      <QuoteSettings part="payments" />
 
       {s.stripe_cards > 0 && <StripeCards enabled={s.settings.enabled} termsVersion={s.settings.terms_version} />}
     </>

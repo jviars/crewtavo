@@ -1,6 +1,7 @@
 /**
- * Settings → Company → Quotes and payments: the company's switches for its quotes, saved on their
- * own (merge_company_settings), so they never undo a change made elsewhere meanwhile.
+ * Settings → Quotes and invoices → Quote alerts and drafts, and Payments → Scheduled payments: the
+ * company's switches for its quotes, saved with their page (merge_company_settings, only their own
+ * keys), so they never undo a change made elsewhere meanwhile.
  *   settings.payment_schedule.send   a scheduled payment's invoice goes to the client by itself
  *                                    (services/installments.ts), off unless set
  *   settings.quotes.alert_over       "Tell me about quotes over $X": owners, admins and the quote's
@@ -13,7 +14,7 @@
  *                                    /quotes/drafting), never with the Save button
  */
 import { toUnits } from "@crewtavo/core/money";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { DecimalInput } from "@/components/ui/DecimalInput";
@@ -23,8 +24,8 @@ import { Section } from "@/components/ui/Section";
 import { currencySymbol } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import p from "./Prefs.module.css";
-import { SwitchRow } from "./SettingsKit";
-import { loadSettings } from "@/lib/companySettings";
+import { useCompanyDetails } from "./companyDetails";
+import { ChangedDot, SwitchRow, usePagePart } from "./SettingsKit";
 import { t } from "@/lib/i18n";
 
 interface QuoteForm {
@@ -50,17 +51,15 @@ export function alertAmount(typed: string): number | null {
   return Number(toUnits(typed, 2)) / 100;
 }
 
-export function QuoteSettings() {
+/**
+ * Quotes and invoices → Quote alerts and drafts (part "quotes"), or Payments → Scheduled payments
+ * (part "payments"): each saves only its own keys, with the page's save bar.
+ */
+export function QuoteSettings({ part }: { part: "quotes" | "payments" }) {
   const session = useSession();
   const { company } = session;
   const queryClient = useQueryClient();
-  const details = useQuery({
-    queryKey: ["company", company.id],
-    queryFn: async () => {
-      const [row, settings] = await Promise.all([supabase().from("companies").select("name, slug, phone, email, website, address, timezone, currency, trade_preset").eq("id", company.id).single(), loadSettings(company.id)]);
-      return { ...unwrap(row), settings };
-    },
-  });
+  const details = useCompanyDetails();
   const [f, setF] = useState<QuoteForm | null>(null);
   useEffect(() => {
     if (details.data && !f) setF(quoteForm(details.data.settings));
@@ -68,7 +67,7 @@ export function QuoteSettings() {
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async (v: QuoteForm) => {
-      const settings = { payment_schedule: { send: v.sendPayments }, quotes: { alert_over: alertAmount(v.alertOver), draft_requests: v.draftRequests } };
+      const settings = part === "payments" ? { payment_schedule: { send: v.sendPayments } } : { quotes: { alert_over: alertAmount(v.alertOver), draft_requests: v.draftRequests } };
       unwrap(await supabase().rpc("merge_company_settings", { p_company: company.id, p_settings: settings as never }));
     },
     onSuccess: () => {
@@ -87,19 +86,48 @@ export function QuoteSettings() {
     },
   });
   const aiOn = ((details.data?.settings ?? {}) as { quote_ai?: { on?: boolean } }).quote_ai?.on === true;
+  // Saved values as the form shows them, to say what's waiting to be saved: this part's own.
+  const was = details.data ? quoteForm(details.data.settings) : null;
+  const count = !f || !was ? 0 : part === "payments" ? Number(f.sendPayments !== was.sendPayments) : Number(f.alertOver !== was.alertOver) + Number(f.draftRequests !== was.draftRequests);
+  const bar = usePagePart({ count, save: () => save.mutateAsync(f!), discard: () => was && setF(was) });
   if (!f) return null;
-  // Saved values as the form shows them, to say what's waiting to be saved.
-  const dirty = details.data ? JSON.stringify(f) !== JSON.stringify(quoteForm(details.data.settings)) : false;
+  const dirty = count > 0;
+  const own = !bar && (
+    <div className={p.groupSave}>
+      <Button type="submit" size="sm" loading={save.isPending} done={saved} disabled={!dirty && !saved}>{t("Save")}</Button>
+      {dirty && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
+    </div>
+  );
+  if (part === "payments") {
+    return (
+      <form onSubmit={(e) => { e.preventDefault(); save.mutate(f); }}>
+        <Section level={3} title={t("Scheduled payments")} id="scheduled-payments">
+          <div className="set-rows">
+            <SwitchRow
+              label={t("Send scheduled payments to clients by themselves")}
+              hint={t("A quote's payment schedule becomes invoices on its job as each payment comes due. Off, each one waits in Drafts and the people who handle invoices are told. On, it's sent to the client the usual way, and they're told only if it couldn't be sent. A payment due when the work starts waits 30 minutes after the first visit is started, and isn't sent if that visit is put back in that time.")}
+              checked={f.sendPayments}
+              onChange={(on) => setF({ ...f, sendPayments: on })}
+            />
+          </div>
+          <FormError error={save.error} />
+          {own}
+        </Section>
+      </form>
+    );
+  }
   return (
     <form onSubmit={(e) => { e.preventDefault(); save.mutate(f); }}>
-      <Section level={3} title={t("Quotes and payments")}>
-        <Field label={t("Tell me about quotes over")} optional hint={t("When a quote of at least this much is sent, approved, or the client asks for changes, owners, admins and its salesperson hear about it on the bell and their phone, except whoever did it. Empty is off.")}>
-          <span className="input-group set-narrow">
-            <span className="addon">{currencySymbol()}</span>
-            <DecimalInput className="input" inputMode="decimal" style={{ paddingLeft: 22 }} value={f.alertOver} placeholder={t("Off")} onChange={(e) => setF({ ...f, alertOver: e.target.value.replace(/[^0-9.]/g, "") })} />
-          </span>
-        </Field>
-        <div className={`set-rows ${p.after}`}>
+      <Section level={3} title={t("Quote alerts and drafts")} id="quote-alerts">
+        <div className="set-form">
+          <Field label={<>{t("Tell me about quotes over")}{f.alertOver !== was?.alertOver && <ChangedDot />}</>} optional hint={t("When a quote of at least this much is sent, approved, or the client asks for changes, owners, admins and its salesperson hear about it on the bell and their phone, except whoever did it. Empty is off.")}>
+            <span className="input-group set-narrow">
+              <span className="addon">{currencySymbol()}</span>
+              <DecimalInput className="input" inputMode="decimal" style={{ paddingLeft: 22 }} value={f.alertOver} placeholder={t("Off")} onChange={(e) => setF({ ...f, alertOver: e.target.value.replace(/[^0-9.]/g, "") })} />
+            </span>
+          </Field>
+        </div>
+        <div className="set-rows">
           <SwitchRow
             label={t("Draft quotes with AI")}
             hint={t("Draft a quote, on a request, has AI read what the client asked for and pick lines from your price list, with quantities when they gave them. It never makes up an item or a price, and nothing is sent: you look it over. Each draft is an ask of your Claude or OpenAI key from the Apps page (or, when someone presses Draft a quote themselves, of their own ChatGPT plan if they connected one). Off, drafts take the price list items whose names match their answers. Saved as you switch it.")}
@@ -116,18 +144,9 @@ export function QuoteSettings() {
             checked={f.draftRequests}
             onChange={(on) => setF({ ...f, draftRequests: on })}
           />
-          <SwitchRow
-            label={t("Send scheduled payments to clients by themselves")}
-            hint={t("A quote's payment schedule becomes invoices on its job as each payment comes due. Off, each one waits in Drafts and the people who handle invoices are told. On, it's sent to the client the usual way, and they're told only if it couldn't be sent. A payment due when the work starts waits 30 minutes after the first visit is started, and isn't sent if that visit is put back in that time.")}
-            checked={f.sendPayments}
-            onChange={(on) => setF({ ...f, sendPayments: on })}
-          />
         </div>
         <FormError error={save.error} />
-        <div className={p.groupSave}>
-          <Button type="submit" size="sm" loading={save.isPending} done={saved} disabled={!dirty && !saved}>{t("Save")}</Button>
-          {dirty && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
-        </div>
+        {own}
       </Section>
     </form>
   );

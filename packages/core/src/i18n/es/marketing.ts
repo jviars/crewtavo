@@ -8,7 +8,7 @@ export default {
   // ---------------------------------------------------------------------------------------------
   // Marketing → Reviews: when clients are asked, and the asking form
   // ---------------------------------------------------------------------------------------------
-  "When a job moves to Requires invoicing or Completed. A one-off job does when its last visit is finished, unless that's off in Settings → Company.": "Cuando un trabajo pasa a Por facturar o Terminado. Un trabajo único lo hace cuando termina su última visita, a menos que eso esté apagado en Configuración → Empresa.",
+  "When a job moves to Requires invoicing or Completed. A one-off job does when its last visit is finished, unless that's off in Settings → Jobs and costing.": "Cuando un trabajo pasa a Por facturar o Terminado. Un trabajo único lo hace cuando termina su última visita, a menos que eso esté apagado en Configuración → Trabajos y costeo.",
   "Each visit of a one-off job, not assessments or tasks.": "Cada visita de un trabajo único, sin evaluaciones ni tareas.",
   "Not deposits or progress billing: the work isn't done yet.": "Sin anticipos ni facturación por avance: el trabajo aún no está terminado.",
   "Review link": "Enlace de reseñas",

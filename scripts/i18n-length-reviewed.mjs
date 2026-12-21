@@ -3,6 +3,9 @@
  * New entries are added only after the screen has been looked at in Spanish at that width.
  */
 export const LENGTH_REVIEWED = [
+  // Settings redesign (2026-12-20): a label-left row's label, and the Stay of the leave-without-saving dialog.
+  "Logo",
+  "Stay",
   "Setup guide",
   "Discover apps",
   "Search apps",

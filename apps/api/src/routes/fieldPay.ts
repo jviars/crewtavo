@@ -29,7 +29,7 @@ import { msg } from "@crewtavo/core/i18n";
 
 export const fieldPay = new Hono<AppEnv>();
 
-export const OFF_FOR_YOU = "Taking payments on site is off for your role. The office can turn it on in Settings → Company.";
+export const OFF_FOR_YOU = "Taking payments on site is off for your role. The office can turn it on in Settings → Payments.";
 export const NOT_YOUR_VISIT = "This isn't one of your visits.";
 const NO_JOB = "This visit isn't on a job, so there's nothing to bill.";
 const FIXED_PRICE = "This job is a fixed price the office bills by the month, so there's nothing to pay on site.";

@@ -1,5 +1,5 @@
 /**
- * Settings → Company → Job costing: "Tell me when a job's profit falls below X%"
+ * Settings → Jobs and costing → Job costing: "Tell me when a job's profit falls below X%"
  * (settings.profit_alert_percent, off unless set). The server checks every hour
  * (apps/api/src/services/profitAlerts.ts) and the people who see job costs are told as a job goes
  * below. Saved by itself, through merge_company_settings, which only owners and admins get through.
@@ -9,7 +9,7 @@
  */
 import { profitAlertPercent } from "@crewtavo/core/reports";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
 import { api, supabase, unwrap } from "@/lib/api";
@@ -17,7 +17,7 @@ import { Section } from "@/components/ui/Section";
 import { useSession } from "@/lib/session";
 import { readingOn } from "../jobs/receiptReading";
 import p from "./Prefs.module.css";
-import { Suffix, SwitchRow } from "./SettingsKit";
+import { Suffix, SwitchRow, usePagePart } from "./SettingsKit";
 import { t } from "@/lib/i18n";
 
 export function JobCostSettings({ settings }: { settings: Record<string, unknown> }) {
@@ -41,6 +41,16 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
   });
   const done = useJustDone(save);
   const changed = on !== (saved !== null) || (on && Number(percent) !== saved);
+  const form = useRef<HTMLFormElement>(null);
+  const bar = usePagePart({
+    count: changed ? 1 : 0,
+    save: () => save.mutateAsync(),
+    discard: () => {
+      setOn(saved !== null);
+      setPercent(saved !== null ? String(saved) : "20");
+    },
+    form,
+  });
   // Reading receipts spends the company's Claude key, so the server checks the key before it turns on.
   const [reads, setReads] = useState(readingOn(settings));
   const reading = useMutation({
@@ -55,8 +65,8 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
 
   return (
     <>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Section level={3} title={t("Job costing")}>
+      <form ref={form} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        <Section level={3} title={t("Job costing")} id="job-costing">
           <div className="set-rows">
             <SwitchRow
               label={t("Tell me when a job's profit falls below a margin")}
@@ -78,14 +88,16 @@ export function JobCostSettings({ settings }: { settings: Record<string, unknown
             </SwitchRow>
           </div>
           <FormError error={save.error} />
-          <div className={p.groupSave}>
-            <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changed}>{t("Save")}</Button>
-            {changed && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
-            <FormChecks />
-          </div>
+          {!bar && (
+            <div className={p.groupSave}>
+              <Button type="submit" size="sm" loading={save.isPending} done={done} disabled={!changed}>{t("Save")}</Button>
+              {changed && !save.isPending && <span className="set-save-note">{t("Not saved yet")}</span>}
+              <FormChecks />
+            </div>
+          )}
         </Section>
       </form>
-      <Section level={3} title={t("Receipts")}>
+      <Section level={3} title={t("Receipts")} id="receipts">
         <div className="set-rows">
           <SwitchRow
             label={t("Read receipts and supplier invoices with AI")}

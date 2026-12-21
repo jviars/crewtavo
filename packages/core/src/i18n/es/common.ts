@@ -78,8 +78,6 @@ export default {
   "Profile": "Perfil",
   "Settings sections": "Secciones de configuración",
   "Quotes and invoices": "Cotizaciones y facturas",
-  "Scheduling": "Agenda",
-  "Automate and connect": "Automatizar y conectar",
   "AI assistants": "Asistentes de IA",
   "API and webhooks": "API y webhooks",
   "About": "Acerca de",

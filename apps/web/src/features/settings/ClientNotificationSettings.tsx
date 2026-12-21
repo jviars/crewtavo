@@ -3,11 +3,16 @@
  * an automation rule (clientNotifications.ts), so it still shows, and is edited, in Automations.
  * Everything a client can hear about a visit is together at the top, in the order it happens:
  * booked, moved, cancelled, the reminder, on the way, and any rule of the business's own.
+ *
+ * Each row (Settings-redesign canvas, A · Client notifications): its name, one line on how and when
+ * it goes, the longer explanation behind How it works, then Edit message (it opens Automations) and
+ * the switch at the end. A message that's off has its name in grey.
  */
 import { describeRuleSentence } from "@crewtavo/core/automations";
 import { intlLocaleOf } from "@crewtavo/core/i18n";
 import { withSpanishStarter } from "@crewtavo/core/automationStarters";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { FormError } from "@/components/ui/Field";
@@ -16,7 +21,7 @@ import { Section } from "@/components/ui/Section";
 import { SectionSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
-import { languageChoice, T, t } from "@/lib/i18n";
+import { languageChoice, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { RuleRow } from "../automations/AutomationsPage";
 import { ContactMessagesSwitch } from "../clients/ContactMessages";
@@ -37,6 +42,8 @@ export function ClientNotificationSettings() {
   const session = useSession();
   const { company, config } = session;
   const queryClient = useQueryClient();
+  // The row whose How it works is open: one at a time.
+  const [open, setOpen] = useState<string | null>(null);
   const rules = useQuery({
     queryKey: ["automation-rules", company.id, "client-notifications"],
     queryFn: async () => unwrap(await supabase().from("automation_rules").select("id, name, description, trigger, delay_minutes, conditions, actions, enabled, run_count, last_run_at, template_key").eq("company_id", company.id).order("created_at")) as unknown as RuleRow[],
@@ -66,17 +73,39 @@ export function ClientNotificationSettings() {
   const emails = all.some((r) => on(r) && sendsEmail(r.rule ?? r.n!.recipe));
   const texts = all.some((r) => on(r) && sendsText(r.rule ?? r.n!.recipe));
 
-  const row = (r: Row) => (
-    <SwitchRow
-      key={r.key}
-      label={<>{t(r.label)} <span className="set-tag">{on(r) ? channelsOf(r.rule ?? r.n!.recipe) : t("Off")}</span></>}
-      hint={<>{describeRuleSentence(r.rule ?? r.n!.recipe, t)}{r.n?.note && <span className="set-row-more">{noteText(r.n)}</span>}</>}
-      checked={on(r)}
-      disabled={toggle.isPending}
-      onChange={(enabled) => toggle.mutate({ row: r, enabled })}
-      end={r.rule && <Link to={`/automations/${r.rule.id}`} aria-label={t("Edit the message: {name}", { name: t(r.label) })}>{t("Edit the message")}</Link>}
-    />
-  );
+  const row = (r: Row) => {
+    const more = r.n && (r.n.note || r.n.settles) ? noteText(r.n) : null;
+    const shown = open === r.key;
+    return (
+      <SwitchRow
+        key={r.key}
+        className={on(r) ? "set-row-end-switch" : "set-row-end-switch set-row-off"}
+        label={t(r.label)}
+        hint={
+          <>
+            {on(r) ? channelsOf(r.rule ?? r.n!.recipe) : t("Off")} · {describeRuleSentence(r.rule ?? r.n!.recipe, t)}
+            {more && (
+              <>
+                {" "}
+                <button type="button" className="set-how" aria-expanded={shown} onClick={() => setOpen(shown ? null : r.key)}>{shown ? t("Hide how it works") : t("How it works")}</button>
+              </>
+            )}
+          </>
+        }
+        checked={on(r)}
+        disabled={toggle.isPending}
+        onChange={(enabled) => toggle.mutate({ row: r, enabled })}
+        end={r.rule && (
+          <Link to={`/automations/${r.rule.id}`} className="set-row-edit" aria-label={t("Edit the message: {name}", { name: t(r.label) })}>
+            {t("Edit message")}
+            <Icon name="arrowUpRight" size={12} />
+          </Link>
+        )}
+      >
+        {shown && <p className="set-row-note">{more}</p>}
+      </SwitchRow>
+    );
+  };
 
   return (
     <>
@@ -94,25 +123,21 @@ export function ClientNotificationSettings() {
         </div>
       )}
       <Section level={3} title={t("About their visits")}>
-        <p className="set-note">
-          <T text="Every message a client can get about a visit, and whether it's on. Each one is a rule in <automations>Automations</automations>, where you can change its wording or add a text." automations={(s) => <Link to="/automations">{s}</Link>} />
-        </p>
         <div className="set-rows">
           {about.map(row)}
           {own.map(row)}
         </div>
         <p className="set-note">
-          {t("A client who asks to move or cancel a visit in the Client Hub is always emailed your answer when you approve or decline it. That change isn't told a second time by the messages above.")}
+          {t("A client who asks in the Client Hub to move or cancel a visit is always emailed your answer, and isn't told about it twice.")}
         </p>
       </Section>
       <Section level={3} title={t("Requests, quotes, invoices and reviews")}>
-        <p className="set-note"><T text="The rest of what Crewtavo sends your clients for you, each a rule in <automations>Automations</automations> too." automations={(s) => <Link to="/automations">{s}</Link>} /></p>
         <div className="set-rows">{rest.map(row)}</div>
       </Section>
       <FormError error={toggle.error} />
-      {languageChoice() && <SpanishVersions />}
-      <Section level={3} title={t("A client's other contacts")}>
+      <Section level={3} title={t("Who gets them")}>
         <ContactMessagesSwitch />
+        {languageChoice() && <SpanishVersions />}
       </Section>
     </>
   );
@@ -136,19 +161,24 @@ function SpanishVersions() {
   });
   const done = add.data;
   return (
-    <Section level={3} title={t("Spanish")}>
-      <p className="set-note">{t("Clients who read Spanish are sent Spanish where a message has it, and English where it doesn't. This adds Spanish to the messages above that still say what Crewtavo wrote. Anything you changed is left as it is.")}</p>
-      <div>
-        <Button loading={add.isPending} onClick={() => add.mutate()}>{t("Add Spanish versions")}</Button>
+    <div className="set-rows">
+      <div className="set-row set-row-end-switch">
+        <div className="set-row-text">
+          <span className="set-row-label">{t("In Spanish")}</span>
+          <span className="set-row-hint">{t("Clients who read Spanish are sent Spanish where a message has it, and English where it doesn't. This adds Spanish to the messages above that still say what Crewtavo wrote. Anything you changed is left as it is.")}</span>
+          <FormError error={add.error} />
+          {done && (
+            <span className="set-row-hint" role="status">
+              {done.rules.length || done.review
+                ? t("Added Spanish to: {names}.", { names: new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format([...done.rules, ...(done.review ? [t("the review request")] : [])]) })
+                : t("Nothing to add. Every message that still says what Crewtavo wrote already has its Spanish.")}
+            </span>
+          )}
+        </div>
+        <div className="set-row-end">
+          <Button size="sm" loading={add.isPending} onClick={() => add.mutate()}>{t("Add Spanish versions")}</Button>
+        </div>
       </div>
-      <FormError error={add.error} />
-      {done && (
-        <p className="set-note" role="status">
-          {done.rules.length || done.review
-            ? t("Added Spanish to: {names}.", { names: new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format([...done.rules, ...(done.review ? [t("the review request")] : [])]) })
-            : t("Nothing to add. Every message that still says what Crewtavo wrote already has its Spanish.")}
-        </p>
-      )}
-    </Section>
+    </div>
   );
 }

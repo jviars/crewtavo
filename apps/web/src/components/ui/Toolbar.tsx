@@ -86,7 +86,7 @@ export function FilterTabs<K extends string>({ label, value, onChange, options }
 }
 
 /** Whether a "/" pressed now is for the page, not for something being typed in or a menu or dialog that's open. */
-function slashIsFree(e: KeyboardEvent): boolean {
+export function slashIsFree(e: KeyboardEvent): boolean {
   if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return false;
   const el = e.target as HTMLElement | null;
   if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return false;

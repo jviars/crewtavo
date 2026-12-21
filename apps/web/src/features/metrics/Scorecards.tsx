@@ -185,7 +185,7 @@ function TeamView({ report: d, picker, who, linkTo }: { report: Report; picker: 
             <div className={s.counted}>
               <b>{t("How these are counted")}</b>
               {d.money && <p>{t("Revenue is each visit's value, shared by the people on it, over the paid hours they worked.")}</p>}
-              <p>{d.arrival_window_min ? t("On time is clocking in by the end of the {minutes}-minute arrival window, on visits with a start time. Amber means under 90%.", { minutes: d.arrival_window_min }) : t("On time is clocking in by the start time (there's no arrival window in Settings → Company), on visits with a start time. Amber means under 90%.")}</p>
+              <p>{d.arrival_window_min ? t("On time is clocking in by the end of the {minutes}-minute arrival window, on visits with a start time. Amber means under 90%.", { minutes: d.arrival_window_min }) : t("On time is clocking in by the start time (there's no arrival window in Settings → Workday and time clock), on visits with a start time. Amber means under 90%.")}</p>
               <p>{t("A callback is a return visit for the same property and service, booked within {days}. A red count is half again the team's rate or more.", { days: dayCount(d.callback_days) })}</p>
             </div>
           </div>

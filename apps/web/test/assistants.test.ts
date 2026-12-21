@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import chatgptLogo from "../src/assets/apps/chatgpt.svg";
 import claudeLogo from "../src/assets/apps/claude.svg";
@@ -173,7 +174,7 @@ describe("Settings → AI assistants", () => {
     }
     as("field_crew");
     const client = new QueryClient();
-    expect(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(ProfileSettings)))).not.toContain("assistant");
+    expect(renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, createElement(ProfileSettings))))).not.toContain("assistant");
   });
 
   it("gives the connector link and each assistant's access, whatever their role", async () => {

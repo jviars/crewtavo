@@ -23,6 +23,9 @@ const OFFICE_SCREENS: Array<[string, string]> = [
   ["/subs/workers-comp", "Workers' comp audit"],
   ["/kb", "Knowledge base"],
   ["/settings", "Settings"],
+  ["/settings?tab=company", "Settings → Company"],
+  ["/settings?tab=quotes-invoices", "Settings → Quotes and invoices"],
+  ["/settings?tab=client-notifications", "Settings → Client notifications"],
 ];
 
 async function firstId(data: Company, table: "clients" | "quotes" | "jobs" | "invoices" | "equipment" | "requests") {

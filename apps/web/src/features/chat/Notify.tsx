@@ -131,7 +131,7 @@ export function PauseMenu() {
         { label: t("For 1 hour"), icon: "clock", onSelect: () => pause.mutate(new Date(Date.now() + 3_600_000)) },
         { label: t("Until tomorrow morning"), icon: "moon", description: when(morning.toISOString()), onSelect: () => pause.mutate(morning) },
         { separator: true },
-        { label: t("Quiet hours and notification settings"), icon: "settings", onSelect: () => navigate("/settings?tab=profile#chat-notifications") },
+        { label: t("Quiet hours and notification settings"), icon: "settings", onSelect: () => navigate("/settings?tab=notifications#chat-notifications") },
       ]}
     />
   );

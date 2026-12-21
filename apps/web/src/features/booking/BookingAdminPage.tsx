@@ -507,7 +507,7 @@ function NextOpenings({ formId, minutes, leadDays, mostADay, crewId }: { formId?
       ) : next.error || !next.data ? (
         <span className="muted small">{t("The open times couldn't be read just now. They'll show here once they can.")}</span>
       ) : next.data.slots.length === 0 ? (
-        <span className="muted small">{t("Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Company, and what's on the schedule.")}</span>
+        <span className="muted small">{t("Nothing is open in the next 60 days with these settings. Check your working days and hours in Settings → Workday and time clock, and what's on the schedule.")}</span>
       ) : (
         <>
           <div className={ui.chips}>{next.data.slots.map((slot) => <span key={slot.starts_at} className="chip">{slotLabel(slot, next.data.timezone, next.data.window_min, companyCountry())}</span>)}</div>

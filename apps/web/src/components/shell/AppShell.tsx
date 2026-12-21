@@ -34,6 +34,7 @@ import { NotificationsButton } from "./Notifications";
 import { BrandLockup } from "./BrandMark";
 import { RestartBanner } from "./RestartBanner";
 import { getLocale, showScreenLang, t } from "@/lib/i18n";
+import { rememberScreen } from "@/lib/lastScreen";
 
 /** The sidebar for this person: its groups, each under its name, and the links kept at its foot. */
 function useVisibleNav(): { groups: Array<{ label: string | null; items: NavItem[] }>; foot: NavItem[] } {
@@ -192,6 +193,8 @@ export function AppShell() {
   // screens for someone using Spanish, English on the office's (lib/i18n.tsx screenLang).
   useEffect(() => {
     showScreenLang(location.pathname);
+    // Settings' "Back to …" goes where you were.
+    rememberScreen(location.pathname + location.search);
   }, [location.pathname, location.search]);
   // The navigation is in the person's language on every screen: on an English one it says so itself.
   const shellLang = getLocale() === "es" ? "es" : undefined;
@@ -210,6 +213,9 @@ export function AppShell() {
   const tabs = mobileTabs(session);
   // A sub has My day, My jobs, My paperwork and their profile: no search, Create, messages or More.
   const sub = isSub(session);
+  // Settings is a screen of its own on a computer: its own list on the left, no sidebar or top bar
+  // (styles: .shell[data-focus]). A sub's Settings is just their profile, a page like the others.
+  const focus = /^\/settings\/?$/.test(location.pathname) && !sub ? "settings" : undefined;
   const assistant = useAssistantPanel(sub, location.pathname);
   // A sub on a sign-in Crewtavo made for them has no password: to get back in they ask for a code by
   // text or email, or, when neither goes out or their record has nothing to send it to, a new link
@@ -391,7 +397,7 @@ export function AppShell() {
   ];
 
   return (
-    <div className="shell" data-sidebar={narrow ? "closed" : undefined}>
+    <div className="shell" data-sidebar={narrow ? "closed" : undefined} data-focus={focus}>
       <div className="route-progress" data-active={navigation.state !== "idle" || undefined} aria-hidden="true" />
       {!online && <OfflinePill />}
       <RestartBanner />

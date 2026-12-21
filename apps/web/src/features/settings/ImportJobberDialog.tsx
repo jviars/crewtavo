@@ -141,7 +141,7 @@ export function ImportJobberDialog({ onClose }: { onClose: () => void }) {
               <Icon name="info" size={16} />
               <div className="grow">
                 <div>{t("Nothing is sent or charged")}</div>
-                {t("No emails or texts go to clients as it comes in, and no trip charge, minimum charge or late fee is added: each invoice owes what it owed in Jobber, with what was paid there as one payment. Crewtavo gives each its own number and keeps Jobber's beside it. To carry on from Jobber's numbers afterwards, set your next quote, job and invoice numbers under Settings → Company. Importing the same files again adds nothing. After that they're like the rest: an invoice that falls past due later gets your usual reminder.")}
+                {t("No emails or texts go to clients as it comes in, and no trip charge, minimum charge or late fee is added: each invoice owes what it owed in Jobber, with what was paid there as one payment. Crewtavo gives each its own number and keeps Jobber's beside it. To carry on from Jobber's numbers afterwards, set your next quote, job and invoice numbers under Settings → Quotes and invoices. Importing the same files again adds nothing. After that they're like the rest: an invoice that falls past due later gets your usual reminder.")}
               </div>
             </div>
             {run.isPending && (

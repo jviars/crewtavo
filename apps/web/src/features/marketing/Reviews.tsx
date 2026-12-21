@@ -80,7 +80,7 @@ const CHANNELS: Array<{ value: AskChannel; label: string }> = [
   { value: "both", label: msg("Both") },
 ];
 const WHEN_HINTS: Record<AskWhen, string> = {
-  "job.completed": msg("When a job moves to Requires invoicing or Completed. A one-off job does when its last visit is finished, unless that's off in Settings → Company."),
+  "job.completed": msg("When a job moves to Requires invoicing or Completed. A one-off job does when its last visit is finished, unless that's off in Settings → Jobs and costing."),
   "visit.completed": msg("Each visit of a one-off job, not assessments or tasks."),
   "invoice.paid": msg("Not deposits or progress billing: the work isn't done yet."),
 };
