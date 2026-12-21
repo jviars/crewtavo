@@ -26,7 +26,7 @@ import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
 import { assistantSkillCatalog, businessFacts, companyOf } from "./assistantShared";
-import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
+import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
 /** The person need only reopen Crewtavo; the run picks up where it paused. */
@@ -236,6 +236,25 @@ export async function readRun(admin: Db, runId: string): Promise<RunRow | null> 
   const { data, error } = await admin.from("assistant_runs").select("*").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   return (data as unknown as RunRow | null) ?? null;
+}
+
+/**
+ * Whether a message sent while a run worked was never taken by it, now that the run has ended: it
+ * came in as the last words were being written, after the last step that could take it, and would
+ * otherwise sit in the chat unanswered. Only after an answer that finished: one that was stopped,
+ * failed or waits for an OK leaves the next word to the person. Of several left so, the newest is
+ * the one to answer, since the ones before it are read with it.
+ */
+export async function leftUnanswered(admin: Db, run: Pick<RunRow, "chat_id" | "answer_id" | "status">, message: Pick<MessageRow, "id" | "created_at">): Promise<boolean> {
+  if (run.status !== "done") return false;
+  const { data, error } = await admin.from("assistant_messages").select("id, role, state, parts, reply_to, created_at").eq("chat_id", run.chat_id);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as MessageRow[];
+  const answer = rows.find((r) => r.id === run.answer_id);
+  if (!answer || answer.state !== "done" || !rows.some((r) => r.id === message.id)) return false;
+  const taken = new Set(rows.filter((r) => r.role === "assistant").flatMap(sentIn));
+  if (taken.has(message.id) || rows.some((r) => r.role === "assistant" && r.reply_to === message.id)) return false;
+  return !rows.some((r) => r.role === "user" && r.id !== message.id && !taken.has(r.id) && (r.created_at > message.created_at || (r.created_at === message.created_at && r.id > message.id)));
 }
 
 /** Set the cross-server stop flag; the server holding the lease sees it within a few seconds. */

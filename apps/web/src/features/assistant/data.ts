@@ -482,11 +482,18 @@ function useRun(runId: string | null) {
 // same run beside the first: with both writing, every word and step after it came twice until the end.
 const writers = new Map<string, object>();
 
+// The streams open on each chat in this tab. One closing while another still writes (it went on to the
+// answer of a message sent as the last one ended) leaves the chat answering, and doesn't read it again:
+// what came back could be from before that answer was there, and would take its first words off the page.
+const streams = new Map<string, Set<object>>();
+
 /** The streaming events of one answer applied to its chat's React Query cache. Shared by asking and by following a run after a reload. */
 export function wireEvents(queryClient: QueryClient, company: string, chatId: string | null, onChat: ((id: string) => void) | undefined, onError: (message: string) => void) {
   let id = chatId;
   let answerId: string | null = null;
   const me = {};
+  const join = (chat: string) => void streams.set(chat, (streams.get(chat) ?? new Set()).add(me));
+  if (id) join(id);
   /** Whether another stream is writing this answer right now. */
   const othersWrite = () => {
     const writer = answerId && writers.get(answerId);
@@ -509,8 +516,16 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
     if (event.type !== "start" && event.type !== "run" && answerId && writers.get(answerId) !== me && (othersWrite() || !["done", "error"].includes(event.type))) return;
     switch (event.type) {
       case "start": {
-        if (!id) {
-          id = event.chat.id;
+        // The stream went on to another answer: a message sent as the last one ended has its own.
+        const wentOn = answerId !== null && answerId !== event.answer.id;
+        if (wentOn) {
+          settled();
+          wordsOver(answerId!);
+          if (writers.get(answerId!) === me) writers.delete(answerId!);
+        }
+        id ??= event.chat.id;
+        join(id);
+        if (!chatId || wentOn) {
           answering.add(id);
           changed();
         }
@@ -572,6 +587,9 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
     }
   };
   const finish = () => {
+    const open = id ? streams.get(id) : undefined;
+    open?.delete(me);
+    if (id && !open?.size) streams.delete(id);
     // The answer is still coming in through the other stream, which ends it when it's done.
     if (othersWrite()) return;
     settled();
@@ -579,7 +597,7 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
       wordsOver(answerId);
       writers.delete(answerId);
     }
-    if (id) {
+    if (id && !streams.has(id)) {
       answering.delete(id);
       changed();
       void queryClient.invalidateQueries({ queryKey: assistantKeys.messages(company, id) });

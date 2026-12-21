@@ -86,6 +86,35 @@ describe("two streams of one answer", () => {
     expect(text(client)).toBe("All of it.");
   });
 
+  // Sent as the last words were being written, a message was taken by no step, and sat there unanswered.
+  it("go on to the message's own answer when the first one ended without taking it", () => {
+    const client = new QueryClient();
+    const first = opened(client);
+    first.handle({ type: "start", chat, question: said("q1", "Make a price sheet"), answer: working() });
+    const second = opened(client);
+    second.handle({ type: "start", chat, question: said("q2", "Add patching too"), answer: working() });
+    for (const stream of [first, second]) stream.handle({ type: "done", answer: answer({ text: "Your price sheet is ready." }) });
+    second.handle({ type: "start", chat, question: said("q2", "Add patching too"), answer: working({ id: "a2", reply_to: "q2" }) });
+    second.handle({ type: "text", text: "Patching is in." });
+    // The first one's stream closing after that ends nothing of the second's, and doesn't have the chat
+    // read again: a read begun before the new answer was saved would take it off the page.
+    const reread = vi.spyOn(client, "invalidateQueries");
+    const readAgain = () => reread.mock.calls.some(([what]) => (what!.queryKey as string[]).includes("messages"));
+    first.finish();
+    expect(readAgain()).toBe(false);
+    second.handle({ type: "text", text: " $4 a foot." });
+    expect(rows(client).map((row) => [row.id, row.role === "assistant" ? row.text : null, row.current])).toEqual([
+      ["q1", null, true],
+      ["a1", "Your price sheet is ready.", true],
+      ["q2", null, true],
+      ["a2", "Patching is in. $4 a foot.", true],
+    ]);
+    // The last one to close does.
+    second.handle({ type: "done", answer: answer({ id: "a2", reply_to: "q2", text: "Patching is in. $4 a foot." }) });
+    second.finish();
+    expect(readAgain()).toBe(true);
+  });
+
   it("carry on from a whole answer when the first one drops", () => {
     const client = new QueryClient();
     const first = opened(client);

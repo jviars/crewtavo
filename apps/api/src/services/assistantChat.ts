@@ -2381,7 +2381,7 @@ function withoutOtherThinking(service: ChatModel["service"], transcript: unknown
 const SENT_ENTRY = "crewtavo_sent";
 
 /** The messages an answer took while it worked, by id. */
-const sentIn = (answer: Pick<MessageRow, "parts">): string[] => (answer.parts ?? []).flatMap((part) => (part.type === "sent" ? [part.id] : []));
+export const sentIn = (answer: Pick<MessageRow, "parts">): string[] => (answer.parts ?? []).flatMap((part) => (part.type === "sent" ? [part.id] : []));
 
 /**
  * The questions with an exchange of their own: every one but those an answer took while it worked,

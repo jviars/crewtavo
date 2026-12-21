@@ -32,7 +32,7 @@ import { isBoardHtmlPath, lockBoardHtml, replaceBoardPicture, replaceBoardText, 
 import { removeStored } from "../services/planFiles";
 import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, memoriesFor, type AssistantCompany } from "../services/assistantShared";
-import { activeRun, createRun, listenToRun, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
+import { activeRun, createRun, listenToRun, leftUnanswered, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
 import { sheetBookToXlsx, sheetFingerprint, xlsxToSheetBook } from "../services/sheets/sheetIO";
 
 export const assistant = new Hono<AppEnv>();
@@ -491,89 +491,112 @@ async function runSnapshot(admin: Db, runId: string): Promise<ChatEvent | null> 
 /** How long a run's stream stays open after its answer ended, for the run's own last word. */
 const RUN_LAST_WORD_MS = 1_500;
 
+/** A run to stream and the event it starts with; `following` when another request's stream has been telling it from the start. */
+interface RunToStream {
+  runId: string;
+  initial: ChatEvent;
+  following?: boolean;
+}
+
 /**
  * Stream a durable run without owning it. The request that started it is only its first follower:
  * if it goes away, the run carries on; another page can follow the same events, and a run adopted
- * elsewhere is caught up by snapshots until this server hears it finish.
+ * elsewhere is caught up by snapshots until this server hears it finish. Once it has ended, `next`
+ * may name another run for the same stream to go on with.
  */
-function streamRun(c: Context<AppEnv>, runId: string, initial: ChatEvent, following = false) {
+function streamRun(c: Context<AppEnv>, first: RunToStream, next?: (endedRunId: string) => Promise<RunToStream | null>) {
   c.header("X-Accel-Buffering", "no");
   return streamSSE(c, async (sse) => {
     let sent: Promise<unknown> = Promise.resolve();
-    let terminal = false;
-    let wake: () => void = () => undefined;
-    const finished = new Promise<void>((resolve) => (wake = resolve));
-    const end = () => {
-      terminal = true;
-      wake();
-    };
-    // The answer's last word comes a moment before the run's, which is said once the run is saved
-    // as ended. The page is told the run ended rather than left believing it still works; a run
-    // that says nothing more (it paused, or its save failed) doesn't hold the stream open.
-    let lastWord: ReturnType<typeof setTimeout> | undefined;
-    const emit = (event: ChatEvent) => {
-      void (sent = sent.then(() => sse.writeSSE({ event: event.type, data: JSON.stringify(event) })).catch(() => undefined));
-      const ending = streamEnding(event);
-      if (ending === "run") end();
-      else if (ending === "answer") lastWord ??= setTimeout(end, RUN_LAST_WORD_MS);
-    };
-    const admin = adminClient(c.env);
-    emit(initial);
-    // Followers are caught up by snapshots while the run is elsewhere, but the same unchanged
-    // snapshot isn't written again and again: only a real change replaces the answer on screen.
-    let lastSnapshot = JSON.stringify(initial);
-    const emitSnapshot = (snapshot: ChatEvent) => {
-      const key = JSON.stringify(snapshot);
-      if (key === lastSnapshot) return;
-      lastSnapshot = key;
-      emit(snapshot);
-    };
-    const listenerEvents: ChatEvent[] = [];
-    const listener = (event: ChatEvent) => listenerEvents.push(event);
-    const listening = listenToRun(runId, listener);
-    // Events buffered since this server picked the run up. They were not written to the stream yet:
-    // listener only collects them until the backlog is out, so their order is kept.
-    // A follower starts from the stored snapshot; replaying this server's buffer over it could
-    // duplicate words whose save hasn't caught up. Its next snapshot puts anything missed right.
-    if (!following) for (const event of listening?.backlog ?? []) emit(event);
-    for (const event of listenerEvents.splice(0)) emit(event);
-    const live = (event: ChatEvent) => emit(event);
-    listening?.close();
-    const attached = listenToRun(runId, live);
-
+    const write = (event: ChatEvent) => void (sent = sent.then(() => sse.writeSSE({ event: event.type, data: JSON.stringify(event) })).catch(() => undefined));
     const beat = setInterval(() => void (sent = sent.then(() => sse.writeSSE({ data: "{}" })).catch(() => undefined)), 15_000);
-    // A run being executed on another server has no live events here. Snapshots are enough for a
-    // follower to catch up, and they notice the end; a quiet run still gets heartbeats above.
-    const poll = setInterval(() => {
-      void (async () => {
-        if (terminal) return;
-        const row = await readRun(admin, runId).catch(() => null);
-        if (!row) return;
-        if (following && ["running", "paused"].includes(row.status)) {
-          const snapshot = await runSnapshot(admin, runId).catch(() => null);
-          if (snapshot) emitSnapshot(snapshot);
-        }
-        if (["done", "failed", "stopped"].includes(row.status)) {
-          const snapshot = await runSnapshot(admin, runId).catch(() => null);
-          if (snapshot?.type === "start") emit({ type: "done", answer: snapshot.answer });
-          emit({ type: "run", run: runView(row) });
-        }
-      })();
-    }, 2_000);
     try {
-      if (!attached) {
-        const row = await readRun(admin, runId).catch(() => null);
-        if (!row || ["done", "failed", "stopped"].includes(row.status)) terminal = true;
+      let run: RunToStream | null = first;
+      while (run) {
+        await tellRun(adminClient(c.env), run, write);
+        const ended: string = run.runId;
+        run = (await next?.(ended).catch((error) => (reportError(error, { feature: "assistant_run", run: ended }), null))) ?? null;
       }
-      if (!terminal) await finished;
       await sent;
     } finally {
       clearInterval(beat);
-      clearInterval(poll);
-      clearTimeout(lastWord);
-      attached?.close();
     }
   });
+}
+
+/** Writes one run's events until it has ended, or has said all it will for now. */
+async function tellRun(admin: Db, { runId, initial, following = false }: RunToStream, write: (event: ChatEvent) => void): Promise<void> {
+  let terminal = false;
+  let wake: () => void = () => undefined;
+  const finished = new Promise<void>((resolve) => (wake = resolve));
+  const end = () => {
+    terminal = true;
+    wake();
+  };
+  // The answer's last word comes a moment before the run's, which is said once the run is saved
+  // as ended. The page is told the run ended rather than left believing it still works; a run
+  // that says nothing more (it paused, or its save failed) doesn't hold the stream open.
+  let lastWord: ReturnType<typeof setTimeout> | undefined;
+  const emit = (event: ChatEvent) => {
+    // Nothing of a run that has ended is written once the stream may have gone on to another.
+    if (terminal) return;
+    write(event);
+    const ending = streamEnding(event);
+    if (ending === "run") end();
+    else if (ending === "answer") lastWord ??= setTimeout(end, RUN_LAST_WORD_MS);
+  };
+  emit(initial);
+  // Followers are caught up by snapshots while the run is elsewhere, but the same unchanged
+  // snapshot isn't written again and again: only a real change replaces the answer on screen.
+  let lastSnapshot = JSON.stringify(initial);
+  const emitSnapshot = (snapshot: ChatEvent) => {
+    const key = JSON.stringify(snapshot);
+    if (key === lastSnapshot) return;
+    lastSnapshot = key;
+    emit(snapshot);
+  };
+  const listenerEvents: ChatEvent[] = [];
+  const listener = (event: ChatEvent) => listenerEvents.push(event);
+  const listening = listenToRun(runId, listener);
+  // Events buffered since this server picked the run up. They were not written to the stream yet:
+  // listener only collects them until the backlog is out, so their order is kept.
+  // A follower starts from the stored snapshot; replaying this server's buffer over it could
+  // duplicate words whose save hasn't caught up. Its next snapshot puts anything missed right.
+  if (!following) for (const event of listening?.backlog ?? []) emit(event);
+  for (const event of listenerEvents.splice(0)) emit(event);
+  const live = (event: ChatEvent) => emit(event);
+  listening?.close();
+  const attached = listenToRun(runId, live);
+
+  // A run being executed on another server has no live events here. Snapshots are enough for a
+  // follower to catch up, and they notice the end; a quiet run still gets the stream's heartbeats.
+  const poll = setInterval(() => {
+    void (async () => {
+      if (terminal) return;
+      const row = await readRun(admin, runId).catch(() => null);
+      if (!row) return;
+      if (following && ["running", "paused"].includes(row.status)) {
+        const snapshot = await runSnapshot(admin, runId).catch(() => null);
+        if (snapshot) emitSnapshot(snapshot);
+      }
+      if (["done", "failed", "stopped"].includes(row.status)) {
+        const snapshot = await runSnapshot(admin, runId).catch(() => null);
+        if (snapshot?.type === "start") emit({ type: "done", answer: snapshot.answer });
+        emit({ type: "run", run: runView(row) });
+      }
+    })();
+  }, 2_000);
+  try {
+    if (!attached) {
+      const row = await readRun(admin, runId).catch(() => null);
+      if (!row || ["done", "failed", "stopped"].includes(row.status)) terminal = true;
+    }
+    if (!terminal) await finished;
+  } finally {
+    clearInterval(poll);
+    clearTimeout(lastWord);
+    attached?.close();
+  }
 }
 
 /** Takes the chat for one answer; the signal says when the person stopped it. */
@@ -956,30 +979,13 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     }
     const question = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "user", text: body.text, context, note, files, mentions, plan: planning } as never).select("*").single();
     if (question.error) throw dbError(question.error);
-    // A durable run takes what was sent while it works at its next step. It keeps answering the
-    // question it began with; this one rides with it, and the sender follows the same run.
-    const ride = async (run: NonNullable<typeof openRun>) => {
-      const { data: current } = await p.admin.from("assistant_messages").select("*").eq("id", run.answer_id).maybeSingle();
-      if (!current) throw new HttpError(404, NOT_FOUND);
-      await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString(), web: body.web } as never).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
-      const start: ChatEvent = { type: "start", chat: { id: chatId, title }, question: messageView(question.data as unknown as MessageRow), answer: messageView(current as unknown as MessageRow) };
-      return streamRun(c, run.id, start, true);
-    };
-    if (openRun) {
-      // Sending from an open page is itself presence: a run paused for a closed page is picked up
-      // here. If it finished in the instant since it was read, this question becomes its own ask
-      // instead of riding a run that will never take it.
-      const now = await presenceInChat(c.env, chatId, c.var.token);
-      if (now && ["running", "paused"].includes(now.status)) return ride(openRun);
-    }
-    const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: question.data.id, state: "working", model: p.model.id }).select("*").single();
-    if (answer.error) throw dbError(answer.error);
-    await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString(), web: body.web } as never).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
     const q = question.data as unknown as MessageRow;
-    const a = answer.data as unknown as MessageRow;
     const id = chatId;
-    const start: ChatEvent = { type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) };
-    if (durable) {
+    /** This question's own answer, on a run of its own. */
+    const begin = async (): Promise<RunToStream> => {
+      const answer = await p.admin.from("assistant_messages").insert({ chat_id: id, role: "assistant", reply_to: q.id, state: "working", model: p.model.id }).select("*").single();
+      if (answer.error) throw dbError(answer.error);
+      const a = answer.data as unknown as MessageRow;
       try {
         const run = await createRun(c.env, {
           companyId: c.var.companyId,
@@ -990,18 +996,66 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
           actorToken: c.var.token,
           payload: { question_id: q.id, model: p.model.id, thinking: p.thinking, access: p.access, web: webOn, locale: c.var.locale, origin: p.origin, plan: planning, ...(memory ? { memory: true } : {}) },
         });
-        return streamRun(c, run.id, start);
+        return { runId: run.id, initial: { type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) } };
       } catch (error) {
-        // Two asks started in the same instant: one owns the chat's one open run. This question
-        // rides that run exactly as if it had been seen before the answer row was made, and the
-        // answer row that never ran is taken back out.
+        // Two asks started in the same instant: one owns the chat's one open run. The answer row
+        // that never ran is taken back out.
+        if (error instanceof HttpError && error.status === 409) await noteFailedWrite(p.admin.from("assistant_messages").delete().eq("id", a.id).eq("state", "working"), "take out an assistant answer that never started", { company_id: c.var.companyId });
+        throw error;
+      }
+    };
+    // A message that came in as a run was writing its last words was taken by no step of it. Once
+    // that run has ended it's asked on its own, on the same stream, or rides whichever run began first.
+    const afterRide = async (runId: string): Promise<RunToStream | null> => {
+      let ended = await readRun(p.admin, runId);
+      // Its answer's last word can come a moment before it's saved as ended.
+      for (let tries = 0; ended?.status === "running" && tries < 5; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        ended = await readRun(p.admin, runId);
+      }
+      if (!ended || !(await leftUnanswered(p.admin, ended, q))) return null;
+      try {
+        return await begin();
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 409) throw error;
+        const winner = await activeRun(p.admin, id);
+        const initial = winner && (await runSnapshot(p.admin, winner.id));
+        return winner && initial ? { runId: winner.id, initial, following: true } : null;
+      }
+    };
+    // A durable run takes what was sent while it works at its next step. It keeps answering the
+    // question it began with; this one rides with it, and the sender follows the same run.
+    const ride = async (run: NonNullable<typeof openRun>) => {
+      const { data: current } = await p.admin.from("assistant_messages").select("*").eq("id", run.answer_id).maybeSingle();
+      if (!current) throw new HttpError(404, NOT_FOUND);
+      await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString(), web: body.web } as never).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
+      const start: ChatEvent = { type: "start", chat: { id: chatId, title }, question: messageView(q), answer: messageView(current as unknown as MessageRow) };
+      return streamRun(c, { runId: run.id, initial: start, following: true }, afterRide);
+    };
+    if (openRun) {
+      // Sending from an open page is itself presence: a run paused for a closed page is picked up
+      // here. If it finished in the instant since it was read, this question becomes its own ask
+      // instead of riding a run that will never take it.
+      const now = await presenceInChat(c.env, chatId, c.var.token);
+      if (now && ["running", "paused"].includes(now.status)) return ride(openRun);
+    }
+    await noteFailedWrite(p.admin.from("assistant_chats").update({ updated_at: new Date().toISOString(), web: body.web } as never).eq("id", chatId), "move a chat to the top", { company_id: c.var.companyId });
+    if (durable) {
+      try {
+        return streamRun(c, await begin());
+      } catch (error) {
+        // Another ask owns the chat's one open run: this question rides it exactly as if that run
+        // had been seen before this one was tried.
         if (!(error instanceof HttpError) || error.status !== 409) throw error;
         const winner = await activeRun(p.admin, id);
         if (!winner) throw error;
-        await noteFailedWrite(p.admin.from("assistant_messages").delete().eq("id", a.id).eq("state", "working"), "take out an assistant answer that never started", { company_id: c.var.companyId });
         return ride(winner);
       }
     }
+    const answer = await p.admin.from("assistant_messages").insert({ chat_id: chatId, role: "assistant", reply_to: q.id, state: "working", model: p.model.id }).select("*").single();
+    if (answer.error) throw dbError(answer.error);
+    const a = answer.data as unknown as MessageRow;
+    const start: ChatEvent = { type: "start", chat: { id, title }, question: messageView(q), answer: messageView(a) };
     return stream(c, id, async (emit) => {
       emit(start);
       await carryOn(turnFor(c, p, p.model, [...rows, q], a, emit, stopped, webOn, planning, memory));
@@ -1063,7 +1117,7 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
         actorToken: c.var.token,
         payload: { question_id: question.id, model: p.model.id, thinking: p.thinking, access: p.access, web: body.web, locale: c.var.locale, origin: p.origin, plan: planning, ...(memory ? { memory: true } : {}) },
       });
-      return streamRun(c, run.id, start);
+      return streamRun(c, { runId: run.id, initial: start });
     }
     return stream(c, chat.id, async (emit) => {
       emit(start);
@@ -1122,7 +1176,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
         actorToken: c.var.token,
         payload: { question_id: question.id, model: model.id, thinking: p.thinking, access: p.access, web: body.web, locale: c.var.locale, origin: p.origin, approved: body.approve, answers: body.answers, plan: question.plan === true || planMode(question.text), ...(memory ? { memory: true } : {}) },
       });
-      return streamRun(c, run.id, start);
+      return streamRun(c, { runId: run.id, initial: start });
     }
     return stream(c, chat.id, async (emit) => {
       // As it is now: carrying on, so the card steps aside while its changes are made.
@@ -1341,7 +1395,7 @@ assistant.get("/assistant/runs/:id/follow", requireUser, requireCompany(), async
   if (!row || row.user_id !== c.var.userId || row.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
   const snapshot = await runSnapshot(admin, runId);
   if (!snapshot) throw new HttpError(404, NOT_FOUND);
-  return streamRun(c, runId, snapshot, true);
+  return streamRun(c, { runId, initial: snapshot, following: true });
 });
 
 /** Carry on from another try of the last answer (the arrows under it). */
