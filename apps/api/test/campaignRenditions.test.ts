@@ -105,3 +105,22 @@ describe("POST /api/assistant/campaigns/:project/renditions", () => {
     expect(world.db.tables.assistant_campaign_renditions).toEqual([]);
   });
 });
+
+describe("GET /api/public/campaign-art/...", () => {
+  const CAMPAIGN = "00000000-0000-4000-8000-0000000000e1";
+  const FILE = "00000000-0000-4000-8000-0000000000e2.jpg";
+  const art = (over: Partial<Env> = {}) => app.request(`/api/public/campaign-art/${COMPANY}/${CAMPAIGN}/${FILE}`, {}, { ...env, ...over } as Env);
+  beforeEach(() => {
+    world.db.files[`${COMPANY}/campaign-art/${CAMPAIGN}/${FILE}`] = jpeg() as Uint8Array<ArrayBuffer>;
+  });
+
+  it("serves a campaign email's copied picture", async () => {
+    const res = await art();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/jpeg");
+  });
+
+  it("is part of Tavo's beta: with the switch off, Crewtavo serves nothing here, as before", async () => {
+    expect((await art({ CREWTAVO_TAVO_BETA: undefined })).status).toBe(404);
+  });
+});

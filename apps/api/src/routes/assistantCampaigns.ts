@@ -150,8 +150,10 @@ assistantCampaigns.post("/assistant/campaigns/:projectId/renditions", ...marketi
 
 // A frozen campaign picture, fetched by mail apps reading a designed campaign email: the copy made
 // when the campaign was written, under unguessable ids, images only. Long-cached: a copy never
-// changes, because a sent email can't.
+// changes, because a sent email can't. Part of Tavo's beta like the rest: with the switch off,
+// nothing is served here, as before it (pictures in emails sent while it was on stop showing).
 assistantCampaigns.on(["GET", "HEAD"], "/public/campaign-art/:company/:campaign/:file", async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, "Picture not found.");
   const { company, campaign, file } = c.req.param();
   if (!/^[0-9a-f-]{36}$/.test(company) || !/^[0-9a-f-]{36}$/.test(campaign) || !/^[0-9a-f-]{36}\.(jpg|jpeg|png|webp|gif)$/.test(file)) throw new HttpError(404, "Picture not found.");
   if (!(await allow(c.env, `campaign-art:${clientIp(c)}`, 600, 60))) throw new HttpError(429, "Too many requests. Try again in a minute.");
