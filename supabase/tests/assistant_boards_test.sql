@@ -186,6 +186,24 @@ select tb.check((select meta ->> 'note' from public.assistant_board_frames where
   'rewriting a frame keeps the board metadata already on it');
 rollback;
 
+-- Rewriting a frame keeps it where the team put it; a new one with no place goes beside its page's frames.
+begin;
+set local role authenticated;
+select tb.as_user(:'owner');
+update public.assistant_board_frames set x = 500, y = 300, page = 'Print', kind = 'postcard' where id = :'frame1';
+select public.assistant_board_frame_change(:'board', 'index.html', 'Direction one', null, null, null, null, 1440, 900, '<html><body><h1 id="headline">Warmer</h1></body></html>', 1, 1, 1) as kept \gset
+select tb.check((select x = 500 and y = 300 and page = 'Print' and kind = 'postcard' from public.assistant_board_frames where id = :'frame1'),
+  'a revised frame keeps its place, page and kind when the writer leaves them out');
+select tb.check((select content like '%Warmer%' and version = 2 from public.assistant_project_files where project_id = :'board' and path = 'index.html'),
+  'while its HTML is replaced');
+select public.assistant_board_frame_change(:'board', 'third.html', 'Direction three', null, null, null, null, 800, 600, '<html><body><h1 id="headline">Three</h1></body></html>') as placed \gset
+select tb.check((select x = 1600 + 390 + 80 and y = 0 and page = 'Main' and kind = 'design' from public.assistant_board_frames where project_id = :'board' and path = 'third.html'),
+  'a new frame with no place goes to the right of its page''s frames');
+select public.assistant_board_frame_change(:'board', 'index.html', 'Direction one', 'design', 'Main', 10, 20, 1440, 900, '<html><body><h1 id="headline">Moved</h1></body></html>', 2) as moved \gset
+select tb.check((select x = 10 and y = 20 and page = 'Main' and kind = 'design' from public.assistant_board_frames where id = :'frame1'),
+  'and a writer that says where moves it');
+rollback;
+
 -- Shared work can't be taken over or wiped by a teammate: a project keeps its maker, and only the
 -- maker decides who sees it; a note keeps its writer, and only the writer changes its words.
 begin;

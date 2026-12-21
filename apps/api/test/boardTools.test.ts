@@ -56,7 +56,10 @@ function boardWorld(): MemoryDb {
       frame = { id: `frame-${frames.length + 1}`, project_id: args.p_project_id, company_id: "co1", path: args.p_path, picked: false, meta: {} };
       frames.push(frame);
     }
-    Object.assign(frame, { title: args.p_title, kind: args.p_kind, page: args.p_page, x: args.p_x, y: args.p_y, width: args.p_width, height: args.p_height });
+    // As the database does: a position, page or kind left out (null) is kept; a new frame goes right of its page's frames.
+    const page = args.p_page ?? frame.page ?? "Main";
+    const right = Math.max(0, ...frames.filter((row) => row !== frame && row.page === page).map((row) => row.x + row.width + 80));
+    Object.assign(frame, { title: args.p_title, kind: args.p_kind ?? frame.kind ?? "design", page, x: args.p_x ?? frame.x ?? right, y: args.p_y ?? frame.y ?? 0, width: args.p_width, height: args.p_height });
     return { file, frame };
   };
   return world;
@@ -165,6 +168,28 @@ describe("board tools", () => {
     expect(world.tables.assistant_project_files![0]!.content).toContain("Two");
     expect(world.tables.assistant_project_files![0]!.version).toBe(2);
     await expect(boardTools.put_board_frame.run(ctx, { ...input, expected_version: 1, html: html('<h1 id="headline">Three</h1>') })).rejects.toThrow(/changed since it was read/);
+  });
+
+  it("keeps a replaced frame where the team put it, and replaces it only at the version read", async () => {
+    const world = boardWorld();
+    const ctx = ctxFor(world);
+    const first = (await boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "directions/one.html", title: "One", size: "square_post", html: html('<h1 id="headline">One</h1>') })) as { frame: { x: number; page: string; kind: string } };
+    expect(first.frame).toMatchObject({ x: 0, page: "Main", kind: "design" });
+    const second = (await boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "directions/two.html", title: "Two", size: "square_post", html: html('<h1 id="headline">Two</h1>') })) as { frame: { x: number } };
+    expect(second.frame.x).toBe(1080 + 80);
+    // Someone moved it onto another page, as a postcard.
+    Object.assign(world.tables.assistant_board_frames![0]!, { x: 400, y: 900, page: "Print", kind: "postcard" });
+
+    await expect(boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "directions/one.html", title: "One", size: "square_post", html: html('<h1 id="headline">One, warmer</h1>') })).rejects.toThrow(
+      /already on this board, at version 1[\s\S]*expected_version 1/,
+    );
+    expect(world.tables.assistant_project_files![0]!.content).toContain(">One<");
+
+    const listed = (await boardTools.list_board_frames.run(ctx, { project_id: PROJECT })) as { frames: Array<{ path: string; version: number | null }> };
+    expect(listed.frames.find((frame) => frame.path === "directions/one.html")!.version).toBe(1);
+    const revised = (await boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "directions/one.html", title: "One", size: "square_post", expected_version: 1, html: html('<h1 id="headline">One, warmer</h1>') })) as { frame: Record<string, unknown> };
+    expect(revised.frame).toMatchObject({ x: 400, y: 900, page: "Print", kind: "postcard" });
+    expect(world.rpcs.at(-1)!.args).toMatchObject({ p_x: null, p_y: null, p_page: null, p_kind: null, p_expected_version: 1 });
   });
 
   it("picking a direction saves typed memory and leaves only that frame picked", async () => {

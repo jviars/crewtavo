@@ -41,19 +41,22 @@ export async function writeFrameFile(
     project: string;
     path: string;
     title: string;
-    kind: BoardFrameKind;
-    page: string;
+    /** Left out, a frame keeps its kind, page and position; a new one goes beside its page's frames. */
+    kind?: BoardFrameKind | null;
+    page?: string | null;
     html: string;
-    x: number;
-    y: number;
+    x?: number | null;
+    y?: number | null;
     width: number;
     height: number;
     expectedVersion?: number;
+    /** A frame already written is only replaced at the version the writer read, never the one it happens to find. */
+    versionRequired?: boolean;
   },
 ) {
   const { data: beforeRow, error: readError } = await ctx.db
     .from("assistant_project_files")
-    .select("content, version")
+    .select("content, version, deleted")
     .eq("project_id", args.project)
     .eq("path", args.path)
     .order("deleted")
@@ -62,16 +65,19 @@ export async function writeFrameFile(
     .maybeSingle();
   if (readError) throw new Error(friendly(readError.message));
   const before = beforeRow?.content ?? "";
+  if (args.versionRequired && beforeRow && !beforeRow.deleted && !args.expectedVersion) {
+    throw new Error(
+      `${args.path} is already on this board, at version ${beforeRow.version}, and someone may have changed its words or pictures since it was written. Read it with read_file, keep their changes, and call put_board_frame again with expected_version ${beforeRow.version}; or use a new path for a new direction.`,
+    );
+  }
   if (beforeRow && args.expectedVersion && beforeRow.version !== args.expectedVersion) throw new Error("The frame changed since it was read. Read it again before replacing it.");
   const counts = lineCounts(before, args.html);
   const { data, error } = await ctx.db.rpc("assistant_board_frame_change", {
     p_project_id: args.project,
     p_path: args.path,
     p_title: args.title,
-    p_kind: args.kind,
-    p_page: args.page,
-    p_x: args.x,
-    p_y: args.y,
+    // Null keeps what the frame has (or places a new one); the generated argument types don't say so.
+    ...({ p_kind: args.kind ?? null, p_page: args.page ?? null, p_x: args.x ?? null, p_y: args.y ?? null } as unknown as { p_kind: string; p_page: string; p_x: number; p_y: number }),
     p_width: args.width,
     p_height: args.height,
     p_html: args.html,
@@ -150,7 +156,11 @@ export const boardTools = {
         rows(ctx.db.from("assistant_board_frames").select("id, path, title, kind, x, y, width, height, page, picked, updated_at").eq("project_id", project.id).order("page").order("y").order("x").limit(200)),
         rows(ctx.db.from("assistant_board_comments").select("id, frame_id, kind, body, state, x, y, created_at").eq("project_id", project.id).eq("state", "open").order("created_at").limit(200)),
       ]);
-      return { project: { id: project.id, title: project.title }, frames, open_comments: comments };
+      // Each frame's file version: replacing a frame needs the one it was read at.
+      const paths = frames.map((frame) => frame.path as string);
+      const files = paths.length ? await rows(ctx.db.from("assistant_project_files").select("path, version").eq("project_id", project.id).eq("deleted", false).in("path", paths).limit(200)) : [];
+      const versions = new Map(files.map((file) => [file.path as string, file.version as number]));
+      return { project: { id: project.id, title: project.title }, frames: frames.map((frame) => ({ ...frame, version: versions.get(frame.path as string) ?? null })), open_comments: comments };
     },
   }),
 
@@ -161,13 +171,13 @@ export const boardTools = {
       project_id: projectInput,
       path: boardPathInput.describe("The frame HTML's project path, such as directions/fresh-cut.html."),
       title: z.string().trim().min(1).max(160),
-      kind: FRAME_KINDS.default("design"),
-      page: z.string().trim().min(1).max(80).default("Main"),
+      kind: FRAME_KINDS.optional().describe("design for a new direction. Left out, a frame being replaced keeps its kind."),
+      page: z.string().trim().min(1).max(80).optional().describe("The board page, Main for a new frame. Left out, a frame being replaced stays on its page."),
       html: z.string().min(20).max(200_000),
-      expected_version: z.number().int().min(1).optional(),
+      expected_version: z.number().int().min(1).optional().describe("Required to replace a frame already on the board: the version read_file or list_board_frames gave."),
       size: SIZE_KEYS.optional().describe("A standard board size such as desktop_page, phone_page, square_post, letter_flyer or postcard_6x9. Use it instead of width and height."),
-      x: sizeInput.shape.x,
-      y: sizeInput.shape.y,
+      x: sizeInput.shape.x.removeDefault().optional().describe("Left out, a frame being replaced stays where it is and a new one goes to the right of its page's frames."),
+      y: sizeInput.shape.y.removeDefault().optional(),
       width: sizeInput.shape.width.optional(),
       height: sizeInput.shape.height.optional(),
     }),
@@ -192,6 +202,7 @@ export const boardTools = {
         width,
         height,
         expectedVersion: a.expected_version,
+        versionRequired: true,
       });
       return { frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(written.file) };
     },
