@@ -39,6 +39,7 @@ import { sendScheduledPayments } from "./services/installments";
 import { tidyPlans } from "./integrations/chatgptPlan";
 import { sendDueChat } from "./services/chatLater";
 import { sendUsageReports } from "./services/usageReports";
+import { runWebsiteRepublishes } from "./services/assistantWebsites";
 import { deliverWebhooks } from "./services/webhooks";
 import { queueDueReports, runReportJob } from "./services/savedReports";
 import { followScheduleChanges } from "./services/meetings";
@@ -47,7 +48,7 @@ export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
   "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "usage_reports", "reports", "chatgpt_plans",
-  "webhooks", "webhook_log", "meetings",
+  "webhooks", "webhook_log", "meetings", "assistant_websites",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -58,7 +59,7 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // in the last week failed (services/postcards.ts).
   // Team chat messages scheduled to be sent, and reminders about messages, whose minute has come (services/chatLater.ts).
   // Webhooks whose events are waiting, or whose next try has come (services/webhooks.ts).
-  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later", "webhooks"],
+  "* * * * *": ["automations", "campaigns", "notify", "social", "postcards", "chat_later", "webhooks", "assistant_websites"],
   "*/2 * * * *": ["address"],
   // Review reminders go at 1:30pm in each company's time zone (services/reviews.ts). Autopay charges
   // what's due (services/autopay.ts) and sends the invoices over a bank account's limit to their
@@ -206,6 +207,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
     }
     case "meetings":
       return { told: await followScheduleChanges(env, adminClient(env), env.APP_URL ? env.APP_URL.replace(/\/+$/, "") : null) };
+    case "assistant_websites":
+      return runWebsiteRepublishes(env, adminClient(env));
   }
 }
 

@@ -67,6 +67,8 @@ CREATE INDEX services_preset_key_idx ON public.services USING btree (company_id,
 ALTER TABLE ONLY public.services
     ADD CONSTRAINT services_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_websites_services_changed AFTER INSERT OR DELETE OR UPDATE ON public.services FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+
 CREATE TRIGGER inventory_history_guard BEFORE DELETE ON public.services FOR EACH ROW EXECUTE FUNCTION private.inventory_history_guard();
 
 CREATE TRIGGER preset_key BEFORE INSERT OR UPDATE OF name ON public.services FOR EACH ROW EXECUTE FUNCTION private.service_preset_key();

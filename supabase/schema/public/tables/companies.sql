@@ -33,6 +33,8 @@ CREATE TRIGGER ai_settings_guard BEFORE UPDATE OF settings ON public.companies F
 
 CREATE TRIGGER assistant_guard BEFORE UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION private.assistant_company_guard();
 
+CREATE TRIGGER assistant_websites_company_changed AFTER UPDATE OF name, phone, email, website, currency, country, address, settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_company_changed();
+
 CREATE TRIGGER autopay_settings_guard BEFORE UPDATE OF settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.autopay_settings_guard();
 
 CREATE TRIGGER chatgpt_team_plans_end AFTER UPDATE OF settings ON public.companies FOR EACH ROW WHEN (((((old.settings -> 'ai'::text) -> 'team_plans'::text) = 'true'::jsonb) AND (((new.settings -> 'ai'::text) -> 'team_plans'::text) IS DISTINCT FROM 'true'::jsonb))) EXECUTE FUNCTION private.chatgpt_team_plans_end();

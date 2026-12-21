@@ -75,20 +75,22 @@ async function confirmConnect(c: Context<AppEnv>, password: string | undefined) 
 /** Where the browser goes back to: the setup step, Settings → Web address, or Settings → Hosting. */
 const RETURNS = { setup: "/", settings: "/settings?tab=address", hosting: "/settings?tab=hosting" } as const;
 type ReturnTo = keyof typeof RETURNS;
+/** A board or another screen inside this same app that asked to connect Railway. Never a full address. */
+const returnPathInput = z.string().trim().min(1).max(300).regex(/^\/[A-Za-z0-9\-._~/?=&%#+]+$/, "That return address isn't inside Crewtavo.").optional();
 
 /**
  * Step 1: Railway's consent page, once the person's password is checked. The signed state names who
  * asked; the cookie holds the PKCE verifier. The callback only takes a state made here.
  */
 railway.post("/railway/connect", ...admins, async (c) => {
-  const { return_to, password } = await readJson(c, z.object({ return_to: z.enum(["setup", "settings", "hosting"]).default("settings"), password: passwordField }));
+  const { return_to, return_path, password } = await readJson(c, z.object({ return_to: z.enum(["setup", "settings", "hosting"]).default("settings"), return_path: returnPathInput, password: passwordField }));
   await confirmConnect(c, password);
   const admin = adminClient(c.env);
   const { data: company } = await admin.from("companies").select("name").eq("id", c.var.companyId).maybeSingle();
   const client = await railwayClient(c.env, admin, c.var.companyId, callbackUrl(appUrl(c)), `Crewtavo for ${company?.name ?? "your business"}`).catch(plain);
   const { verifier, challenge } = await pkce();
   const nonce = randomId();
-  const state = await signToken(c.env, { company: c.var.companyId, user: c.var.userId, purpose: "railway", return_to, nonce, exp: Math.floor(Date.now() / 1000) + 600 });
+  const state = await signToken(c.env, { company: c.var.companyId, user: c.var.userId, purpose: "railway", return_to, return_path, nonce, exp: Math.floor(Date.now() / 1000) + 600 });
   setCookie(c, COOKIE, `${nonce}.${verifier}`, { httpOnly: true, secure: true, sameSite: "Lax", path: COOKIE_PATH, maxAge: 600 });
   return c.json({ authorization_url: authorizationUrl(client, state, challenge) });
 });
@@ -97,11 +99,11 @@ railway.post("/railway/connect", ...admins, async (c) => {
 railway.get("/railway/callback", onRailway, async (c) => {
   const query = c.req.query();
   const state = query.state
-    ? await verifyToken<{ company: string; user: string; purpose: string; return_to: ReturnTo; nonce: string; exp: number }>(c.env, query.state)
+    ? await verifyToken<{ company: string; user: string; purpose: string; return_to: ReturnTo; return_path?: string; nonce: string; exp: number }>(c.env, query.state)
     : null;
   // Only a code goes in the address bar; the screen shows Railway's reason from GET /api/address.
   const back = (result: "connected" | "expired" | "cancelled" | "error") => {
-    const path = RETURNS[state?.return_to ?? "settings"] ?? RETURNS.settings;
+    const path = state?.return_path?.startsWith("/") && !state.return_path.startsWith("//") ? state.return_path : (RETURNS[state?.return_to ?? "settings"] ?? RETURNS.settings);
     return c.redirect(`${appUrl(c)}${path}${path.includes("?") ? "&" : "?"}railway=${result}`);
   };
   const [nonce, verifier] = (getCookie(c, COOKIE) ?? "").split(".");

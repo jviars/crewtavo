@@ -157,4 +157,20 @@ export default {
   "Where: {place}": "Dónde: {place}",
   "To cancel, open your booking:": "Para cancelar, abra su reserva:",
   "To cancel: {link}": "Para cancelar: {link}",
+
+  // apps/api/src/services/assistantWebsiteRender.ts: what Tavo's websites say to their visitors in
+  // the slots Crewtavo fills from the business's records (reviews) and in the careers form the
+  // business can offer. Visitors and applicants, so usted. The empty slots the team reads in the
+  // preview are tavo.ts.
+  "{count} Google reviews": "{count} reseñas de Google",
+  "Read the reviews on Google": "Lea las reseñas en Google",
+  "City and state": "Ciudad y estado",
+  "When can you start?": "¿Cuándo puede empezar?",
+  "Full-time": "Tiempo completo",
+  "Part-time": "Medio tiempo",
+  "Seasonal": "Por temporada",
+  "Years of experience": "Años de experiencia",
+  "Valid driver's license?": "¿Licencia de manejar vigente?",
+  "Tell us about yourself": "Cuéntenos sobre usted",
+  "How did you hear about the job?": "¿Cómo supo del trabajo?",
 };

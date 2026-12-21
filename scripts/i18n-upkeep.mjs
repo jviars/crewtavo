@@ -249,6 +249,13 @@ const GLOSSARY_ALLOW = new Set([
   "Make a showcase",
   // A .zip file is the download's format, not a postal code.
   "Everything {company} keeps in Crewtavo, as one .zip file. Keep it as a copy, or take it to another app. It opens on any computer, with nothing to install.",
+  "The zip couldn't be made. Try again.",
+  "Without Railway, download the files as a zip for any host",
+  "Download the website as a zip",
+  "This Crewtavo isn't on Railway, so the zip is how the website goes out. Put those files on any static host.",
+  "Zip",
+  // A job's "part-time" is the working week, not an inventory part.
+  "Part-time",
   "Packing the .zip…",
   "That .zip file has no calendar (.ics) files in it.",
   "That .zip has {count} calendars, and none is called {name}. Choose the calendar's own .ics file instead.",

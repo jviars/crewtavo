@@ -26,6 +26,8 @@ CREATE UNIQUE INDEX zones_name_idx ON public.zones USING btree (company_id, lowe
 ALTER TABLE ONLY public.zones
     ADD CONSTRAINT zones_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_websites_zones_changed AFTER INSERT OR DELETE OR UPDATE ON public.zones FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.zones FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
 CREATE TRIGGER zone_defaults BEFORE INSERT OR UPDATE OF name, zips ON public.zones FOR EACH ROW EXECUTE FUNCTION private.zone_defaults();

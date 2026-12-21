@@ -31,11 +31,11 @@ export function codeLanguage(language: string): string {
   return language ? language.toUpperCase() : t("Code");
 }
 
-export function CodeFrame({ language, code, html }: { language: string; code: string; html?: string | null }) {
+export function CodeFrame({ language, code, html, fold = true }: { language: string; code: string; html?: string | null; fold?: boolean }) {
   const { copied, copy } = useCopied(code);
   const [open, setOpen] = useState(false);
   const lines = code ? code.split("\n").length : 1;
-  const folds = lines > FOLD_AFTER;
+  const folds = fold && lines > FOLD_AFTER;
   const folded = folds && !open;
   return (
     <section className={styles.codeBlock} aria-label={t("{language} code", { language: codeLanguage(language) })}>

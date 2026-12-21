@@ -24,6 +24,8 @@ ALTER TABLE ONLY public.assistant_projects
 
 CREATE UNIQUE INDEX assistant_projects_chat_kind_idx ON public.assistant_projects USING btree (chat_id, kind) WHERE (chat_id IS NOT NULL);
 
+CREATE UNIQUE INDEX assistant_projects_company_id_id_idx ON public.assistant_projects USING btree (company_id, id);
+
 CREATE INDEX assistant_projects_owner_idx ON public.assistant_projects USING btree (user_id, company_id, updated_at DESC);
 
 ALTER TABLE ONLY public.assistant_projects

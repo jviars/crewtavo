@@ -74,6 +74,7 @@
     "./assistantChat": "./src/assistantChat.ts",
     "./assistantSkills": "./src/assistantSkills.ts",
     "./assistantBoard": "./src/assistantBoard.ts",
+    "./assistantWebsite": "./src/assistantWebsite.ts",
     "./answerChart": "./src/answerChart.ts",
     "./aiSpend": "./src/aiSpend.ts",
     "./forms": "./src/forms.ts",

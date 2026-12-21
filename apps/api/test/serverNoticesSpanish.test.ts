@@ -489,6 +489,34 @@ const CASES: Case[] = [
     spanishTitle: "Tavo te escribió",
     spanishBody: null,
   },
+  // services/assistantWebsites.ts: a publish someone pressed ending, and an automatic refresh that didn't go out
+  {
+    file: "services/assistantWebsites.ts",
+    fragments: ["The website is live", "The website can be seen at ", "Crewtavo keeps its prices, reviews and service areas current from here."],
+    kind: "hosting",
+    title: "The website is live",
+    body: "The website can be seen at ortiz-roofing.up.railway.app. Crewtavo keeps its prices, reviews and service areas current from here.",
+    spanishTitle: "El sitio web está en línea",
+    spanishBody: "El sitio web se puede ver en ortiz-roofing.up.railway.app. Crewtavo mantiene sus precios, reseñas y áreas de servicio al día desde aquí.",
+  },
+  {
+    file: "services/assistantWebsites.ts",
+    fragments: ["The website didn't go out", "Open the website project and use Publish to try again."],
+    kind: "hosting",
+    title: "The website didn't go out",
+    body: "Railway isn't connected. Connect it in Settings → Web address, or download the website as a zip instead. Open the website project and use Publish to try again.",
+    spanishTitle: "El sitio web no salió",
+    spanishBody: "Railway no está conectado. Conéctalo en Configuración → Dirección web, o descarga el sitio web como zip. Abre el proyecto del sitio web y usa Publicar para intentarlo de nuevo.",
+  },
+  {
+    file: "services/assistantWebsites.ts",
+    fragments: ["The website couldn't update itself", "Crewtavo tried to publish the same website files with the new prices, reviews or service areas, but it didn't go out: "],
+    kind: "hosting",
+    title: "The website couldn't update itself",
+    body: "Crewtavo tried to publish the same website files with the new prices, reviews or service areas, but it didn't go out: Railway didn't give the website an address. Open the website project and use Publish to try again.",
+    spanishTitle: "El sitio web no pudo actualizarse solo",
+    spanishBody: "Crewtavo intentó publicar los mismos archivos del sitio web con los precios, reseñas o áreas de servicio nuevos, pero no salió: Railway no le dio una dirección al sitio web. Abre el proyecto del sitio web y usa Publicar para intentarlo de nuevo.",
+  },
 ];
 
 describe("what the server writes to the bell reads in Spanish", () => {
@@ -625,6 +653,7 @@ describe("every place the API writes a notification is held here", () => {
       "routes/chatTavo.ts": 1, // chat: Tavo's reply
       "routes/recovery.ts": 1, // security: a reset link made
       "services/address.ts": 1, // info: the new address
+      "services/assistantWebsites.ts": 2, // hosting: a publish ended, and a refresh that didn't go out
       "services/automations.ts": 1, // the notify action: a rule's own words
       "services/backups.ts": 1, // hosting: a failed backup
       "services/calendarShares.ts": 1, // calendar: a business sent its calendar from an invite

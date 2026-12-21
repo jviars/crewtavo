@@ -39,6 +39,8 @@ ALTER TABLE ONLY public.review_syncs
 ALTER TABLE ONLY public.review_syncs
     ADD CONSTRAINT review_syncs_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_websites_review_syncs_changed AFTER INSERT OR DELETE OR UPDATE ON public.review_syncs FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.review_syncs FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
 ALTER TABLE public.review_syncs ENABLE ROW LEVEL SECURITY;

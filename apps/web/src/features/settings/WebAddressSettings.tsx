@@ -125,6 +125,7 @@ export function useRailwayReturn() {
     queryClient.invalidateQueries({ queryKey: WEB_ADDRESS_KEY });
     // Settings → Hosting (HostingSettings.tsx) reads Railway through the same connection.
     queryClient.invalidateQueries({ queryKey: ["hosting"] });
+    queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "assistant-website" });
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -139,7 +140,14 @@ export function useRailwayReturn() {
 /** An action that answers with the overview: the screen moves on to it. */
 function useAddressAction<V = void>(action: (variables: V) => Promise<AddressOverview>, meta: { inline?: boolean; success?: string } = {}) {
   const queryClient = useQueryClient();
-  return useMutation({ meta, mutationFn: action, onSuccess: (next) => queryClient.setQueryData(WEB_ADDRESS_KEY, next) });
+  return useMutation({
+    meta,
+    mutationFn: action,
+    onSuccess: (next) => {
+      queryClient.setQueryData(WEB_ADDRESS_KEY, next);
+      queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "assistant-website" });
+    },
+  });
 }
 
 /** Crewtavo's address as it is, with a way to change it: on the business's own domain, or off Railway. */
@@ -432,12 +440,12 @@ function BrowserBar({ address, tone = "new" }: { address: string; tone?: "old" |
 
 /** Log in with Railway: the person's password, Railway's consent screen, then back to Settings or the setup step. */
 /** `railway`: Railway's own dark button with its mark, the whole width (the setup step). */
-export function ConnectRailway({ returnTo, projectName, label = t("Log in with Railway"), railway = false }: { returnTo: RailwayReturn; projectName: string | null; label?: string; railway?: boolean }) {
+export function ConnectRailway({ returnTo, returnPath, projectName, label = t("Log in with Railway"), railway = false }: { returnTo: RailwayReturn; returnPath?: string; projectName: string | null; label?: string; railway?: boolean }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const connect = useMutation({
     meta: { inline: true },
-    mutationFn: (password?: string) => api.post<{ authorization_url: string }>("/railway/connect", { return_to: returnTo, ...(password ? { password } : {}) }),
+    mutationFn: (password?: string) => api.post<{ authorization_url: string }>("/railway/connect", { return_to: returnTo, ...(returnPath ? { return_path: returnPath } : {}), ...(password ? { password } : {}) }),
     onSuccess: (r) => window.location.assign(r.authorization_url),
     // Railway may have refused to register this instance; the overview then offers the token instead.
     onError: () => queryClient.invalidateQueries({ queryKey: WEB_ADDRESS_KEY }),

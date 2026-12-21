@@ -10,7 +10,7 @@ import { lineCounts, PROJECT_FILE_EDIT, type ProjectFileEdit } from "./projectFi
 import { sanitizeBoardHtml } from "../services/boardHtml";
 
 const projectInput = z.uuid().optional().describe("The board project. Leave it out when this chat is already beside the board; otherwise create or pick one first.");
-const pathInput = z
+export const boardPathInput = z
   .string()
   .trim()
   .min(1)
@@ -25,7 +25,7 @@ const sizeInput = z.object({
 });
 const designMemoryInput = z.record(z.string(), z.unknown()).describe("Typed design memory: colors by role with hex values, typography, shape, tone, asset paths, pages and decisions. Never prose alone.");
 
-async function boardProject(ctx: ToolContext, explicit?: string): Promise<{ id: string; title: string; kind: string; design_memory?: unknown }> {
+export async function boardProject(ctx: ToolContext, explicit?: string): Promise<{ id: string; title: string; kind: string; design_memory?: unknown }> {
   const id = explicit ?? (ctx.chatProject ? await ctx.chatProject.ensure() : null);
   if (!id) throw new Error("Boards are only in Crewtavo's own chat.");
   const { data, error } = await ctx.db.from("assistant_projects").select("id, title, kind, design_memory").eq("id", id).eq("company_id", ctx.companyId).maybeSingle();
@@ -35,7 +35,7 @@ async function boardProject(ctx: ToolContext, explicit?: string): Promise<{ id: 
   return data as { id: string; title: string; kind: string; design_memory?: unknown };
 }
 
-async function writeFrameFile(
+export async function writeFrameFile(
   ctx: ToolContext,
   args: {
     project: string;
@@ -159,7 +159,7 @@ export const boardTools = {
       "Create or replace one artboard frame on a board: write its complete HTML at its exact width and height and place it. Use an id on every meaningful element (#headline, #price, #hero-photo); ids are how comments, word edits and picture slots find their way back. Use fixed project picture references crewtavo:file/<file id>, never signed URLs. The HTML is locked in the app: no forms and no outside scripts or requests.",
     input: z.object({
       project_id: projectInput,
-      path: pathInput.describe("The frame HTML's project path, such as directions/fresh-cut.html."),
+      path: boardPathInput.describe("The frame HTML's project path, such as directions/fresh-cut.html."),
       title: z.string().trim().min(1).max(160),
       kind: FRAME_KINDS.default("design"),
       page: z.string().trim().min(1).max(80).default("Main"),

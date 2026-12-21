@@ -61,6 +61,7 @@ import { chatFileTools } from "../assistant-tools/chatFiles";
 import { MADE_FILE } from "../assistant-tools/files";
 import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
+import { websiteTools } from "../assistant-tools/websites";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
@@ -186,7 +187,7 @@ export const agentTools = {
 };
 
 /** The tools an assistant from outside has (mcp.ts), and those only the chat has. */
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools, ...websiteTools };
 
 // ---------------------------------------------------------------------------------------------
 // Services and models
@@ -449,7 +450,7 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
  * services keep each cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design"]);
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
 export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper">): ToolDef[] {
@@ -794,6 +795,8 @@ const ON_BOARDS = [
   "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
+  "To build the website after a direction is picked, call start_website. Check website_live_slots, then write the shared stylesheet and font/picture references as project files and each page with put_website_page. Rebuild the pages from the typed design memory: never copy the direction HTML wholesale. Use one shared header and footer, plain HTML/CSS, no framework and no build step. Put live records where they belong with these exact elements: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>; Crewtavo fills them at publish time and keeps them current. Forms are never handwritten: use the quote or careers slots. Booking is the book slot.",
+  "The first real page belongs beside the picked direction; leave x and y out so it lands there. After the pages are written call check_website and fix every problem it names. A page is done only when it uses the pick's colors and type, works at phone width, has real titles and links that exist, and says nothing invented. Publishing is never something you do with a tool: when it is ready, tell the person to use the Publish button on the website workspace.",
 ].join("\n");
 
 /**

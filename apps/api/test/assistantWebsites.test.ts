@@ -1,0 +1,520 @@
+/**
+ * Publishing Tavo websites: the immutable version is rendered with the live records, sent to the
+ * Website service Crewtavo made on Railway as one gzipped tar, and data-only refreshes reuse that
+ * version rather than files someone has since edited. Railway and the database are faked here; the
+ * migration's rules are in supabase/tests.
+ */
+import { gunzipSync } from "node:zlib";
+import { unzipSync, strFromU8 } from "fflate";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { app } from "../src/app";
+import type { Env } from "../src/env";
+import { encryptJson } from "../src/lib/crypto";
+import type { Db } from "../src/lib/supabase";
+import { loadWebsiteLiveData, type WebsiteLiveData } from "../src/services/assistantWebsiteData";
+import {
+  buildWebsiteRelease,
+  dataHashFor,
+  runWebsitePublish,
+  runWebsiteRepublishes,
+  websiteZip,
+  type WebsiteVersionRow,
+} from "../src/services/assistantWebsites";
+import { memoryClient, memoryDb, type MemoryDb, type Row } from "./fixtures/memoryDb";
+
+// The routes read who is signed in through the module's clients; the services are handed their db
+// directly, so this only decides what the HTTP walk sees.
+const current = vi.hoisted(() => ({ db: null as unknown }));
+vi.mock("../src/lib/supabase", async (original) => ({
+  ...(await original<typeof import("../src/lib/supabase")>()),
+  adminClient: () => current.db,
+  userClient: () => current.db,
+}));
+
+const COMPANY = "8a000000-0000-4000-8000-000000000001";
+const OWNER = "8a000000-0000-4000-8000-000000000002";
+const PROJECT = "8a000000-0000-4000-8000-000000000010";
+const VERSION = "8a000000-0000-4000-8000-000000000020";
+const SERVICE = "8a000000-0000-4000-8000-000000000030";
+const RAILWAY_DOMAIN = "riverbend-website.up.railway.app";
+const HERO_FILE = "8a000000-0000-4000-8000-000000000040";
+const HERO_STORAGE = `${COMPANY}/assistant-projects/${PROJECT}/pictures/hero.jpg`;
+
+const env: Env = {
+  SUPABASE_URL: "https://example.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+  SUPABASE_SECRET_KEY: "sb_secret_test",
+  ENCRYPTION_KEY: btoa(String.fromCharCode(...new Uint8Array(32).map((_, i) => i * 7))),
+  APP_URL: "https://ops.example.com",
+  RAILWAY_PROJECT_ID: "proj-1",
+  RAILWAY_ENVIRONMENT_ID: "env-1",
+  RAILWAY_SERVICE_ID: "svc-crewtavo",
+  CREWTAVO_SINGLE_COMPANY: "1",
+};
+
+const HOME_HTML = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Riverbend Lawn</title>
+  <meta name="description" content="Lawn care in Riverbend.">
+  <link rel="stylesheet" href="site.css">
+</head>
+<body>
+  <header><strong>Riverbend Lawn</strong></header>
+  <main>
+    <h1>Lawn care that shows up</h1>
+    <img class="hero" src="crewtavo:file/8a000000-0000-4000-8000-000000000040" alt="A freshly mowed lawn">
+    <crewtavo-services></crewtavo-services>
+    <crewtavo-areas></crewtavo-areas>
+    <crewtavo-quote-form></crewtavo-quote-form>
+    <crewtavo-book></crewtavo-book>
+  </main>
+</body>
+</html>`;
+
+function snapshotFiles(): WebsiteVersionRow["files"] {
+  return {
+    "index.html": { id: "file-index", kind: "page", version: 1, publish: true, content: HOME_HTML },
+    "site.css": {
+      id: "file-css",
+      kind: "stylesheet",
+      version: 1,
+      publish: false,
+      content: "body{margin:0;font-family:system-ui;color:#1e2b1f}main{max-width:70rem;margin:auto;padding:2rem}.hero{width:100%}.service-item{border-top:1px solid #d8e0d5;padding:1rem 0}.hero-bg{background-image:url(\"crewtavo:file/8a000000-0000-4000-8000-000000000040\")}",
+    },
+    "pictures/hero.jpg": { id: HERO_FILE, kind: "picture", version: 1, publish: false, storage_path: HERO_STORAGE, size_bytes: 4 },
+  };
+}
+
+function versionRow(files = snapshotFiles()): Row {
+  return {
+    id: VERSION,
+    project_id: PROJECT,
+    company_id: COMPANY,
+    version: 1,
+    files,
+    source_hash: "0".repeat(64),
+    created_by: OWNER,
+    created_at: "2026-12-22T10:00:00.000Z",
+  };
+}
+
+function publishRow(id: string, extra: Row = {}): Row {
+  return {
+    id,
+    project_id: PROJECT,
+    company_id: COMPANY,
+    version_id: VERSION,
+    automatic: false,
+    state: "queued",
+    data_hash: null,
+    data: null,
+    slot_sources: {},
+    railway_deployment_id: null,
+    url: null,
+    logs_url: null,
+    error: null,
+    queued_by: OWNER,
+    created_at: "2026-12-22T10:01:00.000Z",
+    started_at: null,
+    finished_at: null,
+    ...extra,
+  };
+}
+
+async function websiteWorld(): Promise<MemoryDb> {
+  const ciphertext = await encryptJson(env, { api_key: "project-token", extra: { method: "token" } });
+  const world = memoryDb(
+    {
+      companies: [
+        {
+          id: COMPANY,
+          name: "Riverbend Lawn",
+          slug: "riverbend-lawn",
+          phone: "555-0100",
+          email: "hello@riverbend.example",
+          website: null,
+          currency: "USD",
+          country: "US",
+          address: { line1: "10 Main Street", city: "Riverbend", region: "OH", postal_code: "43001" },
+          settings: { website_forms: { enabled: true } },
+        },
+      ],
+      services: [
+        {
+          id: SERVICE,
+          company_id: COMPANY,
+          name: "Weekly mowing",
+          description: "Mowing, trimming and blowing every week.",
+          category: null,
+          unit: "visit",
+          unit_price: 95,
+          active: true,
+          sort: 1,
+          picture: null,
+          picture_width: null,
+          picture_height: null,
+          updated_at: "2026-12-20T12:00:00.000Z",
+        },
+      ],
+      zones: [{ id: "zone-1", company_id: COMPANY, name: "Riverbend", zips: ["43001", "43002"], updated_at: "2026-12-19T12:00:00.000Z" }],
+      website_forms: [{ id: "form-1", company_id: COMPANY, kind: "contact", key: "abc12345", name: "Ask for a quote", bot_check: "script", updated_at: "2026-12-18T12:00:00.000Z" }],
+      website_form_turnstile: [],
+      promo_codes: [],
+      intake_forms: [{ id: "book-1", company_id: COMPANY, slug: "quote", name: "Ask for a quote", active: true, updated_at: "2026-12-18T12:00:00.000Z" }],
+      integrations: [{ company_id: COMPANY, provider: "railway", status: "connected" }],
+      integration_secrets: [{ company_id: COMPANY, provider: "railway", ciphertext }],
+      memberships: [{ company_id: COMPANY, user_id: OWNER, role: "owner", active: true }],
+      notifications: [],
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: OWNER, kind: "website", title: "Riverbend website", personal: false, design_memory: {} }],
+      assistant_website_versions: [versionRow()],
+      assistant_website_publishes: [],
+      assistant_website_sites: [],
+    },
+    { assistant_website_sites: ["project_id"] },
+    {
+      assistant_website_publishes: {
+        automatic: false,
+        state: "queued",
+        data_hash: null,
+        data: null,
+        slot_sources: {},
+        railway_deployment_id: null,
+        url: null,
+        logs_url: null,
+        error: null,
+        queued_by: null,
+        created_at: "2026-12-22T10:01:00.000Z",
+        started_at: null,
+        finished_at: null,
+      },
+      assistant_website_sites: {
+        railway_service_id: null,
+        railway_domain: null,
+        custom_domain: null,
+        custom_domain_id: null,
+        custom_domain_status: null,
+        domain_records: [],
+        live_publish_id: null,
+        republish_after: null,
+        last_error: null,
+        created_at: "2026-12-22T09:00:00.000Z",
+        updated_at: "2026-12-22T09:00:00.000Z",
+      },
+    },
+  );
+  world.files[HERO_STORAGE] = new Uint8Array([1, 2, 3, 4]);
+  return world;
+}
+
+const dbOf = (world: MemoryDb) => memoryClient(world) as unknown as Db;
+
+interface GraphqlCall {
+  query: string;
+  variables: Record<string, any>;
+  headers: Headers;
+}
+interface WebsiteFake {
+  graphql: GraphqlCall[];
+  upload: { serviceId: string | null; headers: Headers; bytes: Uint8Array } | null;
+}
+
+/** Railway's GraphQL and `railway up` endpoint, shaped like the real answers. */
+function serveRailway({ uploadStatus = 200, generated = false as boolean, deployment = "SUCCESS" } = {}): WebsiteFake {
+  const fake: WebsiteFake = { graphql: [], upload: null };
+  let madeDomain = false;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.host !== "backboard.railway.com") throw new Error(`unexpected request to ${url}`);
+    if (url.pathname.endsWith("/up")) {
+      fake.upload = {
+        serviceId: url.searchParams.get("serviceId"),
+        headers: new Headers(init?.headers),
+        bytes: new Uint8Array(await new Response(init?.body ?? null).arrayBuffer()),
+      };
+      if (uploadStatus !== 200) return Response.json({ message: "release too large" }, { status: uploadStatus });
+      return Response.json({
+        deploymentId: "dep-1",
+        url: `https://${RAILWAY_DOMAIN}?&`,
+        logsUrl: "https://railway.com/project/proj-1/deployments/dep-1?&",
+        deploymentDomain: RAILWAY_DOMAIN,
+      });
+    }
+    const body = JSON.parse(String(init?.body ?? "{}")) as { query?: string; variables?: Record<string, any> };
+    const query = body.query ?? "";
+    fake.graphql.push({ query, variables: body.variables ?? {}, headers: new Headers(init?.headers) });
+    const data = (value: unknown) => Response.json({ data: value });
+    if (query.includes("serviceCreate")) return data({ serviceCreate: { id: "svc-website", name: "website" } });
+    if (query.includes("serviceDomainCreate")) {
+      madeDomain = true;
+      return data({ serviceDomainCreate: { id: "dom-generated", domain: RAILWAY_DOMAIN } });
+    }
+    if (query.includes("serviceDomains")) return data({ domains: { serviceDomains: generated || madeDomain ? [{ id: "dom-generated", domain: RAILWAY_DOMAIN }] : [] } });
+    if (query.includes("services(first: 100)")) {
+      return data({ project: { services: { edges: [{ node: { id: "svc-crewtavo", kind: "IMAGE" } }, { node: { id: "svc-website", kind: "WEBSITE" } }] } } });
+    }
+    if (query.includes("deployment(id:")) return data({ deployment: { status: deployment } });
+    return Response.json({ errors: [{ message: `unexpected query: ${query.slice(0, 100)}` }] });
+  });
+  return fake;
+}
+
+/** The files in a `railway up` tar, without needing to hit disk. */
+function untar(gzipped: Uint8Array): Map<string, Buffer> {
+  const tar = gunzipSync(Buffer.from(gzipped));
+  const files = new Map<string, Buffer>();
+  let at = 0;
+  while (at + 512 <= tar.length) {
+    const rawName = tar.subarray(at, at + 100).toString().replace(/\0.*$/, "");
+    if (!rawName) break;
+    const size = parseInt(tar.subarray(at + 124, at + 136).toString().replace(/\0.*$/, "").trim(), 8) || 0;
+    at += 512;
+    files.set(rawName.replace(/^\.\//, ""), tar.subarray(at, at + size));
+    at += Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+
+const publishById = (world: MemoryDb, id: string) => world.tables.assistant_website_publishes.find((row) => row.id === id)!;
+const siteRow = (world: MemoryDb) => world.tables.assistant_website_sites[0]!;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("the website routes", () => {
+  it("answer only in the Tavo beta, without swallowing the rest of the API", async () => {
+    // Sign-in comes first, as on every assistant route: nobody signed in is told so either way.
+    const path = `/api/assistant/websites/${PROJECT}`;
+    expect((await app.request(path, { method: "GET" }, env)).status).toBe(401);
+    expect((await app.request(path, { method: "GET" }, { ...env, CREWTAVO_TAVO_BETA: "1" })).status).toBe(401);
+    // Signed in with the Marketing permission, the beta decides whether the workspace exists at all.
+    const world = await websiteWorld();
+    current.db = memoryClient(world, { sub: OWNER, role: "authenticated" });
+    const headers = { Authorization: "Bearer token", "X-Company-Id": COMPANY };
+    expect((await app.request(path, { method: "GET", headers }, env)).status).toBe(404);
+    expect((await app.request(path, { method: "GET", headers }, { ...env, CREWTAVO_TAVO_BETA: "1" })).status).toBe(200);
+  });
+});
+
+describe("publishing a website to Railway", () => {
+  it("makes a Website service, uploads the rendered release as one gzipped tar, and marks it live", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    world.tables.assistant_website_publishes.push(publishRow("pub-1"));
+    const railway = serveRailway();
+
+    expect(await runWebsitePublish(env, db, "pub-1")).toEqual({ ok: true });
+
+    const serviceCreate = railway.graphql.find((call) => call.query.includes("serviceCreate"))!;
+    expect(serviceCreate.variables).toEqual({ name: "website", projectId: "proj-1", environmentId: "env-1" });
+    expect(serviceCreate.headers.get("project-access-token")).toBe("project-token");
+    expect(serviceCreate.headers.get("authorization")).toBeNull();
+    expect(railway.graphql.some((call) => call.query.includes("serviceDomainCreate"))).toBe(true);
+    expect(railway.upload?.serviceId).toBe("svc-website");
+    expect(railway.upload?.headers.get("content-type")).toBe("application/gzip");
+    expect(railway.upload?.headers.get("project-access-token")).toBe("project-token");
+    expect(railway.graphql.filter((call) => call.query.includes("deployment(id:")).length).toBeGreaterThan(0);
+
+    const files = untar(railway.upload!.bytes);
+    const assetName = [...files.keys()].find((name) => name.startsWith("assets/project/hero-") && name.endsWith(".jpg"));
+    expect(assetName).toBeTruthy();
+    expect([...files.keys()].sort()).toEqual(["_headers", "_redirects", assetName!, "index.html", "robots.txt", "sitemap.xml"].sort());
+    expect(files.has("package.json")).toBe(false);
+    expect([...files.get(assetName!)!]).toEqual([1, 2, 3, 4]);
+    const html = files.get("index.html")!.toString();
+    expect(html).toContain("Weekly mowing");
+    expect(html).toContain(">$95</p>");
+    expect(html).toContain("Riverbend");
+    expect(html).toContain('action="https://ops.example.com/f/abc12345"');
+    expect(html).toContain('src="https://ops.example.com/book/riverbend-lawn/quote?embed=1"');
+    expect(html).toContain('class="crewtavo-check-field" style="display:none" tabindex="-1" autocomplete="off" aria-hidden="true"');
+    expect(html).toContain('src="/assets/project/hero-');
+    expect(html).toContain("font-family:system-ui");
+    expect(html).toContain('url("/assets/project/hero-');
+    expect(html).not.toContain("crewtavo-services");
+    expect(html).not.toContain("crewtavo:file/");
+    expect(files.get("sitemap.xml")!.toString()).toContain(`https://${RAILWAY_DOMAIN}/`);
+    expect(files.get("robots.txt")!.toString()).toContain(`Sitemap: https://${RAILWAY_DOMAIN}/sitemap.xml`);
+    expect(files.get("_headers")!.toString()).toContain("form-action https://ops.example.com");
+    expect(files.get("_headers")!.toString()).toContain("'sha256-");
+    expect(files.get("_redirects")!.toString()).toContain("/index.html / 301");
+
+    const publish = publishById(world, "pub-1");
+    expect(publish.state).toBe("live");
+    expect(publish.url).toBe(`https://${RAILWAY_DOMAIN}`);
+    expect(publish.railway_deployment_id).toBe("dep-1");
+    expect(publish.logs_url).toBe("https://railway.com/project/proj-1/deployments/dep-1?");
+    expect(publish.data_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(publish.data.services[0].name).toBe("Weekly mowing");
+    expect(publish.slot_sources.services).toMatch(/^[0-9a-f]{64}$/);
+    expect(siteRow(world)).toMatchObject({ railway_service_id: "svc-website", railway_domain: RAILWAY_DOMAIN, live_publish_id: "pub-1", republish_after: null, last_error: null });
+    expect(world.tables.notifications.some((row) => row.user_id === OWNER && row.title === "The website is live")).toBe(true);
+  });
+
+  it("keeps a refresh scheduled when a record changed while the upload was going out", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const later = new Date(Date.now() + 2 * 60_000).toISOString();
+    world.tables.assistant_website_sites.push({
+      project_id: PROJECT,
+      company_id: COMPANY,
+      railway_service_id: null,
+      railway_domain: null,
+      custom_domain: null,
+      custom_domain_id: null,
+      custom_domain_status: null,
+      domain_records: [],
+      live_publish_id: null,
+      republish_after: later,
+      last_error: null,
+      created_at: "2026-12-22T09:00:00.000Z",
+      updated_at: "2026-12-22T09:00:00.000Z",
+    });
+    world.tables.assistant_website_publishes.push(publishRow("pub-race"));
+    serveRailway();
+
+    expect(await runWebsitePublish(env, db, "pub-race")).toEqual({ ok: true });
+    expect(siteRow(world).republish_after).toBe(later);
+  });
+
+  it("refuses to upload anything to Crewtavo's own Railway service", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    world.tables.assistant_website_sites.push({
+      project_id: PROJECT,
+      company_id: COMPANY,
+      railway_service_id: "svc-crewtavo",
+      railway_domain: RAILWAY_DOMAIN,
+      custom_domain: null,
+      custom_domain_id: null,
+      custom_domain_status: null,
+      domain_records: [],
+      live_publish_id: null,
+      republish_after: null,
+      last_error: null,
+      created_at: "2026-12-22T09:00:00.000Z",
+      updated_at: "2026-12-22T09:00:00.000Z",
+    });
+    world.tables.assistant_website_publishes.push(publishRow("pub-safe"));
+    const railway = serveRailway();
+
+    const result = await runWebsitePublish(env, db, "pub-safe");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("Crewtavo's own Railway service");
+    expect(railway.upload).toBeNull();
+    expect(railway.graphql).toEqual([]);
+    expect(publishById(world, "pub-safe").state).toBe("failed");
+  });
+});
+
+describe("data-only website refreshes", () => {
+  async function liveWorld(price = 95) {
+    const world = await websiteWorld();
+    world.tables.services[0]!.unit_price = price;
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const hash = dataHashFor(data, RAILWAY_DOMAIN, env.APP_URL!);
+    world.tables.assistant_website_publishes.push(
+      publishRow("pub-live", {
+        automatic: true,
+        state: "live",
+        data_hash: hash,
+        data,
+        railway_deployment_id: "dep-old",
+        url: `https://${RAILWAY_DOMAIN}`,
+        logs_url: "https://railway.com/logs",
+        queued_by: null,
+        started_at: "2026-12-22T10:01:00.000Z",
+        finished_at: "2026-12-22T10:02:00.000Z",
+      }),
+    );
+    world.tables.assistant_website_sites.push({
+      project_id: PROJECT,
+      company_id: COMPANY,
+      railway_service_id: "svc-website",
+      railway_domain: RAILWAY_DOMAIN,
+      custom_domain: null,
+      custom_domain_id: null,
+      custom_domain_status: null,
+      domain_records: [],
+      live_publish_id: "pub-live",
+      republish_after: "2020-01-01T00:00:00.000Z",
+      last_error: null,
+      created_at: "2026-12-22T09:00:00.000Z",
+      updated_at: "2026-12-22T09:00:00.000Z",
+    });
+    return { world, db, data, hash };
+  }
+
+  it("does nothing when the live records hash to what is already published", async () => {
+    const { world, db } = await liveWorld();
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 0, failed: 0 });
+    expect(world.tables.assistant_website_publishes).toHaveLength(1);
+    expect(siteRow(world).republish_after).toBeNull();
+  });
+
+  it("republishes the same immutable version with the new price, superseding the old publish", async () => {
+    const { world, db } = await liveWorld();
+    world.tables.services[0]!.unit_price = 110;
+    world.tables.services[0]!.updated_at = "2026-12-22T11:00:00.000Z";
+    const railway = serveRailway({ generated: true });
+
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 1, failed: 0 });
+
+    expect(world.tables.assistant_website_publishes).toHaveLength(2);
+    const next = world.tables.assistant_website_publishes.find((row) => row.id !== "pub-live")!;
+    expect(next).toMatchObject({ automatic: true, state: "live", version_id: VERSION, queued_by: null });
+    expect(publishById(world, "pub-live").state).toBe("superseded");
+    expect(next.data.services[0].unit_price).toBe(110);
+    const html = untar(railway.upload!.bytes).get("index.html")!.toString();
+    expect(html).toContain(">$110</p>");
+    expect(html).not.toContain(">$95</p>");
+    expect(siteRow(world)).toMatchObject({ live_publish_id: next.id, republish_after: null, last_error: null });
+  });
+
+  it("backs a failed refresh off for six hours and tells the owner what to do", async () => {
+    const { world, db } = await liveWorld();
+    world.tables.services[0]!.unit_price = 110;
+    serveRailway({ generated: true, uploadStatus: 400 });
+
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ checked: 1, published: 0, failed: 1 });
+
+    const next = world.tables.assistant_website_publishes.find((row) => row.id !== "pub-live")!;
+    expect(next.state).toBe("failed");
+    expect(next.error).toContain("Railway didn't take the website");
+    expect(siteRow(world).live_publish_id).toBe("pub-live");
+    expect(Date.parse(siteRow(world).republish_after) - Date.now()).toBeGreaterThan(5.9 * 60 * 60_000);
+    const note = world.tables.notifications.find((row) => row.title === "The website couldn't update itself");
+    expect(note).toMatchObject({ company_id: COMPANY, user_id: OWNER, kind: "hosting", link: `/assistant/boards/${PROJECT}` });
+    expect(note?.body).toContain("new prices");
+    expect(note?.body).toContain("use Publish to try again");
+  });
+});
+
+describe("the zip fallback", () => {
+  it("downloads the same rendered static files where Railway isn't connected, without a package file", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const data = (await loadWebsiteLiveData(db, COMPANY, env.APP_URL!)) as WebsiteLiveData;
+    const version = { ...versionRow(), files: snapshotFiles() } as WebsiteVersionRow;
+    const release = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version, data, siteUrl: null });
+    const zip = unzipSync(websiteZip(release.files));
+    const names = Object.keys(zip).sort();
+
+    const assetName = names.find((name) => name.startsWith("assets/project/hero-") && name.endsWith(".jpg"));
+    expect(assetName).toBeTruthy();
+    expect(names).toEqual(["_headers", "_redirects", assetName!, "index.html"].sort());
+    expect(names).not.toContain("package.json");
+    expect(names).not.toContain("sitemap.xml");
+    const html = strFromU8(zip["index.html"]!);
+    expect(html).toContain("Weekly mowing");
+    expect(html).toContain(">$95</p>");
+    expect(html).toContain('action="https://ops.example.com/f/abc12345"');
+    expect(html).toContain('src="/assets/project/hero-');
+    expect(html).toContain("font-family:system-ui");
+    expect(html).not.toContain("crewtavo-services");
+    expect(strFromU8(zip["_headers"]!)).toContain("Content-Security-Policy");
+    expect(strFromU8(zip["_redirects"]!)).toContain("/index.html / 301");
+  });
+});

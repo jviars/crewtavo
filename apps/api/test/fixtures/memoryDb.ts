@@ -10,6 +10,8 @@ export interface MemoryDb {
   tables: Record<string, Row[]>;
   /** The columns that make a row unique, for upsert. */
   keys: Record<string, string[]>;
+  /** Column defaults the database would fill on insert, for tests whose work depends on them. */
+  defaults: Record<string, Row>;
   rpc: Record<string, (args: Row, db: MemoryDb) => unknown>;
   /** Every function called, in order. */
   rpcs: Array<{ fn: string; args: Row }>;
@@ -17,7 +19,7 @@ export interface MemoryDb {
   files: Record<string, Uint8Array<ArrayBuffer>>;
 }
 
-export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}): MemoryDb => ({ tables, keys, rpc: {}, rpcs: [], files: {} });
+export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}, defaults: Record<string, Row> = {}): MemoryDb => ({ tables, keys, defaults, rpc: {}, rpcs: [], files: {} });
 
 /** `source` and `claims` may be functions, read at each use: a test can swap the world, or who is signed in, between requests. */
 export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (() => Row) = { sub: "viewer" }) {
@@ -54,7 +56,7 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         const db = world();
         if (op === "select") return rows().filter((row) => filters.every((keep) => keep(row))).slice(offset, offset + limit).map((row) => ({ ...row }));
         if (op === "insert") {
-          const added = (Array.isArray(payload) ? payload : [payload]).map((row) => ({ ...row }));
+          const added = (Array.isArray(payload) ? payload : [payload]).map((row) => ({ ...(db.defaults[table] ?? {}), ...row }));
           rows().push(...added);
           return added;
         }
@@ -63,8 +65,8 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
           return (Array.isArray(payload) ? payload : [payload]).map((row) => {
             const existing = rows().find((r) => key.length > 0 && key.every((k) => r[k] === row[k]));
             if (existing && !options.ignoreDuplicates) Object.assign(existing, row);
-            if (!existing) rows().push({ ...row });
-            return { ...(existing ?? row) };
+            if (!existing) rows().push({ ...(db.defaults[table] ?? {}), ...row });
+            return { ...(existing ?? { ...(db.defaults[table] ?? {}), ...row }) };
           });
         }
         const hit = rows().filter((row) => filters.every((keep) => keep(row)));
@@ -85,6 +87,7 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         gt: (column: string, value: any) => (filters.push((row) => row[column] > value), builder),
         gte: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] >= value), builder),
         lt: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] < value), builder),
+        lte: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] <= value), builder),
         // not(column, "in", "(a,b)") and not(column, "is", null), as PostgREST spells them.
         not: (column: string, op: string, list: string | null) =>
           (filters.push((row) => (op === "is" ? (row[column] ?? null) !== list : !String(list).replace(/^\(|\)$/g, "").split(",").includes(String(row[column])))), builder),

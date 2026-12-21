@@ -230,8 +230,9 @@ interface RailwayDomain {
 }
 
 /** The custom domains on the crewtavo service: added by hand, by Crewtavo, or bought from Railway there. */
-export async function serviceDomains(env: Env, access: RailwayAccess): Promise<RailwayDomain[]> {
-  const { projectId, environmentId, serviceId } = ids(env);
+export async function serviceDomains(env: Env, access: RailwayAccess, forServiceId?: string): Promise<RailwayDomain[]> {
+  const { projectId, environmentId } = ids(env);
+  const serviceId = forServiceId ?? ids(env).serviceId;
   const { domains } = await gql<{ domains: { customDomains: RailwayDomain[] } }>(
     access,
     `query ($projectId: String!, $environmentId: String!, $serviceId: String!) {
@@ -248,20 +249,30 @@ export async function serviceDomains(env: Env, access: RailwayAccess): Promise<R
  * Railway token (access to one project) is refused it. A domain Railway can't use is turned away
  * by customDomainCreate instead, and its answer is passed on below.
  */
-export async function addCustomDomain(env: Env, access: RailwayAccess, domain: string): Promise<RailwayDomain & { added: boolean }> {
-  const { projectId, environmentId, serviceId } = ids(env);
-  const existing = (await serviceDomains(env, access)).find((d) => d.domain === domain);
+export async function addCustomDomain(env: Env, access: RailwayAccess, domain: string, forServiceId?: string, targetPort?: number | null): Promise<RailwayDomain & { added: boolean }> {
+  const { projectId, environmentId } = ids(env);
+  const serviceId = forServiceId ?? ids(env).serviceId;
+  const existing = (await serviceDomains(env, access, serviceId)).find((d) => d.domain === domain);
   if (existing) return { ...existing, added: false };
   const { customDomainCreate } = await gql<{ customDomainCreate: RailwayDomain }>(
     access,
     `mutation ($input: CustomDomainCreateInput!) { customDomainCreate(input: $input) { id domain ${DOMAIN_STATUS} } }`,
-    { input: { projectId, environmentId, serviceId, domain, targetPort: Number(env.PORT ?? 8080) } },
+    {
+      input: {
+        projectId,
+        environmentId,
+        serviceId,
+        domain,
+        // A Railway Website has no container port. Only a service with one (Crewtavo's own) gets it.
+        ...(targetPort === null ? {} : { targetPort: targetPort ?? Number(env.PORT ?? 8080) }),
+      },
+    },
   ).catch((error) => {
     if (!(error instanceof RailwayError)) throw error;
     // The project itself is reachable (checked at sign-in), so this is Railway refusing this one step.
     // Added by hand, the domain is found above next time and Crewtavo carries on from there.
     if (error.denied) {
-      throw new RailwayError(`Railway didn't let Crewtavo add ${domain}. Add it in Railway yourself: open the crewtavo service, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.`, error.status, true);
+      throw new RailwayError(`Railway didn't let Crewtavo add ${domain}. Add it in Railway yourself: open the service in Railway, then Settings → Networking → Custom Domain. Crewtavo picks it up from there and does the rest.`, error.status, true);
     }
     // Only Railway's own answers; "couldn't reach Railway" and the like stay as they are.
     if (!error.message.startsWith("Railway said: ")) throw error;
@@ -577,4 +588,104 @@ export function certificateOf(status: RailwayDomainStatus): "pending" | "issued"
   if (status.certificateStatus === "CERTIFICATE_STATUS_TYPE_VALID") return "issued";
   if (status.certificateStatus === "CERTIFICATE_STATUS_TYPE_ISSUE_FAILED") return "failed";
   return "pending";
+}
+
+// ---------------------------------------------------------------------------------------------
+// Railway Websites (Tavo's generated sites). `serviceCreate` is in Railway's public schema; the
+// gzipped-tar upload is the one the Railway CLI's `railway up --website` makes (src/controllers/
+// upload.rs), not part of the documented API. Only a service id Crewtavo created and stored is
+// passed here: never a name, and never this instance's own crewtavo service.
+// ---------------------------------------------------------------------------------------------
+
+export interface RailwayWebsiteService {
+  id: string;
+  name: string;
+}
+
+/** A Website service in this instance's Railway project and environment. */
+export async function createWebsiteService(env: Env, access: RailwayAccess, name: string): Promise<RailwayWebsiteService> {
+  const { serviceCreate } = await gql<{ serviceCreate: RailwayWebsiteService }>(
+    access,
+    "mutation WebsiteServiceCreate($name: String, $projectId: String!, $environmentId: String) { serviceCreate(input: { name: $name, projectId: $projectId, environmentId: $environmentId, kind: WEBSITE }) { id name } }",
+    { name, projectId: ids(env).projectId, environmentId: ids(env).environmentId },
+  );
+  return serviceCreate;
+}
+
+/** The Railway-provided *.up.railway.app domains on one service. */
+export async function generatedDomains(env: Env, access: RailwayAccess, serviceId: string): Promise<Array<{ id: string; domain: string }>> {
+  const { projectId, environmentId } = ids(env);
+  const { domains } = await gql<{ domains: { serviceDomains: Array<{ id: string; domain: string }> } }>(
+    access,
+    "query ($projectId: String!, $environmentId: String!, $serviceId: String!) { domains(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) { serviceDomains { id domain } } }",
+    { projectId, environmentId, serviceId },
+  );
+  return domains.serviceDomains;
+}
+
+/** A Railway-provided address for a Website service, when Railway didn't provision one itself. */
+export async function createGeneratedDomain(env: Env, access: RailwayAccess, serviceId: string): Promise<{ id: string; domain: string }> {
+  const { serviceDomainCreate } = await gql<{ serviceDomainCreate: { id: string; domain: string } }>(
+    access,
+    "mutation ($input: ServiceDomainCreateInput!) { serviceDomainCreate(input: $input) { id domain } }",
+    { input: { environmentId: ids(env).environmentId, serviceId } },
+  );
+  return serviceDomainCreate;
+}
+
+/** The kind Railway records for one service id in this project, or null when the id isn't there. */
+export async function railwayServiceKind(env: Env, access: RailwayAccess, serviceId: string): Promise<string | null> {
+  const { project } = await gql<{ project: { services: { edges: { node: { id: string; kind?: string | null } }[] } } }>(
+    access,
+    "query ($id: String!) { project(id: $id) { services(first: 100) { edges { node { id kind } } } } }",
+    { id: ids(env).projectId },
+  );
+  return project.services.edges.find((edge) => edge.node.id === serviceId)?.node.kind ?? null;
+}
+
+/**
+ * The safety check before anything is sent to a stored Website service id. Railway Websites are the
+ * only services a website publish or domain may touch; Crewtavo's own service id is refused first,
+ * even if a bad row ever ended up stored.
+ */
+export async function checkWebsiteService(env: Env, access: RailwayAccess, serviceId: string): Promise<void> {
+  if (serviceId === ids(env).serviceId) throw new RailwayError("That website points at Crewtavo's own Railway service, so Crewtavo won't publish to it. Publish it as a zip and ask for help.");
+  const kind = await railwayServiceKind(env, access, serviceId);
+  if (kind !== "WEBSITE") throw new RailwayError("The service this website points at isn't a Railway Website any more, so Crewtavo won't upload to it. Publish it as a zip and ask for help.");
+}
+
+/** A deployment's build state, as Railway's own CLI polls it after `railway up --detach`. */
+export async function deploymentStatus(access: RailwayAccess, deploymentId: string): Promise<string | null> {
+  const { deployment } = await gql<{ deployment: { status: string } | null }>(
+    access,
+    "query DeploymentStatus($id: String!) { deployment(id: $id) { status } }",
+    { id: deploymentId },
+  );
+  return deployment?.status ?? null;
+}
+
+export interface RailwayUpResponse {
+  deploymentId: string;
+  url: string;
+  logsUrl: string;
+  deploymentDomain: string;
+}
+
+/** Upload a finished gzipped tar release to the stored Website service id. */
+export async function uploadWebsiteRelease(env: Env, access: RailwayAccess, serviceId: string, tarball: Buffer, message?: string): Promise<RailwayUpResponse> {
+  const ids = railwayIds(env);
+  if (!ids) throw new RailwayError("Crewtavo can't tell which Railway project it's in.");
+  const url = new URL(`https://backboard.railway.com/project/${ids.projectId}/environment/${ids.environmentId}/up`);
+  url.searchParams.set("serviceId", serviceId);
+  if (message) url.searchParams.set("message", message.slice(0, 200));
+  const headers: Record<string, string> = { "Content-Type": "application/gzip", Accept: "application/json", "x-source": "crewtavo" };
+  if (access.method === "token") headers["project-access-token"] = access.token;
+  else headers.Authorization = `Bearer ${access.token}`;
+  const res = await fetch(url, { method: "POST", headers, body: new Uint8Array(tarball), signal: AbortSignal.timeout(120_000) }).catch(() => null);
+  if (!res) throw new RailwayError("Couldn't reach Railway. Crewtavo tries again in a few minutes.");
+  const json = (await res.json().catch(() => ({}))) as Partial<{ deploymentId: string; url: string; logsUrl: string; deploymentDomain: string; message: string }>;
+  if (res.status === 401 || res.status === 403) throw new RailwayError(lostAccess(access), res.status, true);
+  if (!res.ok) throw new RailwayError(json.message && res.status === 400 ? `Railway didn't take the website: ${json.message}` : `Railway didn't take the website upload (${res.status}).`, res.status);
+  if (!json.deploymentId || !json.url) throw new RailwayError("Railway took the website upload but didn't say where it went.", res.status);
+  return { deploymentId: json.deploymentId, url: json.url.replace(/&+$/, ""), logsUrl: (json.logsUrl ?? "").replace(/&+$/, ""), deploymentDomain: json.deploymentDomain ?? "" };
 }

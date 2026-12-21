@@ -152,6 +152,13 @@ describe("Railway", () => {
       expect(calls.find((c) => c.body.query.includes("customDomainCreate"))?.body.variables.input).toEqual({ projectId: "proj-1", environmentId: "env-1", serviceId: "svc-crewtavo", domain: "app.greenlawn.com", targetPort: 8080 });
     });
 
+    it("leaves the port off a Railway Website's domain, which has no container port", async () => {
+      const calls = railway(() => ({ data: { customDomainCreate: { id: "dom-site", domain: "www.greenlawn.com", status } } }));
+      expect(await addCustomDomain(env, access, "www.greenlawn.com", "svc-website", null)).toMatchObject({ id: "dom-site", added: true });
+      expect(calls.find((c) => c.body.query.includes("domains("))?.body.variables.serviceId).toBe("svc-website");
+      expect(calls.find((c) => c.body.query.includes("customDomainCreate"))?.body.variables.input).toEqual({ projectId: "proj-1", environmentId: "env-1", serviceId: "svc-website", domain: "www.greenlawn.com" });
+    });
+
     it("says how to add it in Railway when Railway won't let Crewtavo, and logs why", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       railway(() => ({ errors: [{ message: "Not Authorized" }], data: null }));

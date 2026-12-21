@@ -503,4 +503,78 @@ export default {
   "That file isn't a picture.": "Ese archivo no es una foto.",
   "That picture couldn't be placed.": "No se pudo colocar esa foto.",
   "A picture needed for that restore isn't there anymore.": "Una foto necesaria para restaurar eso ya no está.",
+
+  // apps/web/src/features/assistant/BoardPage.tsx and WebsitePreview.tsx: the website workspace's
+  // Code tab, its preview and its Publish button.
+  "Publish…": "Publicar…",
+  "Project files": "Archivos del proyecto",
+  "v{version}": "v{version}",
+  "Choose a file to read its code.": "Elige un archivo para leer su código.",
+  "Preview width": "Ancho de la vista previa",
+  // The preview's width switch (Escritorio/Móvil is how Spanish phones and browsers name the two).
+  "Desktop": "Escritorio",
+  "Matches {name}": "Coincide con {name}",
+  "Filling the pages…": "Llenando las páginas…",
+  "Website preview": "Vista previa del sitio web",
+
+  // apps/web/src/features/assistant/PublishWebsiteDialog.tsx: the Publish sheet, its states, the
+  // versions list, the zip fallback and the website's own address.
+  "Not published": "Sin publicar",
+  "Going out": "Publicándose",
+  "The zip couldn't be made. Try again.": "No se pudo crear el zip. Intenta de nuevo.",
+  "The publish couldn't start. Try again.": "No se pudo empezar la publicación. Intenta de nuevo.",
+  "That version couldn't be published. Try again.": "No se pudo publicar esa versión. Intenta de nuevo.",
+  "That address couldn't be set up. Try again.": "No se pudo configurar esa dirección. Intenta de nuevo.",
+  "this website": "este sitio web",
+  "{count} pages: {names}": { one: "{count} página: {names}", other: "{count} páginas: {names}" },
+  "No pages yet": "Todavía no hay páginas",
+  "Updates itself when you change prices, reviews or service areas": "Se actualiza solo cuando cambias precios, reseñas o áreas de servicio",
+  "This version is kept, so you can go back to it": "Esta versión se guarda, así que puedes volver a ella",
+  "Hosted free on your Railway account": "Alojado gratis en tu cuenta de Railway",
+  "Without Railway, download the files as a zip for any host": "Sin Railway, descarga los archivos en un zip para cualquier alojamiento",
+  "It starts on its own Railway address": "Empieza en su propia dirección de Railway",
+  "No web address yet": "Todavía sin dirección web",
+  "Publishing {name}": "Publicando {name}",
+  "Publish {name}?": "¿Publicar {name}?",
+  "A publish is a build, so it isn't instant. This sheet can stay open or be closed; the bell will still be there.": "Publicar es un armado, así que no es instantáneo. Esta ventana puede quedarse abierta o cerrarse; la campana seguirá ahí.",
+  "The website couldn't update itself": "El sitio web no pudo actualizarse solo",
+  "The publish didn't go out": "La publicación no salió",
+  "Railway didn't say why.": "Railway no dijo por qué.",
+  "The live website is still up.": "El sitio publicado sigue en línea.",
+  "Open Railway's logs": "Abrir los logs de Railway",
+  "The website is live": "El sitio web está en línea",
+  "Connect Railway to publish": "Conecta Railway para publicar",
+  "The website goes out free on your own Railway project, beside Crewtavo. Connect once; publishing and its automatic updates use that access after this.": "El sitio web sale gratis en tu propio proyecto de Railway, junto a Crewtavo. Conéctalo una vez; publicarlo y sus actualizaciones automáticas usan ese acceso de aquí en adelante.",
+  "With a project token, Crewtavo publishes the website on your Railway project and keeps it updated.": "Con un token de proyecto, Crewtavo publica el sitio web en tu proyecto de Railway y lo mantiene actualizado.",
+  "Publish the current files": "Publicar los archivos actuales",
+  "Download the website as a zip": "Descargar el sitio web como zip",
+  "This Crewtavo isn't on Railway, so the zip is how the website goes out. Put those files on any static host.": "Este Crewtavo no está en Railway, así que el zip es la forma de sacar el sitio web. Pon esos archivos en cualquier alojamiento estático.",
+  "The website needs at least one page before it can go out.": "El sitio web necesita al menos una página antes de salir.",
+  "Website address": "Dirección del sitio web",
+  "The website answers at {domain}.": "El sitio web responde en {domain}.",
+  "Add your own address, or keep the Railway one.": "Agrega tu propia dirección o quédate con la de Railway.",
+  "Waiting for DNS or its certificate. Add these records at your domain name provider, then check again.": "Esperando el DNS o su certificado. Agrega estos registros en tu proveedor de dominios y luego verifica de nuevo.",
+  "Published versions": "Versiones publicadas",
+  "records refresh": "actualización de registros",
+  "current": "actual",
+  "Zip": "Zip",
+
+  // apps/api/src/routes/assistantWebsites.ts: what publishing and the website's address can answer
+  "That website isn't there anymore.": "Ese sitio web ya no existe.",
+  "Publishing websites is off on the demo.": "Publicar sitios web está apagado en la demo.",
+  "The website's pictures couldn't be opened. Try again.": "No se pudieron abrir las fotos del sitio web. Intenta de nuevo.",
+  "The website needs at least one page before it can be previewed.": "El sitio web necesita al menos una página antes de poderse ver.",
+  "This website is already being published.": "Este sitio web ya se está publicando.",
+  "That website version isn't there anymore.": "Esa versión del sitio web ya no existe.",
+  "That doesn't look like a web address.": "Eso no parece una dirección web.",
+  "Connect Railway in Settings → Web address first.": "Primero conecta Railway en Configuración → Dirección web.",
+  "Publish the website once before adding its address.": "Publica el sitio web una vez antes de agregar su dirección.",
+
+  // apps/api/src/services/assistantWebsiteRender.ts: the empty slots as the team's own preview shows
+  // them (they never publish), so tú. What the filled slots and the careers form say to visitors is
+  // in publicPages.ts.
+  "No services yet — this fills itself from the price list.": "Todavía no hay servicios — esto se llena solo de la lista de precios.",
+  "No reviews yet — this fills itself when Google reviews are synced.": "Todavía no hay reseñas — esto se llena solo cuando se sincronizan las reseñas de Google.",
+  "No service areas yet — this fills itself from Areas.": "Todavía no hay áreas de servicio — esto se llena solo de Áreas.",
+  "No showcases yet — this fills itself when one is published.": "Todavía no hay muestras de trabajos — esto se llena solo cuando se publica una.",
 } satisfies Catalog;

@@ -825,6 +825,10 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["A showcase's photos are paused for the day", "Las fotos de una muestra de trabajos están en pausa por hoy"],
       // The files strangers sent in a day (lib/publicUploads.ts)
       ["Files sent to you are paused for today", "Los archivos que te envían están en pausa por hoy"],
+      // A website publish ending, and a data refresh that didn't go out (services/assistantWebsites.ts)
+      ["The website is live", "El sitio web está en línea"],
+      ["The website didn't go out", "El sitio web no salió"],
+      ["The website couldn't update itself", "El sitio web no pudo actualizarse solo"],
     ],
     bodies: [
       ...HOSTING_WARNING_BODIES,
@@ -842,6 +846,11 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["The Client Hub link to this quote has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the quote itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta cotización ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la cotización sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
       ["The Client Hub link to this invoice has sent its map drawings far more times in the last day than a client looks at them, so they're paused until tomorrow; the invoice itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a esta factura ha enviado sus dibujos del mapa muchas más veces en el último día de las que un cliente los mira, así que están en pausa hasta mañana; la factura sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
       ["The Client Hub link to this client's account has sent their visit photos far more times in the last day than a client looks at them, so they're paused until tomorrow; the account itself still opens. If the link went somewhere it shouldn't, reset the client's links from their page.", "El enlace del portal del cliente a la cuenta de este cliente ha enviado sus fotos de visitas muchas más veces en el último día de las que un cliente las mira, así que están en pausa hasta mañana; la cuenta sí abre. Si el enlace fue a donde no debía, restablece los enlaces del cliente desde su página."],
+      // The website publishes (services/assistantWebsites.ts): the domain passes through, and the
+      // reason a publish or refresh didn't go out is read by the error table.
+      ["The website can be seen at {domain}. Crewtavo keeps its prices, reviews and service areas current from here.", "El sitio web se puede ver en {domain}. Crewtavo mantiene sus precios, reseñas y áreas de servicio al día desde aquí."],
+      ["Crewtavo tried to publish the same website files with the new prices, reviews or service areas, but it didn't go out: {nested} Open the website project and use Publish to try again.", "Crewtavo intentó publicar los mismos archivos del sitio web con los precios, reseñas o áreas de servicio nuevos, pero no salió: {nested} Abre el proyecto del sitio web y usa Publicar para intentarlo de nuevo."],
+      ["{nested} Open the website project and use Publish to try again.", "{nested} Abre el proyecto del sitio web y usa Publicar para intentarlo de nuevo."],
     ],
   },
 

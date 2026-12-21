@@ -688,6 +688,9 @@ select t1070.check(array(
   -- The company's switch for AI assistants, for the person's own assistant: on for anyone signed in
   -- themselves, and a business someone only subs for isn't counted (and tells them nothing).
   'assistant_switch()',
+  -- Snapshotting a website project is still an insert under the caller's project write rules;
+  -- no company board or website is writeable to a sub, so the snapshot itself can't be made.
+  'assistant_website_snapshot(uuid)',
   -- Attaching an unknown number's texts to a client: whoever may edit clients, never a sub.
   'attach_unknown_texts(uuid, text, uuid, text, text)',
   'automated_campaign_states(uuid)',

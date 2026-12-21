@@ -436,6 +436,120 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"assistant_website_publishes": {
+                  Row: {
+                    "automatic": boolean,"company_id": string,"created_at": string,"data": Json | null,"data_hash": string | null,"error": string | null,"finished_at": string | null,"id": string,"logs_url": string | null,"project_id": string,"queued_by": string | null,"railway_deployment_id": string | null,"slot_sources": NonNullable<Json>,"started_at": string | null,"state": string,"url": string | null,"version_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "automatic"?: boolean,"company_id": string,"created_at"?: string,"data"?: Json | null,"data_hash"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"logs_url"?: string | null,"project_id": string,"queued_by"?: string | null,"railway_deployment_id"?: string | null,"slot_sources"?: NonNullable<Json>,"started_at"?: string | null,"state"?: string,"url"?: string | null,"version_id": string
+                  }
+                  Update: {
+                    "automatic"?: boolean,"company_id"?: string,"created_at"?: string,"data"?: Json | null,"data_hash"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"logs_url"?: string | null,"project_id"?: string,"queued_by"?: string | null,"railway_deployment_id"?: string | null,"slot_sources"?: NonNullable<Json>,"started_at"?: string | null,"state"?: string,"url"?: string | null,"version_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_website_publishes_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_website_publishes_project_company_fkey"
+      columns: ["company_id","project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "assistant_website_publishes_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_website_publishes_project_version_fkey"
+      columns: ["project_id","version_id"]
+isOneToOne: false
+      referencedRelation: "assistant_website_versions"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "assistant_website_publishes_version_id_fkey"
+      columns: ["version_id"]
+isOneToOne: false
+      referencedRelation: "assistant_website_versions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_website_sites": {
+                  Row: {
+                    "company_id": string,"created_at": string,"custom_domain": string | null,"custom_domain_id": string | null,"custom_domain_status": string | null,"domain_records": NonNullable<Json>,"last_error": string | null,"live_publish_id": string | null,"project_id": string,"railway_domain": string | null,"railway_service_id": string | null,"republish_after": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"custom_domain"?: string | null,"custom_domain_id"?: string | null,"custom_domain_status"?: string | null,"domain_records"?: NonNullable<Json>,"last_error"?: string | null,"live_publish_id"?: string | null,"project_id": string,"railway_domain"?: string | null,"railway_service_id"?: string | null,"republish_after"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"custom_domain"?: string | null,"custom_domain_id"?: string | null,"custom_domain_status"?: string | null,"domain_records"?: NonNullable<Json>,"last_error"?: string | null,"live_publish_id"?: string | null,"project_id"?: string,"railway_domain"?: string | null,"railway_service_id"?: string | null,"republish_after"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_website_sites_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_website_sites_project_company_fkey"
+      columns: ["company_id","project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "assistant_website_sites_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: true
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_website_sites_project_publish_fkey"
+      columns: ["project_id","live_publish_id"]
+isOneToOne: false
+      referencedRelation: "assistant_website_publishes"
+      referencedColumns: ["project_id","id"]
+    }
+                  ]
+                },"assistant_website_versions": {
+                  Row: {
+                    "company_id": string,"created_at": string,"created_by": string | null,"files": NonNullable<Json>,"id": string,"project_id": string,"source_hash": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"files": NonNullable<Json>,"id"?: string,"project_id": string,"source_hash": string,"version": number
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"files"?: NonNullable<Json>,"id"?: string,"project_id"?: string,"source_hash"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_website_versions_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_website_versions_project_company_fkey"
+      columns: ["company_id","project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["company_id","id"]
+    },{
+      foreignKeyName: "assistant_website_versions_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"attachments": {
                   Row: {
                     "caption": string | null,"company_id": string,"content_type": string | null,"created_at": string,"created_by": string | null,"file_name": string,"id": string,"marked_at": string | null,"marked_path": string | null,"marks": Json | null,"owner_id": string,"owner_type": string,"path": string,"shareable": boolean,"shareable_at": string | null,"shareable_by": string | null,"size_bytes": number | null
@@ -5978,6 +6092,23 @@ isOneToOne: false
 "assistant_switch":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"assistant_website_snapshot":
+{ Args: { "p_project_id": string }; Returns: {
+              "company_id": string,
+"created_at": string,
+"created_by": string | null,
+"files": NonNullable<Json>,
+"id": string,
+"project_id": string,
+"source_hash": string,
+"version": number
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "assistant_website_versions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "attach_unknown_texts":
 { Args: { "p_as"?: string,"p_client": string,"p_company": string,"p_name"?: string,"p_phone": string }; Returns: number
                            },

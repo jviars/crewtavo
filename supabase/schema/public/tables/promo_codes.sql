@@ -45,6 +45,8 @@ ALTER TABLE ONLY public.promo_codes
 ALTER TABLE ONLY public.promo_codes
     ADD CONSTRAINT promo_codes_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
+CREATE TRIGGER assistant_websites_promo_codes_changed AFTER INSERT OR DELETE OR UPDATE ON public.promo_codes FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+
 CREATE TRIGGER keep_rule BEFORE DELETE ON public.promo_codes FOR EACH ROW EXECUTE FUNCTION private.promo_code_gone();
 
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.promo_codes FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();

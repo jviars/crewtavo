@@ -48,6 +48,8 @@ ALTER TABLE ONLY public.intake_forms
 ALTER TABLE ONLY public.intake_forms
     ADD CONSTRAINT intake_forms_crew_fkey FOREIGN KEY (company_id, crew_id) REFERENCES public.crews(company_id, id) ON DELETE SET NULL (crew_id);
 
+CREATE TRIGGER assistant_websites_intake_forms_changed AFTER INSERT OR DELETE OR UPDATE ON public.intake_forms FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.intake_forms FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
 ALTER TABLE public.intake_forms ENABLE ROW LEVEL SECURITY;

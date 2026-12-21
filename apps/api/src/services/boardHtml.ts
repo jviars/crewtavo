@@ -30,7 +30,7 @@ function* walk(node: Node): Generator<Element> {
 }
 
 /** CSS with no network fetch in it: imports go, and url() keeps only project pictures, inline images and fragments. */
-function cleanCss(css: string): string {
+export function cleanBoardCss(css: string): string {
   return css
     .replace(/@import\b[^;]*;?/gi, "")
     .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (whole, quote: string, value: string) => {
@@ -41,7 +41,7 @@ function cleanCss(css: string): string {
 }
 
 function cleanStyleText(element: Element) {
-  for (const child of element.childNodes as Node[]) if (child.nodeName === "#text") (child as TextNode).value = cleanCss((child as TextNode).value);
+  for (const child of element.childNodes as Node[]) if (child.nodeName === "#text") (child as TextNode).value = cleanBoardCss((child as TextNode).value);
 }
 
 
@@ -88,7 +88,7 @@ export function sanitizeBoardHtml(html: string): string {
     element.attrs = element.attrs.filter((attribute) => {
       const name = attribute.name.toLowerCase();
       if (name === "style") {
-        attribute.value = cleanCss(attribute.value);
+        attribute.value = cleanBoardCss(attribute.value);
         return true;
       }
       if (name.startsWith("on")) return false;
@@ -101,7 +101,9 @@ export function sanitizeBoardHtml(html: string): string {
       if (fixedPicture) return (name === "src" && ["img", "source", "video", "audio", "track", "image"].includes(tag)) || (name === "poster" && tag === "video");
       if (/^[a-z][a-z0-9+.-]*:/.test(value)) return tag === "a" && name === "href" && (value.startsWith("tel:") || value.startsWith("mailto:"));
       if (value.startsWith("#")) return true;
-      return tag === "a" && name === "href";
+      // A website page may link its stylesheet project file; publishing folds that file in. The
+      // board frame itself still cannot load it: its CSP allows inline styles only.
+      return (tag === "a" && name === "href") || (tag === "link" && name === "href" && (attr(element, "rel") ?? "").toLowerCase() === "stylesheet");
     });
   }
   return serialize(document);

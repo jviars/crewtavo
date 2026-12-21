@@ -47,7 +47,7 @@ async function highlight(code: string, language: string): Promise<string | null>
   }
 }
 
-export default function HighlightedCode({ language, code }: { language: string; code: string }) {
+export default function HighlightedCode({ language, code, fold = true }: { language: string; code: string; fold?: boolean }) {
   // What the colors were made for: while more of the block streams in, the new words show plain
   // rather than an earlier coloring that no longer matches them.
   const [shown, setShown] = useState<{ code: string; language: string; html: string } | null>(null);
@@ -64,5 +64,5 @@ export default function HighlightedCode({ language, code }: { language: string; 
       clearTimeout(timer);
     };
   }, [code, language]);
-  return <CodeFrame language={language} code={code} html={shown?.code === code && shown.language === language ? shown.html : null} />;
+  return <CodeFrame language={language} code={code} html={shown?.code === code && shown.language === language ? shown.html : null} fold={fold} />;
 }

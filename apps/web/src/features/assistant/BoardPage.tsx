@@ -3,7 +3,7 @@
  * comments and sticky notes pin to real places, and small edits go through the API as new versions.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { Button } from "@/components/ui/Button";
@@ -16,13 +16,23 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
 import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
+import { CodeFrame } from "./CodeFrame";
 import { Conversation } from "./Conversation";
+import { PublishWebsiteDialog } from "./PublishWebsiteDialog";
+import { WebsitePreviewPane } from "./WebsitePreview";
+import { useWebsiteState } from "./websiteData";
 import { useAssistantOptions } from "./data";
+import { useRailwayReturn } from "../settings/WebAddressSettings";
 import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
 import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
 import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
 import styles from "./board.module.css";
 import { t } from "@/lib/i18n";
+
+function codeLanguageFor(path: string) {
+  const end = path.split(".").pop()?.toLowerCase() ?? "";
+  return { html: "html", htm: "html", css: "css", js: "javascript", json: "json", xml: "xml", svg: "xml", txt: "plaintext" }[end] ?? "plaintext";
+}
 
 interface PinDraft {
   kind: "comment" | "sticky";
@@ -41,6 +51,7 @@ interface Bounds {
 }
 
 const LOCAL_CHAT = (projectId: string, userId: string) => `crewtavo.board.chat.${userId}.${projectId}`;
+const HighlightedCode = lazy(() => import("./HighlightedCode"));
 
 export function BoardPage() {
   const { projectId = null } = useParams();
@@ -51,6 +62,7 @@ export function BoardPage() {
   const data = board.data ?? null;
   const pictureUrls = useBoardPictureUrls(data?.files ?? []);
   useDocumentTitle(data?.project.title ?? t("Board"));
+  useRailwayReturn();
 
   const [chatId, setChatId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -64,6 +76,8 @@ export function BoardPage() {
   const [pinDraft, setPinDraft] = useState<PinDraft | null>(null);
   const [wordEdit, setWordEdit] = useState<{ frame: BoardFrame; selector: string; text: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [codePath, setCodePath] = useState<string | null>(null);
   const [playId, setPlayId] = useState<string | null>(null);
   const transform = useRef<ReactZoomPanPinchRef | null>(null);
   const sendToAssistant = useRef<((text: string) => Promise<boolean>) | null>(null);
@@ -94,9 +108,25 @@ export function BoardPage() {
     const byPath = new Map((data?.files ?? []).map((file) => [file.path, file]));
     return (frame: BoardFrame) => byPath.get(frame.path);
   }, [data?.files]);
+  const codeFiles = useMemo(() => (data?.files ?? []).filter((file) => typeof file.content === "string"), [data?.files]);
+  const codeFile = codeFiles.find((file) => file.path === codePath) ?? null;
+  useEffect(() => {
+    if (!codeFiles.length || codeFile) return;
+    const framePath = (selected ?? visibleFrames[0])?.path;
+    setCodePath(codeFiles.some((file) => file.path === framePath) ? framePath! : codeFiles[0]!.path);
+  }, [codeFiles, codeFile, selected, visibleFrames]);
 
   const bounds = useMemo(() => boundsFor(visibleFrames, data?.comments ?? []), [visibleFrames, data?.comments]);
   const firstFrameId = visibleFrames[0]?.id ?? null;
+  const websiteProject = data?.project.kind === "website";
+  const websiteFilesStamp = useMemo(() => (data?.files ?? []).map((file) => [file.id, file.path, file.kind, file.version, file.size_bytes, file.storage_path ?? "", file.deleted ? 1 : 0].join(":")).join("|"), [data?.files]);
+  const websiteState = useWebsiteState(projectId ?? undefined, websiteProject === true, websiteFilesStamp);
+  const websitePageNames = useMemo(
+    () => [...new Set((data?.frames ?? []).filter((frame) => frame.kind === "website").sort((a, b) => a.x - b.x || a.y - b.y).map((frame) => frame.title.trim()).filter(Boolean))],
+    [data?.frames],
+  );
+  const viewTouched = useRef(false);
+  const previewStarted = useRef(false);
   const fitted = useRef("");
   useEffect(() => {
     if (!data || view !== "board") return;
@@ -114,6 +144,16 @@ export function BoardPage() {
     }, 60);
     return () => clearTimeout(timer);
   }, [data, view, projectId, page, hasFrames, firstFrameId, visibleFrames]);
+
+  // A website project's working view is its live preview once Tavo has made a real page. Until then
+  // the board is still where directions and the first page land, so nobody is dropped into an error.
+  useEffect(() => {
+    if (!websiteProject || previewStarted.current || viewTouched.current) return;
+    if ((data?.frames ?? []).some((frame) => frame.kind === "website")) {
+      previewStarted.current = true;
+      setView("preview");
+    }
+  }, [websiteProject, data?.frames]);
 
   const rememberChat = (id: string) => {
     if (!projectId) return;
@@ -322,7 +362,6 @@ export function BoardPage() {
   const designMemory = hasDesignMemory(project?.design_memory) ? designMemoryFrom(project?.design_memory) : null;
   const openComments = (data?.comments ?? []).filter((comment) => comment.state === "open").length;
   const playFrame = visibleFrames.find((frame) => frame.id === playId) ?? null;
-  const codeFrame = selected ?? visibleFrames[0] ?? null;
 
   return (
     <div className={styles.page} data-chat-open={chatOpen || undefined}>
@@ -336,13 +375,20 @@ export function BoardPage() {
           <Link to="/assistant/boards">{t("Projects")}</Link>
           <span>›</span>
           <strong>{project?.title ?? "…"}</strong>
+          {designMemory?.source?.title && <span className={styles.designCrumb}><i />{t("Design: {title}", { title: designMemory.source.title })}</span>}
         </nav>
         <div className={styles.topActions}>
-          <button type="button" className={styles.topButton} onClick={() => visibleFrames[0] && setPlayId((selected ?? visibleFrames[0]).id)} disabled={!visibleFrames.length}>
+          {websiteProject && (
+            <button type="button" className={`${styles.topButton} ${styles.publishButton}`} aria-label={t("Publish…")} onClick={() => setPublishOpen(true)}>
+              <Icon name="globe" size={15} />
+              <span>{t("Publish…")}</span>
+            </button>
+          )}
+          <button type="button" className={styles.topButton} aria-label={t("Play")} onClick={() => visibleFrames[0] && setPlayId((selected ?? visibleFrames[0]).id)} disabled={!visibleFrames.length}>
             <Icon name="play" size={15} />
             <span>{t("Play")}</span>
           </button>
-          <button type="button" className={styles.topButton} data-primary onClick={() => setExportOpen(true)} disabled={!visibleFrames.length}>
+          <button type="button" className={styles.topButton} data-primary aria-label={t("Export")} onClick={() => setExportOpen(true)} disabled={!visibleFrames.length}>
             <Icon name="download" size={15} />
             <span>{t("Export")}</span>
           </button>
@@ -397,9 +443,9 @@ export function BoardPage() {
         <main className={styles.workspace}>
           <div className={styles.tabs}>
             <div className={styles.viewTabs} role="tablist" aria-label={t("Board views")}>
-              <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => setView("preview")}>{t("Preview")}</button>
-              <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => setView("code")}>{t("Code")}</button>
-              <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => setView("board")}>{t("Board")}</button>
+              <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => { viewTouched.current = true; setView("preview"); }}>{t("Preview")}</button>
+              <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => { viewTouched.current = true; setCodePath((selected ?? visibleFrames[0])?.path ?? null); setView("code"); }}>{t("Code")}</button>
+              <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => { viewTouched.current = true; setView("board"); }}>{t("Board")}</button>
             </div>
             <div className={styles.pageTabs} aria-label={t("Board pages")}>
               {pages.map((name) => (
@@ -528,6 +574,8 @@ export function BoardPage() {
                 />
               )}
             </div>
+          ) : view === "preview" && websiteProject && projectId ? (
+            <WebsitePreviewPane projectId={projectId} state={websiteState.data} designName={designMemory?.source?.title ?? null} filesStamp={websiteFilesStamp} />
           ) : view === "preview" ? (
             <div className={styles.previewPane}>
               <div className={styles.previewStack}>
@@ -551,7 +599,24 @@ export function BoardPage() {
             </div>
           ) : (
             <div className={styles.codePane}>
-              <pre>{codeFrame ? fileFor(codeFrame)?.content ?? "" : ""}</pre>
+              <aside className={styles.codeFiles} aria-label={t("Project files")}>
+                <strong>{t("Files")}</strong>
+                {codeFiles.map((file) => (
+                  <button key={file.id} type="button" data-current={file.path === codeFile?.path || undefined} onClick={() => setCodePath(file.path)}>
+                    <span>{file.path}</span>
+                    <em>{t("v{version}", { version: file.version })}</em>
+                  </button>
+                ))}
+              </aside>
+              <div className={styles.codeView}>
+                {codeFile?.content ? (
+                  <Suspense fallback={<CodeFrame language={codeLanguageFor(codeFile.path)} code={codeFile.content} fold={false} />}>
+                    <HighlightedCode language={codeLanguageFor(codeFile.path)} code={codeFile.content} fold={false} />
+                  </Suspense>
+                ) : (
+                  <div className={styles.codeEmpty}>{t("Choose a file to read its code.")}</div>
+                )}
+              </div>
             </div>
           )}
         </main>
@@ -579,6 +644,15 @@ export function BoardPage() {
         onExport={(format, all) => void doExport(format, all)}
         busy={exporting}
       />
+      {websiteProject && projectId && (
+        <PublishWebsiteDialog
+          projectId={projectId}
+          state={websiteState.data}
+          pageNames={websitePageNames}
+          open={publishOpen}
+          onClose={() => setPublishOpen(false)}
+        />
+      )}
       {playFrame && (
         <PlayOverlay
           frame={playFrame}
