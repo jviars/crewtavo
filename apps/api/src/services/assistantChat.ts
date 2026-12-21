@@ -63,6 +63,7 @@ import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import { MADE_FILE } from "../assistant-tools/files";
+import { pictureTools } from "../assistant-tools/pictures";
 import { sheetTools } from "../assistant-tools/sheets";
 import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
@@ -200,7 +201,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -467,8 +468,8 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
  * cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
-// A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again).
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet"]);
+// A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again). So does a picture, which is paid for each time.
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet", "make_picture"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
 /**
@@ -479,7 +480,7 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
@@ -713,6 +714,9 @@ const sheetsIn = (turn: Turn) =>
     ...(row.parts ?? []).flatMap((p) => (p.type === "file" && p.file.kind === "spreadsheet" ? [{ path: p.file.path, name: p.file.name, made: true }] : [])),
   ]);
 
+/** The pictures Tavo made with AI in this chat, oldest first. */
+const picturesIn = (turn: Turn) => [...turn.history, turn.answer].flatMap((row) => (row.parts ?? []).flatMap((p) => (p.type === "file" && p.file.kind === "picture" ? [{ path: p.file.path, name: p.file.name }] : [])));
+
 async function runTool(turn: Turn, name: string, input: unknown, access: AssistantAccess, callId?: string): Promise<ToolRun> {
   const t = Object.hasOwn(TOOLS(), name) ? TOOLS()[name] : undefined;
   if (!t) return { ok: false, text: `There's no tool called ${name}.` };
@@ -737,9 +741,10 @@ async function runTool(turn: Turn, name: string, input: unknown, access: Assista
         ...turn.ctx,
         access,
         ...(turn.web ? { chatWeb: turn.web } : {}),
+        ...(turn.run?.noteCost ? { chatCost: (usd: number) => noteCost(turn, usd) } : {}),
         ...(turn.run ? { chatResult: (callId: string, start: number, length: number) => pagedResult(turn, callId, start, length) } : {}),
         ...(chatTodos ? { chatTodos } : {}),
-        ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn) }),
+        ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn), chatPictures: () => picturesIn(turn) }),
         ...(turn.ctx.chatProject ? { chatProject: { ...turn.ctx.chatProject, ...(callId ? { callId } : {}) } } : {}),
         ...(turn.helper ? {} : { chatHelper: (task: string) => runHelper(turn, task) }),
         chatSkill: (key: string) => loadChatSkill(turn, key),
@@ -855,7 +860,7 @@ const RICH_MARKDOWN = [
  * memory for everything built afterwards.
  */
 const ON_BOARDS = [
-  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses.",
+  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
   "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
@@ -1271,6 +1276,7 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
     spreadsheet: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     document: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     pdf: "application/pdf",
+    picture: "image/jpeg",
   };
   let after: string | undefined;
   const files = parts
@@ -1290,6 +1296,8 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
       kind: p.file.kind,
       sheets: p.file.meta?.sheets,
       rows: p.file.meta?.rows,
+      width: p.file.meta?.width,
+      height: p.file.meta?.height,
       // Made after a message sent while it worked: its card goes under what was said to that message.
       ...(p.after ? { after: p.after } : {}),
     }));
@@ -1480,7 +1488,12 @@ async function recordUse(turn: Turn, model: string, tokens: AiTokens, cost?: num
   // prompt never lowers it: the successful shortening itself resets it.
   turn.promptTokens = Math.max(turn.promptTokens ?? 0, tokens.input + tokens.cached + tokens.cacheWrite);
   await recordAiUse(turn.admin, turn.ctx, model, tokens, cost ?? undefined);
-  if (turn.run?.noteCost) await turn.run.noteCost(amount).catch((error) => reportError(error, { feature: "assistant_run", run: turn.run?.id }));
+  await noteCost(turn, amount);
+}
+
+/** Adds to what the run has cost so far, which its answer's line says. */
+async function noteCost(turn: Turn, usd: number): Promise<void> {
+  if (turn.run?.noteCost) await turn.run.noteCost(usd).catch((error) => reportError(error, { feature: "assistant_run", run: turn.run?.id }));
 }
 
 /** Why a run finishes nothing more here: the person closed Crewtavo where sign-ins can't be minted, or this server is handing it back. */

@@ -65,6 +65,9 @@ const BY_CODE: Record<string, OpenAiKind> = {
   rate_limit_exceeded: "busy",
   slow_down: "busy",
   server_is_overloaded: "busy",
+  // A picture it won't make.
+  moderation_blocked: "declined",
+  image_generation_user_error: "declined",
 };
 
 type ErrorBody = { code?: unknown; type?: unknown; param?: unknown } | null | undefined;
@@ -314,6 +317,63 @@ export async function transcribe(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string
   for (const model of TRANSCRIBE_MODELS) {
     try {
       return { words: await transcribeWithKey(env, apiKey, audio, { model, timeoutMs }), model };
+    } catch (error) {
+      if (!(error instanceof OpenAiProblem) || (error.kind !== "model" && error.kind !== "unsupported")) throw error;
+      last = error;
+    }
+  }
+  throw last;
+}
+
+/**
+ * OpenAI's models that make pictures, the one to ask first at the front, then the ones before it for a
+ * key that isn't let use the new one: the quick one for a new picture, the careful one for a change to
+ * a picture already made (developers.openai.com/api/docs/guides/image-generation, read 2026-12-21).
+ */
+export const PICTURE_MODELS = {
+  make: ["gpt-image-2.6-flare", "gpt-image-2.5-flare", "gpt-image-2"],
+  change: ["gpt-image-2.6-sunburst", "gpt-image-2.5-sunburst", "gpt-image-2"],
+} as const;
+
+export interface PictureAsk {
+  prompt: string;
+  size: string;
+  quality: "low" | "medium" | "high";
+  /** The JPEG to change, when it isn't a new picture. */
+  from?: Uint8Array;
+}
+/** What a picture used, where OpenAI's answer says so (text and picture tokens in, picture tokens out). */
+export interface PictureUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  input_tokens_details?: { text_tokens?: number; image_tokens?: number };
+}
+
+/** A picture made, or one changed, with a company's API key: its JPEG bytes, the model that made it and what it used. */
+export async function pictureWithKey(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, ask: PictureAsk, timeoutMs: number): Promise<{ bytes: Uint8Array; model: string; usage: PictureUsage | null }> {
+  let last: unknown;
+  for (const model of ask.from ? PICTURE_MODELS.change : PICTURE_MODELS.make) {
+    const body = {
+      model,
+      prompt: ask.prompt,
+      size: ask.size,
+      quality: ask.quality,
+      output_format: "jpeg",
+      output_compression: 88,
+      // Nothing is kept at OpenAI's end for a next change: the picture itself is sent again.
+      ...(ask.from ? { images: [{ image_url: `data:image/jpeg;base64,${Buffer.from(ask.from).toString("base64")}` }], store: false } : {}),
+    };
+    try {
+      const response = await reach(
+        `${keyApi(env)}/images/${ask.from ? "edits" : "generations"}`,
+        { method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body) },
+        timeoutMs,
+      );
+      if (!response.ok) throw await httpProblem(response, "key");
+      const json = (await response.json().catch(() => null)) as { data?: Array<{ b64_json?: unknown }>; usage?: PictureUsage } | null;
+      const data = json?.data?.[0]?.b64_json;
+      if (typeof data !== "string" || !data) throw new OpenAiProblem("empty");
+      return { bytes: new Uint8Array(Buffer.from(data, "base64")), model, usage: json?.usage ?? null };
     } catch (error) {
       if (!(error instanceof OpenAiProblem) || (error.kind !== "model" && error.kind !== "unsupported")) throw error;
       last = error;

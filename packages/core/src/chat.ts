@@ -8,6 +8,7 @@
  *                (the API's routes/chatTavo.ts)
  * People type and read "@Marcus Reyes"; the composer swaps names for tokens as it sends.
  */
+import type { ChatPartFile } from "./assistantChat";
 import { msg } from "./i18n";
 import { ROLE_LABELS, isRole, type Role } from "./roles";
 
@@ -129,7 +130,7 @@ export interface ChatTavo {
  */
 export interface ChatTavoFile {
   name: string;
-  kind: "spreadsheet" | "document" | "pdf";
+  kind: ChatPartFile["kind"];
   size: number;
   /** A spreadsheet's sheets, by name. */
   sheets?: string[];

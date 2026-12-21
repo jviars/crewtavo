@@ -3,7 +3,7 @@
  * person's own chat folder (signed with their own session), and copy it into Drive where they chose.
  */
 import { fileSize } from "@crewtavo/core/chatContent";
-import type { ChatFile } from "@crewtavo/core/assistantChat";
+import type { ChatFile, ChatPartFile } from "@crewtavo/core/assistantChat";
 import { signedUrls } from "@/lib/files";
 import { t } from "@/lib/i18n";
 import { uploadPlanFile, recordPlanFile, titleFromFileName } from "@/features/plans/plans";
@@ -11,15 +11,18 @@ import { unwrap } from "@/lib/api";
 
 /** A made file as the answer carries it: the stored file plus what its card says and which way it opens. */
 export interface MadeFile extends ChatFile {
-  kind?: "spreadsheet" | "document" | "pdf";
+  kind?: ChatPartFile["kind"];
   sheets?: string[];
   rows?: number;
+  /** A picture's size, which keeps its place in the chat while it loads. */
+  width?: number;
+  height?: number;
 }
 
 type Described = Pick<MadeFile, "kind" | "size" | "rows" | "sheets"> & Partial<MadeFile>;
 
 /** What kind of file it is, in words. */
-export const madeFileKind = (file: Described): string => (file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : t("PDF"));
+export const madeFileKind = (file: Described): string => (file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : file.kind === "picture" ? t("Picture") : t("PDF"));
 
 /** What's in the file and how big it is. */
 export function madeFileInside(file: Described): string {
@@ -28,6 +31,8 @@ export function madeFileInside(file: Described): string {
     if (file.sheets?.length) bits.push(t.plural(file.sheets.length, { one: "{count} sheet", other: "{count} sheets" }));
     if (file.rows) bits.push(t.plural(file.rows, { one: "{count} row", other: "{count} rows" }));
   }
+  // Said on every picture Tavo makes, so none is taken for a photo of real work.
+  if (file.kind === "picture") bits.push(t("Made with AI"));
   const size = fileSize(file.size);
   if (size) bits.push(size);
   return bits.join(" · ");

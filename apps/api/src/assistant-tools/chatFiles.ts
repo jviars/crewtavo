@@ -6,6 +6,7 @@
  * (private.may_file_under); the storage limits count it as any upload.
  */
 import { z } from "zod";
+import { saysAiMade } from "../lib/aiMade";
 import { reserveStorage, snapshotsFrom } from "../lib/storageLimits";
 import { adminClient } from "../lib/supabase";
 import { removeStored } from "../services/planFiles";
@@ -47,6 +48,7 @@ export const chatFileTools = {
       const bytes = new Uint8Array(await got.data.arrayBuffer());
       const type = photoType(bytes);
       if (!type) throw new Error(`${file.name} isn't a photo. Only photos go onto a record from the chat; other files they add on the record's own page.`);
+      if (saysAiMade(bytes) || /\(AI\)\.\w+$/i.test(file.name)) throw new Error(`${file.name} was made with AI, so it can't go among a record's photos: those show what was really there.`);
       const held = await reserveStorage(snapshotsFrom(() => admin), { company: ctx.companyId, user: ctx.userId, folder: a.kind, bytes: bytes.byteLength, contentType: type, name: file.name });
       if (!held.ok) throw new Error(held.message);
       const path = `${ctx.companyId}/${a.kind}/${a.id}/${crypto.randomUUID()}.${type === "image/jpeg" ? "jpg" : type.slice(6)}`;

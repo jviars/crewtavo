@@ -396,9 +396,10 @@ export interface ChatPartNative {
 export interface ChatPartFile {
   path: string;
   name: string;
-  kind: "spreadsheet" | "document" | "pdf";
-  /** What the card says under the name: how many sheets or rows, or the size. */
-  meta?: { sheets?: string[]; rows?: number; bytes?: number };
+  /** A `picture` is always one made with AI, and says so wherever it shows. */
+  kind: "spreadsheet" | "document" | "pdf" | "picture";
+  /** What the card says under the name: how many sheets or rows, or the size. A picture's width and height keep its place while it loads. */
+  meta?: { sheets?: string[]; rows?: number; bytes?: number; width?: number; height?: number };
 }
 
 /**

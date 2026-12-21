@@ -2,7 +2,8 @@
  * The files Tavo made in an answer, as cards under it: the kind's icon, the name, what it holds
  * ("Spreadsheet · 3 sheets · 64 clients"), Open and Download, and a menu for Save to Drive and
  * Attach to a record. A spreadsheet opens beside the chat in the Sheet screen; a Word document
- * or PDF in the app's own file viewer.
+ * or PDF in the app's own file viewer. A picture made with AI shows whole, says what it is, and has no
+ * Attach to a record.
  *
  * The file is in the person's own chat folder, which only they read: Download and the copy into
  * Drive fetch its bytes with a signed URL of their own.
@@ -20,12 +21,13 @@ import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { supabase, unwrap } from "@/lib/api";
+import { useFileLinks } from "./data";
 import { copyIntoDrive, fetchMade, madeFileInside, madeFileKind, type MadeFile } from "./madeFile";
 import styles from "./assistant.module.css";
 
 export type { MadeFile };
 
-const KIND_ICON: Record<string, IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf" };
+const KIND_ICON: Record<string, IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf", picture: "image" };
 
 /** A record a made file can attach to, as the search finds it. */
 type Found = { kind: "property" | "request" | "quote" | "job"; id: string; title: string; subtitle: string };
@@ -92,6 +94,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
   const inside = madeFileInside(file);
   return (
     <li className={styles.madeFile} data-kind={file.kind}>
+      {file.kind === "picture" && <MadePicture file={file} onOpen={open} />}
       <button type="button" className={styles.madeFileMain} onClick={open} aria-label={t("Open {name}", { name })}>
         <span className={styles.madeFileIcon} aria-hidden="true">
           <Icon name={KIND_ICON[file.kind ?? "pdf"] ?? "filePdf"} size={22} />
@@ -116,13 +119,24 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
           triggerClassName={styles.iconButton}
           items={[
             { label: t("Save to Drive"), icon: "folderMove", onSelect: saveToDrive, disabled: busy },
-            { label: t("Attach to a record"), icon: "paperclip", onSelect: () => setAttaching(true), disabled: busy },
+            // Not a picture: on a job or a quote it would pass for a photo of the work.
+            ...(file.kind === "picture" ? [] : [{ label: t("Attach to a record"), icon: "paperclip" as const, onSelect: () => setAttaching(true), disabled: busy }]),
           ]}
         />
       </span>
       {viewing && <FileViewer file={viewerFile(file, company.id)} canEdit={false} onClose={() => setViewing(false)} />}
       {attaching && <AttachDialog file={file} onClose={() => setAttaching(false)} />}
     </li>
+  );
+}
+
+/** The picture itself over its card's line, in the shape it was made in; pressing it opens it whole. */
+function MadePicture({ file, onOpen }: { file: MadeFile; onOpen: () => void }) {
+  const url = useFileLinks([file])[file.path];
+  return (
+    <button type="button" className={styles.madePicture} style={{ aspectRatio: `${file.width || 1} / ${file.height || 1}` }} onClick={onOpen} tabIndex={-1} aria-hidden="true">
+      {url && <img src={url} alt="" loading="lazy" />}
+    </button>
   );
 }
 

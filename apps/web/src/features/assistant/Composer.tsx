@@ -339,14 +339,32 @@ export function Composer({
     void siteWalk.start("walk", "server", { userId, companyId: company.id });
   };
   const admin = hasRole(session, "admin");
+  const noKey = admin ? t("Add an OpenAI key under Apps → ChatGPT first") : t("Needs an OpenAI key, which an owner or admin can add");
+  /** "Make a picture of " at the front of what's typed, ready for the rest. */
+  const startPicture = () => {
+    const start = t("Make a picture of ");
+    setText((was) => (was.startsWith(start) ? was : start + was));
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(start.length, start.length);
+      setCursor(start.length);
+    });
+  };
   const extras: MenuEntry[] = [
     { label: t("Photos and files"), icon: "image", disabled: attached.length >= CHAT_FILES_MOST, onSelect: () => picker.current?.click() },
     {
       label: t("Record a site walk"),
       icon: "microphone",
-      description: options.voice ? t("Notes, a to-do list and a draft quote from what's said") : admin ? t("Add an OpenAI key under Apps → ChatGPT first") : t("Needs an OpenAI key, which an owner or admin can add"),
+      description: options.voice ? t("Notes, a to-do list and a draft quote from what's said") : noKey,
       disabled: walking || walkIntro || Boolean(left) || (!options.voice && !admin),
       onSelect: () => (options.voice ? setWalkIntro(true) : navigate("/apps/chatgpt")),
+    },
+    {
+      label: t("Make a picture"),
+      icon: "sparkle",
+      description: options.voice ? t("For a flyer, a post or a website, made with AI") : noKey,
+      disabled: !options.voice && !admin,
+      onSelect: () => (options.voice ? startPicture() : navigate("/apps/chatgpt")),
     },
   ];
 

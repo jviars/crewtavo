@@ -71,6 +71,20 @@ export function transcribeCost(seconds: number, bytes: number): number {
   return (length / 60) * TRANSCRIBE_A_MINUTE;
 }
 
+/** OpenAI's prices for its picture models, per million tokens (checked 2026-12-21): words in, a picture in, a picture out. */
+const PICTURE_TOKENS = { text: 5, image: 8, out: 30 };
+/** The tokens it says a 1024 by 1024 picture comes to, by quality, for an answer that doesn't say what it used. */
+const PICTURE_OUT = { low: 824, medium: 1449, high: 1756 };
+
+/** What making a picture cost: by what OpenAI's answer says it used, else its own estimate for that quality and size. */
+export function pictureCost(quality: keyof typeof PICTURE_OUT, size: { width: number; height: number }, usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } } | null): number {
+  const count = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
+  const out = count(usage?.output_tokens) || PICTURE_OUT[quality] * Math.max(1, (size.width * size.height) / (1024 * 1024));
+  const image = count(usage?.input_tokens_details?.image_tokens);
+  const text = Math.max(0, count(usage?.input_tokens) - image);
+  return (text * PICTURE_TOKENS.text + image * PICTURE_TOKENS.image + out * PICTURE_TOKENS.out) / 1_000_000;
+}
+
 /** Monthly budgets in US dollars: for each role, and for one person over their role's. Not set: no limit. */
 export interface AiBudgets {
   roles?: Partial<Record<Role, number>>;

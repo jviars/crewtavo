@@ -814,5 +814,9 @@ export default {
   "Write what Tavo should remember.": "Escribe lo que Tavo debe recordar.",
   "Give times in 24-hour format.": "Da las horas en formato de 24 horas.",
   "Add memory": "Agregar recuerdo",
+  "Made with AI": "Hecha con IA",
+  "Make a picture": "Hacer una imagen",
+  "Make a picture of ": "Haz una imagen de ",
+  "For a flyer, a post or a website, made with AI": "Para un volante, una publicación o un sitio web, hecha con IA",
 
 } satisfies Catalog;

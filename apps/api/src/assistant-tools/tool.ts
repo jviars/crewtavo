@@ -32,6 +32,10 @@ export interface ToolContext {
   chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
   /** In the person's own Tavo chat: the spreadsheets this chat has, oldest first: the ones Tavo made in it (`made`), and the ones that came with a message. */
   chatSheets?: () => Array<{ path: string; name: string; made: boolean }>;
+  /** In the person's own Tavo chat: the pictures Tavo made in it with AI, oldest first (pictures.ts). */
+  chatPictures?: () => Array<{ path: string; name: string }>;
+  /** In a resumable Tavo run: what a tool itself paid for (a picture, a web search), so the answer's own cost has it too. */
+  chatCost?: (usd: number) => Promise<void>;
   /** In a resumable Tavo run: read another slice of a journaled tool result that was cut short. */
   chatResult?: (callId: string, start: number, length: number) => Promise<unknown>;
   /** In Tavo: replace the run's to-dos, shown folded above the message box. */

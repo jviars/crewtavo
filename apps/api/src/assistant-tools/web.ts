@@ -106,7 +106,10 @@ export const webTools = {
         }
         for (const hit of hits.hits) web.urls.add(linkKey(hit.url));
         web.read = true;
-        if (hits.cost > 0) await recordAiUse(adminClient(ctx.env), { companyId: ctx.companyId, userId: ctx.userId }, web.model, { input: 0, cached: 0, cacheWrite: 0, output: 0 }, hits.cost);
+        if (hits.cost > 0) {
+          await recordAiUse(adminClient(ctx.env), { companyId: ctx.companyId, userId: ctx.userId }, web.model, { input: 0, cached: 0, cacheWrite: 0, output: 0 }, hits.cost);
+          await ctx.chatCost?.(hits.cost);
+        }
         return hitsForModel(hits.hits);
       } catch (error) {
         if (error instanceof Error && error.message.startsWith("There's no web search")) throw error;
