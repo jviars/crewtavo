@@ -37,7 +37,7 @@ import {
   type AllowanceTarget, type StoragePerson, type StorageReport,
 } from "./storage";
 import p from "./Prefs.module.css";
-import { SaveBar, SwitchRow } from "./SettingsKit";
+import { SaveBar, SwitchRow, usePagePart } from "./SettingsKit";
 import styles from "./StorageSettings.module.css";
 import { Select } from "@/components/ui/Select";
 import { msg, T, t } from "@/lib/i18n";
@@ -223,8 +223,9 @@ function LimitCard({ o }: { o: StorageReport }) {
   const price = o.railway?.pricePerGbMonth ?? null;
   // On Railway, once it's known what a GB costs where files are, a limit of your own is a monthly amount.
   const inDollars = session.config.platform === "railway" && price !== null;
+  const startingSize = gbField(o.limit_mode === "custom" ? o.limit_bytes : (o.default_bytes ?? o.limit_bytes));
   const [mode, setMode] = useState<StorageLimitMode>(o.limit_mode);
-  const [size, setSize] = useState(gbField(o.limit_mode === "custom" ? o.limit_bytes : (o.default_bytes ?? o.limit_bytes)));
+  const [size, setSize] = useState(startingSize);
   // A monthly amount starts at what the limit costs now, or $10 (Railway's lowest spending limit) with none.
   const startingAmount = o.limit_dollars ?? (price && o.limit_bytes ? Math.max(0.01, Math.round((o.limit_bytes / 1e9) * price * 100) / 100) : 10);
   const [amount, setAmount] = useState(dollarsField(startingAmount));
@@ -244,7 +245,18 @@ function LimitCard({ o }: { o: StorageReport }) {
       if (m === "dollars" && typed && "problem" in typed) throw new Error(typed.problem);
       await setStorageLimit(session.company.id, m, m === "custom" ? bytes : null, m === "dollars" ? dollars : null);
     },
+    // Waited for, so the page's save bar goes once the new limit shows (this card starts afresh then).
     onSuccess: () => refreshStorage(queryClient),
+  });
+  const bar = usePagePart({
+    count: changed ? 1 : 0,
+    save: () => save.mutateAsync(mode),
+    discard: () => {
+      setMode(o.limit_mode);
+      setSize(startingSize);
+      setAmount(dollarsField(startingAmount));
+      save.reset();
+    },
   });
   const volume = o.railway?.backend === "volume" ? o.railway.volumeBytes : null;
   const chosen = mode === "custom" ? bytes : mode === "default" ? o.default_bytes : null;
@@ -358,11 +370,13 @@ function LimitCard({ o }: { o: StorageReport }) {
         ) : null}
         {price !== null && chosen && mode !== "dollars" ? <span className={`set-note ${styles.line}`}>{t("At {size}, storage would cost {cost} on Railway once files filled it.", { size: formatBytes(chosen), cost: monthly(chosen, price) })}</span> : null}
         <FormError error={save.error} />
-        <div className={styles.gap}>
-          <SaveBar note={changed && !save.isPending ? t("Not saved yet") : null}>
-            <Button type="submit" variant="primary" disabled={!changed} loading={save.isPending}>{t("Save limit")}</Button>
-          </SaveBar>
-        </div>
+        {!bar && (
+          <div className={styles.gap}>
+            <SaveBar note={changed && !save.isPending ? t("Not saved yet") : null}>
+              <Button type="submit" variant="primary" disabled={!changed} loading={save.isPending}>{t("Save limit")}</Button>
+            </SaveBar>
+          </div>
+        )}
       </Section>
     </form>
   );

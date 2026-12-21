@@ -2,9 +2,10 @@
 import { checklistItemKey as slug, MAX_CHECKLIST_ITEMS, normalizeChecklist } from "@crewtavo/core/forms";
 import { isPavingWork, PAVING_WORK, PAVING_WORK_IDS, pavingWorkLabel, type PavingWork } from "@crewtavo/core/paving";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { featureOn } from "@/components/shell/nav";
 import { Button, useJustDone } from "@/components/ui/Button";
+import { confirm } from "@/components/ui/Confirm";
 import { Field, FormError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
@@ -16,7 +17,7 @@ import { useListAnimation } from "@/lib/motion";
 import { useSession } from "@/lib/session";
 import { undoable } from "@/lib/undo";
 import { useSopIndex } from "../kb/kbData";
-import { SaveBar, SettingsActions, SwitchRow } from "./SettingsKit";
+import { SaveBar, SettingsActions, SwitchRow, unsavedCount, usePagePart } from "./SettingsKit";
 import styles from "./settings.module.css";
 import { Select } from "@/components/ui/Select";
 import { msg, t } from "@/lib/i18n";
@@ -52,6 +53,19 @@ export function ChecklistSettings() {
   const session = useSession();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
+  // Whether the checklist open has changes not saved: another one (or a new one) asks first.
+  const editing = useRef(false);
+  const onDirty = useCallback((dirty: boolean) => {
+    editing.current = dirty;
+  }, []);
+  const leaveEditor = async () =>
+    !editing.current || confirm({ title: t("Leave without saving?"), body: t("Your changes to this checklist will be lost."), confirmLabel: t("Leave"), cancelLabel: t("Stay"), danger: true });
+  const open = async (id: string) => {
+    if (id !== selected && (await leaveEditor())) setSelected(id);
+  };
+  const startNew = async () => {
+    if (await leaveEditor()) create.mutate();
+  };
   const listRef = useListAnimation<HTMLUListElement>();
   const key = ["checklist-templates", session.company.id];
   const templates = useQuery({
@@ -103,7 +117,7 @@ export function ChecklistSettings() {
 
   return (
     <>
-      <SettingsActions><Button icon="plus" loading={create.isPending} onClick={() => create.mutate()}>{t("New checklist")}</Button></SettingsActions>
+      <SettingsActions><Button icon="plus" loading={create.isPending} onClick={() => void startNew()}>{t("New checklist")}</Button></SettingsActions>
       {!templates.data?.length ? (
         <EmptyState inline title={t("No checklists yet")} action={<Button onClick={() => create.mutate()}>{t("Make your first checklist")}</Button>} />
       ) : (
@@ -112,7 +126,7 @@ export function ChecklistSettings() {
             <ul role="list" ref={listRef}>
               {templates.data.map((tpl) => (
                 <li key={tpl.id}>
-                  <button type="button" className={styles.template} aria-current={tpl.id === selected ? "true" : undefined} onClick={() => setSelected(tpl.id)}>
+                  <button type="button" className={styles.template} aria-current={tpl.id === selected ? "true" : undefined} onClick={() => void open(tpl.id)}>
                     <span className={styles.templateName}>{tpl.name}</span>
                     <span className={styles.templateMeta}>{[
                       t.plural(tpl.items.length, { one: "{count} item", other: "{count} items" }, { context: "checklist" }),
@@ -126,19 +140,27 @@ export function ChecklistSettings() {
               ))}
             </ul>
           </nav>
-          <div className={styles.editor}>{current ? <TemplateEditor key={current.id} template={current} services={services.data ?? []} onDelete={() => deleteTemplate(current)} /> : null}</div>
+          <div className={styles.editor}>{current ? <TemplateEditor key={current.id} template={current} services={services.data ?? []} onDelete={() => deleteTemplate(current)} onDirty={onDirty} /> : null}</div>
         </div>
       )}
     </>
   );
 }
 
-function TemplateEditor({ template, services, onDelete }: { template: Template; services: Service[]; onDelete: () => void }) {
+function TemplateEditor({ template, services, onDelete, onDirty }: { template: Template; services: Service[]; onDelete: () => void; onDirty: (dirty: boolean) => void }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const [tpl, setTpl] = useState(template);
+  // What's saved: the checklist as it opened, then as each save tidied it (names and options trimmed),
+  // so the page's save bar goes away once it's saved.
+  const [was, setWas] = useState(template);
   const itemsRef = useListAnimation<HTMLOListElement>();
-  const dirty = JSON.stringify(tpl) !== JSON.stringify(template);
+  const count = unsavedCount(tpl, was);
+  const dirty = count > 0;
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const save = useMutation({
     meta: { inline: true },
     mutationFn: async () => {
@@ -146,10 +168,23 @@ function TemplateEditor({ template, services, onDelete }: { template: Template; 
       const clean = normalizeChecklist(tpl);
       unwrap(await supabase().from("checklist_templates").update({ ...clean, items: clean.items as never, active: tpl.active, show_to_client: tpl.show_to_client, every_job: tpl.every_job, work: tpl.work }).eq("id", tpl.id));
       unwrap(await supabase().rpc("set_checklist_services", { p_template: tpl.id, p_services: tpl.service_ids }));
+      return { ...tpl, ...clean } as Template;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["checklist-templates", session.company.id] }),
+    onSuccess: (kept) => {
+      setTpl(kept);
+      setWas(kept);
+      void queryClient.invalidateQueries({ queryKey: ["checklist-templates", session.company.id] });
+    },
   });
   const saved = useJustDone(save);
+  const bar = usePagePart({
+    count,
+    save: () => save.mutateAsync(),
+    discard: () => {
+      setTpl(was);
+      save.reset();
+    },
+  });
   const guides = useSopIndex();
   const setItem = (i: number, patch: Partial<Item>) => setTpl({ ...tpl, items: tpl.items.map((item, j) => (j === i ? { ...item, ...patch } : item)) });
   const move = (i: number, dir: -1 | 1) => {
@@ -217,10 +252,12 @@ function TemplateEditor({ template, services, onDelete }: { template: Template; 
         {!tpl.items.length && <EmptyState inline title={t("No items yet")} />}
       </Section>
       <FormError error={save.error} />
-      <SaveBar note={dirty ? t("Unsaved changes") : null}>
-        <Button variant="primary" loading={save.isPending} done={saved} disabled={!dirty && !saved} onClick={() => save.mutate()}>{t("Save checklist")}</Button>
-        {dirty && <Button variant="ghost" onClick={() => setTpl(template)}>{t("Discard changes")}</Button>}
-      </SaveBar>
+      {!bar && (
+        <SaveBar note={dirty ? t("Unsaved changes") : null}>
+          <Button variant="primary" loading={save.isPending} done={saved} disabled={!dirty && !saved} onClick={() => save.mutate()}>{t("Save checklist")}</Button>
+          {dirty && <Button variant="ghost" onClick={() => setTpl(was)}>{t("Discard changes")}</Button>}
+        </SaveBar>
+      )}
     </div>
   );
 }

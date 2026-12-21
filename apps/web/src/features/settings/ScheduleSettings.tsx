@@ -6,7 +6,7 @@
  */
 import { scheduleSettings, TIME_STEPS } from "@crewtavo/core/routing";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
@@ -17,7 +17,7 @@ import { ErrorState } from "@/components/ui/States";
 import { supabase, unwrap } from "@/lib/api";
 import { addressLine } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
+import { SaveBar, Suffix, SwitchRow, unsavedCount, unsavedNote, usePagePart } from "./SettingsKit";
 import { loadSettings } from "@/lib/companySettings";
 import { Select } from "@/components/ui/Select";
 import { NumberInput } from "@/components/ui/NumberInput";
@@ -37,8 +37,15 @@ export function ScheduleSettings() {
     },
   });
   const [f, setF] = useState<ReturnType<typeof scheduleSettings> | null>(null);
+  // What's saved: set when it loads and again once a save goes through, so the page's save bar goes
+  // away then, without waiting for the settings to load again.
+  const [was, setWas] = useState<ReturnType<typeof scheduleSettings> | null>(null);
   useEffect(() => {
-    if (details.data && !f) setF(scheduleSettings(details.data.settings));
+    if (details.data && !f) {
+      const loaded = scheduleSettings(details.data.settings);
+      setF(loaded);
+      setWas(loaded);
+    }
   }, [details.data, f]);
 
   const save = useMutation({
@@ -51,22 +58,30 @@ export function ScheduleSettings() {
       // since this page opened isn't undone.
       const schedule = { time_step: v.timeStep, auto_routes: v.autoRoutes, route_times: v.routeTimes, return_to_shop: v.returnToShop, speed_mph: v.speedMph, setup_min: Math.round(v.setupMin) };
       unwrap(await supabase().rpc("merge_company_settings", { p_company: company.id, p_settings: { schedule } }));
+      return { ...v, setupMin: schedule.setup_min };
     },
-    onSuccess: () => {
+    onSuccess: (kept) => {
+      setF(kept);
+      setWas(kept);
       queryClient.invalidateQueries({ queryKey: ["company", company.id] });
       void session.refresh();
     },
   });
 
   const saved = useJustDone(save);
+  const form = useRef<HTMLFormElement>(null);
+  const unsaved = unsavedCount(f, was);
+  const bar = usePagePart({ count: unsaved, save: () => save.mutateAsync(), discard: () => { if (was) setF(was); save.reset(); }, form });
   if (details.isPending || !f) return details.error ? <ErrorState error={details.error} onRetry={() => details.refetch()} /> : <SectionSkeleton rows={6} />;
   const settings = (details.data?.settings ?? {}) as { depot?: { lat: number; lng: number } | null };
   const address = addressLine(details.data?.address as Record<string, string> | null);
-  const set = <K extends keyof typeof f>(key: K, value: (typeof f)[K]) => setF({ ...f, [key]: value });
-  const unsaved = unsavedCount(f, details.data ? scheduleSettings(details.data.settings) : null);
+  const set = <K extends keyof typeof f>(key: K, value: (typeof f)[K]) => {
+    setF({ ...f, [key]: value });
+    save.reset();
+  };
 
   return (
-    <form className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+    <form ref={form} className="settings-body" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
       <Section level={3} title={t("Calendar")}>
         <Field label={t("Time steps")} hint={t("Dragging a visit on the schedule snaps to this. You can always type any time, like 9:03, and any length.")}>
           <Select className="select set-narrow" value={f.timeStep} onChange={(e) => set("timeStep", Number(e.target.value))}>
@@ -107,10 +122,13 @@ export function ScheduleSettings() {
         </div>
       </Section>
       <FormError error={save.error} />
-      <SaveBar note={unsavedNote(unsaved)}>
-        <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save schedule settings")}</Button>
-        <FormChecks />
-      </SaveBar>
+      {/* In Settings the page's save bar saves it; elsewhere it keeps its own button. */}
+      {!bar && (
+        <SaveBar note={unsavedNote(unsaved)}>
+          <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{t("Save schedule settings")}</Button>
+          <FormChecks />
+        </SaveBar>
+      )}
     </form>
   );
 }

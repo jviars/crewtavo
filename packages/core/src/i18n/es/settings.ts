@@ -907,6 +907,7 @@ export default {
   "When a job counts as done, and how its profit is watched.": "Cuándo un trabajo cuenta como terminado y cómo se vigila su ganancia.",
   "Your hours and days, the arrival window clients are told, and how the time clock works.": "Tus horas y días, el horario de llegada que se les dice a los clientes y cómo funciona el reloj de horas.",
   "Your changes on this page will be lost.": "Se perderán los cambios de esta página.",
+  "Your changes to this checklist will be lost.": "Se perderán los cambios de esta lista de verificación.",
   "Stay": "Quedarme",
   "Some changes weren't saved. See above.": "Algunos cambios no se guardaron. Mira arriba.",
   "Changed": "Cambiado",

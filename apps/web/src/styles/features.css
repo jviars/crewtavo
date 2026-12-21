@@ -2171,8 +2171,9 @@ button.material-result:focus-visible { outline: 2px solid var(--green); outline-
     position: sticky; z-index: 2; top: var(--demo-bar-height, 0px); flex: none; width: var(--settings-rail); height: calc(100dvh - var(--demo-bar-height, 0px));
     display: flex; flex-direction: column; gap: 6px; padding: 14px 12px 0 max(12px, env(safe-area-inset-left)); background: var(--ground);
   }
-  /* The list scrolls by itself when it's taller than the window; the search's results stay on top of the panel. */
-  .settings-rail > .settings-nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 0 4px 24px; }
+  /* The list scrolls by itself when it's taller than the window; the search's results stay on top of the panel.
+     Positioned, so what's hidden in it for screen readers scrolls inside it too, instead of making the page longer. */
+  .settings-rail > .settings-nav { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -4px; padding: 0 4px 24px; }
   .settings-panel { flex: 1; min-width: 0; align-self: stretch; margin: var(--panel-inset) var(--panel-inset) var(--panel-inset) 0; border-radius: 14px; background: var(--page); }
 }
 .settings-back { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; border-radius: 6px; font-size: var(--fs-13); font-weight: 500; color: var(--text-3); text-decoration: none; }

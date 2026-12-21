@@ -6,7 +6,7 @@
  */
 import { slotLabel } from "@crewtavo/core/slots";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { Field, FormChecks, FormError } from "@/components/ui/Field";
@@ -22,7 +22,7 @@ import { companyCountry } from "@/lib/format";
 import { getLocale, msg, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { dotted, kit, Row } from "../apps/PanelKit";
-import { SaveBar, SwitchRow, unsavedCount, unsavedNote } from "./SettingsKit";
+import { SaveBar, SwitchRow, unsavedCount, unsavedNote, usePagePart } from "./SettingsKit";
 import styles from "./BookingLinkSettings.module.css";
 
 interface Link {
@@ -80,6 +80,8 @@ export function BookingLinkSettings() {
     },
     onSuccess: (r) => {
       setF(asForm(r.link));
+      // What's saved now, at once: the page's save bar goes away without waiting for it to load again.
+      queryClient.setQueryData<View>(key, (was) => was && { ...was, link: r.link, url: r.url });
       queryClient.invalidateQueries({ queryKey: key });
     },
   });
@@ -92,10 +94,24 @@ export function BookingLinkSettings() {
     },
   });
   const saved = useJustDone(save);
+  const form = useRef<HTMLFormElement>(null);
+  // Changes to a link already made go on the page's save bar; making the link is its own button.
+  const unsaved = v?.link && f ? unsavedCount(f, asForm(v.link)) : 0;
+  const bar = usePagePart({
+    count: unsaved,
+    save: () => save.mutateAsync(),
+    discard: () => {
+      if (v?.link) setF(asForm(v.link));
+      save.reset();
+    },
+    form,
+  });
   if (view.isPending || !f) return view.error ? <ErrorState error={view.error} onRetry={() => view.refetch()} /> : <SectionSkeleton rows={6} />;
   const link = v!.link;
-  const set = <K extends keyof Link>(k: K, value: Link[K]) => setF({ ...f, [k]: value });
-  const unsaved = link ? unsavedCount(f, asForm(link)) : 0;
+  const set = <K extends keyof Link>(k: K, value: Link[K]) => {
+    setF({ ...f, [k]: value });
+    save.reset();
+  };
 
   if (v!.off) return <p className="set-note">{t("Booking links are off on the demo.")}</p>;
 
@@ -112,7 +128,7 @@ export function BookingLinkSettings() {
         </Section>
       )}
 
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} style={{ display: "contents" }}>
+      <form ref={form} onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} style={{ display: "contents" }}>
         {!link && <p className="set-note">{t("A link anyone can open to pick a time with you: a client, a supplier, someone new. Times you're busy are never offered, and what they book goes on the schedule with you on it.")}</p>}
         <Section level={3} title={t("What they book")}>
           <div className="set-grid">
@@ -190,10 +206,12 @@ export function BookingLinkSettings() {
         </Section>
 
         <FormError error={save.error} />
-        <SaveBar note={unsavedNote(unsaved)}>
-          <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{link ? t("Save booking link") : t("Make my booking link")}</Button>
-          <FormChecks />
-        </SaveBar>
+        {(!bar || !link) && (
+          <SaveBar note={unsavedNote(unsaved)}>
+            <Button type="submit" variant="primary" loading={save.isPending} done={saved}>{link ? t("Save booking link") : t("Make my booking link")}</Button>
+            <FormChecks />
+          </SaveBar>
+        )}
       </form>
 
       {link && <Coming meetings={v!.coming} timezone={v!.timezone} onChanged={() => queryClient.invalidateQueries({ queryKey: key })} />}
