@@ -33,6 +33,7 @@ import { bookingLinks } from "./routes/meetings";
 import { assistant } from "./routes/assistant";
 import { assistantWebsites } from "./routes/assistantWebsites";
 import { assistantCampaigns } from "./routes/assistantCampaigns";
+import { assistantVoice } from "./routes/assistantVoice";
 import { chat } from "./routes/chat";
 import { chatDirect } from "./routes/chatDirect";
 import { chatThreads } from "./routes/chatThreads";
@@ -116,11 +117,13 @@ const SHEET_WRITE = /^\/api\/assistant\/sheet$/i;
 const DOCUMENT_PDF = /^\/api\/public\/documents\/[^/]+$/;
 // A receipt to read is sent with it (up to 8 MB, as base64: routes/receipts.ts): it isn't stored until the expense is saved.
 const RECEIPT_READ = /^\/api\/receipts\/read$/;
+// Talking to Tavo sends a recording a couple of minutes at a time (routes/assistantVoice.ts, which holds each to 8 MB).
+const VOICE_PIECE = /^\/api\/assistant\/voice$/;
 const formPost = bodyLimit({ maxSize: 32 * 1024 * 1024, onError: (c) => formTooLarge(c) });
 const FORM_ADDRESS = /^\/f\/[a-z0-9]{8,32}$/;
 app.use(async (c, next) => {
   if (c.req.method !== "POST") return smallBody(c, next);
-  if (CALENDAR_FILE.test(c.req.path) || DOCUMENT_PDF.test(c.req.path) || RECEIPT_READ.test(c.req.path) || SHEET_WRITE.test(c.req.path)) return calendarFile(c, next);
+  if (CALENDAR_FILE.test(c.req.path) || DOCUMENT_PDF.test(c.req.path) || RECEIPT_READ.test(c.req.path) || SHEET_WRITE.test(c.req.path) || VOICE_PIECE.test(c.req.path)) return calendarFile(c, next);
   if (!FORM_ADDRESS.test(c.req.path)) return smallBody(c, next);
   // A form's post is the biggest anyone can send without signing in, so the visitor's limit comes
   // before any of it is read: by the size limit here, or by the form's own route.
@@ -186,6 +189,7 @@ app.route("/api", chat);
 app.route("/api", assistant);
 app.route("/api", assistantWebsites);
 app.route("/api", assistantCampaigns);
+app.route("/api", assistantVoice);
 app.route("/api", chatDirect);
 app.route("/api", chatThreads);
 app.route("/api", chatPrefs);

@@ -57,6 +57,20 @@ export function aiCost(model: string, tokens: AiTokens): number {
   return (tokens.input * p.input + tokens.cacheWrite * p.input * 1.25 + tokens.cached * p.cached + tokens.output * p.output) / 1_000_000;
 }
 
+/** OpenAI's price for writing out a minute of speech (gpt-transcribe, checked 2026-12-21). It charges by the minute, not by the token. */
+const TRANSCRIBE_A_MINUTE = 0.0045;
+
+/**
+ * What writing out a recording cost. Its length is what the browser says, held to what a file that
+ * size could be (8 to 256 kbps), so a wrong one can't make it free or run a budget out.
+ */
+export function transcribeCost(seconds: number, bytes: number): number {
+  const least = bytes / 32_000;
+  const most = Math.max(1, bytes / 1000);
+  const length = Number.isFinite(seconds) ? Math.min(most, Math.max(least, seconds)) : most;
+  return (length / 60) * TRANSCRIBE_A_MINUTE;
+}
+
 /** Monthly budgets in US dollars: for each role, and for one person over their role's. Not set: no limit. */
 export interface AiBudgets {
   roles?: Partial<Record<Role, number>>;

@@ -20,6 +20,7 @@
 import type { Role } from "@crewtavo/core/roles";
 import { dehydrate, hydrate, onlineManager, type DehydratedState, type Mutation, type MutationFunction, type QueryClient } from "@tanstack/react-query";
 import { ApiError, isAuthError, isNetworkError, isRestarting, SESSION_EXPIRED } from "./errors";
+import { forgetWalks } from "@/features/assistant/talk";
 import { forgetPhonePhotos, photosWaiting, startPhotoQueue, subscribePhonePhotos } from "./offlinePhotos";
 import { forgetChatDrafts } from "@/features/chat/drafts";
 import { forgetChatOutbox } from "@/features/chat/outbox";
@@ -475,6 +476,8 @@ export function forgetOfflineCache(userId: string) {
   // The records they last opened, for the command palette (lib/recent.ts): clients' names and addresses.
   forgetRecents(userId);
   forgetPhonePhotos(userId);
+  // A site walk recorded for Tavo that never got to a message (features/assistant/talk.ts).
+  forgetWalks(userId);
   // Team chat messages waiting for signal (features/chat/outbox.ts), and those half-written in the tab (drafts.ts).
   forgetChatOutbox(userId);
   forgetChatDrafts(userId);

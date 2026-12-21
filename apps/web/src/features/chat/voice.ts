@@ -18,7 +18,7 @@ export type Recording =
   | { phase: "preview"; blob: Blob; url: string; type: string; ext: string; seconds: number; words: string }
   | { phase: "error"; message: string };
 
-interface Listener {
+export interface Listener {
   start(): void;
   stop(): void;
   abort(): void;
@@ -31,10 +31,10 @@ interface Listener {
 }
 type ListenerClass = new () => Listener;
 
-const isIPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const isIPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 /** The browser's own speech recognition, where it has one that can run beside a recording. */
-function speechListener(): ListenerClass | null {
+export function speechListener(): ListenerClass | null {
   if (typeof window === "undefined" || isIPhone()) return null;
   const w = window as unknown as { SpeechRecognition?: ListenerClass; webkitSpeechRecognition?: ListenerClass };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
@@ -54,7 +54,7 @@ export function microphoneProblem(error: unknown): string {
 }
 
 /** Speech recognition's errors that another try won't mend: no signal for it, or not allowed. */
-const SPEECH_STOPS = new Set(["network", "not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"]);
+export const SPEECH_STOPS = new Set(["network", "not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"]);
 /** It's started again after it ends by itself, a little later each time, this many times at most. */
 const SPEECH_RESTARTS = 20;
 

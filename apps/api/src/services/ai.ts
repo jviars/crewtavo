@@ -337,7 +337,8 @@ export function answerProblem(problem: OpenAiProblem, ask: { file?: unknown }): 
   return null;
 }
 
-function keyProblem(problem: OpenAiProblem, ask: Ask, model: string): HttpError {
+/** What a problem with the company's OpenAI key says to whoever asked. */
+export function keyProblem(problem: OpenAiProblem, ask: { file?: unknown }, model: string): HttpError {
   const about = answerProblem(problem, ask);
   if (about) return about;
   if (problem.kind === "key") return new HttpError(502, msg("The OpenAI key on the Apps page didn't work. Check that it was copied correctly."));

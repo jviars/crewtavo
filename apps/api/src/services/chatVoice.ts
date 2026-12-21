@@ -13,7 +13,7 @@
 import { isAudio } from "@crewtavo/core/chatField";
 import type { Context } from "hono";
 import type { AppEnv, Env } from "../env";
-import { OpenAiProblem, TRANSCRIBE_MODELS, transcribeWithKey } from "../integrations/openai";
+import { OpenAiProblem, transcribe } from "../integrations/openai";
 import { loadSecret } from "../integrations/tokens";
 import { runInBackground } from "../lib/background";
 import { toChannel } from "../lib/chatHub";
@@ -63,7 +63,7 @@ export async function writeOut(env: Env, companyId: string, message: Voiced): Pr
     if (!(await allowed(env, companyId, message.author_id))) break;
     const file = await admin.storage.from("files").download(note.path);
     if (file.error || !file.data || file.data.size > MOST_BYTES) continue;
-    const words = await transcribe(env, key, file.data, note.path.split("/").pop() || "voice-note.webm");
+    const words = await wordsOf(env, key, file.data, note.path.split("/").pop() || "voice-note.webm");
     if (!words) continue;
     const { error: keepError } = await admin.from("chat_transcripts").upsert({ company_id: companyId, channel_id: message.channel_id, message_id: message.id, path: note.path, words: words.slice(0, 20000) });
     // The message was deleted meanwhile: its words aren't kept.
@@ -78,20 +78,16 @@ async function allowed(env: Env, companyId: string, authorId: string | null) {
   return (!authorId || (await allow(env, `voicewords:person:${authorId}`, VOICE_WORDS_PER_PERSON, 3600))) && (await allow(env, `voicewords:company:${companyId}`, VOICE_WORDS_PER_COMPANY, 3600));
 }
 
-/** The words, trying each model in turn while the key can't use one. Empty when OpenAI couldn't (the phone's words stay). */
-async function transcribe(env: Env, apiKey: string, body: Blob, fileName: string): Promise<string> {
-  for (const model of TRANSCRIBE_MODELS) {
-    try {
-      return await transcribeWithKey(env, apiKey, { body, fileName }, { model, timeoutMs: 60_000 });
-    } catch (error) {
-      if (error instanceof OpenAiProblem && (error.kind === "model" || error.kind === "unsupported")) continue;
-      // The key turned down, out of credit, busy: said once in the server's log, never with the key.
-      if (error instanceof OpenAiProblem) console.warn(`Couldn't write out a voice note: ${error.message}`);
-      else reportError(error, { feature: "chat-voice-words" });
-      return "";
-    }
+/** The words. Empty when OpenAI couldn't (the phone's words stay). */
+async function wordsOf(env: Env, apiKey: string, body: Blob, fileName: string): Promise<string> {
+  try {
+    return (await transcribe(env, apiKey, { body, fileName }, 60_000)).words;
+  } catch (error) {
+    // The key turned down, out of credit, busy: said once in the server's log, never with the key.
+    if (error instanceof OpenAiProblem) console.warn(`Couldn't write out a voice note: ${error.message}`);
+    else reportError(error, { feature: "chat-voice-words" });
+    return "";
   }
-  return "";
 }
 
 /** The message as it is now, with its words, to everyone looking at its channel. */

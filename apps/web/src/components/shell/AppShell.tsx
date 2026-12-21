@@ -22,6 +22,7 @@ import { topLayerProps, useSpace, useTopLayer } from "../ui/topLayer";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { useChatBadge, useChatLive } from "@/features/chat/data";
 import { useAssistantOffered } from "@/features/assistant/data";
+import { WalkPill } from "@/features/assistant/TalkBar";
 import { useWaitingCount } from "@/features/messages/done";
 import { useMyJobs, waitingCount } from "@/features/field/myJobsData";
 import { signOutNote, subCodeWays } from "@/features/auth/textCode";
@@ -473,6 +474,7 @@ export function AppShell() {
             )}
           </div>
           <span className="topbar-gap" />
+          <WalkPill />
           {!sub && (
             <button type="button" className="search" onClick={openPalette} aria-label={t("Search (⌘K)")}>
               <Icon name="search" size={16} />

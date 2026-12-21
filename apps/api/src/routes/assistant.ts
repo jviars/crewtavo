@@ -268,6 +268,8 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
     // The web, if the person's role may use it (the owners' setting, decision 8): the pill shows then, while the server's switch is on.
     web_search: webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, c.var.role),
     durable_runs: tavoBeta(c.env),
+    // A recording can be written out here, on the company's OpenAI key (routes/assistantVoice.ts).
+    voice: tavoBeta(c.env) && Boolean(services.chatgpt),
     name: profile.data?.full_name ?? null,
   });
 });

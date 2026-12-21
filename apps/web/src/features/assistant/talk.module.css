@@ -1,0 +1,35 @@
+/* Talking to Tavo, inside the message box: voice typing in the row of controls' place, a site walk above the words. */
+.typing { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.round { display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-pill); background: none; color: var(--text-2); cursor: pointer; }
+.round:hover { background: var(--fill-2); color: var(--ink); }
+.done, .done:hover { background: var(--solid); color: var(--on-solid); }
+.done:disabled { background: var(--fill-3); color: var(--quiet); cursor: default; }
+.levels { display: flex; flex: 1; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; height: 24px; overflow: hidden; }
+.levels i { flex: none; width: 3px; border-radius: 2px; background: var(--ink); }
+.time { flex: none; color: var(--text-2); font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; }
+.status { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; color: var(--text-2); font-size: var(--fs-13); }
+/* The newest words stay in sight: the line grows from the right. */
+.hearing { display: flex; flex: 1; justify-content: flex-end; min-width: 0; overflow: hidden; color: var(--ink); font-size: var(--fs-14); white-space: nowrap; mask-image: linear-gradient(to right, transparent, #000 24px); }
+.hearing > span { min-width: 0; margin-right: auto; }
+.problem { flex: 1; min-width: 0; color: var(--danger); font-size: var(--fs-13); }
+
+.walk { display: grid; gap: 6px; margin: 0 4px 4px; padding: 8px 8px 12px; border-bottom: 1px solid var(--divider); }
+.walk p { margin: 0; color: var(--text-2); font-size: var(--fs-13); line-height: 1.45; }
+.walk .fine { color: var(--text-3); }
+.walk p.problem { color: var(--danger); }
+.title { font-size: var(--fs-14); font-weight: 650; color: var(--ink); }
+.head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.head .title { flex: none; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.actions > :first-child { margin-right: auto; }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--quiet); }
+.dot[data-on] { background: var(--danger-solid); animation: talkPulse 1.6s ease-in-out infinite; }
+@keyframes talkPulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dot[data-on] { animation: none; } }
+
+.pill { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--ink); font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; }
+.pill:hover { background: var(--fill-3); }
+
+@media (max-width: 900px) {
+  .round { width: 40px; height: 40px; }
+}

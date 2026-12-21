@@ -280,29 +280,46 @@ async function readEvents(body: ReadableStream<Uint8Array>, onText?: (piece: str
   }
 }
 
-/** OpenAI's models that write out speech, best fit first: the small GPT-4o one, else Whisper, which every key has had. */
-export const TRANSCRIBE_MODELS = ["gpt-4o-mini-transcribe", "whisper-1"] as const;
+/**
+ * OpenAI's models that write out speech, best fit first: the one its guide says to start with, else
+ * the two before it, for a key that isn't let use the new one. OpenAI turns those two off on
+ * February 26, 2027 (developers.openai.com/api/docs/deprecations, read 2026-12-21): drop them then.
+ */
+export const TRANSCRIBE_MODELS = ["gpt-transcribe", "gpt-4o-mini-transcribe", "whisper-1"] as const;
 
 /**
  * A recording written out with a company's API key (POST /v1/audio/transcriptions): its words, or
- * "" when there were none to hear. `language` (ISO 639-1, "en") helps when it's known. A model the
- * key can't use is a problem of kind "model", so the caller can try the next.
+ * "" when there were none to hear. Only the file and the model are sent: every model answers in
+ * JSON unless asked otherwise, and works the language out for itself. A model the key can't use is
+ * a problem of kind "model".
  */
 export async function transcribeWithKey(
   env: Pick<Env, "LOOKALYKE_URL">,
   apiKey: string,
   audio: { body: Blob; fileName: string },
-  options: { model: string; language?: string | null; timeoutMs: number },
+  options: { model: string; timeoutMs: number },
 ): Promise<string> {
   const form = new FormData();
   form.append("file", audio.body, audio.fileName);
   form.append("model", options.model);
-  form.append("response_format", "json");
-  if (options.language) form.append("language", options.language);
   const response = await reach(`${keyApi(env)}/audio/transcriptions`, { method: "POST", headers: { Authorization: `Bearer ${apiKey}` }, body: form }, options.timeoutMs);
   if (!response.ok) throw await httpProblem(response, "key");
   const json = (await response.json().catch(() => null)) as { text?: unknown } | null;
   return typeof json?.text === "string" ? json.text.trim() : "";
+}
+
+/** The same with the first model the key can use, and which one that was. */
+export async function transcribe(env: Pick<Env, "LOOKALYKE_URL">, apiKey: string, audio: { body: Blob; fileName: string }, timeoutMs: number): Promise<{ words: string; model: string }> {
+  let last: unknown;
+  for (const model of TRANSCRIBE_MODELS) {
+    try {
+      return { words: await transcribeWithKey(env, apiKey, audio, { model, timeoutMs }), model };
+    } catch (error) {
+      if (!(error instanceof OpenAiProblem) || (error.kind !== "model" && error.kind !== "unsupported")) throw error;
+      last = error;
+    }
+  }
+  throw last;
 }
 
 export interface OpenAiModel {

@@ -22,10 +22,9 @@ describe("writing out a voice note", () => {
     expect(sent!.url).toBe("https://api.openai.com/v1/audio/transcriptions");
     expect((sent!.init.headers as Record<string, string>).Authorization).toBe("Bearer sk-test");
     const form = sent!.init.body as FormData;
-    expect(form.get("model")).toBe("gpt-4o-mini-transcribe");
-    expect(form.get("response_format")).toBe("json");
+    expect(form.get("model")).toBe("gpt-transcribe");
     expect((form.get("file") as File).name).toBe("note.webm");
-    expect(form.get("language")).toBeNull();
+    expect([...form.keys()].sort()).toEqual(["file", "model"]);
   });
 
   it("says when the key can't use the model, so the next one is tried, and finds no words in silence", async () => {

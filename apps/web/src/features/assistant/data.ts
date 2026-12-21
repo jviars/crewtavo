@@ -39,6 +39,8 @@ export interface AssistantOptions {
   web_search?: boolean;
   /** Resumable runs are on (the server's Tavo beta switch). */
   durable_runs?: boolean;
+  /** The server can write out a recording, on the company's OpenAI key (talk.ts). */
+  voice?: boolean;
   name: string | null;
 }
 
