@@ -10,7 +10,7 @@ import { lazy, Suspense, useLayoutEffect, useMemo, useRef } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Button";
 import { downloadCsv, rowsToCsv, sheetCell } from "@/lib/csv";
-import { sanitizeHtml } from "@/lib/html";
+import { escapeHtml, sanitizeHtml } from "@/lib/html";
 import { t } from "@/lib/i18n";
 import { useAppLinks } from "./appLinks";
 import styles from "./assistant.module.css";
@@ -38,6 +38,9 @@ function CopyTable({ table }: { table: TablePart }) {
   );
 }
 
+/** A phone number, a price, a date: kept on one line. A table too wide for the chat scrolls sideways. */
+const isShort = (words: string) => words.length <= 20 || undefined;
+
 function AnswerTable({ table }: { table: TablePart }) {
   const download = () => downloadCsv("table.csv", rowsToCsv(tableRows(table).map((row) => row.map((cell) => cell.text))));
   return (
@@ -56,12 +59,12 @@ function AnswerTable({ table }: { table: TablePart }) {
         <table>
           {table.head && (
             <thead>
-              <tr>{table.head.map((cell, i) => <th key={i} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
+              <tr>{table.head.map((cell, i) => <th key={i} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
             </thead>
           )}
           <tbody>
             {table.rows.map((row, r) => (
-              <tr key={r}>{row.map((cell, c) => <td key={c} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
+              <tr key={r}>{row.map((cell, c) => <td key={c} data-short={isShort(cell.text)} dangerouslySetInnerHTML={{ __html: sanitizeHtml(cell.html) }} />)}</tr>
             ))}
           </tbody>
         </table>
@@ -117,14 +120,16 @@ export function citationOrder(text: string, sources: ChatSource[]): ChatSource[]
 
 /**
  * The numbered citations in an answer's rendered HTML: after each link to a source, its number in a
- * small sup, itself a link to the page. The links are Crewtavo's own renderer's — one attribute order,
- * no nesting — so the text match is safe, and the whole thing is sanitized after all the same.
+ * small sup, itself a link to the page. They go in after the HTML is sanitized, which drops a sup and
+ * its class (lib/html.ts allows neither), so each is built here from an escaped web address and a number.
  */
 export function citeHtml(html: string, sources: ChatSource[]): string {
-  if (!sources.length) return html;
   let out = html;
   sources.forEach((source, i) => {
-    const href = `<a href="${source.url.replace(/&/g, "&amp;")}"`;
+    if (!/^https?:\/\//i.test(source.url)) return;
+    const url = escapeHtml(source.url);
+    const href = `<a href="${url}"`;
+    const mark = `<sup class="cite"><a href="${url}" target="_blank" rel="noreferrer noopener" aria-label="${escapeHtml(t("Source {number}", { number: i + 1 }))}">${i + 1}</a></sup>`;
     let at = 0;
     while (true) {
       const start = out.indexOf(href, at);
@@ -132,10 +137,7 @@ export function citeHtml(html: string, sources: ChatSource[]): string {
       const end = out.indexOf("</a>", start);
       if (end < 0) break;
       // Once is enough for one link: the same citation twice in a row reads as noise.
-      const mark = `<sup class="cite"><a href="${source.url.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" target="_blank" rel="noreferrer noopener" aria-label="Source ${i + 1}">${i + 1}</a></sup>`;
-      if (!out.slice(end, end + 40).startsWith("</a><sup")) {
-        out = `${out.slice(0, end + 4)}${mark}${out.slice(end + 4)}`;
-      }
+      if (!out.startsWith("</a><sup", end)) out = `${out.slice(0, end + 4)}${mark}${out.slice(end + 4)}`;
       at = end + 4 + mark.length;
     }
   });
@@ -189,7 +191,7 @@ export default function RichAnswer({ text, sources = [], streaming = false }: { 
   return (
     <div className={`prose ${styles.prose}`} onClick={onLink}>
       {parts.map((part, i) => {
-        if (part.type === "html") return <HtmlPart key={i} html={sanitizeHtml(citeHtml(part.html, cited))} fade={streaming} />;
+        if (part.type === "html") return <HtmlPart key={i} html={citeHtml(sanitizeHtml(part.html), cited)} fade={streaming} />;
         if (part.type === "table") return <AnswerTable key={i} table={part} />;
         return <CodePart key={i} language={part.language} code={part.code} />;
       })}

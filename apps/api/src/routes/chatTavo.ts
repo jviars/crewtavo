@@ -18,7 +18,7 @@
  * Tavo do in its own chat (inChat), so a teammate's words can't make it change anything unseen.
  */
 import { CHAT_MAX_CHARS, chatPlainText, levelLabel, TAVO_NAME, TAVO_TOKEN, toEditable, type ChatTavo, type ChatTavoFile } from "@crewtavo/core";
-import { type ChatEvent, type ChatMessage, type ChatPartFile } from "@crewtavo/core/assistantChat";
+import { answerPieces, type ChatEvent, type ChatMessage, type ChatPartFile } from "@crewtavo/core/assistantChat";
 import { formatter } from "@crewtavo/core/format";
 import { translator } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
@@ -219,7 +219,8 @@ class Reply {
   };
 
   private from(answer: Made) {
-    this.text = answer.text;
+    // The channel gets the answer itself, not what it said on the way to it.
+    this.text = answerPieces(answer).words;
     this.tavo.steps = answer.steps.map((s) => ({ label: s.label, ok: s.ok, ...(s.changed ? { changed: true } : {}) })).slice(-MOST_STEPS);
     this.tavo.changes = answer.changes.map((ch) => ({ label: ch.label, state: ch.state }));
     this.tavo.state = answer.state;

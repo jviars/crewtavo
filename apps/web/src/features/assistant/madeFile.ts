@@ -16,10 +16,14 @@ export interface MadeFile extends ChatFile {
   rows?: number;
 }
 
-/** The card's small line: what it is, then what's in it or how big it is. */
-export function madeFileMeta(file: Pick<MadeFile, "kind" | "size" | "rows" | "sheets"> & Partial<MadeFile>): string {
-  const kind = file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : t("PDF");
-  const bits = [kind];
+type Described = Pick<MadeFile, "kind" | "size" | "rows" | "sheets"> & Partial<MadeFile>;
+
+/** What kind of file it is, in words. */
+export const madeFileKind = (file: Described): string => (file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : t("PDF"));
+
+/** What's in the file and how big it is. */
+export function madeFileInside(file: Described): string {
+  const bits: string[] = [];
   if (file.kind === "spreadsheet") {
     if (file.sheets?.length) bits.push(t.plural(file.sheets.length, { one: "{count} sheet", other: "{count} sheets" }));
     if (file.rows) bits.push(t.plural(file.rows, { one: "{count} row", other: "{count} rows" }));
@@ -28,6 +32,9 @@ export function madeFileMeta(file: Pick<MadeFile, "kind" | "size" | "rows" | "sh
   if (size) bits.push(size);
   return bits.join(" · ");
 }
+
+/** The card's small line: what it is, then what's in it and how big it is. */
+export const madeFileMeta = (file: Described): string => [madeFileKind(file), madeFileInside(file)].filter(Boolean).join(" · ");
 
 /**
  * Whether an answer not read before has written this file over. Each finished answer is read once (into

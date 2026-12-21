@@ -16,8 +16,8 @@ import { checkCampaignPieces, emailFacts, executeCampaignEmail, executeCampaignP
 import { sanitizeBoardHtml } from "../services/boardHtml";
 import { companyLob } from "../services/postcards";
 import { emailReady } from "../lib/notify";
-import { boardPathInput, boardProject, writeFrameFile } from "./boards";
-import { PROJECT_FILE_EDIT, type ProjectFileEdit } from "./projectFiles";
+import { boardPathInput, boardProject, frameEdit, writeFrameFile } from "./boards";
+import { PROJECT_FILE_EDIT } from "./projectFiles";
 import { friendly, requireRole, rows, tool, type ToolContext } from "./tool";
 
 const projectInput = z.uuid().optional().describe("The campaign project. Leave it out when this chat is already beside its board.");
@@ -154,8 +154,7 @@ export const campaignTools = {
         expectedVersion: a.expected_version,
       });
       const file = written.file;
-      const edit: ProjectFileEdit = { file_id: file.file_id, path: file.path, previous_path: file.previous_path, action: file.change, version: file.version, added: file.added, removed: file.removed };
-      return { frame: written.frame, file: { path: file.path, version: file.version }, [PROJECT_FILE_EDIT]: edit };
+      return { frame: written.frame, file: { path: file.path, version: file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 

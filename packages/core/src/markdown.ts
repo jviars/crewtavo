@@ -9,8 +9,9 @@
  * A note someone typed (a job's instructions for the crew) is shown through it too, as a `note`:
  * its line breaks stay where they were typed, and a video's link stays a link.
  *
- * So are the AI chat's answers, as `chat`: links to Crewtavo's own screens (/jobs/…) stay links, and
- * tables ("| Crew | Free |") are tables.
+ * So are the AI chat's answers, as `chat`: links to Crewtavo's own screens (/jobs/…) stay links,
+ * tables ("| Crew | Free |") are tables, and a list may have lists inside its items and blank lines
+ * between them without its numbers starting over.
  */
 import { videoEmbed, videoIframe } from "./video";
 
@@ -108,6 +109,84 @@ export function markdownAnswerParts(markdown: string): MarkdownAnswerPart[] {
   }
   plain(lines.length);
   return parts;
+}
+
+interface ChatList {
+  tag: "ul" | "ol" | "checklist";
+  indent: number;
+  /** The number the list begins at, as it was written. */
+  start: number;
+  items: Array<{ paragraphs: string[]; lists: ChatList[] }>;
+}
+
+const LIST_LINE = /^(\s*)(?:[-*+]|(\d{1,9})[.)])\s+(.*)$/;
+/** How far in a line begins, a tab counting as four spaces. */
+const indentOf = (space: string) => space.replace(/\t/g, "    ").length;
+/** Lists deeper than this are read as part of the one they're in. */
+const DEEPEST_LIST = 6;
+
+/**
+ * The lists that begin at line `from` of a chat answer, and the line after them. An item keeps the
+ * lines and lists set in under it, and blank lines between items don't end the list: only a line
+ * that isn't in one does.
+ */
+function chatLists(lines: string[], from: number): { lists: ChatList[]; next: number } {
+  const roots: ChatList[] = [];
+  const open: ChatList[] = [];
+  let next = from;
+  let gap = false;
+  for (let i = from; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.trim()) {
+      gap = true;
+      continue;
+    }
+    const found = LIST_LINE.exec(line);
+    if (!found) {
+      // Words set in under an item are its own, after a blank line as a paragraph of theirs; anything else ends the list.
+      if (!/^\s+\S/.test(line) || (gap && indentOf(/^\s*/.exec(line)![0]) < 2) || /^\s*(?:```|\||#{1,6}\s|>)/.test(line)) break;
+      const { paragraphs } = open.at(-1)!.items.at(-1)!;
+      if (gap) paragraphs.push(line.trim());
+      else paragraphs[paragraphs.length - 1] += ` ${line.trim()}`;
+    } else {
+      const indent = indentOf(found[1]!);
+      const words = found[3]!;
+      const tag = found[2] ? "ol" : /^\[[ xX]?\]\s/.test(words) ? "checklist" : "ul";
+      while (open.length > 1 && indent < open.at(-1)!.indent) open.pop();
+      let list = open.at(-1);
+      if (!list || (indent >= list.indent + 2 && open.length < DEEPEST_LIST)) {
+        const inside: ChatList = { tag, indent, start: Number(found[2] ?? 1), items: [] };
+        (list ? list.items.at(-1)!.lists : roots).push(inside);
+        open.push(inside);
+        list = inside;
+      } else if (list.tag !== tag) {
+        // The other kind of list, as far in as the last: one beside it.
+        const beside: ChatList = { tag, indent: list.indent, start: Number(found[2] ?? 1), items: [] };
+        open.pop();
+        (open.at(-1)?.items.at(-1)!.lists ?? roots).push(beside);
+        open.push(beside);
+        list = beside;
+      }
+      list.items.push({ paragraphs: [words], lists: [] });
+    }
+    gap = false;
+    next = i + 1;
+  }
+  return { lists: roots, next };
+}
+
+/** A chat answer's list as HTML and plain words, the lists inside it included. */
+function chatListHtml(list: ChatList, inline: (source: string) => { html: string; text: string }, text: string[], top = true): string {
+  const items = list.items.map((item, i) => {
+    const checked = /^\[[xX]\]/.test(item.paragraphs[0]!);
+    const words = item.paragraphs.map((p, n) => inline(list.tag === "checklist" && !n ? p.replace(/^\[[ xX]?\]\s*/, "") : p));
+    text.push(...words.map((w) => w.text));
+    const body = words.map((w) => `<p>${w.html}</p>`).join("") + item.lists.map((inside) => chatListHtml(inside, inline, text, false)).join("");
+    if (list.tag === "checklist") return `<li data-type="taskItem" data-checked="${checked}"><div>${body}</div></li>`;
+    // A list that carries on after something between (a table, say) keeps its numbers: the page draws them (data-n).
+    return `<li${list.tag === "ol" && top && list.start !== 1 ? ` data-n="${list.start + i}"` : ""}>${body}</li>`;
+  });
+  return list.tag === "checklist" ? `<ul data-type="taskList">${items.join("")}</ul>` : `<${list.tag}>${items.join("")}</${list.tag}>`;
 }
 
 /** A guide's body_html and body_text from Markdown. `note`: a typed note's, each line break kept and no video shown. `chat`: an AI chat answer's, with app links and tables. */
@@ -210,6 +289,13 @@ export function markdownToGuide(markdown: string, { note = false, chat = false }
       quote.push(quoted[1]);
       continue;
     }
+    if (chat && LIST_LINE.test(line)) {
+      flush();
+      const { lists, next } = chatLists(lines, i);
+      for (const found of lists) html.push(chatListHtml(found, inline, text));
+      i = next - 1;
+      continue;
+    }
     const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
     const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
     if (bullet || numbered) {
@@ -230,6 +316,8 @@ export function markdownToGuide(markdown: string, { note = false, chat = false }
     }
     flushList();
     flushQuote();
+    // In an answer, a line that is only bold words is a heading typed as one: what's under it starts its own line rather than running on from it.
+    if (chat && paragraph.length === 1 && /^\*\*[^*]+\*\*:?$/.test(paragraph[0])) flushParagraph();
     paragraph.push(line.trim());
   }
   flush();

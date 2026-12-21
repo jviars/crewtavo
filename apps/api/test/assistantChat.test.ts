@@ -67,11 +67,12 @@ vi.mock("../src/assistant-tools", async () => {
       send_quote: { description: "Send a quote", area: "quotes", input: z.object({ quote_id: z.string() }), run: async (ctx: { access: unknown }, args: unknown) => (state.ran.push({ tool: "send_quote", args, access: ctx.access }), { sent: 1 }) },
       create_invoice: { description: "Make an invoice", area: "invoices", input: z.object({ job_id: z.string() }), run: async (ctx: { access: unknown }, args: unknown) => (state.ran.push({ tool: "create_invoice", args, access: ctx.access }), { id: "i1" }) },
       write_todos: { description: "Keep the to-dos", input: z.object({ todos: z.array(z.object({ content: z.string(), status: z.enum(["pending", "in_progress", "done"]), active_form: z.string().optional() })) }), run: async (ctx: { access: unknown; chatTodos?: (todos: unknown[]) => Promise<void> }, args: { todos: unknown[] }) => (state.ran.push({ tool: "write_todos", args, access: ctx.access }), await ctx.chatTodos?.(args.todos), { kept: args.todos.length }) },
+      export_to_spreadsheet: { description: "Make a spreadsheet", beta: true, input: z.object({ title: z.string(), sheets: z.array(z.unknown()) }), run: async (_ctx: unknown, args: { title: string }) => ({ file: `${args.title}.xlsx`, [Symbol.for("crewtavo.madeFile")]: { path: "co1/ai-chat/u1/made.xlsx", name: `${args.title}.xlsx`, kind: "spreadsheet", meta: { rows: 1, bytes: 10 } } }) },
       ask_questions: { description: "Ask questions", input: z.object({ questions: z.array(z.object({ id: z.string(), question: z.string(), options: z.array(z.object({ label: z.string(), description: z.string().optional() })).default([]), multi_select: z.boolean().default(false) })) }), run: async () => ({}) },
     },
   };
 });
-const { awaitsDecision, carryOn, decide, NOT_OFFERED, systemFor, toolsOffered, webAlreadyRead } = await import("../src/services/assistantChat");
+const { awaitsDecision, carryOn, decide, NOT_OFFERED, systemFor, toolsOffered, webAlreadyRead, withNotesInPlace } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -516,6 +517,17 @@ describe("saying what's under way", () => {
     expect(JSON.stringify(t.answer)).not.toContain("Making a spreadsheet");
   });
 
+  it("tells the page of the files an answer made with its last word, not on the next read", async () => {
+    // The sheet open beside the chat loads afresh on that word: without its files it stayed on the old rows.
+    state.replies = sheet();
+    const events: ChatEvent[] = [];
+    const t = turn("full", events);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    expect(events.find((e) => e.type === "done")).toMatchObject({ answer: { state: "done", files: [{ name: "Clients.xlsx", kind: "spreadsheet", rows: 1 }] } });
+  });
+
   it("only names tools that have a step of their own, so a renamed tool can't keep a line nobody ends", () => {
     expect(Object.keys(ASSISTANT_TOOL_DOING).filter((tool) => !Object.hasOwn(ASSISTANT_TOOL_LABELS, tool))).toEqual([]);
   });
@@ -884,6 +896,7 @@ describe("working well", () => {
     t.admin = memoryClient(world) as unknown as Turn["admin"];
     t.model = { ...t.model, context: 1000 };
     t.history = history;
+    t.answer.reply_to = "q3";
     await carryOn(t);
     expect(state.requests).toHaveLength(2);
     expect(state.requests[0]!.compaction).toEqual({ type: "summarize", instructions: expect.stringContaining("## The client and records touched") });
@@ -907,6 +920,7 @@ describe("working well", () => {
     const t = betaEnv(turn("full", []));
     t.admin = memoryClient(world) as unknown as Turn["admin"];
     t.history = [...makeQa(0), ...makeQa(1), ...makeQa(2), row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null })];
+    t.answer.reply_to = "q3";
     // Every tool sent whole, as the other services send them and as Claude is sent them once it has
     // turned down having most held back (assistantToolLoading.test.ts counts the held-back case).
     t.toolsWhole = true;
@@ -940,5 +954,112 @@ describe("working well", () => {
     await carryOn(counted);
     expect(state.requests).toHaveLength(1);
     expect(state.requests[0]!.compaction).toBeUndefined();
+  });
+});
+
+describe("a message sent while the answer works", () => {
+  const user = (id: string, text: string) => row({ id, role: "user", reply_to: null, text, note: `Note for ${id}.`, state: "done" });
+  /** A run whose check before a step finds what was sent since: `at` is which check, counted from 0. */
+  function running(events: ChatEvent[], arrivals: Record<number, Row[]>) {
+    const t = turn("full", events);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    let checks = 0;
+    t.run = { id: "r1", durableIdentity: true, beforeRound: async (now: Turn) => void now.history.push(...(arrivals[checks++] ?? [])) } as unknown as NonNullable<Turn["run"]>;
+    return t;
+  }
+  /** What Claude was sent, as who said it and its words (a tool's result by its id). */
+  const heard = (request: number) =>
+    (state.requests[request]!.messages as Array<{ role: string; content: unknown }>).map((m) => [m.role, typeof m.content === "string" ? m.content : (m.content as Array<Record<string, string>>).map((b) => b.text ?? b.tool_use_id ?? b.name ?? b.type).join(" ")]);
+  /** Claude's own rules: a note right after what a person said or a tool's results, its own words next; and the last word never its own. */
+  const accepted = (request: number) => {
+    const roles = heard(request).map(([role]) => role);
+    roles.forEach((role, i) => role === "system" && (expect(["user", "system"]).toContain(roles[i - 1]), expect(["assistant", "system", undefined]).toContain(roles[i + 1])));
+    expect(roles.at(-1)).not.toBe("assistant");
+  };
+
+  it("among its tools goes in after their results, and nothing sent before it changes", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Smith and Ruiz." }], stop_reason: "end_turn" },
+    ];
+    const events: ChatEvent[] = [];
+    const t = running(events, { 1: [user("q2", "Include Ruiz too")] });
+    await carryOn(t);
+    expect(heard(0)).toEqual([["user", "Note that Smith wants gutters"], ["system", "It's Thursday."]]);
+    expect(heard(1)).toEqual([...heard(0), ["assistant", "list_jobs"], ["user", "t1"], ["user", "Include Ruiz too"], ["system", "Note for q2."]]);
+    accepted(1);
+    expect(t.answer).toMatchObject({ state: "done", text: "Smith and Ruiz." });
+    // The page is told where it came in, and only its id is kept with the answer.
+    expect(events.filter((e) => e.type === "step").map((e) => (e.type === "step" ? [e.step.tool, e.step.call_id] : []))).toEqual([["list_jobs", "t1"], ["read_sent_message", "q2"]]);
+    expect(JSON.stringify(t.answer.transcript)).not.toContain("Include Ruiz too");
+  });
+
+  it("as the last words are written is answered next, where Claude would refuse an ask ending in its own words", async () => {
+    state.replies = [
+      { content: [{ type: "text", text: "Your price sheet is ready." }], stop_reason: "end_turn" },
+      { content: [{ type: "text", text: "Added patching." }], stop_reason: "end_turn" },
+    ];
+    const t = running([], { 1: [user("q2", "Add patching too"), user("q3", "And a bigger title")] });
+    await carryOn(t);
+    expect(heard(1).slice(2)).toEqual([["assistant", "Your price sheet is ready."], ["user", "Add patching too"], ["user", "And a bigger title"], ["system", "Note for q2."], ["system", "Note for q3."]]);
+    accepted(1);
+    expect(t.answer).toMatchObject({ state: "done", text: "Your price sheet is ready.\n\nAdded patching." });
+    expect(t.answer.steps.map((s) => [s.call_id, s.at])).toEqual([["q2", 26], ["q3", 26]]);
+  });
+
+  it("is read in the same place by the next question, on Claude and on another AI service", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "list_jobs", {})], stop_reason: "tool_use" },
+      { content: [{ type: "text", text: "Smith and Ruiz." }], stop_reason: "end_turn" },
+      { content: [{ type: "text", text: "Two." }], stop_reason: "end_turn" },
+    ];
+    const t = running([], { 1: [user("q2", "Include Ruiz too")] });
+    await carryOn(t);
+    const next = turn("full", [], row({ id: "a3", reply_to: "q3" }));
+    next.history = [...t.history.slice(0, 1), t.answer, user("q2", "Include Ruiz too"), user("q3", "How many is that?")];
+    await carryOn(next);
+    expect(heard(2)).toEqual([...heard(1), ["assistant", "Smith and Ruiz."], ["user", "How many is that?"], ["system", "Note for q3."]]);
+    accepted(2);
+    // Written by another service: its pieces are converted around the message.
+    state.replies = [{ content: [{ type: "text", text: "Two." }], stop_reason: "end_turn" }];
+    const other = turn("full", [], row({ id: "a3", reply_to: "q3" }));
+    other.history = [t.history[0]!, { ...t.answer, model: "gpt-5" }, ...next.history.slice(2)];
+    await carryOn(other);
+    expect(heard(3)).toEqual(heard(2));
+  });
+
+  it("asked again before a word is written leaves both notes after both messages", async () => {
+    state.replies = [{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }];
+    const t = running([], { 0: [user("q2", "Include Ruiz too")] });
+    await carryOn(t);
+    expect(heard(0)).toEqual([["user", "Note that Smith wants gutters"], ["user", "Include Ruiz too"], ["system", "It's Thursday."], ["system", "Note for q2."]]);
+  });
+
+  it("puts a note right behind Claude's own words as a message, and leaves a list already in order alone", () => {
+    const legal = [{ role: "user", content: "Hi" }, { role: "system", content: "Now" }, { role: "assistant", content: "Hello" }, { role: "user", content: "Bye" }];
+    expect(withNotesInPlace(legal)).toBe(legal);
+    expect(withNotesInPlace([...legal.slice(0, 3), { role: "system", content: "Carry on." }])).toEqual([...legal.slice(0, 3), { role: "user", content: "Carry on." }]);
+    // A shortened chat's summary, first of all, goes after the question it stands before.
+    expect(withNotesInPlace([{ role: "system", content: "Summary" }, { role: "user", content: "Hi" }])).toEqual([{ role: "user", content: "Hi" }, { role: "system", content: "Summary" }]);
+  });
+});
+
+describe("a question after an answer that failed", () => {
+  it("is told what that answer had done, so it isn't denied or done twice", async () => {
+    state.replies = [{ content: [{ type: "text", text: "It's there." }], stop_reason: "end_turn" }];
+    const t = turn("full", [], row({ id: "a2", reply_to: "q2" }));
+    const failed = row({
+      state: "failed",
+      text: "Your price sheet is ready.",
+      steps: [{ tool: "export_to_pdf", call_id: "t1", label: "Made a PDF", ok: true }, { tool: "add_note", call_id: "t2", label: "Added a note", ok: false }],
+      parts: [{ type: "file", file: { path: "co1/ai-chat/u1/p.pdf", name: "Prices.pdf", kind: "pdf" } }],
+    });
+    t.history = [...t.history, failed, row({ id: "q2", role: "user", reply_to: null, text: "Is it done?", note: "Now.", state: "done" })];
+    await carryOn(t);
+    const sent = state.requests[0]!.messages as Array<{ role: string; content: string }>;
+    expect(sent.map((m) => m.role)).toEqual(["user", "system", "assistant", "user", "system", "system"]);
+    expect(sent[4]!.content).toContain("Made a PDF");
+    expect(sent[4]!.content).toContain("Prices.pdf");
+    expect(sent[4]!.content).not.toContain("Added a note");
   });
 });

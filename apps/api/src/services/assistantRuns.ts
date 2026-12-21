@@ -576,7 +576,10 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       const sent = await admin.from("assistant_messages").select("*").eq("chat_id", row.chat_id).eq("role", "user").gt("created_at", question.created_at).order("created_at").order("id");
       if (sent.error) throw new Error(sent.error.message);
       for (const message of sent.data as unknown as MessageRow[]) {
-        if (!known.has(message.id)) turnNow.history.push(message);
+        if (known.has(message.id)) continue;
+        turnNow.history.push(message);
+        // A link typed in it may be read, as one typed in the question may.
+        for (const link of typedLinks(message.text)) turnNow.web?.urls.add(linkKey(link));
       }
       turnNow.ctx.chatFiles = turnNow.history.filter((message) => message.role === "user").flatMap((message) => message.files ?? []);
       if (checkBudget && model.service !== "plan") await holdToBudget(admin, row.company_id, row.user_id);

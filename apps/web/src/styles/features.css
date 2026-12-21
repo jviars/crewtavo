@@ -967,6 +967,7 @@ a.who-name:hover { color: var(--ink); text-decoration: underline; text-underline
 .prose ol:not(li ol) > li { position: relative; counter-increment: step; min-height: 28px; padding-left: 44px; margin: 0 0 1em; }
 /* The number is 7/8 of the words' size, its line-height scaled back up so 1lh is the step's first line and the circle sits level with it. */
 .prose ol:not(li ol) > li::before { content: counter(step); position: absolute; left: 0; top: calc((1lh - 28px) / 2); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--border); color: var(--ink); font-size: 0.875em; font-weight: 700; line-height: 1.8857; font-variant-numeric: tabular-nums; }
+.prose ol:not(li ol) > li[data-n]::before { content: attr(data-n); }
 .prose ol:not(li ol) > li:not(:last-child)::after { content: ""; position: absolute; left: 14px; top: calc((1lh + 28px) / 2); bottom: calc(-1em - (1lh - 28px) / 2); width: 1px; background: var(--border); }
 /* Checklists: a hairline between items. The editor has real check boxes; a guide being read has none in its HTML, so the box is drawn. */
 .prose ul[data-type="taskList"] { list-style: none; padding-left: 0; }

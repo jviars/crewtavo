@@ -5,7 +5,7 @@
  */
 import { msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
-import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, runEnded, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
@@ -211,6 +211,12 @@ export function useWorkingChats(enabled: boolean) {
   });
 }
 
+/** Every field of a message, each a column of assistant_messages: one left out of the read is lost as soon as the chat is read again. */
+export const MESSAGE_FIELDS: Record<keyof Required<ChatMessage>, true> = {
+  id: true, role: true, reply_to: true, current: true, text: true, context: true, files: true, mentions: true, plan: true, steps: true,
+  changes: true, questions: true, thought: true, state: true, model: true, sources: true, created_at: true,
+};
+
 /** A chat's messages oldest first. Left alone while an answer streams into them (see `ask`). */
 export function useMessages(chatId: string | null) {
   const { company } = useSession();
@@ -226,7 +232,7 @@ export function useMessages(chatId: string | null) {
       unwrap(
         await supabase()
           .from("assistant_messages")
-          .select("id, role, reply_to, current, text, context, files, mentions, plan, steps, changes, thought, state, model, sources, created_at")
+          .select(Object.keys(MESSAGE_FIELDS).join(", "))
           .eq("chat_id", chatId!)
           .order("created_at")
           .order("id"),
@@ -432,7 +438,6 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
 
 type Patch = (rows: ChatMessage[]) => ChatMessage[];
 
-/** Run states heard while following them, for paused/stopped/cost display beside the answer. */
 // What an answer is in the middle of (a sheet, a file, a helper), said by the server as that begins
 // and dropped when its step comes: the answer's line reads it while it works. Never saved.
 const doing = new Map<string, string>();
@@ -443,16 +448,50 @@ export function useDoing(answerId: string) {
   return useSyncExternalStore(subscribe, now, now);
 }
 
+// Answers whose words are coming in right now, each with the timer that says they've stopped.
+const writing = new Map<string, ReturnType<typeof setTimeout>>();
+/** Words that stop coming for this long mean it has gone on to something else (writing out a change, say). */
+const WORDS_PAUSE_MS = 1_200;
+
+function heardWords(answerId: string) {
+  const before = writing.get(answerId);
+  clearTimeout(before);
+  writing.set(answerId, setTimeout(() => wordsOver(answerId), WORDS_PAUSE_MS));
+  if (!before) changed();
+}
+
+function wordsOver(answerId: string) {
+  clearTimeout(writing.get(answerId));
+  if (writing.delete(answerId)) changed();
+}
+
+/** Whether an answer's words are coming in this moment, so its page needn't also say it's working. */
+export function useWriting(answerId: string) {
+  const now = () => writing.has(answerId);
+  return useSyncExternalStore(subscribe, now, now);
+}
+
+/** Run states heard while following them, for paused/stopped/cost display beside the answer. */
 const runs = new Map<string, ChatRun>();
 
 function useRun(runId: string | null) {
   return useSyncExternalStore(subscribe, () => (runId ? (runs.get(runId) ?? null) : null), () => null);
 }
 
+// Which stream writes each answer coming in. A message sent while it works opens a second stream of the
+// same run beside the first: with both writing, every word and step after it came twice until the end.
+const writers = new Map<string, object>();
+
 /** The streaming events of one answer applied to its chat's React Query cache. Shared by asking and by following a run after a reload. */
 export function wireEvents(queryClient: QueryClient, company: string, chatId: string | null, onChat: ((id: string) => void) | undefined, onError: (message: string) => void) {
   let id = chatId;
   let answerId: string | null = null;
+  const me = {};
+  /** Whether another stream is writing this answer right now. */
+  const othersWrite = () => {
+    const writer = answerId && writers.get(answerId);
+    return Boolean(writer) && writer !== me;
+  };
   const patch = (change: Patch) => id && queryClient.setQueryData<ChatMessage[]>(assistantKeys.messages(company, id), (rows) => change(rows ?? []));
   const patchAnswer = (change: (answer: ChatMessage) => ChatMessage) => patch((rows) => rows.map((r) => (r.id === answerId ? change(r) : r)));
   const failed = (message: string) => {
@@ -465,6 +504,9 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
     if (answerId && doing.delete(answerId)) changed();
   };
   const handle = (event: ChatEvent) => {
+    // Only the answer's own stream adds to it. One whose writer has gone takes it over from a whole
+    // answer (a snapshot, or its end), never partway, where it could have missed some.
+    if (event.type !== "start" && event.type !== "run" && answerId && writers.get(answerId) !== me && (othersWrite() || !["done", "error"].includes(event.type))) return;
     switch (event.type) {
       case "start": {
         if (!id) {
@@ -473,11 +515,16 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
           changed();
         }
         answerId = event.answer.id;
-        failures.delete(answerId);
+        const beside = othersWrite();
+        if (!beside) {
+          writers.set(answerId, me);
+          failures.delete(answerId);
+        }
         const answer = event.answer;
         patch((rows) => {
           let next = rows;
           if (event.question) next = next.some((r) => r.id === event.question!.id) ? next.map((r) => (r.id === event.question!.id ? event.question! : r)) : [...next, event.question];
+          if (beside) return next;
           // Asked again: the earlier tries of this answer step aside. A follow snapshot replaces the
           // answer rather than adding it again.
           next = next.map((r) => (r.reply_to === answer.reply_to && r.id !== answer.id ? { ...r, current: false } : r));
@@ -489,19 +536,23 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
       }
       case "text":
         settled();
+        if (answerId) heardWords(answerId);
         patchAnswer((a) => ({ ...a, text: a.text + event.text }));
         return;
       case "step":
         settled();
+        if (answerId) wordsOver(answerId);
         patchAnswer((a) => ({ ...a, steps: [...a.steps, event.step] }));
         return;
       case "doing":
+        if (answerId) wordsOver(answerId);
         if (answerId && doing.get(answerId) !== event.label) {
           doing.set(answerId, event.label);
           changed();
         }
         return;
       case "thinking":
+        if (answerId) wordsOver(answerId);
         patchAnswer((a) => ({ ...a, thought: { text: (a.thought?.text ?? "") + event.text, ms: (a.thought?.ms ?? 0) + event.ms } }));
         return;
       case "run":
@@ -511,6 +562,8 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
       case "done":
         settled();
         patchAnswer(() => event.answer);
+        // Whole now: what comes next for it (an OK's own stream) is another's to write.
+        if (answerId) writers.delete(answerId);
         return;
       case "error":
         settled();
@@ -519,7 +572,13 @@ export function wireEvents(queryClient: QueryClient, company: string, chatId: st
     }
   };
   const finish = () => {
+    // The answer is still coming in through the other stream, which ends it when it's done.
+    if (othersWrite()) return;
     settled();
+    if (answerId) {
+      wordsOver(answerId);
+      writers.delete(answerId);
+    }
     if (id) {
       answering.delete(id);
       changed();
@@ -620,6 +679,46 @@ export function useDurableRun(chatId: string | null, enabled: boolean) {
     void followRun(queryClient, company.id, chatId, openId, () => undefined);
   }, [chatId, enabled, openId, locallyAnswering, company.id, queryClient]);
   return run;
+}
+
+/** How long an answer's runs worked, and what they cost together. */
+export interface Worked {
+  ms: number;
+  cost: number;
+}
+
+const NONE_WORKED: Record<string, Worked> = {};
+
+/**
+ * What each finished answer in a chat took. An answer carried on after an OK is written by more than
+ * one run, so its time and cost are theirs together. Read again whenever an answer ends (its key is
+ * under the chat's messages, which are).
+ */
+export function useWorked(chatId: string | null, enabled: boolean): Record<string, Worked> {
+  const { company } = useSession();
+  const { data } = useQuery({
+    queryKey: [...assistantKeys.messages(company.id, chatId ?? ""), "worked"],
+    enabled: Boolean(chatId && enabled),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    queryFn: async () =>
+      workedByAnswer(
+        unwrap(await supabase().from("assistant_runs").select("answer_id, status, cost_usd, created_at, ended_at").eq("chat_id", chatId!)) as Array<Pick<ChatRun, "answer_id" | "status" | "cost_usd" | "created_at" | "ended_at">>,
+      ),
+  });
+  return data ?? NONE_WORKED;
+}
+
+/** The runs of a chat added up by the answer they wrote; an answer with one still going isn't in it yet. */
+export function workedByAnswer(rows: ReadonlyArray<Pick<ChatRun, "answer_id" | "status" | "cost_usd" | "created_at" | "ended_at">>): Record<string, Worked> {
+  const out: Record<string, Worked> = {};
+  const open = new Set(rows.filter((r) => !runEnded(r) || !r.ended_at).map((r) => r.answer_id));
+  for (const row of rows) {
+    if (open.has(row.answer_id)) continue;
+    const was = out[row.answer_id] ?? { ms: 0, cost: 0 };
+    out[row.answer_id] = { ms: was.ms + Math.max(0, Date.parse(row.ended_at!) - Date.parse(row.created_at)), cost: was.cost + (Number(row.cost_usd) || 0) };
+  }
+  return out;
 }
 
 export function useChatActions() {

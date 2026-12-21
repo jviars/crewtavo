@@ -9,7 +9,9 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/lib/html", () => ({
-  sanitizeHtml: (html: string) => html,
+  // As the page's own does: a sup isn't among the tags it keeps.
+  sanitizeHtml: (html: string) => html.replace(/<\/?sup[^>]*>/g, ""),
+  escapeHtml: (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"),
   isAppPath: (href: string) => href.startsWith("/"),
 }));
 
@@ -60,7 +62,7 @@ describe("in the answer as a whole", () => {
 
   it("the citations show in the words where the pages are linked", () => {
     const html = render("Copper is up 4% ([Copper prices today](https://news.example.com/copper)), lumber flat.", [copper]);
-    expect(html).toContain('aria-label="Source 1"');
+    expect(html).toContain('<sup class="cite"><a href="https://news.example.com/copper" target="_blank" rel="noreferrer noopener" aria-label="Source 1">1</a></sup>');
     // The link itself still reads as the page's name.
     expect(html).toContain('>Copper prices today</a>');
   });

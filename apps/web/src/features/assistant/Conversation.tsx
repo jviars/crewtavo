@@ -99,9 +99,13 @@ export function Conversation({
   // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
   const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access, web: webOn });
+  // Kept at the newest words while they come in, unless the person scrolled up to read.
+  const stuck = useRef(true);
   /** Resolves false when it was turned away before an answer started, so the composer gives the words back. */
   const send = async (text: string, files: ChatFile[] = [], meta?: ComposerMeta) => {
     if (!model || (busy && !queueing)) return false;
+    // Whoever just asked wants to see it asked and answered, even if they had scrolled up to read.
+    stuck.current = true;
     if (!chatId) {
       slideFrom.current = box.current?.getBoundingClientRect().top ?? null;
       setAsking({ text, files });
@@ -145,14 +149,16 @@ export function Conversation({
       }
       void ask(queryClient, company.id, `/assistant/answers/${answer.id}/retry`, settings(), { chatId, onError: (m) => toast.error(m) });
     },
-    decide: (answer, approve, answers = {}) => model && void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, answers, ...settings() }, { chatId, onError: (m) => toast.error(m) }),
+    decide: (answer, approve, answers = {}) => {
+      if (!model) return;
+      stuck.current = true;
+      void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, answers, ...settings() }, { chatId, onError: (m) => toast.error(m) });
+    },
     show: (answer: ChatMessage) => chatId && actions.show(chatId, answer).catch((e: Error) => toast.error(e.message)),
     build: (question: ChatMessage) => void send(question.text.replace(/^\/plan\s*/i, ""), []),
   };
 
-  // Kept at the newest words while they come in, unless the person scrolled up to read.
   const scroller = useRef<HTMLDivElement>(null);
-  const stuck = useRef(true);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;

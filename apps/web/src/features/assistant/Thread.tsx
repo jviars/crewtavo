@@ -4,21 +4,21 @@
  * wants an OK for, and, under the last one, asking again and the tries it has had (2 / 2).
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
-import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
-import { useMemo, useState, type ReactNode } from "react";
+import { answerPieces, answerTurns, chatFileKind, runEnded, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestion, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
 import { MadeFiles } from "./MadeFiles";
-import { ProjectAnswerFooter, ProjectEdits, runCost } from "./ProjectEdits";
+import { DesignCards, ProjectAnswerFooter, ProjectEdits, runCost } from "./ProjectEdits";
 import { FileViewer } from "@/features/files/FileViewer";
 import { sanitizeHtml } from "@/lib/html";
 import { useSession } from "@/lib/session";
 import { useAppLinks } from "./appLinks";
 import RichAnswer, { citationOrder } from "./RichAnswer";
-import { useDoing, useFailure, useFileLinks } from "./data";
-import { changeWords, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
+import { useDoing, useFailure, useFileLinks, useWorked, useWriting, type Worked } from "./data";
+import { changeWords, detailLine, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
 import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
@@ -36,26 +36,51 @@ export interface ThreadActions {
 const STALE_MS = 10 * 60_000;
 
 export function Thread({ messages, models, busy, actions, chatId, run, planning = false, children }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean; children?: ReactNode }) {
-  const questions = messages.filter((m) => m.role === "user");
-  const lastQuestion = questions.at(-1);
+  const rich = useSession().config?.features?.tavoBeta === true;
+  const worked = useWorked(chatId ?? null, planning);
+  const exchanges = useMemo(() => {
+    const asked = messages.filter((m) => m.role === "user").map((question) => {
+      const tries = messages.filter((m) => m.reply_to === question.id);
+      const shown = tries.find((a) => a.current) ?? tries.at(-1);
+      return { question, tries, turns: shown ? (rich ? answerTurns(shown) : [{ sent: [], answer: shown }]) : [], shown };
+    });
+    // Sent while Tavo worked and taken into that answer: shown in it, where it came in, not after it.
+    const taken = new Set(asked.flatMap((e) => e.turns.flatMap((turn) => turn.sent)));
+    return asked.filter((e) => !taken.has(e.question.id));
+  }, [messages, rich]);
   return (
     <>
-      {questions.map((q) => {
-        const tries = messages.filter((m) => m.reply_to === q.id);
-        const shown = tries.find((a) => a.current) ?? tries.at(-1);
-        const last = q === lastQuestion;
+      {exchanges.map(({ question, tries, turns, shown }, i) => {
+        const last = i === exchanges.length - 1;
         return (
-          <div key={q.id}>
-            <div className={styles.question}>
-              <SentFiles files={q.files ?? []} />
-              {q.text && <div className={styles.bubble}>{q.text}</div>}
-            </div>
-            {shown && <Answer answer={shown} question={q} tries={last ? tries : [shown]} last={last} busy={busy} models={models} actions={actions} chatId={chatId} run={run} planning={planning} />}
+          <div key={question.id}>
+            <Question message={question} />
+            {shown && turns.map((turn, n) => {
+              const ends = n === turns.length - 1;
+              return (
+                <Fragment key={n}>
+                  {turn.sent.map((id) => {
+                    const message = messages.find((m) => m.id === id);
+                    return message && <Question key={id} message={message} />;
+                  })}
+                  <Answer answer={turn.answer} whole={shown} ends={ends} question={question} tries={last ? tries : [shown]} last={last && ends} busy={busy} models={models} actions={actions} chatId={chatId} run={ends ? run : null} worked={ends ? worked[shown.id] : undefined} planning={planning} />
+                </Fragment>
+              );
+            })}
           </div>
         );
       })}
       {children}
     </>
+  );
+}
+
+function Question({ message }: { message: ChatMessage }) {
+  return (
+    <div className={styles.question}>
+      <SentFiles files={message.files ?? []} />
+      {message.text && <div className={styles.bubble}>{message.text}</div>}
+    </div>
   );
 }
 
@@ -113,17 +138,20 @@ function Working({ label = t("Thinking") }: { label?: string }) {
   );
 }
 
-/** "3m 12s": how long a run worked, through now while it still is or through its end. */
-export function workedFor(run: Pick<ChatRun, "created_at" | "ended_at">): string {
-  const end = run.ended_at ? Date.parse(run.ended_at) : Date.now();
-  const seconds = Math.max(0, Math.round((end - Date.parse(run.created_at)) / 1000));
+/** "3m 12s": how long an answer took, a second at the least. */
+export function workedFor(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1000));
   if (seconds < 60) return t("{seconds}s", { seconds });
   const minutes = Math.floor(seconds / 60);
   return seconds % 60 ? t("{minutes}m {seconds}s", { minutes, seconds: seconds % 60 }) : t("{minutes}m", { minutes });
 }
 
 
-function Answer({ answer, question, tries, last, busy, models, actions, chatId, run, planning }: { answer: ChatMessage; question: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean }) {
+/**
+ * An answer, or one stretch of it when it took a message on the way (answerTurns): `whole` is all of
+ * it, and only the stretch that `ends` it has what goes under a finished answer.
+ */
+function Answer({ answer, whole, ends, question, tries, last, busy, models, actions, chatId, run, worked, planning }: { answer: ChatMessage; whole: ChatMessage; ends: boolean; question: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; worked?: Worked; planning?: boolean }) {
   const failure = useFailure(answer.id);
   const stale = answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
   const working = answer.state === "working" && !stale;
@@ -131,7 +159,10 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
   const settled = answer.changes.filter((c) => c.state !== "waiting");
   const rich = useSession().config?.features?.tavoBeta === true;
   const html = useMemo(() => (!rich && answer.text ? sanitizeHtml(markdownToGuide(answer.text, { chat: true }).html) : ""), [answer.text, rich]);
-  const at = tries.indexOf(answer);
+  // While it works everything it writes shows; once it's done, what it said on the way folds in with its steps.
+  const pieces = useMemo(() => (rich && !working ? answerPieces(answer) : { notes: [], words: answer.text }), [answer, rich, working]);
+  const words = pieces.words;
+  const at = tries.indexOf(whole);
   // An answer records the real model; the menu may offer it under the company's name for it.
   const model = models.find((m) => m.id === answer.model || m.target?.id === answer.model)?.name ?? answer.model;
   const onLink = useAppLinks();
@@ -141,18 +172,21 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
       <span className={styles.who}><BrandMark size={19} /></span>
       <div className={styles.say}>
         {rich ? (
-          <Activity answer={answer} working={working} run={run?.answer_id === answer.id ? run : null} />
+          <Activity answer={answer} working={working} notes={pieces.notes} run={run?.answer_id === answer.id ? run : null} worked={worked} />
         ) : (
           <>
             <Thought answer={answer} working={working} />
             <Steps answer={answer} working={working} />
           </>
         )}
+        {rich && <Asked questions={answer.questions ?? []} />}
         {rich && <ProjectEdits answer={answer} />}
-        {answer.text && (rich ? <RichAnswer text={answer.text} sources={answer.sources ?? []} streaming={working} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {words && (rich ? <RichAnswer text={words} sources={answer.sources ?? []} streaming={working} /> : html ? <div className={`prose ${styles.prose}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} /> : null)}
+        {rich && working && answer.text && <StillWorking answer={answer} />}
+        {rich && <DesignCards answer={answer} />}
         {rich && <MadeFiles answer={answer} chatId={chatId} />}
-        {rich && <ProjectAnswerFooter answer={answer} chatId={chatId} busy={busy} run={run} />}
-        {rich && <Sources answer={answer} />}
+        {rich && ends && <ProjectAnswerFooter answer={whole} chatId={chatId} busy={busy} run={run} />}
+        {rich && <Sources answer={answer} words={words} />}
         {run?.answer_id === answer.id && (run.status === "paused" || (run.status === "running" && run.stop_requested)) && (
           <div className={styles.runLine} role="status">
             {run.status === "paused" && <span>{t("Open Crewtavo to carry on.")}</span>}
@@ -169,9 +203,9 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
         )}
         {answer.state === "waiting" && waiting.length > 0 && (
           allCampaignSends(waiting) ? (
-            <CampaignApproval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />
+            <CampaignApproval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(whole, ids)} />
           ) : (
-            <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(answer, ids)} />
+            <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => actions.decide(whole, ids)} />
           )
         )}
         {(answer.state === "failed" || stale) && (
@@ -189,11 +223,11 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
             <button type="button" className="btn btn-primary" onClick={() => actions.build(question)} disabled={busy}>{t("Build this")}</button>
           </div>
         )}
-        {!working && answer.state !== "waiting" && (
+        {ends && !working && answer.state !== "waiting" && (
           <div className={styles.acts}>
-            {answer.text && <CopyButton text={answer.text} />}
+            {words && <CopyButton text={words} />}
             {last && (
-              <button type="button" className={styles.iconButton} onClick={() => actions.retry(answer)} disabled={busy} aria-label={t("Ask again")} title={t("Ask again")}>
+              <button type="button" className={styles.iconButton} onClick={() => actions.retry(whole)} disabled={busy} aria-label={t("Ask again")} title={t("Ask again")}>
                 <Icon name="refresh" size={16} />
               </button>
             )}
@@ -216,15 +250,31 @@ function Answer({ answer, question, tries, last, busy, models, actions, chatId, 
   );
 }
 
+/** The questions it asked on the way, each with what the person picked or typed. While they wait, they're in the card over the message box. */
+function Asked({ questions }: { questions: ChatQuestion[] }) {
+  const settled = questions.filter((q) => q.state !== "waiting");
+  if (!settled.length) return null;
+  return (
+    <dl className={styles.asked}>
+      {settled.map((q) => (
+        <div key={q.id}>
+          <dt>{q.question}</dt>
+          <dd data-skipped={q.state === "skipped" || undefined}>{q.state === "answered" ? (q.answer ?? []).join(", ") : q.reason ? t("Skipped: {detail}", { detail: q.reason }) : t("Skipped")}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * The pages an answer used, as numbered chips under it: the number the citations in the text point
  * to, the site's name, opening the page in a new tab. Only while it was being written does it not
  * show: the links may still be coming.
  */
-function Sources({ answer }: { answer: ChatMessage }) {
+function Sources({ answer, words }: { answer: ChatMessage; words: string }) {
   const sources = answer.sources ?? [];
   if (!sources.length || answer.state === "working") return null;
-  const ordered = citationOrder(answer.text, sources);
+  const ordered = citationOrder(words, sources);
   return (
     <ul className={styles.sources} aria-label={t("Sources")}>
       {ordered.map((source, i) => (
@@ -286,11 +336,12 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   );
 }
 
-/** Every step a run took, with what its helpers did: under an opened Steps or Activity line. */
-function StepList({ steps }: { steps: ChatMessage["steps"] }) {
+/** Every step a run took, with what its helpers did and what it said on the way: under an opened Steps or Activity line. */
+function StepList({ steps, notes = [] }: { steps: ChatMessage["steps"]; notes?: Array<{ before: number; text: string }> }) {
   return (
     <ul className={styles.steps}>
-      {steps.map((step, i) => (
+      {steps.flatMap((step, i) => [
+        ...notes.filter((note) => note.before === i).map((note) => <StepNote key={`note-${i}`} text={note.text} />),
         <li key={i}>
           <Icon name={step.tool === "ask_helper" ? "user" : step.ok && !step.uncertain ? "check" : "alert"} size={14} />
           <div>
@@ -307,10 +358,36 @@ function StepList({ steps }: { steps: ChatMessage["steps"] }) {
             ) : null}
             {step.helper_answer && <p className={styles.helperAnswer}>{step.helper_answer}</p>}
           </div>
-        </li>
-      ))}
+        </li>,
+      ])}
     </ul>
   );
+}
+
+/** What it wrote before a step, where it wrote it. */
+function StepNote({ text }: { text: string }) {
+  const onLink = useAppLinks();
+  const html = useMemo(() => sanitizeHtml(markdownToGuide(text, { chat: true }).html), [text]);
+  return (
+    <li>
+      <div className={`prose ${styles.prose} ${styles.stepNote}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />
+    </li>
+  );
+}
+
+/** What an answer is doing now: something that takes a while, else the step it just finished, else thinking. */
+function useDoingNow(answer: ChatMessage): string {
+  // A sheet's rows or a page's markup take a while to write, and a helper to come back: that's said, not "Thinking".
+  const doing = useDoing(answer.id);
+  const last = answer.steps.at(-1);
+  return doing ? t(doing) : last?.ok ? stepWords(last) : t("Thinking");
+}
+
+/** Under the words of an answer that has more to do: what that is, until its words come again. */
+function StillWorking({ answer }: { answer: ChatMessage }) {
+  const label = useDoingNow(answer);
+  if (useWriting(answer.id)) return null;
+  return <Working label={label} />;
 }
 
 /**
@@ -319,21 +396,21 @@ function StepList({ steps }: { steps: ChatMessage["steps"] }) {
  * thought; once its run ends, how long it worked and what that cost. Opening the line shows the
  * thinking and every step together.
  */
-function Activity({ answer, working, run }: { answer: ChatMessage; working: boolean; run: ChatRun | null }) {
+function Activity({ answer, working, notes, run, worked }: { answer: ChatMessage; working: boolean; notes: Array<{ before: number; text: string }>; run: ChatRun | null; worked?: Worked }) {
   const [open, setOpen] = useState(false);
   const onLink = useAppLinks();
   const thought = answer.thought;
   const steps = answer.steps;
   const html = useMemo(() => (open && thought?.text ? sanitizeHtml(markdownToGuide(thought.text, { chat: true }).html) : ""), [open, thought?.text]);
   const live = working && !answer.text;
-  // A sheet's rows or a page's markup take a while to write, and a helper to come back: that's said, not "Thinking".
-  const doing = useDoing(answer.id);
-  const ended = run && run.status !== "running" && run.status !== "paused" ? run : null;
-  const cost = ended ? Number(ended.cost_usd) || 0 : 0;
+  const now = useDoingNow(answer);
+  // Every run that wrote it, together; its last one alone until that has been read. None while one is still going.
+  const going = run && !runEnded(run);
+  const took = working || going ? null : (worked ?? (run?.ended_at ? { ms: Date.parse(run.ended_at) - Date.parse(run.created_at), cost: Number(run.cost_usd) || 0 } : null));
   const label = live
-    ? doing ? t(doing) : steps.length ? stepWords(steps.at(-1)!) : t("Thinking")
-    : ended
-      ? [t("Worked for {time}", { time: workedFor(ended) }), cost > 0 ? runCost(cost) : ""].filter(Boolean).join(" · ")
+    ? now
+    : took
+      ? [t("Worked for {time}", { time: workedFor(took.ms) }), took.cost > 0 ? runCost(took.cost) : ""].filter(Boolean).join(" · ")
       : thought?.text || thought?.ms
         ? thoughtFor(thought.ms)
         : steps.length === 1 ? stepWords(steps[0]!) : steps.length ? t("{label} and {count} more", { label: stepWords(steps[0]!), count: steps.length - 1 }) : "";
@@ -351,7 +428,7 @@ function Activity({ answer, working, run }: { answer: ChatMessage; working: bool
       {open && (
         <div className={styles.activity}>
           {html && <div className={`prose ${styles.prose} ${styles.thought}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
-          {steps.length > 0 && <StepList steps={steps} />}
+          {steps.length > 0 && <StepList steps={steps} notes={notes} />}
         </div>
       )}
     </>
@@ -363,6 +440,7 @@ const changeIcon = (tool: string): IconName =>
 
 /** Changes waiting for the person's OK: the one boxed thing in a conversation. */
 function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {
+  const beta = useSession().config?.features?.tavoBeta === true;
   const [picked, setPicked] = useState(() => new Set(changes.map((c) => c.id)));
   const several = changes.length > 1;
   const flip = (id: string) => setPicked((was) => {
@@ -390,12 +468,15 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
             {hasOwnSummary(change) && <div className={styles.changeSummary}>“{summaryWords(change)}”</div>}
             {change.details.length > 0 && (
               <dl className={styles.lines}>
-                {change.details.map(([key, value]) => (
-                  <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
-                    <dt>{detailName(key)}</dt>
-                    <dd><Long text={detailValue(key, value)} /></dd>
-                  </div>
-                ))}
+                {change.details.map(([key, value]) => {
+                  const [name, words] = beta ? detailLine(key, value) : [detailName(key), detailValue(key, value)];
+                  return (
+                    <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
+                      <dt>{name}</dt>
+                      <dd><Long text={words} /></dd>
+                    </div>
+                  );
+                })}
               </dl>
             )}
           </div>

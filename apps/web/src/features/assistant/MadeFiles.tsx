@@ -20,7 +20,7 @@ import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { supabase, unwrap } from "@/lib/api";
-import { copyIntoDrive, fetchMade, madeFileMeta, type MadeFile } from "./madeFile";
+import { copyIntoDrive, fetchMade, madeFileInside, madeFileKind, type MadeFile } from "./madeFile";
 import styles from "./assistant.module.css";
 
 export type { MadeFile };
@@ -89,6 +89,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
     }
   };
 
+  const inside = madeFileInside(file);
   return (
     <li className={styles.madeFile} data-kind={file.kind}>
       <button type="button" className={styles.madeFileMain} onClick={open} aria-label={t("Open {name}", { name })}>
@@ -97,11 +98,14 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
         </span>
         <span className={styles.madeFileText}>
           <span className={styles.madeFileName}>{name}</span>
-          <span className={styles.madeFileMeta}>{madeFileMeta(file)}</span>
+          <span className={styles.madeFileMeta}>
+            <span className={styles.madeFileKind}>{madeFileKind(file)}{inside && " · "}</span>
+            {inside}
+          </span>
         </span>
       </button>
       <span className={styles.madeFileActs}>
-        <button type="button" className={styles.madeFileOpen} onClick={open}>
+        <button type="button" className={styles.madeFileOpen} data-opens onClick={open}>
           {t("Open")}
         </button>
         <button type="button" className={styles.iconButton} onClick={download} disabled={busy} aria-label={t("Download {name}", { name })} title={t("Download")}>

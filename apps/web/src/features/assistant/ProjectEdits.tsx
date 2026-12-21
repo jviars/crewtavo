@@ -1,5 +1,6 @@
 /**
- * The project files an answer wrote: each path with its +/− counts and its diff one press away.
+ * What an answer made in its project. A design on a board is a card with its name that opens it;
+ * any other project file is a row: its path with its +/− counts and its diff one press away.
  * A whole answer is the restore point — never one file's version — because one turn can write
  * several files; "Undo to here" returns the project to how that answer left it. Versions are
  * immutable, so a diff is read once and kept.
@@ -7,6 +8,7 @@
 import { diffLines } from "diff";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import type { ChatFileEdit, ChatMessage, ChatRun } from "@crewtavo/core/assistantChat";
 import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -29,7 +31,7 @@ const actionIcon = (action: ChatFileEdit["action"]): IconName => (action === "cr
 const actionWords = (action: ChatFileEdit["action"]) =>
   action === "create" ? t("New") : action === "write" ? t("Wrote") : action === "edit" ? t("Edited") : action === "move" ? t("Moved") : action === "delete" ? t("Deleted") : t("Restored");
 
-/** The edits one answer made, oldest first. A file written twice in it is two rows of its story. */
+/** The edits one answer made, oldest first. */
 export function projectEdits(answer: ChatMessage): ChatFileEdit[] {
   const seen = new Set<string>();
   return answer.steps.flatMap((step) => {
@@ -42,19 +44,82 @@ export function projectEdits(answer: ChatMessage): ChatFileEdit[] {
   });
 }
 
+/** A file's edits in one answer: the last of them, with `from` the first version of the run they make. */
+type WholeEdit = ChatFileEdit & { from: number };
+
+/** One row a file, however many times the answer wrote it: what became of it, and all its lines together. */
+export function wholeEdits(edits: ChatFileEdit[]): WholeEdit[] {
+  const files = new Map<string, WholeEdit>();
+  for (const edit of edits) {
+    const was = files.get(edit.file_id);
+    files.set(
+      edit.file_id,
+      was ? { ...edit, from: was.from, action: was.action === "create" && edit.action !== "delete" ? "create" : edit.action, added: was.added + edit.added, removed: was.removed + edit.removed } : { ...edit, from: edit.version },
+    );
+  }
+  // A file the answer made is all new: its lines are what it ended with, though it wrote some of them twice.
+  return [...files.values()].map((edit) => (edit.action === "create" ? { ...edit, added: Math.max(0, edit.added - edit.removed), removed: 0 } : edit));
+}
+
+/** What a design is, in the words of someone who'd use it. */
+function frameKind(kind: string): string {
+  if (kind === "website") return t("Website page");
+  if (kind === "email") return t("Email");
+  if (kind === "post") return t("Post");
+  if (kind === "postcard") return t("Postcard");
+  if (kind === "flyer") return t("Flyer");
+  return t("Design");
+}
+
+/** The designs an answer drew or changed, as cards under its words like the files it makes: each once, as it left it. */
+export function DesignCards({ answer }: { answer: ChatMessage }) {
+  const navigate = useNavigate();
+  const byFile = new Map<string, { edit: ChatFileEdit; made: boolean }>();
+  for (const edit of projectEdits(answer)) byFile.set(edit.file_id, { edit, made: edit.action === "create" || Boolean(byFile.get(edit.file_id)?.made) });
+  const designs = [...byFile.values()].filter(({ edit }) => edit.frame && edit.action !== "delete");
+  if (!designs.length || answer.state === "working") return null;
+  return (
+    <ul className={styles.madeFiles}>
+      {designs.map(({ edit, made }) => {
+        const frame = edit.frame!;
+        const open = () => navigate(`/assistant/boards/${frame.project_id}?frame=${frame.id}`);
+        return (
+          <li key={edit.file_id} className={styles.madeFile} data-kind="design">
+            <button type="button" className={styles.madeFileMain} onClick={open} aria-label={t("Open {name}", { name: frame.title })}>
+              <span className={styles.madeFileIcon} aria-hidden="true">
+                <Icon name="palette" size={20} />
+              </span>
+              <span className={styles.madeFileText}>
+                <span className={styles.madeFileName}>{frame.title}</span>
+                <span className={styles.madeFileMeta}>{made ? frameKind(frame.kind) : `${frameKind(frame.kind)} · ${t("Updated")}`}</span>
+              </span>
+            </button>
+            <span className={styles.madeFileActs}>
+              <button type="button" className={styles.madeFileOpen} data-opens onClick={open}>
+                {t("Open")}
+              </button>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function ProjectEdits({ answer }: { answer: ChatMessage }) {
-  const edits = projectEdits(answer);
+  // A design is a card of its own under the answer (DesignCards).
+  const edits = wholeEdits(projectEdits(answer).filter((edit) => !edit.frame));
   if (!edits.length) return null;
   return (
     <section className={styles.fileEdits} aria-label={t("Files changed")}>
       {edits.map((edit) => (
-        <FileEdit key={`${edit.file_id}:${edit.version}`} edit={edit} />
+        <FileEdit key={edit.file_id} edit={edit} />
       ))}
     </section>
   );
 }
 
-function FileEdit({ edit }: { edit: ChatFileEdit }) {
+function FileEdit({ edit }: { edit: WholeEdit }) {
   const [open, setOpen] = useState(false);
   return (
     <div className={styles.fileEdit}>
@@ -79,41 +144,17 @@ export function runCost(cost: number): string {
   return `$${cost.toFixed(2)}`;
 }
 
-/** The run that wrote an older answer, read once; the live one is passed down while it's followed. */
-function useAnswerRun(answer: ChatMessage, live: ChatRun | null | undefined, enabled: boolean) {
-  const query = useQuery({
-    queryKey: ["assistant-project", "answer-run", answer.id],
-    enabled,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const row = unwrap(
-        await supabase()
-          .from("assistant_runs")
-          .select("id, chat_id, answer_id, kind, status, pause_reason, stop_requested, rounds, cost_usd, created_at, updated_at, ended_at")
-          .eq("answer_id", answer.id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ) as (ChatRun & { cost_usd: number | string }) | null;
-      return row ? { ...row, cost_usd: Number(row.cost_usd) || 0 } : null;
-    },
-  });
-  return live?.answer_id === answer.id ? live : (query.data ?? null);
-}
-
 /** The bottom line of project work: cost on the left, the answer's restore point on the right. */
 export function ProjectAnswerFooter({ answer, chatId, busy, run }: { answer: ChatMessage; chatId?: string | null; busy: boolean; run?: ChatRun | null }) {
   const edits = projectEdits(answer);
-  const matches = run?.answer_id === answer.id;
-  const shownRun = useAnswerRun(answer, run, edits.length > 0 && !matches);
-  // Once this answer's own run has ended, its cost is on the line above the answer ("Worked for 12s · 1¢").
-  const live = shownRun ? ["running", "paused"].includes(shownRun.status) : false;
-  const cost = shownRun && (live || !matches) ? Number(shownRun.cost_usd) || 0 : 0;
-  if (!edits.length && (!matches || !cost)) return null;
+  // What it cost once it's done is on the line above the answer ("Worked for 12s · 1¢"); here only while it adds up.
+  const live = run?.answer_id === answer.id && ["running", "paused"].includes(run.status);
+  const cost = live ? Number(run.cost_usd) || 0 : 0;
+  if (!edits.length && !cost) return null;
   return (
     <div className={styles.fileUndoLine}>
       <span>
-        {cost > 0 ? (live ? t("{cost} so far", { cost: runCost(cost) }) : runCost(cost)) : ""}
+        {cost > 0 ? t("{cost} so far", { cost: runCost(cost) }) : ""}
       </span>
       {edits.length > 0 && <UndoToHere answer={answer} chatId={chatId} disabled={busy || answer.state === "working"} />}
     </div>
@@ -148,9 +189,10 @@ function UndoToHere({ answer, chatId, disabled }: { answer: ChatMessage; chatId?
   );
 }
 
-function useDiffRows(edit: ChatFileEdit, open: boolean) {
+/** The file as the answer left it, and as it was before the answer's first edit of it. */
+function useDiffRows(edit: WholeEdit, open: boolean) {
   return useQuery({
-    queryKey: ["assistant-project", "version-diff", edit.file_id, edit.version],
+    queryKey: ["assistant-project", "version-diff", edit.file_id, edit.from, edit.version],
     enabled: open,
     staleTime: Infinity,
     queryFn: async () =>
@@ -161,17 +203,17 @@ function useDiffRows(edit: ChatFileEdit, open: boolean) {
           .eq("file_id", edit.file_id)
           .lte("version", edit.version)
           .order("version", { ascending: false })
-          .limit(2),
+          .limit(edit.version - edit.from + 2),
       ) as VersionRow[],
   });
 }
 
-function Diff({ edit }: { edit: ChatFileEdit }) {
+function Diff({ edit }: { edit: WholeEdit }) {
   const versions = useDiffRows(edit, true);
   if (versions.isPending) return <div className={styles.diffLoading}>{t("Reading the diff…")}</div>;
   if (versions.isError || !versions.data?.length) return <div className={styles.diffLoading}>{t("Couldn't read this version.")}</div>;
   const current = versions.data.find((row) => row.version === edit.version) ?? versions.data[0];
-  const previous = versions.data.find((row) => row.version < edit.version);
+  const previous = versions.data.find((row) => row.version < edit.from);
   const before = afterState(previous);
   const after = afterState(current);
   return <DiffLines before={before} after={after} path={edit.path} />;

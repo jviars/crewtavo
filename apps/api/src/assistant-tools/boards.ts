@@ -23,7 +23,29 @@ const sizeInput = z.object({
   width: z.number().int().min(40).max(5000),
   height: z.number().int().min(40).max(5000),
 });
-const designMemoryInput = z.record(z.string(), z.unknown()).describe("Typed design memory: colors by role with hex values, typography, shape, tone, asset paths, pages and decisions. Never prose alone.");
+const typefaceInput = z.object({
+  family: z.string().min(1).describe("The CSS font family, such as Arial, Helvetica, sans-serif."),
+  weight: z.string().optional(),
+  size: z.string().optional(),
+  line_height: z.string().optional(),
+  letter_spacing: z.string().optional(),
+});
+/** What a picked design leaves for later work (core DesignMemory), field by field: told only "an object", a model can't know which fields are read. */
+const designMemoryInput = z.object({
+  colors: z.array(z.object({ role: z.string().min(1).describe("What it's for: background, text, primary, accent and so on."), hex: z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/), name: z.string().optional() })).min(1).max(12),
+  typography: z.object({ heading: typefaceInput, body: typefaceInput, scale: z.string().optional().describe("How the sizes step, in a few words.") }),
+  shape: z.object({
+    radius: z.string().min(1).describe("Corner rounding, such as 6px or square."),
+    spacing: z.string().min(1),
+    shadow: z.string().optional(),
+    borders: z.string().optional(),
+    layout: z.string().optional().describe("How it is laid out, and any motif it repeats."),
+  }),
+  tone: z.object({ voice: z.string().min(1).describe("How its words sound, in a sentence."), keywords: z.array(z.string()).default([]), avoid: z.array(z.string()).default([]) }),
+  assets: z.object({ logo: z.string().optional(), photos: z.array(z.string()).default([]), fonts: z.array(z.string()).default([]) }).optional().describe("Project paths of its own pictures and fonts."),
+  pages: z.array(z.object({ name: z.string().min(1), purpose: z.string().optional() })).optional().describe("Pages a website from it should have, if the person said."),
+  decisions: z.array(z.string()).optional().describe("What was settled about it that a later piece should keep."),
+});
 
 export async function boardProject(ctx: ToolContext, explicit?: string): Promise<{ id: string; title: string; kind: string; design_memory?: unknown }> {
   const id = explicit ?? (ctx.chatProject ? await ctx.chatProject.ensure() : null);
@@ -96,8 +118,9 @@ export async function writeFrameFile(
   };
 }
 
-function frameEdit(file: Awaited<ReturnType<typeof writeFrameFile>>["file"]) {
-  const edit: ProjectFileEdit = { file_id: file.file_id, path: file.path, previous_path: file.previous_path, action: file.change, version: file.version, added: file.added, removed: file.removed };
+/** What writing a frame shows under the answer: the design by its title, and the file's version for Undo. */
+export function frameEdit(project: string, { file, frame }: Awaited<ReturnType<typeof writeFrameFile>>) {
+  const edit: ProjectFileEdit = { file_id: file.file_id, path: file.path, previous_path: file.previous_path, action: file.change, version: file.version, added: file.added, removed: file.removed, frame: { id: frame.id, project_id: project, title: frame.title, kind: frame.kind } };
   return edit;
 }
 
@@ -175,7 +198,7 @@ export const boardTools = {
       page: z.string().trim().min(1).max(80).optional().describe("The board page, Main for a new frame. Left out, a frame being replaced stays on its page."),
       html: z.string().min(20).max(200_000),
       expected_version: z.number().int().min(1).optional().describe("Required to replace a frame already on the board: the version read_file or list_board_frames gave."),
-      size: SIZE_KEYS.optional().describe("A standard board size such as desktop_page, phone_page, square_post, letter_flyer or postcard_6x9. Use it instead of width and height."),
+      size: SIZE_KEYS.optional().describe(`A standard size, instead of width and height: ${Object.entries(BOARD_SIZES).map(([key, size]) => `${key} ${size.width}x${size.height}`).join(", ")}. Make the page's outermost element exactly that size, so no edge shows around it.`),
       x: sizeInput.shape.x.removeDefault().optional().describe("Left out, a frame being replaced stays where it is and a new one goes to the right of its page's frames."),
       y: sizeInput.shape.y.removeDefault().optional(),
       width: sizeInput.shape.width.optional(),
@@ -204,7 +227,7 @@ export const boardTools = {
         expectedVersion: a.expected_version,
         versionRequired: true,
       });
-      return { frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(written.file) };
+      return { frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 
@@ -277,7 +300,7 @@ export const boardTools = {
       const project = await boardProject(ctx, a.project_id);
       const memory = designMemoryFrom({
         ...a.design_memory,
-        source: { ...(a.design_memory.source && typeof a.design_memory.source === "object" ? a.design_memory.source : {}), frame_id: a.frame_id, picked_at: new Date().toISOString() },
+        source: { frame_id: a.frame_id, picked_at: new Date().toISOString() },
       });
       const shaped = Object.values(memory?.shape ?? {}).some(Boolean);
       const typed = Boolean(memory?.typography.heading || memory?.typography.body);

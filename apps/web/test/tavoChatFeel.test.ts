@@ -77,6 +77,7 @@ describe("Tavo's working line, with the beta switch on", () => {
     const after = html(answer({ steps: [step] }), run({}));
     expect(after).toContain(">Made a spreadsheet<");
     expect(after).not.toContain("Making a spreadsheet");
+    wired.finish();
   });
 
   it("drops what was under way when the answer ends without that tool's step", () => {
@@ -88,6 +89,7 @@ describe("Tavo's working line, with the beta switch on", () => {
     // It stopped to ask for an OK: nothing is under way while it waits.
     wired.handle({ type: "done", answer: answer({ state: "waiting" }) });
     expect(html(working, run({}))).not.toContain("Getting clients ready to import");
+    wired.finish();
   });
 
   it("folds to how long it worked and what it cost once its run ends", () => {

@@ -122,9 +122,30 @@ export function boardPages(frames: BoardFrame[]): string[] {
 /** A fixed reference whose signed address hasn't arrived yet draws as nothing until it has. */
 const EMPTY_PICTURE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-/** crewtavo:file/<id> references replaced with the signed addresses they draw from. */
-export function hydrateBoardHtml(html: string, files: BoardFile[], urls: Record<string, string>): string {
-  return html.replace(/crewtavo:file\/([0-9a-f-]{36})/gi, (_whole, id: string) => {
+/** The project path a page's relative address names, from the folder the page is in. */
+function projectPath(href: string, from: string): string {
+  const parts = href.startsWith("/") ? [] : from.split("/").slice(0, -1);
+  for (const part of href.split(/[?#]/, 1)[0]!.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/** A page's links to the project's own stylesheets, each swapped for its styles as publishing does: a locked frame can't load the file, and drew the page bare. */
+function withStylesheets(html: string, files: BoardFile[], path: string): string {
+  return html.replace(/<link\b[^>]*>/gi, (link) => {
+    const href = /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(link)?.[1];
+    if (!href || !/\brel\s*=\s*["']?stylesheet\b/i.test(link) || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(href)) return link;
+    const wanted = projectPath(href, path);
+    const sheet = files.find((file) => file.path === wanted && /\.css$/i.test(file.path) && !file.deleted && typeof file.content === "string");
+    return sheet ? `<style>${sheet.content!.replace(/<\/style/gi, "<\\/style")}</style>` : link;
+  });
+}
+
+/** A frame's HTML ready to draw: its project's stylesheets folded in, and crewtavo:file/<id> references replaced with the signed addresses they draw from. `path`: the frame's own. */
+export function hydrateBoardHtml(html: string, files: BoardFile[], urls: Record<string, string>, path = ""): string {
+  return withStylesheets(html, files, path).replace(/crewtavo:file\/([0-9a-f-]{36})/gi, (_whole, id: string) => {
     const file = files.find((row) => row.id.toLowerCase() === id.toLowerCase());
     return (file?.storage_path && urls[file.storage_path]) || EMPTY_PICTURE;
   });
@@ -238,7 +259,9 @@ export function frameDocument(html: string): string {
     "form-action 'none'",
     "base-uri 'none'",
   ].join("; ");
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, "&quot;")}">`;
+  // A piece written without a page of its own around it starts at the frame's edge: a browser's own margin showed as a white border along two sides.
+  const edge = /<(?:html|body)\b/i.test(html) ? "" : "<style>body{margin:0}</style>";
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, "&quot;")}">${edge}`;
   const purify = purifier();
   let out = `<!doctype html><html><head>${meta}</head><body></body></html>`;
   if (purify) {

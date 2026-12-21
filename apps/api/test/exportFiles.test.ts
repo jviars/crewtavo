@@ -4,10 +4,15 @@
  * real files, and each lands in the person's own chat folder.
  */
 import ExcelJS from "exceljs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fileTools, MADE_FILE } from "../src/assistant-tools/files";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb, type MemoryDb } from "./fixtures/memoryDb";
+
+// The store as it is: a person may add a file to their folder and never write over one (no update rule on
+// the files bucket), so only the server's own client can.
+const server = vi.hoisted(() => ({ world: null as unknown }));
+vi.mock("../src/lib/supabase", async (original) => ({ ...(await original<object>()), adminClient: () => memoryClient(server.world as MemoryDb) }));
 
 const COMPANY = "11111111-1111-1111-1111-111111111111";
 const USER = "22222222-2222-2222-2222-222222222222";
@@ -19,9 +24,17 @@ function worldWith(rows: Record<string, unknown[]>): MemoryDb {
   });
 }
 
+function personClient(world: MemoryDb) {
+  const client = memoryClient(world);
+  const files = client.storage.from();
+  const upload = async (path: string, body: Uint8Array) => (world.files[path] ? { data: null, error: { message: "new row violates row-level security policy" } } : files.upload(path, body));
+  return { ...client, storage: { from: () => ({ ...files, upload }) } };
+}
+
 function ctxOf(world: MemoryDb): ToolContext {
+  server.world = world;
   return {
-    db: memoryClient(world) as never,
+    db: personClient(world) as never,
     env: {} as never,
     userId: USER,
     companyId: COMPANY,
@@ -135,6 +148,30 @@ describe("export_to_spreadsheet", () => {
     // stored as a serial with a date format, which ExcelJS reads back as a date
     expect(cell.value).toEqual(new Date(Date.UTC(2026, 2, 14)));
     expect(cell.numFmt).toBe("m/d/yyyy");
+  });
+
+  it("makes a real date of one asked for in its own Excel format, and leaves other words alone", async () => {
+    const world = worldWith({});
+    const result = (await fileTools.export_to_spreadsheet.run(ctxOf(world), {
+      title: "Calls",
+      sheets: [
+        {
+          name: "Calls",
+          rows: [{ on: "2026-12-28", code: "2026-12-28", id: "2026-12-28" }],
+          columns: [
+            { key: "on", header: "Call back", format: "mmm d, yyyy" },
+            { key: "code", header: "Code", format: "text" },
+            { key: "id", header: "Id", format: '"day" 000' },
+          ],
+        },
+      ],
+    })) as Record<string | symbol, unknown>;
+    const wb = await readXlsx(world.files[(result[MADE_FILE] as { path: string }).path]!);
+    const row = wb.getWorksheet("Calls")!.getRow(2);
+    expect(row.getCell(1).value).toEqual(new Date(Date.UTC(2026, 11, 28)));
+    expect(row.getCell(1).numFmt).toBe("mmm d, yyyy");
+    expect(row.getCell(2).value).toBe("2026-12-28");
+    expect(row.getCell(3).value).toBe("2026-12-28");
   });
 
   it("refuses to fill a sheet from a tool that changes things", async () => {

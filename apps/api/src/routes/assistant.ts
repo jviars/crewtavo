@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { ADMINS, ASSISTANT_AREAS } from "@crewtavo/core";
-import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono, type Context } from "hono";
@@ -936,7 +936,7 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
     title = loaded.chat.title;
     memory = memoryHere(c, p, loaded.chat);
   } else {
-    title = (body.text || files[0]!.name).replace(/\s+/g, " ").slice(0, 80);
+    title = tavoBeta(c.env) && body.text ? chatTitle(body.text) : (body.text || files[0]!.name).replace(/\s+/g, " ").slice(0, 80);
     const { data, error } = await p.admin.from("assistant_chats").insert({ company_id: c.var.companyId, user_id: c.var.userId, title, web: body.web } as never).select("id").single();
     if (error) throw dbError(error);
     chatId = data.id;

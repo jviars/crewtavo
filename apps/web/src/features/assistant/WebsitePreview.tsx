@@ -21,8 +21,12 @@ function pageTitle(path: string) {
   return `/${path.replace(/\.html?$/, "")}`;
 }
 
-export function WebsitePreviewPane({ projectId, state, designName, filesStamp }: { projectId: string; state: WebsiteState | undefined; designName: string | null; filesStamp: string }) {
-  const [page, setPage] = useState<string | null>(null);
+/** `opened`: the page a card in the chat opened, by its path; a new object each time, so the same card opens it again. */
+export function WebsitePreviewPane({ projectId, state, designName, filesStamp, opened }: { projectId: string; state: WebsiteState | undefined; designName: string | null; filesStamp: string; opened?: { path: string } | null }) {
+  const [page, setPage] = useState<string | null>(opened?.path ?? null);
+  useEffect(() => {
+    if (opened) setPage(opened.path);
+  }, [opened]);
   const [width, setWidth] = useState<keyof typeof WIDTHS>("desktop");
   const preview = useWebsitePreview(projectId, page, true, filesStamp);
   useEffect(() => {

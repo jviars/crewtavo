@@ -9,6 +9,7 @@
 import { CHANGE_CARD_WORDS } from "@crewtavo/core/assistants";
 import type { ChatChange, ChatStep } from "@crewtavo/core/assistantChat";
 import { english } from "@crewtavo/core/i18n";
+import { clockText, formatDate } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 /** What it looked at or did ("Looked at a client"). */
@@ -73,4 +74,31 @@ export function detailValue(key: string, value: string): string {
     if (fields) return t.plural(Number(fields[1]), { one: "{count} more field", other: "{count} more fields" }, { context: "tavo" });
   }
   return value.split("\n").map(oneLine).join("\n");
+}
+
+/** Fields whose value is one of a tool's own words ("one_off"), not something somebody typed. */
+const CHOICES = /^(Kind|Type|Status|State|Job state|Billing mode|Pricing|Invoice schedule|Channel|Audience|Repeats|Priority)$/;
+
+/** One value as a person would write it: a date as a day, a time by the business's clock, a tool's own word as words. */
+function plainly(key: string, value: string): string {
+  const day = /^(\d{4})-(\d\d)-(\d\d)$/.exec(value);
+  if (day) {
+    const date = new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3]));
+    // Only a day there is: "2026-02-31" would read as one in March, and the card must say what was asked.
+    return date.getMonth() === Number(day[2]) - 1 && date.getDate() === Number(day[3]) ? formatDate(date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : value;
+  }
+  const time = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if (time) return clockText(Number(time[1]), Number(time[2]), { minutes: true });
+  if (CHOICES.test(key) && /^[a-z]+(?:_[a-z]+)*$/.test(value)) return value.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  return value;
+}
+
+/**
+ * A line on a change's card as the Tavo beta shows it: its name and its value, with dates, times and
+ * lengths of time as they read anywhere else in the app ("Tue, Dec 22, 2026", "10:00 AM", "15 min").
+ */
+export function detailLine(key: string, value: string): [name: string, value: string] {
+  if (key === "Duration min" && /^\d+$/.test(value)) return [t("Duration", { context: "tavo" }), t("{count} min", { count: value })];
+  const plain = plainly(key, value);
+  return [detailName(key), plain === value ? detailValue(key, value) : plain];
 }

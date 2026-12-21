@@ -451,7 +451,7 @@ export function Composer({
         {web && (
           <button
             type="button"
-            className={styles.pill}
+            className={`${styles.pill} ${styles.pillWeb}`}
             data-off={!web.on || undefined}
             onClick={web.toggle}
             aria-pressed={web.on}
@@ -459,8 +459,8 @@ export function Composer({
             title={web.on ? t("Web on: Tavo can search the web and read pages in this chat") : t("Web off: Tavo answers from the business alone")}
           >
             <span className={styles.pillInner}>
-              <Icon name="globe" size={16} />
-              <span>{web.on ? t("Web on") : t("Web off")}</span>
+              <Icon name={web.on ? "globe" : "globeOff"} size={16} />
+              <span className={styles.pillWords}>{web.on ? t("Web on") : t("Web off")}</span>
             </span>
           </button>
         )}
@@ -471,7 +471,8 @@ export function Composer({
             <Icon name="stop" size={16} filled />
           </button>
         )}
-        {(!busy || queueing || !onStop) && (
+        {/* While an answer is written, Send joins Stop only once there's something to send with it. */}
+        {(!busy || !onStop || (queueing && Boolean(text.trim() || attached.length))) && (
           <button type="button" className={styles.send} data-ready={ready || undefined} onClick={send} disabled={!ready} aria-label={busy && !queueing ? t("Still answering") : queueing ? t("Send with this answer") : t("Send")} title={queueing ? t("Tavo takes it at the next step") : undefined}>
             <Icon name="arrowUp" size={18} bold />
           </button>
@@ -658,11 +659,11 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
       label={t("What Tavo can change in this chat")}
       title={t("In this chat, Tavo can")}
       align="start"
-      triggerClassName={styles.pill}
+      triggerClassName={`${styles.pill} ${styles.pillAccess}`}
       trigger={
         <span className={styles.pillInner} data-level={level}>
           <Icon name={LEVELS[level].icon} size={16} />
-          <span>{label}</span>
+          <span className={styles.pillWords}>{label}</span>
           <Icon name="chevronDown" size={12} />
         </span>
       }
@@ -733,7 +734,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
         triggerClassName={styles.pill}
         trigger={
           <span className={styles.pillInner}>
-            <span className={styles.pillModel}>{model?.name ?? t("No model")}</span>
+            <span className={`${styles.pillWords} ${styles.pillModel}`}>{model?.name ?? t("No model")}</span>
             <Icon name="chevronDown" size={12} />
           </span>
         }

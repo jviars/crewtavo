@@ -134,6 +134,25 @@ export const isPlanModel = (id: string | null | undefined): boolean => typeof id
 /** OpenRouter's models are "maker/model"; Claude's and OpenAI's own ids never hold a slash. */
 export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id) && !isPlanModel(id);
 
+/** The most of a question its chat is named by. */
+const CHAT_TITLE_CHARS = 80;
+/**
+ * What a chat is called until its person renames it: the ask itself, which is the first line of the
+ * question. What's pasted under it (a list of contacts, an email) isn't part of the name, nor is the
+ * "/plan" it was sent with. A long line is named by its first sentence, or ends at a whole word.
+ */
+export function chatTitle(text: string): string {
+  const line = text.replace(/^\s*\/plan(?=\s)/i, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? text.trim();
+  const named = line.replace(/\s*:$/, "");
+  const name = named.charAt(0).toUpperCase() + named.slice(1);
+  const sentence = name.length > CHAT_TITLE_CHARS / 2 ? /^.{12,80}?[.?!](?= [A-ZÁÉÍÓÚÑ¿¡])/u.exec(name)?.[0].replace(/\.$/, "") : null;
+  if (sentence) return sentence;
+  if (name.length <= CHAT_TITLE_CHARS) return name;
+  const cut = name.slice(0, CHAT_TITLE_CHARS);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > CHAT_TITLE_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, "")}…`;
+}
+
 /**
  * A photo or file sent with a question (assistant_messages.files). It's stored in the person's own
  * folder, <company>/ai-chat/<user>/, which only they read; the AI is shown it with the question.
@@ -143,6 +162,8 @@ export interface ChatFile {
   name: string;
   type: string;
   size: number;
+  /** For a file an answer made: the message sent while it worked that it was made after, if one was (answerTurns). */
+  after?: string;
 }
 /** The most sent with one question, and the largest each may be (a photo is shrunk before it's stored). */
 export const CHAT_FILES_MOST = 6;
@@ -254,6 +275,8 @@ export interface ChatFileEdit {
   version: number;
   added: number;
   removed: number;
+  /** The design it draws on a board, so the page can name the design and open it rather than show a file's path. */
+  frame?: { id: string; project_id: string; title: string; kind: string } | null;
 }
 
 export interface ChatStep {
@@ -268,6 +291,8 @@ export interface ChatStep {
   uncertain?: boolean;
   /** A project file this step wrote, for the edits list and diff under the answer. */
   file_edit?: ChatFileEdit;
+  /** How many characters of the answer were written when this step was done (the Tavo beta), so what was said on the way can be told from the answer itself (answerPieces). */
+  at?: number;
   /** What a read-only helper did for an ask_helper step: its answer and its own steps. */
   helper_answer?: string;
   helper_steps?: ChatStep[];
@@ -389,7 +414,9 @@ export type ChatPart =
   | { type: "tool-call"; id: string; name: string; input: unknown; malformed?: boolean }
   | { type: "tool-result"; id: string; name: string; ok: boolean; text: string }
   | { type: "file"; file: ChatPartFile }
-  | { type: "note"; text: string };
+  | { type: "note"; text: string }
+  /** Where a message sent while the answer worked was taken: its id. Its words and files stay on its own row. */
+  | { type: "sent"; id: string };
 
 /** One piece of work Tavo is doing in a run, shown in the folded to-dos dock. */
 export interface ChatTodo {
@@ -418,6 +445,86 @@ export interface ChatRun {
   updated_at: string;
   /** When it finished, paused aside; with created_at, how long it worked. */
   ended_at?: string | null;
+}
+
+/** The step kept where a message sent while Tavo worked was taken: its call_id is that message's id (answerTurns). */
+export const SENT_STEP = "read_sent_message";
+
+/** Steps that only keep the books: what's written before one of these can be the answer itself, so they don't fold it away. */
+const BOOKKEEPING_STEPS = new Set(["write_todos", "remember", "forget", "compact_chat"]);
+
+/**
+ * An answer's own words apart from what was said on the way. While it works, everything it writes
+ * shows; once it's done, the notes written before its last step ("Next I'll check the schedule") fold in
+ * with the steps, as ChatGPT does, and what's left is the answer. `before` is the step a note came
+ * ahead of. An answer that failed, or ended on a step without another word, keeps all of its words.
+ */
+export function answerPieces(answer: Pick<ChatMessage, "text" | "steps" | "state">): { notes: Array<{ before: number; text: string }>; words: string } {
+  const last = answer.steps.reduce((at, step) => (BOOKKEEPING_STEPS.has(step.tool) ? at : Math.max(at, step.at ?? 0)), 0);
+  const words = answer.text.slice(last).trim();
+  if (!last || answer.state === "failed" || (!words && answer.state !== "waiting")) return { notes: [], words: answer.text };
+  const notes: Array<{ before: number; text: string }> = [];
+  let from = 0;
+  answer.steps.forEach((step, before) => {
+    const to = Math.min(step.at ?? 0, last);
+    if (to <= from) return;
+    const text = answer.text.slice(from, to).trim();
+    if (text) notes.push({ before, text });
+    from = to;
+  });
+  return { notes, words };
+}
+
+/** A stretch of an answer, and the messages sent while it worked that were taken just before it. */
+export interface AnswerTurn {
+  sent: string[];
+  answer: ChatMessage;
+}
+
+/**
+ * An answer cut where it took a message sent while it worked, so a page shows that message where it
+ * came in: what was said and done before it, the message, then what came after. An answer that took
+ * none is one stretch, itself. What can't be placed (what it thought, a change with no step yet)
+ * goes with the last stretch, which is also the only one that can still be working or waiting.
+ */
+export function answerTurns(answer: ChatMessage): AnswerTurn[] {
+  if (!answer.steps.some((step) => step.tool === SENT_STEP)) return [{ sent: [], answer }];
+  const cuts: Array<{ sent: string[]; from: number; steps: ChatStep[] }> = [{ sent: [], from: 0, steps: [] }];
+  for (const step of answer.steps) {
+    const open = cuts.at(-1)!;
+    if (step.tool !== SENT_STEP) {
+      open.steps.push(step);
+      continue;
+    }
+    const from = Math.max(open.from, step.at ?? open.from);
+    // Taken together, or before a word was said or a thing done: nothing stands between them.
+    if (!open.steps.length && !answer.text.slice(open.from, from).trim()) {
+      open.from = from;
+      open.sent.push(step.call_id ?? "");
+    } else cuts.push({ sent: [step.call_id ?? ""], from, steps: [] });
+  }
+  const placed = new Set<unknown>();
+  return cuts.map((cut, i) => {
+    const last = i === cuts.length - 1;
+    const written = answer.text.slice(cut.from, cuts[i + 1]?.from);
+    const text = written.trimStart();
+    const start = cut.from + written.length - text.length;
+    const calls = new Set(cut.steps.flatMap((step) => (step.call_id ? [step.call_id] : [])));
+    // Each thing goes with the stretch it was done in; the last takes whatever no other did.
+    const here = <T>(things: T[] | undefined, mine: (thing: T) => boolean): T[] =>
+      (things ?? []).filter((thing) => {
+        if (placed.has(thing) || !(last || mine(thing))) return false;
+        placed.add(thing);
+        return true;
+      });
+    const steps = cut.steps.map((step) => (step.at === undefined ? step : { ...step, at: Math.max(0, step.at - start) }));
+    const files = here(answer.files, (file) => (file.after ? cut.sent.includes(file.after) : i === 0));
+    const changes = here(answer.changes, (change) => calls.has(change.id));
+    const questions = here(answer.questions, (question) => calls.has(question.call_id));
+    // A page both stretches cite is numbered in each.
+    const sources = (answer.sources ?? []).filter((source) => text.includes(source.url) || (last && !answer.text.slice(0, cut.from).includes(source.url)));
+    return { sent: cut.sent, answer: { ...answer, text, steps, files, changes, questions, sources, ...(last ? {} : { thought: null, state: "done" as const }) } };
+  });
 }
 
 /** A run that has had its last word: done, failed or stopped. A paused one carries on later. */

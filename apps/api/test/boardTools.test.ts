@@ -3,6 +3,7 @@
  * does); here the tool behavior is what matters: a frame and its HTML are written together, scripts
  * are locked out before storage, and picking a direction leaves typed design memory.
  */
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
 import { boardTools } from "../src/assistant-tools/boards";
@@ -189,6 +190,8 @@ describe("board tools", () => {
     expect(listed.frames.find((frame) => frame.path === "directions/one.html")!.version).toBe(1);
     const revised = (await boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "directions/one.html", title: "One", size: "square_post", expected_version: 1, html: html('<h1 id="headline">One, warmer</h1>') })) as { frame: Record<string, unknown> };
     expect(revised.frame).toMatchObject({ x: 400, y: 900, page: "Print", kind: "postcard" });
+    // The answer's card names the design and opens it, rather than showing directions/one.html.
+    expect((revised as Record<symbol, unknown>)[PROJECT_FILE_EDIT]).toMatchObject({ path: "directions/one.html", frame: { project_id: PROJECT, title: "One", kind: "postcard" } });
     expect(world.rpcs.at(-1)!.args).toMatchObject({ p_x: null, p_y: null, p_page: null, p_kind: null, p_expected_version: 1 });
   });
 
@@ -205,7 +208,7 @@ describe("board tools", () => {
         colors: [{ role: "paper", hex: "#fff" }, { role: "accent", hex: "#2F6F4F" }],
         typography: { heading: { family: "Figtree", weight: "700" }, body: { family: "Figtree" } },
         shape: { radius: "18px", spacing: "wide" },
-        tone: { voice: "plain and local", keywords: ["warm", "straightforward"] },
+        tone: { voice: "plain and local", keywords: ["warm", "straightforward"], avoid: [] },
         decisions: ["Big service photograph first"],
       },
     })) as { design_memory: { source?: { path?: string; title?: string; frame_id?: string } }; summary: string };
@@ -221,10 +224,20 @@ describe("board tools", () => {
   it("refuses a pick with prose-shaped or empty memory", async () => {
     const world = boardWorld();
     world.tables.assistant_board_frames!.push({ id: FRAME_A, project_id: PROJECT, company_id: "co1", path: "directions/one.html", title: "Warm", kind: "design", x: 0, y: 0, width: 1080, height: 1080, page: "Main", picked: false, meta: {} });
-    await expect(boardTools.pick_board_design.run(ctxFor(world), { project_id: PROJECT, frame_id: FRAME_A, design_memory: { notes: "green and friendly" } })).rejects.toThrow(/typed design memory/);
-    await expect(boardTools.pick_board_design.run(ctxFor(world), { project_id: PROJECT, frame_id: FRAME_A, design_memory: { colors: [{ role: "accent", hex: "#2f6f4f" }] } })).rejects.toThrow(/typed design memory/);
+    await expect(boardTools.pick_board_design.run(ctxFor(world), { project_id: PROJECT, frame_id: FRAME_A, design_memory: { notes: "green and friendly" } as never })).rejects.toThrow(/typed design memory/);
+    await expect(boardTools.pick_board_design.run(ctxFor(world), { project_id: PROJECT, frame_id: FRAME_A, design_memory: { colors: [{ role: "accent", hex: "#2f6f4f" }] } as never })).rejects.toThrow(/typed design memory/);
     expect(world.tables.assistant_projects![0]!.design_memory).toEqual({});
     expect(world.tables.assistant_board_frames![0]!.picked).toBe(false);
+  });
+
+  // Told only that it was "an object", Claude sent colors as names and hexes, a font as a word and the tone as a
+  // sentence, was refused seven times without being told which field was wrong, and gave the website up.
+  it("names the fields of design memory to the model, and says which one is wrong", () => {
+    const input = boardTools.pick_board_design.input;
+    const schema = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
+    for (const field of ["role", "hex", "heading", "body", "family", "radius", "spacing", "voice", "decisions"]) expect(schema).toContain(`"${field}"`);
+    const guessed = input.safeParse({ project_id: PROJECT, frame_id: FRAME_A, design_memory: { colors: { accent: "#f2b705" }, typography: { heading: "Arial", body: "Arial" }, shape: { radius: "6px", spacing: "wide" }, tone: "plain" } });
+    expect(guessed.error?.issues.map((issue) => issue.path.join(".")).filter((path) => path.startsWith("design_memory"))).toEqual(["design_memory.colors", "design_memory.typography.heading", "design_memory.typography.body", "design_memory.tone"]);
   });
 
   it("doesn't read prose-shaped leftover memory as a picked design", async () => {

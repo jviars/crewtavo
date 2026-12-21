@@ -4,7 +4,7 @@
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
 import { POSTCARD_SIZE_INFO } from "@crewtavo/core/postcards";
@@ -32,6 +32,7 @@ import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, us
 import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
 import { useCampaignRenditions } from "./campaignRenditions";
 import styles from "./board.module.css";
+import { intlLocaleOf } from "@crewtavo/core/i18n";
 import { t } from "@/lib/i18n";
 
 function codeLanguageFor(path: string) {
@@ -158,6 +159,32 @@ function Board() {
     }, 60);
     return () => clearTimeout(timer);
   }, [data, view, projectId, page, hasFrames, firstFrameId, visibleFrames]);
+
+  // A design's card in the chat opens the board at that design: its page, picked out and filling the view.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("frame");
+  const [openedPage, setOpenedPage] = useState<{ path: string } | null>(null);
+  useEffect(() => {
+    if (!wanted || !data) return;
+    const frame = data.frames.find((row) => row.id === wanted);
+    if (!frame) return;
+    viewTouched.current = true;
+    // A website page is best seen as its visitors will: in the live preview.
+    setView(frame.kind === "website" ? "preview" : "board");
+    if (frame.kind === "website") setOpenedPage({ path: frame.path });
+    setPage(frame.page);
+    setSelectedId(frame.id);
+    setSelectedPoint(null);
+    setChatOpen(false);
+    // After the page's own first fit, which would undo it.
+    const timer = setTimeout(() => {
+      const board = transform.current;
+      const area = board?.instance.wrapperComponent;
+      if (board && area) void board.zoomToElement(`board-frame-${frame.id}`, Math.min(1, (area.clientWidth - 48) / frame.width, (area.clientHeight - 250) / frame.height), 200).catch(() => undefined);
+      setParams((now) => (now.delete("frame"), now), { replace: true });
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [wanted, data, setParams]);
 
   // A website project's working view is its live preview once Tavo has made a real page. Until then
   // the board is still where directions and the first page land, so nobody is dropped into an error.
@@ -343,7 +370,7 @@ function Board() {
 
   const hydratedFor = (frame: BoardFrame) => {
     const file = fileFor(frame);
-    return file?.content ? hydrateBoardHtml(file.content, data?.files ?? [], pictureUrls.data ?? {}) : "";
+    return file?.content ? hydrateBoardHtml(file.content, data?.files ?? [], pictureUrls.data ?? {}, frame.path) : "";
   };
   // While a campaign board is open its post and postcard pieces' pictures are drawn and kept
   // current: a send reads only a picture stamped with the piece's own version.
@@ -439,6 +466,7 @@ function Board() {
                   memory={designMemory}
                   campaign={campaignProject === true}
                   onEdit={() => void ask(t("I want to change the design memory saved for this board. Ask me what should change, then update it."))}
+                  built={websiteProject === true && websitePageNames.length > 0}
                   onBuild={() => void ask(campaignProject
                     ? t("Build the campaign on this board from its picked design: the post picture and its caption, the postcard front and the words for its back, the email, and the flyer — then show me what would go out.")
                     : t("Build the website from this board's picked design."))}
@@ -601,7 +629,7 @@ function Board() {
               )}
             </div>
           ) : view === "preview" && websiteProject && projectId ? (
-            <WebsitePreviewPane projectId={projectId} state={websiteState.data} designName={designMemory?.source?.title ?? null} filesStamp={websiteFilesStamp} />
+            <WebsitePreviewPane projectId={projectId} state={websiteState.data} designName={designMemory?.source?.title ?? null} filesStamp={websiteFilesStamp} opened={openedPage} />
           ) : view === "preview" ? (
             <div className={styles.previewPane}>
               <div className={styles.previewStack}>
@@ -695,9 +723,9 @@ function Board() {
 }
 
 /** The picked direction as typed memory in the chat, with the work it is meant to start. */
-function DesignMemoryCard({ memory, campaign, onEdit, onBuild, onPost }: { memory: DesignMemory; campaign?: boolean; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
+function DesignMemoryCard({ memory, campaign, built, onEdit, onBuild, onPost }: { memory: DesignMemory; campaign?: boolean; /** Its website has been built, so there is nothing to start. */ built?: boolean; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
   const buildLabel = campaign ? t("Build the campaign") : t("Build the website");
-  const type = [...new Set([memory.typography.heading?.family, memory.typography.body?.family].filter(Boolean) as string[])].join(" and ");
+  const type = new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(new Set([memory.typography.heading?.family, memory.typography.body?.family].filter((family): family is string => Boolean(family))));
   const shape = [memory.shape.radius, memory.shape.spacing, memory.shape.shadow, memory.shape.layout].filter(Boolean).join(", ");
   const voice = memory.tone.voice?.toLowerCase() ?? "";
   const tone = [memory.tone.voice, ...memory.tone.keywords.filter((keyword) => !voice.includes(keyword.toLowerCase()))].filter(Boolean).join(", ");
@@ -720,7 +748,7 @@ function DesignMemoryCard({ memory, campaign, onEdit, onBuild, onPost }: { memor
       {shape && <div className={styles.designRow}><span>{t("Shapes")}</span><p>{shape}</p></div>}
       {tone && <div className={styles.designRow}><span>{t("Tone")}</span><p>{tone}</p></div>}
       <div className={styles.designActions}>
-        <Button variant="dark" size="sm" onClick={onBuild}>{buildLabel}</Button>
+        {!built && <Button variant="dark" size="sm" onClick={onBuild}>{buildLabel}</Button>}
         <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button>
       </div>
     </section>

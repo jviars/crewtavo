@@ -5,7 +5,7 @@
  * document whose first element is the content policy. Each attack below once reached the network.
  */
 import { describe, expect, it, vi } from "vitest";
-import { frameDocument } from "../src/features/assistant/boardData";
+import { frameDocument, hydrateBoardHtml, type BoardFile } from "../src/features/assistant/boardData";
 
 vi.mock("../src/lib/api", async (original) => ({ ...(await original<typeof import("../src/lib/api")>()), supabaseUrl: () => "https://proj.example.co" }));
 
@@ -30,6 +30,15 @@ const ATTACKS: Array<[string, string]> = [
 ];
 
 describe("a drawn frame can't reach the network", () => {
+  it("with a project's stylesheet folded in", () => {
+    const css = `@import url(https://evil.example/a.css); h1{color:#f2b705;background:url(https://evil.example/b.png)} </style><img src="https://evil.example/c.png">`;
+    const sheet = { id: "s", path: "site.css", kind: "text", content: css, storage_path: null, deleted: false } as BoardFile;
+    const out = frameDocument(hydrateBoardHtml('<html><head><link rel="stylesheet" href="site.css"></head><body><h1>Hi</h1></body></html>', [sheet], {}, "index.html"));
+    expect(out).toContain("color:#f2b705");
+    expect(out).not.toMatch(/url\(["']?https:\/\/evil|@import/i);
+    expect(parse(out).querySelector("img")).toBeNull();
+  });
+
   for (const [what, html] of ATTACKS) {
     it(`with ${what}`, () => {
       const out = frameDocument(html);

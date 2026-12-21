@@ -20,6 +20,8 @@ export interface ProjectFileEdit {
   version: number;
   added: number;
   removed: number;
+  /** The design it draws, for a file that is a frame on a board. */
+  frame?: { id: string; project_id: string; title: string; kind: string } | null;
 }
 
 const pathInput = z
@@ -176,7 +178,15 @@ async function change(ctx: ToolContext, args: { path: string; action: "write" | 
   return data as unknown as ChangeResult;
 }
 
-function withEdit(result: ChangeResult, extra: Record<string, unknown> = {}) {
+/** The design a file draws on its board, if it is one. Only the card under the answer needs it, so a look-up that fails leaves the file's path to stand. */
+async function frameAt(ctx: ToolContext, project: string, result: ChangeResult): Promise<ProjectFileEdit["frame"]> {
+  if (!/\.html?$/i.test(result.path) || result.change === "delete") return null;
+  const { data } = await ctx.db.from("assistant_board_frames").select("id, title, kind").eq("project_id", project).eq("path", result.path).limit(1).maybeSingle();
+  return data ? { id: data.id, project_id: project, title: data.title, kind: data.kind } : null;
+}
+
+async function withEdit(ctx: ToolContext, project: string, result: ChangeResult, extra: Record<string, unknown> = {}) {
+  const frame = await frameAt(ctx, project, result);
   const edit: ProjectFileEdit = {
     file_id: result.file_id,
     path: result.path,
@@ -185,6 +195,7 @@ function withEdit(result: ChangeResult, extra: Record<string, unknown> = {}) {
     version: result.version,
     added: result.added,
     removed: result.removed,
+    ...(frame ? { frame } : {}),
   };
   return { ...extra, path: result.path, version: result.version, change: result.change, added: result.added, removed: result.removed, [PROJECT_FILE_EDIT]: edit };
 }
@@ -262,7 +273,7 @@ export const projectFileTools = {
       const before = (await fileAt(ctx, project, a.path))?.content ?? "";
       const counts = lineCounts(before, content);
       const result = await change(ctx, { path: a.path, action: "write", project, content, ...counts });
-      return withEdit(result, { bytes: content.length, unchanged: result.unchanged === true, ...(content !== a.content ? { locked: LOCKED_NOTE } : {}) });
+      return withEdit(ctx, project, result, { bytes: content.length, unchanged: result.unchanged === true, ...(content !== a.content ? { locked: LOCKED_NOTE } : {}) });
     },
   }),
 
@@ -293,7 +304,7 @@ export const projectFileTools = {
       const locked = await lockedFor(ctx, project, a.path, next);
       const counts = lineCounts(content, locked);
       const result = await change(ctx, { path: a.path, action: "edit", project, content: locked, expectedVersion: a.version, ...counts });
-      return withEdit(result, locked !== next ? { locked: LOCKED_NOTE } : {});
+      return withEdit(ctx, project, result, locked !== next ? { locked: LOCKED_NOTE } : {});
     },
   }),
 
@@ -307,7 +318,7 @@ export const projectFileTools = {
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
       const removed = lineCounts(file.content ?? "", "").removed;
       const result = await change(ctx, { path: a.path, action: "delete", project, removed });
-      return withEdit(result);
+      return withEdit(ctx, project, result);
     },
   }),
 
@@ -323,10 +334,10 @@ export const projectFileTools = {
       // Moved to where the board draws HTML from: what it carries is stored as a frame would be.
       const content = file.content ?? "";
       const locked = await lockedFor(ctx, project, result.path, content);
-      if (locked === content) return withEdit(result, { new_path: result.path });
+      if (locked === content) return withEdit(ctx, project, result, { new_path: result.path });
       const counts = lineCounts(content, locked);
       const cleaned = await change(ctx, { path: result.path, action: "write", project, content: locked, expectedVersion: result.version, ...counts });
-      return withEdit(cleaned, { new_path: cleaned.path, locked: LOCKED_NOTE });
+      return withEdit(ctx, project, cleaned, { new_path: cleaned.path, locked: LOCKED_NOTE });
     },
   }),
 };

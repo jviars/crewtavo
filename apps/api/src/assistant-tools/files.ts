@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import type { ChatPartFile } from "@crewtavo/core/assistantChat";
 import { z } from "zod";
+import { adminClient } from "../lib/supabase";
 import { chatFolder } from "../services/chatFolder";
 import { cellName, colLetter, sheetBookToXlsx, type SheetBook } from "../services/sheets/sheetIO";
 import { reportPdf } from "../services/documentPdf";
@@ -47,6 +48,12 @@ function dateSerial(text: string): number | null {
   if (Number.isNaN(ms)) return null;
   return (ms - Date.UTC(1899, 11, 30)) / 86_400_000;
 }
+
+/** Whether a raw Excel format shows a date ("mmm d, yyyy"): it has a day or a year outside its quoted words, and no digits' places. */
+const isDatePattern = (pattern: string): boolean => {
+  const bare = pattern.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
+  return /[dy]/i.test(bare) && !/[0#?]/.test(bare);
+};
 
 /** A row's field, dotted into nested objects ("client.display_name"); nothing for missing or shaped values. */
 function fieldOf(row: unknown, key: string): unknown {
@@ -85,9 +92,13 @@ function rowsIn(result: unknown, pick: string | undefined): Array<Record<string,
  */
 async function storeMade(ctx: ToolContext, bytes: Uint8Array, extension: string, update?: string): Promise<string> {
   const folder = chatFolder(ctx.companyId, ctx.userId);
-  // Updating writes over the file it made before, so the sheet open beside the chat is the new one.
-  const path = update && update.startsWith(folder) && /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(update.slice(folder.length)) ? update : `${folder}${randomUUID()}.${extension}`;
-  const { error } = await ctx.db.storage.from("files").upload(path, bytes, { contentType: MIME[extension] ?? "application/octet-stream", upsert: true });
+  // Updating writes over the file it made before, so the sheet open beside the chat is the new one. The
+  // store lets people add files, never write over one, so that is the server's to do, as the grid's own
+  // save is (routes/assistant.ts): only ever a file in this person's own chat folder, checked here.
+  const over = update && update.startsWith(folder) && /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(update.slice(folder.length)) ? update : null;
+  const path = over ?? `${folder}${randomUUID()}.${extension}`;
+  const store = over ? adminClient(ctx.env) : ctx.db;
+  const { error } = await store.storage.from("files").upload(path, bytes, { contentType: MIME[extension] ?? "application/octet-stream", upsert: Boolean(over) });
   if (error) throw new Error("The file couldn't be stored. Try again.");
   return path;
 }
@@ -200,10 +211,11 @@ export function bookFromSpec(sheets: Array<z.infer<typeof sheetInput> & { rows: 
           return;
         }
         const text = typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : JSON.stringify(value);
-        if ((column.format === "date" || !column.format) && typeof value === "string") {
+        const datePattern = !column.format ? FORMATS.date!(currency) : format && isDatePattern(format) ? format : null;
+        if (datePattern && typeof value === "string") {
           const serial = dateSerial(value);
           if (serial != null) {
-            const dateStyle: IStyleData = { n: { pattern: FORMATS.date!(currency) }, ...(isShaded ? { bg: { rgb: shade } as IStyleData["bg"] } : {}) };
+            const dateStyle: IStyleData = { n: { pattern: datePattern }, ...(isShaded ? { bg: { rgb: shade } as IStyleData["bg"] } : {}) };
             cells[c] = { v: serial, t: 2, s: styleId(dateStyle) };
             return;
           }

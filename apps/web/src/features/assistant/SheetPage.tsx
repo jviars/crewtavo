@@ -20,7 +20,7 @@ import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
-import { useAssistantOptions, useMessages } from "./data";
+import { useAssistantOptions, useChats, useMessages } from "./data";
 import { copyIntoDrive, downloadMade, writtenOver, type MadeFile } from "./madeFile";
 import type { GridHandle } from "./SheetGrid";
 import styles from "./assistant.module.css";
@@ -60,6 +60,7 @@ export function SheetPage() {
   // An answer that names this file has written it over: open it afresh, and say Tavo changed it. What the
   // chat the screen opened with already said (the answer that made the file, say) is old news, read once.
   const { data: messages } = useMessages(chatId);
+  const title = useChats().data?.find((c) => c.id === chatId)?.title ?? "";
   const [changedAt, setChangedAt] = useState<number | null>(null);
   const seenAnswers = useRef<Set<string>>(new Set());
   const primed = useRef(false);
@@ -190,6 +191,7 @@ export function SheetPage() {
     <div className={styles.sheetScreen}>
       <aside className={styles.sheetChat}>
         <header className={styles.sheetChatHead}>
+          <h2 className={styles.title}>{chatId ? title : t("New chat")}</h2>
           <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} aria-label={t("Open the full chat")} title={t("Open the full chat")}>
             <Icon name="maximize" size={16} />
           </Link>
@@ -207,7 +209,7 @@ export function SheetPage() {
             variant="panel"
             sheet={{ path, name, selection: sendSelection }}
             selectionTag={sendSelection ? { label: t("{cell} selected", { cell: sendSelection }), onDrop: () => setDropped(sendSelection) } : null}
-            placeholder={t("Ask about this sheet, or / for commands")}
+            placeholder={t("Ask about this sheet")}
             hello={(composer) => <div className={styles.sheetHello}>{composer}</div>}
           />
         )}

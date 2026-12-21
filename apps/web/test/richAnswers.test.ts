@@ -28,8 +28,14 @@ describe("richer answers", () => {
     expect(html).toContain("<strong>2 pm</strong>");
     expect(html).toContain('aria-label="Copy table"');
     expect(html).toContain('aria-label="Download as CSV"');
-    expect(html).toContain("<th>Crew</th>");
+    expect(html).toMatch(/<th[^>]*>Crew<\/th>/);
     expect(html).toContain("<p>One crew has room.</p>");
+  });
+
+  it("marks a table's short cells to stay on one line, and lets the long ones wrap", () => {
+    const html = render("| Client | Notes |\n|---|---|\n| (540) 555-0100 | Wants the lot sealed before the first frost |");
+    expect(html).toContain('<td data-short="true">(540) 555-0100</td>');
+    expect(html).toContain("<td>Wants the lot sealed before the first frost</td>");
   });
 
   it("frames code with its language and Copy, folded with its line count", () => {

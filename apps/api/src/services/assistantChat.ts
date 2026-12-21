@@ -38,6 +38,7 @@ import {
   MEMORY_TOOLS,
   modelTakes,
   runsWithoutAsking,
+  SENT_STEP,
   type ChatAccess,
   type ChatChange,
   type ChatContext,
@@ -823,6 +824,8 @@ const SYSTEM = [
   "For anything about how a screen, setting or feature works, which AI apps Crewtavo works with and what they cost, or how to set something up, read Crewtavo's help with read_crewtavo_docs rather than answering from memory or from these instructions, which don't keep up with it, and link the page you used. If the help doesn't cover it, say so rather than guess.",
   "",
   "# Answer style",
+  "What you write before a tool call shows only while you work, then folds away with the steps: at most a sentence about the business work under way (\"Checking who's free on Tuesday\"), and only when there's some to do. Your answer is what you write after your last tool call, so put everything the person needs there. Never write about tools, looking for them, or how a call went: say what it means for them. Settle a date or a figure before you write it, so the answer never corrects itself.",
+  "A file you made shows as a card under your answer, with its name and a button to open it: say in a sentence or two what it's for and what they should check or fill in, and don't say where it is or go back over what's in it.",
   "Answer in short, plain sentences, as a capable office manager would. Use Markdown: a short list or a table for several records, bold for the name or number that matters. Link to a record you mention with a Markdown link to its page: /jobs/<id>, /clients/<id>, /quotes/<id>, /invoices/<id>, /requests/<id>. After answering, offer the one next step that obviously follows (send the quote you drafted, schedule the job you made), and stop there. When you can't do something, say what they can do instead and where in Crewtavo.",
 ].join("\n");
 
@@ -842,7 +845,7 @@ const RICH_MARKDOWN = [
  * memory for everything built afterwards.
  */
 const ON_BOARDS = [
-  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses.",
+  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses.",
   "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
@@ -864,7 +867,7 @@ const ON_THE_WEB = [
 
 const PLAN_MODE = [
   "Plan mode is on. Read whatever you need, ask questions and write the plan, but change nothing: no tool that writes, sends, deletes or publishes is available to you.",
-  "End with a plan in short numbered steps, with what you need to build it and anything you would change. Don't build it. The person sees a Build this button and will say go if they want it built.",
+  "End with a plan in short numbered steps, with what you need to build it and anything you would change. Don't build it. A Build this button shows under your plan, so don't tell them to say go. If you need a choice from them first, ask with ask_questions before you write the plan rather than leaving questions in it.",
 ].join("\n");
 
 /**
@@ -1259,8 +1262,12 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
     document: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     pdf: "application/pdf",
   };
+  let after: string | undefined;
   const files = parts
-    .filter((p): p is Extract<typeof p, { type: "file" }> => p.type === "file")
+    .flatMap((p) => {
+      if (p.type === "sent") after = p.id;
+      return p.type === "file" ? [{ file: p.file, after }] : [];
+    })
     .slice(0, 6)
     .map((p) => ({
       path: p.file.path,
@@ -1271,7 +1278,11 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
       kind: p.file.kind,
       sheets: p.file.meta?.sheets,
       rows: p.file.meta?.rows,
+      // Made after a message sent while it worked: its card goes under what was said to that message.
+      ...(p.after ? { after: p.after } : {}),
     }));
+  // The page is told of them with the answer's last word, not on its next read: the sheet open beside the chat reloads on that word.
+  turn.answer.files = files;
   const { error } = await turn.admin.from("assistant_messages").update({ text: text.slice(0, 100_000), steps, changes, questions, thought: kept, state, transcript, parts, pending, model, sources, files } as never).eq("id", turn.answer.id);
   if (error) throw new Error(error.message);
 }
@@ -1609,13 +1620,13 @@ async function stoppedResults(turn: Turn, calls: Call[], results: Record<string,
 /** Writes the answer, from where it is: a new one, or one carrying on after an OK. */
 export async function carryOn(turn: Turn): Promise<void> {
   const service = provider(turn);
-  // What came before the answer is put together again before each round: a message sent while the
-  // run works is added to turn.history by its beforeRound check and is taken at this next step.
-  const base = async () => {
+  // The conversation and the answer so far, put together again before each round: a message sent while
+  // the run works is added to turn.history by its beforeRound check and taken at the next step (takeSent).
+  const soFar = async () => {
     const files = await filesFor(turn);
     const key = keyFor(turn);
     const compacted = await compactionFor(turn, service, files, key);
-    return conversation(service, turn.history, turn.model, files, key, compacted);
+    return [...conversation(service, turn.history, turn.model, files, key, compacted, turn.answer), ...withSent(service, turn.answer.transcript, turn.history, files)];
   };
   const write = (text: string, block: boolean) => {
     const piece = block && turn.answer.text.trim() ? `\n\n${text}` : text;
@@ -1669,9 +1680,10 @@ export async function carryOn(turn: Turn): Promise<void> {
       if (resume) {
         out = { entries: [], parts: [], calls: resume.calls, stop: "tools" };
       } else {
+        takeSent(turn);
         said = turn.answer.text.length;
         const historyCount = turn.history.length;
-        out = await service.step(turn, [...(await base()), ...turn.answer.transcript], write, think);
+        out = await service.step(turn, await soFar(), write, think);
         // A server handing the run back while the model was thinking throws this round's output away:
         // the server taking the lease asks it again, and nothing is written twice.
         const nowHalted = runHalt(turn);
@@ -1748,11 +1760,12 @@ export async function carryOn(turn: Turn): Promise<void> {
     // At the most tool rounds: one last answer with no tools, so the person hears what is done and what is left.
     // The rounds before it are all saved, so a last ask that fails (busy, a dropped connection) doesn't fail
     // the answer: it ends as every answer at the most rounds did before this one.
+    takeSent(turn);
     const closingNote = service.note(CLOSING_NOTE);
     said = turn.answer.text.length;
     let closing: StepResult;
     try {
-      closing = await service.step(turn, [...(await base()), ...turn.answer.transcript, closingNote], write, think, true);
+      closing = await service.step(turn, [...(await soFar()), closingNote], write, think, true);
     } catch (error) {
       if (turn.run?.halted || turn.stopped?.aborted || runHalt(turn)) throw error;
       reportError(error, { feature: "assistant_chat", step: "closing" });
@@ -1786,6 +1799,9 @@ async function stop(turn: Turn, service: Provider, partial = "") {
   await finish(turn, "done");
 }
 
+/** With the beta on, how much of the answer was written when a step was done: its page folds the notes before it away with the steps (answerPieces). */
+const writtenBy = (turn: Turn): Pick<ChatStep, "at"> => (tavoBeta(turn.env) ? { at: turn.answer.text.trimStart().length } : {});
+
 function noteStep(turn: Turn, call: Call, run: ToolRun): void {
   // Outside content is in the answer now (decision 7), even what a helper read: changes from here wait for an OK.
   if (outside(call.name) || readOutside(run.helper?.steps)) turn.webRead = true;
@@ -1793,9 +1809,29 @@ function noteStep(turn: Turn, call: Call, run: ToolRun): void {
   // as the old server got, so they aren't written down (or shown) a second time.
   if (turn.answer.steps.some((existing) => existing.call_id === call.id)) return;
   const changes = Object.hasOwn(TOOLS(), call.name) && Boolean(TOOLS()[call.name]!.area);
-  const done: ChatStep = { tool: call.name, call_id: call.id, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok, ...(changes ? { changed: true } : {}), ...(run.uncertain ? { uncertain: true } : {}), ...(run.fileEdit ? { file_edit: run.fileEdit } : {}), ...(run.helper ? { helper_answer: run.helper.answer, helper_steps: run.helper.steps } : {}) };
+  const done: ChatStep = { tool: call.name, call_id: call.id, label: ASSISTANT_TOOL_LABELS[call.name] ?? call.name, ok: run.ok, ...writtenBy(turn), ...(changes ? { changed: true } : {}), ...(run.uncertain ? { uncertain: true } : {}), ...(run.fileEdit ? { file_edit: run.fileEdit } : {}), ...(run.helper ? { helper_answer: run.helper.answer, helper_steps: run.helper.steps } : {}) };
   turn.answer.steps = [...turn.answer.steps, done];
   turn.emit({ type: "step", step: done });
+}
+
+/**
+ * What the person sent while the answer worked, taken at the step about to be asked. Each is marked
+ * in the answer where it came in, after the last tool's results or the words it followed: the model
+ * reads what was done and then the new message, in the order it happened, nothing sent before it
+ * changes, and the page shows the message in that same place. Only its id is kept here.
+ */
+function takeSent(turn: Turn): void {
+  const question = turn.history.findIndex((r) => r.id === turn.answer.reply_to);
+  if (question < 0) return;
+  const taken = new Set(sentIn(turn.answer));
+  for (const message of turn.history.slice(question + 1)) {
+    if (message.role !== "user" || taken.has(message.id)) continue;
+    turn.answer.transcript.push({ [SENT_ENTRY]: message.id });
+    turn.answer.parts.push({ type: "sent", id: message.id });
+    const done: ChatStep = { tool: SENT_STEP, call_id: message.id, label: ASSISTANT_TOOL_LABELS[SENT_STEP]!, ok: true, ...writtenBy(turn) };
+    turn.answer.steps = [...turn.answer.steps, done];
+    turn.emit({ type: "step", step: done });
+  }
 }
 
 /**
@@ -2308,20 +2344,73 @@ function withoutOtherThinking(service: ChatModel["service"], transcript: unknown
   });
 }
 
+/** The key of a transcript's entry standing for a message sent while the answer worked, by its id: its words and files are read from its own row as it goes out (withSent). */
+const SENT_ENTRY = "crewtavo_sent";
+
+/** The messages an answer took while it worked, by id. */
+const sentIn = (answer: Pick<MessageRow, "parts">): string[] => (answer.parts ?? []).flatMap((part) => (part.type === "sent" ? [part.id] : []));
+
+/**
+ * The questions with an exchange of their own: every one but those an answer took while it worked,
+ * which go where that answer took them. An answer that failed goes back as its words alone, so what
+ * was sent to it stands on its own again.
+ */
+function exchangesOf(rows: MessageRow[], answering?: MessageRow): MessageRow[] {
+  const taken = new Set([...rows.filter((r) => r.role === "assistant" && r.current && r.state === "done"), ...(answering ? [answering] : [])].flatMap(sentIn));
+  return rows.filter((r) => r.role === "user" && !taken.has(r.id));
+}
+
+/** A question as it goes out: what was typed, what went with it, and Crewtavo's note. */
+const asAsked = (service: Provider, q: MessageRow, files: Map<string, Sent>): unknown[] => [service.user(q.text, files.get(q.id)), ...(q.note ? [service.note(q.note)] : [])];
+
+/** An answer's transcript with each message it took while it worked in its place. */
+function withSent(service: Provider, transcript: unknown[], rows: MessageRow[], files: Map<string, Sent>): unknown[] {
+  return transcript.flatMap((entry) => {
+    const id = (entry as { [SENT_ENTRY]?: string } | null)?.[SENT_ENTRY];
+    if (!id) return [entry];
+    const message = rows.find((r) => r.id === id);
+    return message ? asAsked(service, message, files) : [];
+  });
+}
+
+/** What a failed answer had done by then, as Crewtavo's note: it goes back as its words alone, and without this the model says it did nothing, or does it again. */
+function doneBeforeFailing(answer: MessageRow): string | null {
+  const changes = answer.changes.filter((c) => c.state === "done").map((c) => c.summary);
+  const files = (answer.parts ?? []).flatMap((part) => (part.type === "file" ? [part.file.name] : []));
+  const steps = answer.steps.filter((s) => s.ok && s.tool !== SENT_STEP).map((s) => (s.uncertain ? `${s.label} (this may or may not have happened: check)` : s.label));
+  const done = [...new Set([...steps, ...changes])].slice(0, 40);
+  if (!done.length) return null;
+  return `Crewtavo: that answer stopped on an error before it finished. It had already done this, so don't do it twice: ${done.join("; ")}.${files.length ? ` Files it made, which the person has: ${files.join(", ")}.` : ""}`;
+}
+
 /** An answer as it goes back into the conversation, exactly as the writing service kept it where it can be, or converted from its neutral pieces where it can't. */
-function entriesForAnswer(service: Provider, answer: MessageRow | undefined, model: ChatModel, key: string): unknown[] {
+function entriesForAnswer(service: Provider, rows: MessageRow[], answer: MessageRow | undefined, files: Map<string, Sent>, model: ChatModel, key: string): unknown[] {
   const by = answer ? serviceOf(answer.model) : null;
   const same = answer && answer.state === "done" && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
-  if (same) return answer!.model === model.id ? answer!.transcript : withoutOtherThinking(model.service, answer!.transcript);
-  if (answer && answer.state === "done" && answer.parts.length) return serviceEntries(model.service, answer.parts, key, model.id);
-  return [service.said(answer?.text || "(No answer.)")];
+  if (same) return withSent(service, answer!.model === model.id ? answer!.transcript : withoutOtherThinking(model.service, answer!.transcript), rows, files);
+  if (answer && answer.state === "done" && answer.parts.length) {
+    // Converted a stretch at a time, with what was sent between them in its place.
+    const out: unknown[] = [];
+    let stretch: ChatPart[] = [];
+    for (const part of [...answer.parts, null]) {
+      if (part && part.type !== "sent") {
+        stretch.push(part);
+        continue;
+      }
+      if (stretch.length) out.push(...serviceEntries(model.service, stretch, key, model.id));
+      stretch = [];
+      if (part) out.push(...withSent(service, [{ [SENT_ENTRY]: part.id }], rows, files));
+    }
+    return out;
+  }
+  const done = answer?.state === "failed" ? doneBeforeFailing(answer) : null;
+  return [service.said(answer?.text || "(No answer.)"), ...(done ? [service.note(done)] : [])];
 }
 
 /** One question, its operator note, and the answer it already has (for shortening: even the range's last). */
 function entriesForExchange(service: Provider, rows: MessageRow[], q: MessageRow, files: Map<string, Sent>, model: ChatModel, key: string, withAnswer: boolean): unknown[] {
-  const out: unknown[] = [service.user(q.text, files.get(q.id))];
-  if (q.note) out.push(service.note(q.note));
-  if (withAnswer) out.push(...entriesForAnswer(service, rows.find((r) => r.reply_to === q.id && r.current), model, key));
+  const out = asAsked(service, q, files);
+  if (withAnswer) out.push(...entriesForAnswer(service, rows, rows.find((r) => r.reply_to === q.id && r.current), files, model, key));
   return out;
 }
 
@@ -2360,8 +2449,8 @@ async function savedCompaction(turn: Turn): Promise<ChatCompaction | null> {
 }
 
 /** The questions to fold away now: everything before the newest few, except what the saved shortening already covers. */
-function compactionRange(rows: MessageRow[], existing: ChatCompaction | null): { questions: MessageRow[]; through: MessageRow } | null {
-  const questions = rows.filter((r) => r.role === "user");
+function compactionRange(rows: MessageRow[], existing: ChatCompaction | null, answering: MessageRow): { questions: MessageRow[]; through: MessageRow } | null {
+  const questions = exchangesOf(rows, answering);
   const cutoff = questions.length - 1 - RECENT_EXCHANGES_KEPT;
   if (cutoff < 0) return null;
   const already = existing ? questions.findIndex((q) => q.id === existing.through_id) : -1;
@@ -2446,9 +2535,11 @@ function compactionMaterial(rows: MessageRow[], questions: MessageRow[], existin
     const answer = rows.find((r) => r.reply_to === q.id && r.current);
     const calls = (answer?.parts ?? []).filter((p): p is Extract<ChatPart, { type: "tool-call" }> => p.type === "tool-call").map((p) => `${p.name} ${JSON.stringify(p.input ?? {}).slice(0, 500)}`);
     const waiting = (answer?.changes ?? []).filter((c) => c.state === "waiting").map((c) => c.summary);
+    const sent = answer?.state === "done" ? sentIn(answer).flatMap((id) => rows.find((r) => r.id === id)?.text ?? []) : [];
     pieces.push([
       `Person: ${q.text.slice(0, 3000)}`,
       q.files?.length ? `Attached: ${q.files.map((f) => f.name).join(", ")}` : "",
+      ...sent.map((text) => `Person, while Tavo worked on it: ${text.slice(0, 3000)}`),
       answer?.text ? `Tavo said: ${answer.text.slice(0, 5000)}` : "",
       calls.length ? `Tools used:\n${calls.slice(0, 30).join("\n")}` : "",
       waiting.length ? `Still waiting for OK: ${waiting.join("; ")}` : "",
@@ -2533,7 +2624,7 @@ async function compactionFor(turn: Turn, service: Provider, files: Map<string, S
   const counted = turn.promptTokens ?? 0;
   const size = counted ? Math.max(counted, roughPromptTokens(turn, existing, GUESSED_PREFIX_CHARS)) : roughPromptTokens(turn, existing, promptPrefixChars(turn));
   if (!turn.compactNow && size < window * 0.85) return existing;
-  const range = compactionRange(turn.history, existing);
+  const range = compactionRange(turn.history, existing, turn.answer);
   if (!range) return existing;
   turn.compacting = true;
   try {
@@ -2570,9 +2661,9 @@ async function compactionFor(turn: Turn, service: Provider, files: Map<string, S
  * A shortened beginning goes first instead of the questions it reaches through: Claude's signed
  * compaction message for Claude on the same key, its plain-text summary for every other service.
  */
-function conversation(service: Provider, rows: MessageRow[], model: ChatModel, files: Map<string, Sent> = new Map(), key = "", compaction: ChatCompaction | null = null): unknown[] {
+function conversation(service: Provider, rows: MessageRow[], model: ChatModel, files: Map<string, Sent> = new Map(), key = "", compaction: ChatCompaction | null = null, answering?: MessageRow): unknown[] {
   const out: unknown[] = [];
-  const questions = rows.filter((r) => r.role === "user");
+  const questions = exchangesOf(rows, answering);
   const through = compaction ? questions.findIndex((q) => q.id === compaction.through_id) : -1;
   if (compaction && through >= 0) {
     if (model.service === "claude" && compaction.claude?.key === key) out.push({ role: compaction.claude.role, content: compaction.claude.content });
@@ -2610,7 +2701,7 @@ export const SEARCH_COST_PER_USE = 0.01;
  */
 function nativeWebStep(turn: Turn, tool: "web_search" | "web_fetch") {
   if (turn.web) turn.web.read = true;
-  const done: ChatStep = { tool, label: ASSISTANT_TOOL_LABELS[tool] ?? tool, ok: true };
+  const done: ChatStep = { tool, label: ASSISTANT_TOOL_LABELS[tool] ?? tool, ok: true, ...writtenBy(turn) };
   turn.answer.steps = [...turn.answer.steps, done];
   turn.emit({ type: "step", step: done });
 }
@@ -2704,7 +2795,7 @@ function heldToolsNote(defs: ToolDef[]): string {
   let note = claudeCatalogs.get(defs);
   if (note === undefined) {
     const held = defs.filter((d) => !CLAUDE_LOADED_TOOLS.has(d.name)).map((d) => d.name);
-    note = `\n\n## Your other tools\n\nOnly the tools you use most are loaded. The rest load when you search for them with tool_search_tool_bm25: search for a tool's name from the list below, or for what you need in a few words ("send invoice"), and ask for several at once when a task needs them. A tool you have found stays loaded for the rest of the chat. Don't call a tool before it is loaded: its name doesn't tell you what it takes. Never tell the person something can't be done before you have searched for a tool that does it.\n\nNot loaded yet: ${held.join(", ")}.`;
+    note = `\n\n## Your other tools\n\nOnly the tools you use most are loaded. The rest load when you search for them with tool_search_tool_bm25. Search by a tool's exact name from the list below, one search for each tool: the search matches names, so a description in your own words often misses. Load everything the task needs at once, without writing a word about it. A tool you have found stays loaded for the rest of the chat. Don't call a tool before it is loaded: its name doesn't tell you what it takes. Never tell the person something can't be done before you have searched for a tool that does it.\n\nNot loaded yet: ${held.join(", ")}.`;
     claudeCatalogs.set(defs, note);
   }
   return note;
@@ -2754,6 +2845,35 @@ function withFoundToolsOffered(messages: unknown[], offeredNames: ReadonlySet<st
   });
 }
 
+/**
+ * The conversation with Crewtavo's notes where Claude takes them: after what a person said or a
+ * tool's results, with Claude's own words next or nothing. A message sent while an answer worked can
+ * come right behind a note, which then goes after it; a note right behind Claude's own words (carry
+ * on where you were cut off) goes as a message instead. Anywhere else Claude turns the ask down.
+ * The same list comes back when every note is already in place, so nothing sent before changes.
+ */
+export function withNotesInPlace(messages: unknown[]): unknown[] {
+  const role = (entry: unknown) => (entry as { role?: string } | null)?.role;
+  const fits = (entry: unknown, i: number) => role(entry) !== "system" || ((i > 0 && role(messages[i - 1]) !== "assistant") && role(messages[i + 1]) !== "user");
+  if (messages.every(fits)) return messages;
+  const out: unknown[] = [];
+  let notes: unknown[] = [];
+  const settle = () => {
+    if (notes.length) out.push(...(role(out.at(-1)) === "user" ? notes : [{ role: "user", content: notes.map((note) => String((note as { content?: unknown }).content)).join("\n\n") }]));
+    notes = [];
+  };
+  for (const entry of messages) {
+    if (role(entry) === "system") {
+      notes.push(entry);
+      continue;
+    }
+    if (role(entry) !== "user") settle();
+    out.push(entry);
+  }
+  settle();
+  return out;
+}
+
 /** Whether an ask to Claude holds tools back: the beta on, enough of them to be worth a search, and no refusal of it earlier in this answer. */
 const holdsTools = (turn: Pick<Turn, "env" | "toolsWhole">, defs: ToolDef[]): boolean => tavoBeta(turn.env) && !turn.toolsWhole && defs.filter((d) => !CLAUDE_LOADED_TOOLS.has(d.name)).length >= FEWEST_HELD_TOOLS;
 
@@ -2783,7 +2903,7 @@ export function claudeAsk(turn: Turn, messages: unknown[]): ClaudeAsk {
   const web = turn.web ? CLAUDE_WEB_TOOLS : [];
   if (!holdsTools(turn, defs)) {
     const tools = shaped(claudeTools, defs, (d) => claudeTool(d));
-    return { tools: web.length ? [...tools, ...web] : tools, system: systemFor(turn), messages: withoutToolSearches(messages), held: false };
+    return { tools: web.length ? [...tools, ...web] : tools, system: systemFor(turn), messages: withNotesInPlace(withoutToolSearches(messages)), held: false };
   }
   const found = new Set<string>();
   const calledUnfound = new Set<string>();
@@ -2795,7 +2915,7 @@ export function claudeAsk(turn: Turn, messages: unknown[]): ClaudeAsk {
   }
   const loaded = (d: ToolDef) => CLAUDE_LOADED_TOOLS.has(d.name) || calledUnfound.has(d.name);
   const tools = defs.some((d) => !CLAUDE_LOADED_TOOLS.has(d.name) && loaded(d)) ? defs.map((d) => claudeTool(d, !loaded(d))) : shaped(claudeHeldTools, defs, (d) => claudeTool(d, !CLAUDE_LOADED_TOOLS.has(d.name)));
-  return { tools: [CLAUDE_TOOL_SEARCH, ...tools, ...web], system: systemFor(turn) + heldToolsNote(defs), messages: withFoundToolsOffered(messages, new Set(defs.map((d) => d.name))), held: true };
+  return { tools: [CLAUDE_TOOL_SEARCH, ...tools, ...web], system: systemFor(turn) + heldToolsNote(defs), messages: withNotesInPlace(withFoundToolsOffered(messages, new Set(defs.map((d) => d.name)))), held: true };
 }
 
 /**

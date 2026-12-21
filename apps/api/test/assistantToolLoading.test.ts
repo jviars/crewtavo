@@ -312,6 +312,7 @@ describe("an answer in which Claude searches for a tool", () => {
     const t = turn(true);
     t.admin = memoryClient(world) as unknown as Turn["admin"];
     t.history = [...qa(0), ...qa(1), ...qa(2), row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null })];
+    t.answer.reply_to = "q3";
     // A window this chat is far past, so it is shortened before the answer is asked for.
     t.model = { ...t.model, context: 1000 };
     state.replies = [

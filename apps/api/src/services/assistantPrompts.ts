@@ -9,6 +9,7 @@
  * role: one who leaves, or whose role loses the assistant, never has work done as them. What fired
  * is written on the prompt row (last_chat_id), so the person finds the chat it made.
  */
+import { chatTitle } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { tavoBeta, type Env } from "../env";
@@ -76,7 +77,7 @@ async function firePrompt(env: Env, prompt: DuePrompt): Promise<boolean> {
   // Unattended, everything holds for an OK: the Ask level whatever the person uses in their own chats.
   const access = chatAccessFor({ level: "ask", areas: [] }, role, permissions, company.readOnly, limit);
   const { data: profile } = await admin.from("profiles").select("full_name").eq("user_id", prompt.user_id).maybeSingle();
-  const title = prompt.prompt.replace(/\s+/g, " ").slice(0, 80);
+  const title = chatTitle(prompt.prompt);
   const now = new Date();
   const { data: chat, error: chatError } = await admin
     .from("assistant_chats")

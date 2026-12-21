@@ -64,7 +64,7 @@ export function BoardFrameArt({
   const docRef = useRef<Document | null>(null);
   const latest = useRef({ mode, onSelect, onPinPoint, onEditWords, onDropPhoto, onPlayLink });
   latest.current = { mode, onSelect, onPinPoint, onEditWords, onDropPhoto, onPlayLink };
-  const html = file?.content ? frameDocument(hydrateBoardHtml(file.content, files, pictureUrls)) : "";
+  const html = file?.content ? frameDocument(hydrateBoardHtml(file.content, files, pictureUrls, frame.path)) : "";
   const openComments = useMemo(() => comments.filter((comment) => comment.kind === "comment" && comment.frame_id === frame.id), [comments, frame.id]);
 
   const measure = useCallback(() => {
@@ -259,7 +259,8 @@ export function BoardFrameArt({
       </div>
       {selected && interactive && (
         <div className={`${styles.frameActions} frameActions`} style={{ transform: `scale(${1 / Math.max(zoom, 0.15)})` }}>
-          {!frame.picked && (
+          {/* A website page is made from the picked design: it isn't one to pick. */}
+          {!frame.picked && frame.kind !== "website" && (
             <button type="button" className={styles.frameAction} data-primary onClick={() => onUseDesign?.(frame)}>
               <Icon name="check" size={14} bold />
               {t("Use this design")}

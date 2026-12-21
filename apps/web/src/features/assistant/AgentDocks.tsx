@@ -4,7 +4,7 @@
  * reach while the answer grows behind them.
  */
 import type { ChatMessage, ChatQuestion, ChatQuestionReply, ChatRun } from "@crewtavo/core/assistantChat";
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { t } from "@/lib/i18n";
 import styles from "./assistant.module.css";
@@ -25,15 +25,18 @@ export function AgentDocks({
 }) {
   const waiting = answer?.questions?.filter((q) => q.state === "waiting") ?? [];
   const boardQuestion = waiting.length === 1 ? waiting.find((q) => q.on_board) : undefined;
+  // Once the run is over and everything on its list is done, there's nothing left to follow.
+  const todos = run?.todos?.length && (["running", "paused"].includes(run.status) || run.todos.some((todo) => todo.status !== "done")) ? run : null;
+  if (!todos && !waiting.length) return null;
   return (
-    <>
-      {run?.todos?.length ? <TodoDock run={run} /> : null}
+    <div className={styles.agentDocks}>
+      {todos && <TodoDock run={todos} />}
       {answer && boardQuestion && boardAction ? (
         <BoardGateDock question={boardQuestion} onOpenBoard={() => boardAction(boardQuestion)} />
       ) : answer && waiting.length > 0 ? (
         <QuestionDock key={`${answer.id}:${waiting.map((q) => q.id).join()}`} questions={waiting} busy={busy} onDecide={onDecide} />
       ) : null}
-    </>
+    </div>
   );
 }
 
@@ -82,84 +85,117 @@ function TodoDock({ run }: { run: ChatRun }) {
   );
 }
 
+/**
+ * What it needs to know before it carries on: one question at a time, as wide as the message box and
+ * never so tall that it pushes the box off the screen. A pick goes on to the next question; the last
+ * one sends them all. Any left open are sent as skipped.
+ */
 function QuestionDock({ questions, busy, onDecide }: { questions: ChatQuestion[]; busy: boolean; onDecide: (answers: Record<string, ChatQuestionReply>) => void }) {
-  const one = questions.length === 1;
+  const [at, setAt] = useState(0);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [skipOpen, setSkipOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const answered = (q: ChatQuestion) => (picked[q.id] ?? []).length > 0 || Boolean(typed[q.id]?.trim());
-  const ready = questions.every(answered);
-  const replyFor = (q: ChatQuestion): ChatQuestionReply => ({ picks: picked[q.id] ?? [], ...(typed[q.id]?.trim() ? { other: typed[q.id]!.trim() } : {}) });
-  const submit = (replies?: Record<string, ChatQuestionReply>) => {
+  const body = useRef<HTMLDivElement>(null);
+  const q = questions[Math.min(at, questions.length - 1)]!;
+  const last = at >= questions.length - 1;
+  const answered = (one: ChatQuestion) => (picked[one.id] ?? []).length > 0 || Boolean(typed[one.id]?.trim());
+
+  const send = (picks = picked) => {
     if (busy) return;
-    onDecide(replies ?? Object.fromEntries(questions.map((q) => [q.id, replyFor(q)])));
+    onDecide(Object.fromEntries(questions.map((one) => {
+      const own = typed[one.id]?.trim();
+      const chosen = picks[one.id] ?? [];
+      return [one.id, chosen.length || own ? { picks: chosen, ...(own ? { other: own } : {}) } : { skipped: true }];
+    })));
   };
-  const pick = (q: ChatQuestion, label: string) => {
-    if (one && !q.multi_select) return submit({ [q.id]: { picks: [label] } });
-    setPicked((was) => {
-      const now = was[q.id] ?? [];
-      const next = now.includes(label) ? now.filter((x) => x !== label) : q.multi_select ? [...now, label] : [label];
-      return { ...was, [q.id]: next };
-    });
+  // The choices just clicked are gone: a keyboard or a screen reader carries on at the question moved to.
+  const moved = useRef(false);
+  useEffect(() => {
+    if (moved.current) body.current?.focus({ preventScroll: true });
+  }, [at]);
+  const go = (to: number) => {
+    moved.current = true;
+    setAt(to);
   };
-  const skip = (withReason: boolean) => {
-    const why = withReason && reason.trim() ? reason.trim() : undefined;
-    submit(Object.fromEntries(questions.map((q) => [q.id, { skipped: true, ...(why ? { reason: why } : {}) }])));
+  const pick = (label: string) => {
+    const was = picked[q.id] ?? [];
+    const next = { ...picked, [q.id]: q.multi_select ? (was.includes(label) ? was.filter((x) => x !== label) : [...was, label]) : [label] };
+    setPicked(next);
+    if (q.multi_select) return;
+    // One answer to a question: a pick takes the place of what they had typed.
+    setTyped((all) => ({ ...all, [q.id]: "" }));
+    if (questions.length === 1) send(next);
+    else if (!last) go(at + 1);
   };
-  const numbers = useMemo(() => new WeakMap<ChatQuestion, number>(), []);
-  questions.forEach((q, i) => numbers.set(q, i + 1));
+  const type = (words: string) => {
+    setTyped((all) => ({ ...all, [q.id]: words }));
+    if (!q.multi_select && words.trim()) setPicked((all) => ({ ...all, [q.id]: [] }));
+  };
+  const skip = () => {
+    const why = reason.trim();
+    onDecide(Object.fromEntries(questions.map((one) => [one.id, { skipped: true, ...(why ? { reason: why } : {}) }])));
+  };
 
   return (
     <section className={styles.questionDock} aria-label={t("Tavo has a question")}>
       <header className={styles.questionDockHead}>
         <Icon name="help" size={17} />
-        <span>{one ? questions[0]!.question : t("Tavo has {count} questions", { count: questions.length })}</span>
-        <button type="button" className={styles.questionSkip} onClick={() => setSkipOpen(!skipOpen)} disabled={busy} aria-expanded={skipOpen}>{t("Skip")}</button>
+        <h3 aria-live="polite">{q.question}</h3>
+        {questions.length > 1 && (
+          <span className={styles.questionPager}>
+            <button type="button" className={styles.iconButton} onClick={() => go(at - 1)} disabled={at === 0} aria-label={t("Previous question")}><Icon name="chevronLeft" size={14} /></button>
+            <span>{t("{number} of {total}", { number: at + 1, total: questions.length })}</span>
+            <button type="button" className={styles.iconButton} onClick={() => go(at + 1)} disabled={last} aria-label={t("Next question")}><Icon name="chevronRight" size={14} /></button>
+          </span>
+        )}
+        <button type="button" className={styles.questionSkip} onClick={() => setSkipOpen(!skipOpen)} disabled={busy} aria-expanded={skipOpen}>{questions.length > 1 ? t("Skip all") : t("Skip")}</button>
       </header>
       {skipOpen && (
-        <div className={styles.questionSkipBox}>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Why skip it? (optional)")} maxLength={500} />
-          <button type="button" className="btn btn-ghost" onClick={() => skip(false)} disabled={busy}>{t("Skip")}</button>
-          <button type="button" className="btn btn-primary" onClick={() => skip(true)} disabled={busy || !reason.trim()}>{t("Skip with reason")}</button>
-        </div>
+        <form className={styles.questionSkipBox} onSubmit={(e) => { e.preventDefault(); skip(); }}>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("Why skip it? (optional)")} aria-label={t("Why skip it? (optional)")} maxLength={500} autoFocus />
+          <button type="submit" className="btn btn-primary" disabled={busy}>{reason.trim() ? t("Skip with reason") : t("Skip")}</button>
+        </form>
       )}
-      {questions.map((q) => (
-        <div key={q.id} className={styles.questionSet}>
-          {!one && <h3>{q.question}</h3>}
-          <div className={styles.questionChoices} role={q.multi_select ? "group" : "radiogroup"} aria-label={q.question}>
-            {q.options.map((option, index) => {
-              const chosen = (picked[q.id] ?? []).includes(option.label);
-              return (
-                <button key={option.label} type="button" className={styles.questionChoice} data-picked={chosen || undefined} onClick={() => pick(q, option.label)} disabled={busy}>
-                  <span className={styles.questionNumber}>{index + 1}</span>
-                  <span className={styles.questionLabel}>{option.label}</span>
-                  {option.description && <span className={styles.questionAbout}>{option.description}</span>}
-                </button>
-              );
-            })}
-            <div className={styles.questionChoice} data-typing>
-              <span className={styles.questionNumber}>{q.options.length + 1}</span>
-              <input
-                value={typed[q.id] ?? ""}
-                onChange={(e) => setTyped((was) => ({ ...was, [q.id]: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter" || !typed[q.id]?.trim()) return;
-                  e.preventDefault();
-                  if (one && !q.multi_select) submit({ [q.id]: { other: typed[q.id]!.trim() } });
-                }}
-                placeholder={t("Type another…")}
-                maxLength={240}
-                disabled={busy}
-                aria-label={t("Type another answer to {question}", { question: q.question })}
-              />
-            </div>
-          </div>
+      <div key={q.id} ref={body} tabIndex={-1} className={styles.questionChoices} role={q.multi_select ? "group" : "radiogroup"} aria-label={q.question}>
+        {q.options.map((option, index) => {
+          const chosen = (picked[q.id] ?? []).includes(option.label);
+          return (
+            <button key={option.label} type="button" role={q.multi_select ? "checkbox" : "radio"} aria-checked={chosen} className={styles.questionChoice} data-picked={chosen || undefined} onClick={() => pick(option.label)} disabled={busy}>
+              <span className={styles.questionNumber}>{chosen ? <Icon name="check" size={13} /> : index + 1}</span>
+              <span className={styles.questionLabel}>
+                {option.label}
+                {option.description && <span className={styles.questionAbout}>{option.description}</span>}
+              </span>
+            </button>
+          );
+        })}
+        <div className={styles.questionChoice} data-typing data-picked={Boolean(typed[q.id]?.trim()) || undefined}>
+          <span className={styles.questionNumber}><Icon name="edit" size={13} /></span>
+          <input
+            value={typed[q.id] ?? ""}
+            onChange={(e) => type(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing || !typed[q.id]?.trim()) return;
+              e.preventDefault();
+              if (last) send();
+              else go(at + 1);
+            }}
+            placeholder={t("Type another…")}
+            maxLength={240}
+            disabled={busy}
+            aria-label={t("Type another answer to {question}", { question: q.question })}
+          />
         </div>
-      ))}
-      {(!one || questions.some((q) => q.multi_select)) && (
+      </div>
+      {(questions.length > 1 || q.multi_select || Boolean(typed[q.id]?.trim())) && (
         <footer className={styles.questionFoot}>
-          <button type="button" className="btn btn-primary" onClick={() => submit()} disabled={busy || !ready}>{t("Answer")}</button>
+          {q.multi_select && <span>{t("Pick any that apply")}</span>}
+          {last ? (
+            <button type="button" className="btn btn-primary" onClick={() => send()} disabled={busy || !questions.some(answered)}>{t("Answer")}</button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => go(at + 1)} disabled={!answered(q)}>{t("Next")}</button>
+          )}
         </footer>
       )}
     </section>
