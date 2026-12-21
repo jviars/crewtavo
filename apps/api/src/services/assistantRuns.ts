@@ -597,6 +597,12 @@ async function execute(env: Env, local: LocalRun, actorToken: string | null): Pr
     await finishRun(env, local, "stopped", null);
     return;
   }
+  // Started with nobody there (a scheduled prompt) where this Crewtavo can't sign in as the person:
+  // it waits for them, as a run whose page was closed does, and carries on when they open the chat.
+  if (!env.JWT_SECRET && !actorToken) {
+    await finishRun(env, local, "paused", PRESENCE_PAUSE);
+    return;
+  }
   const turn = await turnForRun(env, local, actorToken);
   publishRun(local);
   // Picked up on another server after its OKs were applied, a decide run carries on from there.
