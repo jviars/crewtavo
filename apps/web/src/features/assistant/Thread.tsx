@@ -18,7 +18,7 @@ import { useSession } from "@/lib/session";
 import { useAppLinks } from "./appLinks";
 import RichAnswer, { citationOrder } from "./RichAnswer";
 import { useFailure, useFileLinks } from "./data";
-import { changeWords, detailName, detailValue, stepWords, summaryWords } from "./changeWords";
+import { changeWords, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
 import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
@@ -385,7 +385,7 @@ function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: bo
           <div className={styles.changeBody}>
             <div className={styles.changeTitle}>{changeWords(change)}</div>
             {/* Its own words for the change, shown as its words: what will happen is the title and the lines under it, which Crewtavo wrote. */}
-            {change.summary && <div className={styles.changeSummary}>“{summaryWords(change)}”</div>}
+            {hasOwnSummary(change) && <div className={styles.changeSummary}>“{summaryWords(change)}”</div>}
             {change.details.length > 0 && (
               <dl className={styles.lines}>
                 {change.details.map(([key, value]) => (
@@ -423,7 +423,7 @@ function Long({ text }: { text: string }) {
 
 function Settled({ change }: { change: ChatChange }) {
   // What it was (Crewtavo's name for it), then its own words for it.
-  const what = change.summary ? `${changeWords(change)}: “${summaryWords(change)}”` : changeWords(change);
+  const what = hasOwnSummary(change) ? `${changeWords(change)}: “${summaryWords(change)}”` : changeWords(change);
   if (change.state === "done")
     return (
       <li data-state="done">

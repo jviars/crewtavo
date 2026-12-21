@@ -71,7 +71,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { awaitsDecision, carryOn, decide, NOT_OFFERED, webAlreadyRead } = await import("../src/services/assistantChat");
+const { awaitsDecision, carryOn, decide, NOT_OFFERED, systemFor, toolsOffered, webAlreadyRead } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -849,5 +849,46 @@ describe("working well", () => {
     expect(JSON.stringify(sent)).toContain("Question 2");
     expect(t.answer.steps.some((step) => step.tool === "compact_chat")).toBe(true);
     expect(t.answer.text).toBe("Carried on.");
+  });
+
+  it("counts the tools it sends when judging how full the window is, from an answer's first step", async () => {
+    const world = memoryDb({ assistant_chats: [{ id: "c1", compaction: null }], assistant_messages: [], assistant_call_ledger: [] });
+    const makeQa = (n: number) => [
+      row({ id: `q${n}`, role: "user", reply_to: null, text: `Question ${n} ${"details ".repeat(80)}`, note: null, created_at: `2026-12-03T15:0${n}:00Z` }),
+      row({ id: `a${n}`, reply_to: `q${n}`, text: `Answer ${n}`, state: "done", transcript: [{ role: "assistant", content: `Answer ${n}` }], created_at: `2026-12-03T15:0${n}:30Z` }),
+    ];
+    const t = betaEnv(turn("full", []));
+    t.admin = memoryClient(world) as unknown as Turn["admin"];
+    t.history = [...makeQa(0), ...makeQa(1), ...makeQa(2), row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null })];
+    // The instructions and the tools are most of what a short chat sends: tens of thousands of tokens.
+    const prefix = Math.ceil((systemFor(t).length + JSON.stringify(toolsOffered(t)).length) / 3.5);
+    expect(prefix).toBeGreaterThan(10_000);
+    // A window the tools and this chat fill past 85%. Counted as the 18,000 characters they were
+    // once guessed at, the same chat looked half that full, was never shortened before its first
+    // step, and that step went out too big for the window.
+    t.model = { ...t.model, context: Math.floor((prefix + 300) / 0.85) };
+    const chat = t.history.reduce((n, r) => n + r.text.length, 0);
+    expect((18_000 + chat) / 3.5).toBeLessThan(t.model.context! * 0.85 * 0.6);
+    state.replies = [
+      { content: [{ type: "compaction", content: "## The task\nSmith's work.", encrypted_content: "encrypted", signature: "signed" }], stop_reason: "compaction", usage: { input_tokens: 100, output_tokens: 40 } },
+      { content: [{ type: "text", text: "Carried on." }], stop_reason: "end_turn" },
+    ];
+    await carryOn(t);
+    expect(state.requests).toHaveLength(2);
+    expect(state.requests[0]!.compaction).toBeDefined();
+    expect(t.answer.steps.some((step) => step.tool === "compact_chat")).toBe(true);
+
+    // Once the service has said how big a step was, its count governs as it always did: the same
+    // chat and window, counted by Claude as well inside it, isn't shortened on the guess's say-so.
+    const counted = betaEnv(turn("full", []));
+    counted.admin = memoryClient(memoryDb({ assistant_chats: [{ id: "c1", compaction: null }], assistant_messages: [], assistant_call_ledger: [] })) as unknown as Turn["admin"];
+    counted.history = t.history;
+    counted.model = t.model;
+    counted.promptTokens = Math.floor(t.model.context! * 0.5);
+    state.requests = [];
+    state.replies = [{ content: [{ type: "text", text: "Carried on." }], stop_reason: "end_turn" }];
+    await carryOn(counted);
+    expect(state.requests).toHaveLength(1);
+    expect(state.requests[0]!.compaction).toBeUndefined();
   });
 });

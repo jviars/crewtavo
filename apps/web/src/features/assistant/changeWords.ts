@@ -17,6 +17,13 @@ export const stepWords = (step: Pick<ChatStep, "label">): string => t(step.label
 /** What kind of change it is, as something to do ("Schedule a visit"). */
 export const changeWords = (change: Pick<ChatChange, "label">): string => t(change.label);
 
+/**
+ * Whether the change came with words of its own. With none the server writes the change's name in
+ * their place, and showing that under the same name only said it twice ("Save to memory" and then
+ * “Save to memory”).
+ */
+export const hasOwnSummary = (change: Pick<ChatChange, "label" | "summary">): boolean => Boolean(change.summary) && change.summary !== change.label;
+
 /** Its own words for the change; with none, the server wrote the change's name in their place, which reads in their language. */
 export const summaryWords = (change: Pick<ChatChange, "label" | "summary">): string => (change.summary === change.label ? changeWords(change) : change.summary);
 

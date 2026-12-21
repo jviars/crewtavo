@@ -10,7 +10,7 @@ import { websiteTools } from "../src/assistant-tools/websites";
 import { campaignTools } from "../src/assistant-tools/campaigns";
 import { storedFileTools } from "../src/assistant-tools/storedFiles";
 import { memoryTools } from "../src/assistant-tools/memory";
-import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, offeredInTeamChat, questionNote, resultTools, toolsFor } from "../src/services/assistantChat";
+import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, offeredInTeamChat, questionNote, resultTools, systemFor, toolsFor, withoutFormatPatterns } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
 describe("what the AI chat may do without asking", () => {
@@ -161,6 +161,56 @@ describe("the tools the chat offers", () => {
     }
     // The same words each time, so the services' caches hold.
     expect(chatToolDefs()).toBe(defs);
+  });
+
+  it("sends no pattern beside an id or an email, keeps the ones that say how to write a date or a time, and still checks what a tool is given", () => {
+    const formatted: Array<Record<string, unknown>> = [];
+    const walk = (node: unknown): void => {
+      if (Array.isArray(node)) return node.forEach(walk);
+      if (!node || typeof node !== "object") return;
+      if (typeof (node as { format?: unknown }).format === "string") formatted.push(node as Record<string, unknown>);
+      Object.values(node).forEach(walk);
+    };
+    walk(defs.map((d) => d.schema));
+    // Over two hundred ids in the list, and none carries zod's 166-character pattern for one.
+    const of = (format: string) => formatted.filter((n) => n.format === format);
+    expect(of("uuid").length).toBeGreaterThan(200);
+    expect(of("email").length).toBeGreaterThan(0);
+    expect([...of("uuid"), ...of("email")].every((n) => n.pattern === undefined)).toBe(true);
+    const sent = JSON.stringify(defs);
+    expect(sent).not.toContain("[0-9a-fA-F]{8}");
+    // A date and time keeps its own: it's what says the time zone has to be there.
+    expect(of("date-time").length).toBeGreaterThan(0);
+    expect(of("date-time").every((n) => typeof n.pattern === "string")).toBe(true);
+    expect(TOOLS.list_clients!.input.safeParse({ updated_since: "2026-12-01T09:00:00" }).success).toBe(false);
+    expect(TOOLS.list_clients!.input.safeParse({ updated_since: "2026-12-01T09:00:00-06:00" }).success).toBe(true);
+    // A date as YYYY-MM-DD and a time as HH:MM have no format: their pattern is all that says how to write one.
+    expect(sent).toContain(JSON.stringify("^\\d{4}-\\d{2}-\\d{2}$").slice(1, -1));
+    expect(sent).toContain(JSON.stringify("^([01]\\d|2[0-3]):[0-5]\\d$").slice(1, -1));
+    // Nothing but the pattern goes: the rest of a schema is as zod wrote it.
+    expect(withoutFormatPatterns({ type: "object", properties: { id: { type: "string", format: "uuid", pattern: "x", description: "The id." }, at: { type: "string", format: "date-time", pattern: "y" }, pattern: { type: "string", pattern: "^a$" } }, required: ["id"] })).toEqual({
+      type: "object",
+      properties: { id: { type: "string", format: "uuid", description: "The id." }, at: { type: "string", format: "date-time", pattern: "y" }, pattern: { type: "string", pattern: "^a$" } },
+      required: ["id"],
+    });
+    // What the AI sends is still checked against the tool's own schema when it runs.
+    expect(TOOLS.read_stored_file!.input.safeParse({ id: "not-an-id" }).success).toBe(false);
+    expect(TOOLS.read_stored_file!.input.safeParse({ id: "11111111-1111-4111-8111-111111111111" }).success).toBe(true);
+  });
+
+  it("tells Team chat's @Tavo nothing of charts, diagrams or boards, which a channel message can't show", () => {
+    const beta = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    const own = systemFor({ env: beta });
+    const channel = systemFor({ env: beta, teamChat: true });
+    expect(own).toContain("```chart");
+    expect(own).toMatch(/put_board_frame/);
+    expect(channel).not.toContain("```chart");
+    expect(channel).not.toMatch(/put_board_frame|create_board/);
+    // Everything else it's told is the same words, in the same order: Team chat's is how its own chat's begins.
+    expect(own.startsWith(channel)).toBe(true);
+    expect(own.length - channel.length).toBeGreaterThan(2_000);
+    // With the beta off there is one set of instructions, as before.
+    expect(systemFor({ env: {} as Env, teamChat: true })).toBe(systemFor({ env: {} as Env }));
   });
 
   it("names each change as something to do", () => {

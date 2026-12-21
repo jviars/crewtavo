@@ -7,7 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
-import { READ_SLICE, storedFileTools } from "../src/assistant-tools/storedFiles";
+import { partsAround, placesOf, READ_SLICE, storedFileTools } from "../src/assistant-tools/storedFiles";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb, type MemoryDb, type Row } from "./fixtures/memoryDb";
 import { pdfBytes } from "./fixtures/pdfBytes";
@@ -111,6 +111,88 @@ describe("reading a stored file", () => {
     expect(current.server.tables.file_texts).toEqual([expect.objectContaining({ file_id: WARRANTY, company_id: "co1", kind: "text", path: `co1/plans/${WARRANTY}/warranty.txt` })]);
   });
 
+  it("with words to find, reads only the parts around them in place of the whole file", async () => {
+    const person = worlds([WARRANTY]);
+    const filler = (n: number) => Array.from({ length: n }, (_, i) => `Clause ${String(i).padStart(4, "0")} of the general terms.`).join("\n");
+    const text = `${filler(900)}\nThe workmanship WARRANTY\n   period is ten years from completion.\n${filler(900)}\nA second warranty period note.\n${filler(50)}`;
+    current.server.files[`co1/plans/${WARRANTY}/warranty.txt`] = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+    const ctx = ctxFor(person);
+    // The words as the person would say them: any spacing, either case, a line break between them.
+    const found = (await read(ctx, { id: WARRANTY, find: "warranty period" })) as Row;
+    expect(found.total_chars).toBe(text.length);
+    expect(found.found).toBe(2);
+    expect(found.text).toBeUndefined();
+    const parts = found.parts as Array<{ start: number; end: number; text: string }>;
+    expect(parts).toHaveLength(2);
+    expect(parts[0]!.text).toContain("period is ten years from completion.");
+    expect(parts[1]!.text).toContain("A second warranty period note.");
+    for (const part of parts) expect(part.text).toBe(text.slice(part.start, part.end));
+    // A few thousand characters, where reading to the first clause alone took a whole 30,000-character slice.
+    const sent = parts.reduce((n, part) => n + part.text.length, 0);
+    expect(sent).toBeLessThan(7_000);
+    expect(text.indexOf("WARRANTY")).toBeGreaterThan(READ_SLICE);
+    // Words that aren't there say so in a sentence, with no text at all.
+    const none = (await read(ctx, { id: WARRANTY, find: "arbitration" })) as Row;
+    expect(none.note).toMatch(/"arbitration" isn't in its words/);
+    expect(none.parts).toBeUndefined();
+    // Still downloaded once, and still the person's own lookup that named the path.
+    expect(current.opened).toEqual([`co1/plans/${WARRANTY}/warranty.txt`]);
+  });
+
+  it("with words to find, reads on from where the last places ended", async () => {
+    const person = worlds([WARRANTY]);
+    const text = Array.from({ length: 8 }, (_, i) => `${"x".repeat(5000)} deposit ${i} `).join("");
+    current.server.files[`co1/plans/${WARRANTY}/warranty.txt`] = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+    const ctx = ctxFor(person);
+    const first = (await read(ctx, { id: WARRANTY, find: "deposit" })) as Row;
+    expect(first.found).toBe(8);
+    expect((first.parts as unknown[]).length).toBe(3);
+    const next = Number(/start (\d+)/.exec(String(first.more))![1]);
+    expect(text.slice(next, next + 9)).toBe("deposit 3");
+    const second = (await read(ctx, { id: WARRANTY, find: "deposit", start: next })) as Row;
+    expect((second.parts as Array<{ text: string }>)[0]!.text).toContain("deposit 3");
+    expect(second.found).toBe(5);
+    const past = (await read(ctx, { id: WARRANTY, find: "deposit", start: text.lastIndexOf("deposit") + 1 })) as Row;
+    expect(past.note).toMatch(/isn't in it from \d+ on/);
+  });
+
+  it("with words that come up every few lines, still reads a few thousand characters and says where to read on", async () => {
+    const person = worlds([WARRANTY]);
+    // "warranty" in a warranty: on every line, 2,000 lines of it.
+    const text = Array.from({ length: 2000 }, (_, i) => `${i}. This warranty covers the item on line ${i} for the term stated.`).join("\n");
+    expect(text.length).toBeGreaterThan(100_000);
+    current.server.files[`co1/plans/${WARRANTY}/warranty.txt`] = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+    const ctx = ctxFor(person);
+    const seen: string[] = [];
+    let start = 0;
+    let kept = 0;
+    for (let reads = 0; reads < 4; reads++) {
+      const found = (await read(ctx, { id: WARRANTY, find: "warranty", start })) as Row;
+      const parts = found.parts as Array<{ start: number; end: number; text: string }>;
+      const sent = parts.reduce((n, part) => n + part.text.length, 0);
+      // One read never runs on to the whole file, however many places there are.
+      expect(sent).toBeLessThan(10_000);
+      expect(JSON.stringify(found).length).toBeLessThan(12_000);
+      expect(found.found).toBe("200 or more");
+      seen.push(...parts.map((part) => part.text));
+      kept = Number(found.total_chars);
+      // And it says where the next places begin: past everything just read.
+      const next = Number(/start (\d+)/.exec(String(found.more))![1]);
+      expect(next).toBeGreaterThan(parts.at(-1)!.end - 400);
+      expect(text.slice(next, next + 8)).toBe("warranty");
+      start = next;
+    }
+    // Reading on moved through the file: four reads, four different stretches.
+    expect(new Set(seen).size).toBe(seen.length);
+    // Past the two-hundredth place, words are still found from where the read starts.
+    // (Crewtavo keeps the first 100,000 characters of a file's words, and says so.)
+    expect(kept).toBeGreaterThan(90_000);
+    expect(text.slice(0, kept - 3000).split("warranty").length - 1).toBeGreaterThan(200);
+    const late = (await read(ctx, { id: WARRANTY, find: "warranty", start: kept - 3000 })) as Row;
+    expect((late.parts as Array<{ start: number }>)[0]!.start).toBeGreaterThanOrEqual(kept - 3000 - 800);
+    expect(late.more).toBeUndefined();
+  });
+
   it("reads a PDF on the spot when the background reading hasn't got to it yet", async () => {
     const person = worlds([BID]);
     current.server.files[`co1/plans/${BID}/bid.pdf`] = pdfBytes([["Tear-off and haul away: $1,450"]]) as Uint8Array<ArrayBuffer>;
@@ -166,5 +248,52 @@ describe("searching stored files", () => {
 
   it("needs words or a record to look in", async () => {
     await expect(search(ctxFor(worlds([])), {})).rejects.toThrow(/what to look for/);
+  });
+});
+
+describe("finding words in a file's text", () => {
+  it("finds the words together whatever the spacing or case, and treats what was typed as words, never a pattern", () => {
+    const text = "Net 30.\nPayment terms:  NET\n30 days (see 4.2).  Price is $1,200.00 [firm].";
+    expect(placesOf(text, "net 30")).toEqual([0, text.indexOf("NET\n30")]);
+    expect(placesOf(text, "$1,200.00 [firm]")).toEqual([text.indexOf("$1,200.00")]);
+    expect(placesOf(text, "(see 4.2)")).toEqual([text.indexOf("(see 4.2)")]);
+    expect(placesOf(text, ".*")).toEqual([]);
+    expect(placesOf(text, "   ")).toEqual([]);
+    // From a place on: the first is behind it, the second still found.
+    expect(placesOf(text, "net 30", 1)).toEqual([text.indexOf("NET\n30")]);
+    // Looked for up to a point, from wherever the read starts.
+    const many = "ab ".repeat(1000);
+    expect(placesOf(many, "ab")).toHaveLength(200);
+    expect(placesOf(many, "ab", 2700)[0]).toBe(2700);
+  });
+
+  it("falls back to the longest word that's there when the words aren't side by side", () => {
+    const text = "Warranty\nYears covered | 10\nLabor | included";
+    expect(placesOf(text, "labor warranty years")).toEqual([0]);
+    expect(placesOf(text, "roof gutters")).toEqual([]);
+  });
+
+  // Half of a character made of two, left on its own.
+  const halved = (text: string) => /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text);
+
+  it("runs overlapping places together, and never cuts a character made of two in half", () => {
+    const text = `${"a".repeat(3000)}🙂first ${"b".repeat(500)} second ${"c".repeat(6000)} third`;
+    const { parts, next } = partsAround(text, [text.indexOf("first"), text.indexOf("second"), text.indexOf("third")]);
+    expect(next).toBeNull();
+    // The first two are within reach of each other: one part holds both.
+    expect(parts).toHaveLength(2);
+    expect(parts.reduce((n, part) => n + part.text.length, 0)).toBeLessThan(10_000);
+    expect(parts[0]!.text).toContain("first");
+    expect(parts[0]!.text).toContain("second");
+    expect(parts[1]!.text).toContain("third");
+    for (const part of parts) {
+      expect(part.text).toBe(text.slice(part.start, part.end));
+      expect(halved(part.text)).toBe(false);
+    }
+    // Cut right at the two halves of a character: the part starts after it, not in it.
+    const split = partsAround(text, [text.indexOf("🙂") + 1 + 800]);
+    expect(split.parts[0]!.start).toBe(text.indexOf("🙂") + 2);
+    expect(halved(split.parts[0]!.text)).toBe(false);
+    expect(halved("🙂".slice(1))).toBe(true);
   });
 });

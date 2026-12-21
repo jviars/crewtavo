@@ -12,7 +12,7 @@ import type { ChatChange } from "@crewtavo/core/assistantChat";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTavoSettings } from "@/features/assistant/data";
-import { changeWords, detailName, detailValue, stepWords, summaryWords } from "@/features/assistant/changeWords";
+import { changeWords, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "@/features/assistant/changeWords";
 import { madeFileMeta } from "@/features/assistant/madeFile";
 import { api, supabase, unwrap } from "@/lib/api";
 import { toast } from "@/lib/toast";
@@ -226,7 +226,7 @@ function TavoApproval({ message, tavo }: { message: ChatMessage; tavo: ChatTavo 
           <div className={a.changeBody}>
             <div className={a.changeTitle}>{changeWords(change)}</div>
             {/* Its own words for the change; what will happen is the title and the lines under it, which Crewtavo wrote. */}
-            {change.summary && <div className={a.changeSummary}>“{summaryWords(change)}”</div>}
+            {hasOwnSummary(change) && <div className={a.changeSummary}>“{summaryWords(change)}”</div>}
             {change.details.length > 0 && (
               <dl className={a.lines}>
                 {change.details.map(([key, value]) => (

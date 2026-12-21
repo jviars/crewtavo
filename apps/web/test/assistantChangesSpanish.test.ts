@@ -12,7 +12,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { changeWords, detailName, detailValue, stepWords, summaryWords } from "../src/features/assistant/changeWords";
+import { changeWords, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "../src/features/assistant/changeWords";
 import { Thread } from "../src/features/assistant/Thread";
 
 const session = { company: { id: "co", settings: {} }, role: "owner", userId: "u1", permissions: [], profile: { full_name: "Dana Lee" } };
@@ -92,6 +92,23 @@ describe("a thread's card", () => {
   const answer = (changes: ChatChange[]) => ({ ...base, id: "a1", role: "assistant" as const, reply_to: "q1", current: true, text: "", changes, steps: [{ tool: "get_client", label: "Looked at a client", ok: true }], state: "waiting" as const });
   const html = (changes: ChatChange[]) => page(createElement(Thread, { messages: [question, answer(changes)], models: [claude], busy: false, actions: { retry: () => undefined, decide: () => undefined, show: () => undefined, build: () => undefined } }));
   const card = change({ details: [["Starts on", "2026-12-20"], ["Enabled", "Yes"]] });
+
+  it("says a change's name once when the AI gave it no words of its own", () => {
+    // The server writes the name in the words' place; shown under itself it read "Save to memory" then “Save to memory”.
+    const named = (state: ChatChange["state"], id: string) => change({ id, tool: "remember", label: "Save to memory", summary: "Save to memory", state });
+    expect(hasOwnSummary(named("waiting", "c1"))).toBe(false);
+    expect(hasOwnSummary(change())).toBe(true);
+    const waiting = html([named("waiting", "c1")]);
+    expect(waiting.split("Save to memory").length - 1).toBe(1);
+    expect(waiting).not.toContain("“Save to memory”");
+    const done = html([named("done", "c2")]);
+    expect(done).not.toContain("Save to memory: “Save to memory”");
+    expect(done).not.toContain("“Save to memory”");
+    // With words of its own, both still show: the name, and what the AI said it would do.
+    const own = html([card, change({ id: "c2", state: "done" })]);
+    expect(own).toContain("“Visit for Ana on Thursday”");
+    expect(own).toContain("Schedule a visit: “Visit for Ana on Thursday”");
+  });
 
   it("is in English as before", () => {
     const out = html([card]);
