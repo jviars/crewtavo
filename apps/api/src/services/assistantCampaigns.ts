@@ -417,8 +417,15 @@ export async function executeCampaignEmail(
     const { error: updateError } = await admin.from("campaigns").update({ html_body: frozen } as never).eq("id", campaign.id);
     if (updateError) throw new Error(updateError.message);
   }
-  const started = await startCampaign(env, db, companyId, campaign.id, args.scheduled_at, { assistant: true });
-  return { campaign_id: campaign.id, ...started };
+  try {
+    const started = await startCampaign(env, db, companyId, campaign.id, args.scheduled_at, { assistant: true });
+    return { campaign_id: campaign.id, ...started };
+  } catch (error) {
+    // Refused before anything went: the draft was only ever this send's, so it doesn't stay behind
+    // in Marketing → Campaigns. Asked again, Tavo writes it afresh.
+    await noteFailedWrite(admin.from("campaigns").delete().eq("id", campaign.id).eq("status", "draft"), "remove a campaign email whose send was refused");
+    throw error;
+  }
 }
 
 const EMAIL_REF = /crewtavo:file\/([0-9a-f-]{36})/gi;

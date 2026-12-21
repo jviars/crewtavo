@@ -241,6 +241,15 @@ describe("sending a campaign email", () => {
     expect(db.files[`${COMPANY}/campaign-art/${campaign.id}/${PICTURE}.jpg`]).toBeDefined();
   });
 
+  it("a send whose start is refused leaves no draft campaign behind", async () => {
+    const db = emailWorld("<html><body>Spring aeration is booking now for every lawn.</body></html>");
+    // Everyone in it has an email an AI assistant put on file, which an assistant never sends to.
+    db.tables.clients = [{ id: "c1", company_id: COMPANY, contact_from_assistant: true }];
+    db.tables.client_contacts = [];
+    await expect(executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs())).rejects.toThrow(/AI assistant put on file/);
+    expect(db.tables.campaigns).toHaveLength(0);
+  });
+
   it("refuses an empty piece", async () => {
     const db = emailWorld("   ");
     await expect(
