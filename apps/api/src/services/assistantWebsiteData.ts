@@ -4,6 +4,10 @@
  * whose site it is. Only material already meant for clients or the public goes in: active services
  * and their prices, Google reviews, service areas, published showcases, the public forms and the
  * booking embed. Never client names, jobs, prices someone hasn't published, or secrets.
+ *
+ * What is loaded is what the pages show, and nothing else: no clocks, no columns the renderer
+ * doesn't print. A refresh compares this whole object (dataHashFor), so a field kept here that the
+ * pages don't show would rebuild the site on Railway for a change nobody can see.
  */
 import { EMBED_HEIGHT } from "@crewtavo/core/bookingEmbed";
 import { forClients, translator, type Translate } from "@crewtavo/core/i18n";
@@ -16,29 +20,20 @@ import type { Db } from "../lib/supabase";
 export interface WebsiteCompany {
   id: string;
   name: string;
-  slug: string;
   phone: string | null;
   email: string | null;
-  website: string | null;
-  currency: string;
   country: string;
   address: { line1?: string; line2?: string; city?: string; region?: string; postal_code?: string };
   locale: "en" | "es";
-  logo_path: string | null;
 }
 
 export interface WebsiteService {
   id: string;
   name: string;
   description: string | null;
-  category: string | null;
-  unit: string;
   unit_price: number;
   price: string;
   picture: string | null;
-  picture_width: number | null;
-  picture_height: number | null;
-  updated_at: string;
 }
 
 export interface WebsiteReviews {
@@ -52,16 +47,12 @@ export interface WebsiteArea {
   id: string;
   name: string;
   zips: string[];
-  updated_at: string;
 }
 
 export interface WebsiteShowcase {
   id: string;
   title: string;
   description: string;
-  show_town: boolean;
-  published_at: string | null;
-  updated_at: string;
   photos: Array<{ id: number; role: string; public_path: string | null; sort: number }>;
 }
 
@@ -72,7 +63,6 @@ export interface WebsiteFormSlot {
   bot_check: "off" | "script" | "turnstile";
   turnstile_site_key: string | null;
   promo: boolean;
-  updated_at: string;
 }
 
 export interface WebsiteBookingSlot {
@@ -80,7 +70,6 @@ export interface WebsiteBookingSlot {
   name: string;
   url: string;
   height: number;
-  updated_at: string;
 }
 
 export interface WebsiteLiveData {
@@ -122,24 +111,20 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
   const row = companyResult.data;
   if (!row) throw new HttpError(404, "The company wasn't found.");
   const settings = (row.settings ?? {}) as Record<string, unknown>;
-  const branding = (settings.branding ?? {}) as { logo?: unknown };
+  const currency = row.currency ?? "USD";
   const company: WebsiteCompany = {
     id: row.id,
     name: row.name,
-    slug: row.slug,
     phone: row.phone ?? null,
     email: row.email ?? null,
-    website: row.website ?? null,
-    currency: row.currency ?? "USD",
     country: row.country ?? "US",
     address: ((row.address ?? {}) as WebsiteCompany["address"]) || {},
     locale: settings.locale === "es" ? "es" : "en",
-    logo_path: typeof branding.logo === "string" ? branding.logo : null,
   };
 
   const servicesResult = await admin
     .from("services")
-    .select("id, name, description, category, unit, unit_price, picture, picture_width, picture_height, updated_at")
+    .select("id, name, description, unit_price, picture")
     .eq("company_id", companyId)
     .eq("active", true)
     .order("sort")
@@ -150,22 +135,17 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
     id: service.id,
     name: service.name,
     description: service.description ?? null,
-    category: service.category ?? null,
-    unit: service.unit,
     unit_price: number(service.unit_price),
-    price: moneyShort(number(service.unit_price), company.currency),
+    price: moneyShort(number(service.unit_price), currency),
     picture: service.picture ?? null,
-    picture_width: service.picture_width ?? null,
-    picture_height: service.picture_height ?? null,
-    updated_at: service.updated_at,
   }));
 
-  const areasResult = await admin.from("zones").select("id, name, zips, updated_at").eq("company_id", companyId).order("name").limit(80);
+  const areasResult = await admin.from("zones").select("id, name, zips").eq("company_id", companyId).order("name").limit(80);
   fail(areasResult.error);
-  const areas = (areasResult.data ?? []).map((zone) => ({ id: zone.id, name: zone.name, zips: zone.zips ?? [], updated_at: zone.updated_at }));
+  const areas = (areasResult.data ?? []).map((zone) => ({ id: zone.id, name: zone.name, zips: zone.zips ?? [] }));
 
   const formsResult = appOn(settings, "website_forms") || appOn(settings, "careers")
-    ? await admin.from("website_forms").select("id, kind, key, name, bot_check, updated_at").eq("company_id", companyId).order("created_at").limit(20)
+    ? await admin.from("website_forms").select("id, kind, key, name, bot_check").eq("company_id", companyId).order("created_at").limit(20)
     : { data: [], error: null };
   fail(formsResult.error);
   let turnstileSiteKey: string | null = null;
@@ -187,19 +167,17 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
       bot_check: form.bot_check === "script" || form.bot_check === "turnstile" ? form.bot_check : "off",
       turnstile_site_key: turnstileSiteKey,
       promo: (promoResult.count ?? 0) > 0,
-      updated_at: form.updated_at,
     };
   };
 
-  const bookingResult = await admin.from("intake_forms").select("id, slug, name, active, updated_at").eq("company_id", companyId).eq("active", true).order("created_at").limit(1).maybeSingle();
+  const bookingResult = await admin.from("intake_forms").select("id, slug, name").eq("company_id", companyId).eq("active", true).order("created_at").limit(1).maybeSingle();
   fail(bookingResult.error);
   const booking = bookingResult.data
     ? {
         id: bookingResult.data.id,
         name: bookingResult.data.name,
-        url: `${home}/book/${encodeURIComponent(company.slug)}/${encodeURIComponent(bookingResult.data.slug)}`,
+        url: `${home}/book/${encodeURIComponent(row.slug)}/${encodeURIComponent(bookingResult.data.slug)}`,
         height: EMBED_HEIGHT,
-        updated_at: bookingResult.data.updated_at,
       }
     : null;
 
@@ -207,7 +185,7 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
   if (marketingOn(settings)) {
     const showcaseResult = await admin
       .from("showcases")
-      .select("id, title, description, show_town, published_at, updated_at")
+      .select("id, title, description")
       .eq("company_id", companyId)
       .eq("status", "published")
       .order("published_at", { ascending: false })
@@ -273,7 +251,7 @@ export async function loadWebsiteLiveData(admin: Db, companyId: string, base: st
   };
 }
 
-/** The records, without clocks or signed addresses, in one stable order: what a refresh compares. */
+/** The records in one stable order: what a refresh compares, and what a publish keeps for its exact zip. */
 function stable(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stable);
   if (!value || typeof value !== "object") return value;

@@ -255,6 +255,37 @@ select tw.check((select republish_after is null from public.assistant_website_si
 update public.companies set phone = '555-0100' where id = :'co';
 select tw.check((select republish_after between now() + interval '1 minute' and now() + interval '3 minutes' from public.assistant_website_sites where project_id = :'project'),
   'a company detail clients see does');
+-- What isn't on the website doesn't schedule a refresh, however the row is touched: a stranger's
+-- form post (the bots it turned away, how its check went), a part's cost or barcode, a price saved
+-- unchanged, the company's name saved as it was, a review sync's bookkeeping. A price change does.
+insert into public.website_forms (id, company_id, name, kind, bot_check, key) values
+  ('8a000000-0000-0000-0000-000000000401', :'co', 'Contact us', 'contact', 'script', 'form0401key');
+insert into public.services (id, company_id, name, unit_price, unit_cost) values
+  ('8a000000-0000-0000-0000-000000000501', :'co', 'Mulch', 60, 20);
+update public.assistant_website_sites set republish_after = null where project_id = :'project';
+select public.website_form_blocked('8a000000-0000-0000-0000-000000000401');
+select public.website_form_check_noted('8a000000-0000-0000-0000-000000000401', 'script', 'form0401key', true);
+select public.website_form_check_noted('8a000000-0000-0000-0000-000000000401', 'script', 'form0401key', false);
+select tw.check((select bots_blocked = 1 and bot_check_missed = 1 from public.website_forms where id = '8a000000-0000-0000-0000-000000000401'),
+  'a form post is counted on its form');
+select tw.check((select republish_after is null from public.assistant_website_sites where project_id = :'project'),
+  'but a stranger''s form post doesn''t rebuild the website');
+update public.services set unit_cost = 25 where id = '8a000000-0000-0000-0000-000000000501';
+update public.services set barcode = 'MULCH-01' where id = '8a000000-0000-0000-0000-000000000501';
+update public.services set unit_price = 60, name = 'Mulch' where id = '8a000000-0000-0000-0000-000000000501';
+select tw.check((select republish_after is null from public.assistant_website_sites where project_id = :'project'),
+  'nor does a part''s cost or barcode, or a price saved as it was');
+update public.companies set name = name, timezone = 'America/Denver' where id = :'co';
+select tw.check((select republish_after is null from public.assistant_website_sites where project_id = :'project'),
+  'nor the company''s name saved unchanged beside a column the website doesn''t read');
+update public.website_forms set name = 'Ask us anything' where id = '8a000000-0000-0000-0000-000000000401';
+select tw.check((select republish_after is not null from public.assistant_website_sites where project_id = :'project'),
+  'a form''s name, which the website carries, does');
+update public.assistant_website_sites set republish_after = null where project_id = :'project';
+update public.services set unit_price = 65 where id = '8a000000-0000-0000-0000-000000000501';
+select tw.check((select republish_after between now() + interval '1 minute' and now() + interval '3 minutes' from public.assistant_website_sites where project_id = :'project'),
+  'and a price change does');
+
 select tw.check((select count(*)
   from pg_trigger
   where tgrelid in ('public.services'::regclass, 'public.zones'::regclass, 'public.showcases'::regclass, 'public.showcase_photos'::regclass, 'public.reviews'::regclass,

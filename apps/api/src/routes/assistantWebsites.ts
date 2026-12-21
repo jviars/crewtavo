@@ -98,7 +98,6 @@ async function previewUrls(c: Ctx, owner: WebsiteFileOwner, files: Record<string
   for (const file of Object.values(files)) add("project", file.storage_path);
   for (const service of data.services) add("service", service.picture);
   for (const showcase of data.showcases) for (const photo of showcase.photos) add("showcase", photo.public_path);
-  add("company", data.company.logo_path);
   const urls = new Map<string, string>();
   const list = [...paths];
   if (!list.length) return urls;

@@ -455,6 +455,21 @@ describe("data-only website refreshes", () => {
     expect(siteRow(world).republish_after).toBeNull();
   });
 
+  it("doesn't rebuild the site for a stranger's form post or a cost edit, which the pages don't show", async () => {
+    const { world, db } = await liveWorld();
+    // What the form post endpoint and the price list write: the form's counters, and every row's clock.
+    Object.assign(world.tables.website_forms[0]!, { bots_blocked: 3, last_blocked_at: "2026-12-22T11:00:00.000Z", bot_check_missed: 1, updated_at: "2026-12-22T11:00:00.000Z" });
+    Object.assign(world.tables.services[0]!, { unit_cost: 40, barcode: "MOW-1", updated_at: "2026-12-22T11:05:00.000Z" });
+    Object.assign(world.tables.zones[0]!, { color: "#2f66d0", updated_at: "2026-12-22T11:06:00.000Z" });
+    Object.assign(world.tables.intake_forms[0]!, { lead_time_days: 3, updated_at: "2026-12-22T11:07:00.000Z" });
+    const railway = serveRailway({ generated: true });
+
+    expect(await runWebsiteRepublishes(env, db)).toEqual({ swept: 0, checked: 1, published: 0, failed: 0 });
+    expect(railway.upload).toBeNull();
+    expect(world.tables.assistant_website_publishes).toHaveLength(1);
+    expect(siteRow(world).republish_after).toBeNull();
+  });
+
   it("republishes the same immutable version with the new price, superseding the old publish", async () => {
     const { world, db } = await liveWorld();
     world.tables.services[0]!.unit_price = 110;
