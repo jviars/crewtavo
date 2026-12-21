@@ -733,13 +733,23 @@ assistant.post("/assistant/boards", requireUser, requireCompany(), async (c) => 
 assistant.post("/assistant/boards/:projectId/word-edit", requireUser, requireCompany(), async (c) => {
   if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
   const projectId = uuid.parse(c.req.param("projectId"));
-  const body = await readJson(c, z.object({ path: boardPathInput, selector: z.string().trim().min(2).max(100), text: z.string().trim().min(1).max(2000), expected_version: z.number().int().min(1) }));
+  const body = await readJson(
+    c,
+    z.object({
+      path: boardPathInput,
+      selector: z.string().trim().min(2).max(100),
+      text: z.string().trim().min(1).max(2000),
+      // The run of words that was double-clicked, so only it changes.
+      words: z.object({ text: z.string().trim().min(1).max(2000), nth: z.number().int().min(0).max(10_000) }).optional(),
+      expected_version: z.number().int().min(1),
+    }),
+  );
   await boardProjectFor(c, projectId);
   const file = await boardFile(c, projectId, body.path);
   if (file.version !== body.expected_version) throw new HttpError(409, msg("The frame changed since it was read. Open it again before editing it."));
   let html: string;
   try {
-    html = replaceBoardText(file.content ?? "", body.selector, body.text);
+    html = replaceBoardText(file.content ?? "", body.selector, body.text, body.words);
   } catch (error) {
     throw new HttpError(422, error instanceof Error ? error.message : msg("Those words couldn't be changed."));
   }

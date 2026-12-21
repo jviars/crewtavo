@@ -4,10 +4,23 @@ import { boardPictureRefs, replaceBoardPicture, replaceBoardText, sanitizeBoardH
 const PAGE = `<!doctype html><html><head><title>x</title></head><body><main><h1 id="headline">Old <em>words</em></h1><div id="hero"><img src="crewtavo:file/11111111-1111-1111-1111-111111111111" srcset="old"></div></main></body></html>`;
 
 describe("board HTML edits", () => {
-  it("replaces an element's words as text, never markup", () => {
-    const next = replaceBoardText(PAGE, "#headline", "New <strong>words</strong>");
-    expect(next).toContain('id="headline">New &lt;strong&gt;words&lt;/strong&gt;</h1>');
-    expect(next).not.toContain("<em>words</em>");
+  it("replaces the words double-clicked as text, never markup, keeping what's around them", () => {
+    const next = replaceBoardText(PAGE, "#headline", "New <strong>words</strong>", { text: "Old", nth: 0 });
+    expect(next).toContain('id="headline">New &lt;strong&gt;words&lt;/strong&gt; <em>words</em></h1>');
+  });
+
+  it("changes only the run of words double-clicked inside a section, never the whole section", () => {
+    const services = `<!doctype html><html><head><style>p{color:red}</style></head><body><section id="services"><h2>Mowing</h2><p>Weekly <b>mowing</b> and edging</p><p>Weekly</p></section></body></html>`;
+    const next = replaceBoardText(services, "#services", "Every other week", { text: "Weekly", nth: 1 });
+    expect(next).toContain('<section id="services"><h2>Mowing</h2><p>Weekly <b>mowing</b> and edging</p><p>Every other week</p></section>');
+    const middle = replaceBoardText(services, "#services", "and trimming", { text: "and edging", nth: 0 });
+    expect(middle).toContain("<p>Weekly <b>mowing</b> and trimming</p>");
+    expect(middle).toContain("<h2>Mowing</h2>");
+    expect(() => replaceBoardText(services, "#services", "x", { text: "Biweekly", nth: 0 })).toThrow("aren't in the frame anymore");
+    expect(() => replaceBoardText(services, "#services", "x", { text: "Weekly", nth: 2 })).toThrow("aren't in the frame anymore");
+    // Without the run, a section full of markup isn't flattened into one line.
+    expect(() => replaceBoardText(services, "#services", "Everything")).toThrow("Double-click the words themselves");
+    expect(replaceBoardText(`<html><body><p id="price">$45</p></body></html>`, "#price", "$50")).toContain('<p id="price">$50</p>');
   });
 
   it("points a picture slot at a project file", () => {

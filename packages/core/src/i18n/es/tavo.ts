@@ -435,6 +435,8 @@ export default {
   "Words saved": "Texto guardado",
   "Drop the photo on a named picture slot.": "Suelta la foto en un espacio de imagen con nombre.",
   "That spot isn't a picture slot.": "Ese lugar no es un espacio de imagen.",
+  "Those words aren't in the frame anymore. Select them again.": "Ese texto ya no está en el marco. Selecciónalo de nuevo.",
+  "Double-click the words themselves to change them.": "Haz doble clic en el texto mismo para cambiarlo.",
   "Crewtavo can't read that photo. Try a JPEG or PNG.": "Crewtavo no puede leer esa foto. Prueba con un JPEG o PNG.",
   "Photo placed": "Foto colocada",
   "Those comments couldn't be sent. Try again.": "No se pudieron enviar esos comentarios. Intenta de nuevo.",

@@ -5,6 +5,7 @@
  * which name the element's place in its file.
  */
 import { BOARD_PICTURE_REF, boardAddress, boardCssValueLoads, cleanBoardCss } from "@crewtavo/core/assistantBoard";
+import { msg } from "@crewtavo/core/i18n";
 import { parse, parseFragment, serialize } from "parse5";
 
 /** The one CSS cleaner, shared with the board screen (packages/core); the website's pages use it from here. */
@@ -164,10 +165,42 @@ function textNode(parent: ParentNode, value: string): TextNode {
   return { nodeName: "#text", value, parentNode: parent as never } as TextNode;
 }
 
-/** Replace one element's words, dropping any markup inside it while keeping the element itself. */
-export function replaceBoardText(html: string, selector: string, words: string): string {
+/** Elements whose text isn't words on the page; the board screen skips the same ones (BoardFrame.tsx wordsAt). */
+const NOT_WORDS = new Set(["style", "script", "noscript", "template", "title", "textarea"]);
+
+/** The text runs inside an element, in document order, as the board screen counts them. */
+function textRuns(node: Node, out: TextNode[] = []): TextNode[] {
+  for (const child of childrenOf(node)) {
+    if (child.nodeName === "#text") out.push(child as TextNode);
+    else if (isElement(child) && !NOT_WORDS.has(child.tagName.toLowerCase())) textRuns(child, out);
+  }
+  return out;
+}
+
+/** Which words were picked on the board: one run of text under the element, and which of the runs reading the same it is. */
+export interface BoardWords {
+  text: string;
+  nth: number;
+}
+
+/**
+ * Change words on a frame. With the run that was double-clicked, only that run changes: the markup
+ * around it (a heading, a bold word, the rest of a section) stays. Without one, the element's words
+ * are replaced only when it holds nothing but text, so a whole section never becomes one line.
+ */
+export function replaceBoardText(html: string, selector: string, words: string, picked?: BoardWords): string {
   if (!words.trim() || words.length > 2000) throw new Error("Write between 1 and 2,000 characters.");
   const { document, element } = elementFor(html, selector);
+  if (picked) {
+    const want = picked.text.trim();
+    const run = want ? textRuns(element).filter((node) => node.value.trim() === want)[picked.nth] : undefined;
+    if (!run) throw new Error(msg("Those words aren't in the frame anymore. Select them again."));
+    const lead = /^\s*/.exec(run.value)![0];
+    const trail = /\s*$/.exec(run.value)![0];
+    run.value = `${lead}${words.trim()}${trail}`;
+    return serialize(document);
+  }
+  if (childrenOf(element).some(isElement)) throw new Error(msg("Double-click the words themselves to change them."));
   element.childNodes = [textNode(element, words)];
   return serialize(document);
 }

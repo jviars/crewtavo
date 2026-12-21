@@ -17,6 +17,7 @@ import { base64Of, packagePicture } from "@/lib/files";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
+import type { BoardWords } from "./boardWords";
 import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
 import { CodeFrame } from "./CodeFrame";
 import { Conversation } from "./Conversation";
@@ -86,7 +87,7 @@ function Board() {
   const [zoom, setZoom] = useState(0.4);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [pinDraft, setPinDraft] = useState<PinDraft | null>(null);
-  const [wordEdit, setWordEdit] = useState<{ frame: BoardFrame; selector: string; text: string } | null>(null);
+  const [wordEdit, setWordEdit] = useState<{ frame: BoardFrame; selector: string; text: string; words: BoardWords | null } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [codePath, setCodePath] = useState<string | null>(null);
@@ -220,10 +221,10 @@ function Board() {
   });
 
   const wordMutation = useMutation({
-    mutationFn: async ({ frame, selector, text }: { frame: BoardFrame; selector: string; text: string }) => {
+    mutationFn: async ({ frame, selector, text, words }: { frame: BoardFrame; selector: string; text: string; words: BoardWords | null }) => {
       const file = fileFor(frame);
       if (!file) throw new Error(t("This frame's HTML isn't here yet."));
-      return api.post(`/assistant/boards/${projectId}/word-edit`, { path: frame.path, selector, text, expected_version: file.version });
+      return api.post(`/assistant/boards/${projectId}/word-edit`, { path: frame.path, selector, text, ...(words ? { words } : {}), expected_version: file.version });
     },
     onSuccess: async () => {
       setWordEdit(null);
@@ -515,7 +516,7 @@ function Board() {
                             setSelectedPoint(point);
                           }}
                           onPinPoint={pinAtFrame}
-                          onEditWords={(row, point) => point.selector && setWordEdit({ frame: row, selector: point.selector, text: point.text })}
+                          onEditWords={(row, point) => point.selector && setWordEdit({ frame: row, selector: point.selector, text: point.words?.text ?? point.text, words: point.words ?? null })}
                           onDropPhoto={(row, point, photo) => photoMutation.mutate({ frame: row, point, photo })}
                           onUseDesign={useDesign}
                           onAsk={askAboutFrame}
@@ -659,7 +660,7 @@ function Board() {
         edit={wordEdit ? { selector: wordEdit.selector, text: wordEdit.text } : null}
         onClose={() => setWordEdit(null)}
         saving={wordMutation.isPending}
-        onSave={(text) => wordEdit && wordMutation.mutate({ frame: wordEdit.frame, selector: wordEdit.selector, text })}
+        onSave={(text) => wordEdit && wordMutation.mutate({ frame: wordEdit.frame, selector: wordEdit.selector, text, words: wordEdit.words })}
       />
       <ExportDialog
         open={exportOpen}

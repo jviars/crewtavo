@@ -3,12 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import type { BoardComment, BoardFile, BoardFrame } from "./boardData";
 import { frameDocument, hydrateBoardHtml } from "./boardData";
+import { textAt, wordsIn, type BoardWords } from "./boardWords";
 import styles from "./board.module.css";
 import { t } from "@/lib/i18n";
 
 export interface FramePoint {
   selector: string | null;
   text: string;
+  /** The run of words double-clicked, which a word edit changes on its own. */
+  words?: BoardWords | null;
   hasImage: boolean;
   x?: number;
   y?: number;
@@ -119,18 +122,20 @@ export function BoardFrameArt({
 
   const elementAt = (clientX: number, clientY: number): Element | null => elementsAt(clientX, clientY)[0] ?? null;
 
-  const pointFor = (target: Element | null, x?: number, y?: number): FramePoint => {
+  const pointFor = (target: Element | null, x?: number, y?: number, run?: Text | null): FramePoint => {
     const doc = docRef.current;
     const FrameElement = doc?.defaultView?.Element ?? Element;
     const FrameHTMLElement = doc?.defaultView?.HTMLElement ?? HTMLElement;
     const FrameImage = doc?.defaultView?.HTMLImageElement ?? HTMLImageElement;
-    const element = target instanceof FrameElement ? target.closest("[id]") : null;
+    const from = run?.parentElement ?? target;
+    const element = from instanceof FrameElement ? from.closest("[id]") : null;
     const id = element?.getAttribute("id") ?? "";
     const selector = /^[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(id) ? `#${id}` : null;
     const htmlElement = element instanceof FrameHTMLElement ? element : null;
     return {
       selector,
       text: htmlElement?.innerText?.trim().slice(0, 2000) ?? "",
+      ...(run && element ? { words: wordsIn(element, run) } : {}),
       hasImage: Boolean(element && (element instanceof FrameImage || element.querySelector("img"))),
       ...(x != null ? { x } : {}),
       ...(y != null ? { y } : {}),
@@ -160,8 +165,12 @@ export function BoardFrameArt({
     event.preventDefault();
     event.stopPropagation();
     const at = coordsAt(event.clientX, event.clientY);
-    const point = pointFor(elementAt(event.clientX, event.clientY), at?.x, at?.y);
-    if (point.selector && point.text) latest.current.onEditWords?.(frame, point);
+    const target = elementAt(event.clientX, event.clientY);
+    const doc = docRef.current;
+    // The words under the pointer, not the whole section they're in.
+    const run = doc && at ? textAt(doc, at.x, at.y, target) : null;
+    const point = pointFor(target, at?.x, at?.y, run);
+    if (point.selector && (point.words || point.text)) latest.current.onEditWords?.(frame, point);
   };
 
   const drop = (event: React.DragEvent) => {
