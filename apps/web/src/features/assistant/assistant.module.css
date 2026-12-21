@@ -158,6 +158,8 @@
 .did:disabled { cursor: default; }
 .did:disabled:hover { background: none; color: var(--text-3); }
 .did[data-working] span { animation: pulse 1.4s ease-in-out infinite; }
+.memoryLink { display: inline-flex; vertical-align: top; align-items: center; height: 28px; margin: 0 0 8px 2px; color: var(--text-3); font-size: var(--fs-13); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.memoryLink:hover { color: var(--ink); }
 /* What it thought, opened: quieter than the answer, set in by a hairline (ChatGPT, Open WebUI). */
 .prose.thought { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 2px solid var(--divider); font-size: var(--fs-14); line-height: 1.55; color: var(--text-3); }
 .prose.thought strong, .prose.thought b { color: var(--text-2); }

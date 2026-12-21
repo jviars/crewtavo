@@ -38,8 +38,34 @@ export const CHAT_LEVELS_UNDER: Record<AiLimit, readonly ChatLevel[]> = {
   full: ["read", "ask", "areas", "changes", "full"],
 };
 
+/**
+ * Tavo's memory (public.assistant_memories): what a chat's remember and forget change. It isn't one of
+ * the areas a person picks for the chat or for an assistant they connect (ASSISTANT_AREAS): it's only
+ * in Tavo's own chat, and every role there may keep its own memories. A personal one follows the
+ * person's level like any change but isn't held to the areas they picked; a company one always waits
+ * for an OK (chatAlwaysAsks).
+ */
+export const MEMORY_AREA = "memory";
+/** What a tool in Tavo's chat changes: one of the areas, or its memory. */
+export type ChatArea = AssistantArea | typeof MEMORY_AREA;
+/** The tools that change Tavo's memory. */
+export const MEMORY_TOOLS: readonly string[] = ["remember", "forget"];
+/** The longest one memory may be, as the database holds it. */
+export const MEMORY_CHARS = 500;
+/** The most memories one person keeps, and one business keeps for everyone: the database holds both. */
+export const MEMORIES_MOST = 100;
+/** How much of Tavo's memory goes with a question, at most; past it the oldest are left out. */
+export const MEMORY_NOTE_CHARS = 4000;
+
+/** Whether a business has Tavo's memory on (companies.settings.assistants.memory): on unless an owner or admin turned it off. */
+export function memoryOn(assistants: { memory?: unknown } | null | undefined): boolean {
+  return assistants?.memory !== false;
+}
+
 /** Whether a change it makes runs straight away; otherwise it waits in "Needs your OK". */
-export function runsWithoutAsking(access: ChatAccess, area: AssistantArea, deleting = false): boolean {
+export function runsWithoutAsking(access: ChatAccess, area: ChatArea, deleting = false): boolean {
+  // The person's own memory runs at any level that changes things on its own, whichever areas they picked.
+  if (area === MEMORY_AREA) return !deleting && (access.level === "full" || access.level === "changes" || access.level === "areas");
   if (access.level === "full") return true;
   if (access.level === "changes") return !deleting && !isMoneyArea(area);
   if (access.level === "areas") return !deleting && access.areas.includes(area);
@@ -65,8 +91,12 @@ export const CLIENT_FACING_DETAILS: readonly string[] = ["name", "phone", "email
 /** What waits for an OK even at Full access: a campaign goes to many clients at once, and can't be taken back. */
 export const FULL_ACCESS_ASKS: readonly string[] = ["send_campaign", "send_campaign_post", "send_campaign_postcards", "send_campaign_email"];
 export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): boolean {
-  if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
   const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  // A company memory is read by everyone at the business with every question they ask, so saving or
+  // forgetting one waits for an OK at every level, Full access too. Forget names only a memory's id:
+  // the API reads which kind it is and passes it as `scope`, and one it couldn't read waits too.
+  if (MEMORY_TOOLS.includes(tool)) return given.scope !== "personal";
+  if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
   return (
     CHAT_REACHES_OUT.includes(tool) ||
     (tool === "save_automation" && given.enabled === true) ||

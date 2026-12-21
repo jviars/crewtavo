@@ -25,9 +25,10 @@ import { templateTools } from "./templates";
 import { teamTools } from "./team";
 import { timeTools } from "./time";
 import { weatherTools } from "./weather";
-import type { AnyTool } from "./tool";
+import type { SharedTool } from "./tool";
 
-export const TOOLS: Record<string, AnyTool> = {
+/** Never Tavo's memory tools (memory.ts), which only its own chat has: the type keeps them out. */
+export const TOOLS: Record<string, SharedTool> = {
   ...recordTools,
   ...clientTools,
   ...propertyEquipmentTools,
@@ -56,4 +57,4 @@ export const TOOLS: Record<string, AnyTool> = {
   ...fileTools,
 };
 
-export { friendly, rows, type AnyTool, type ToolContext } from "./tool";
+export { friendly, rows, type AnyTool, type SharedTool, type ToolContext } from "./tool";

@@ -56,6 +56,11 @@ export function detailValue(key: string, value: string): string {
     const clients = /^(\d+) clients?$/.exec(value);
     if (clients) return t.plural(Number(clients[1]), { one: "{count} client", other: "{count} clients" });
   }
+  // Who a memory is for (services/assistantChat.ts memoryDetails).
+  if (key === "Who reads it") {
+    if (value === "Only you") return t("Only you", { context: "tavo" });
+    if (value === "Everyone at the business") return t("Everyone at the business", { context: "tavo" });
+  }
   if (key === "And") {
     const fields = /^(\d+) more fields$/.exec(value);
     if (fields) return t.plural(Number(fields[1]), { one: "{count} more field", other: "{count} more fields" }, { context: "tavo" });

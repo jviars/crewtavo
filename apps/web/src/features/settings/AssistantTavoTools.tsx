@@ -1,5 +1,5 @@
 /**
- * Settings → AI assistants: Tavo's skills and slash commands. Skills are open SKILL.md text — the
+ * Settings → AI assistants: Tavo's skills, slash commands, scheduled prompts and memory. Skills are open SKILL.md text — the
  * five Crewtavo ships with, company ones owners and admins write or import, and each person's own —
  * and commands are short prompt templates with a plan/helper switch. Both are material Tavo may read,
  * never permissions, as the database policies enforce.
@@ -9,7 +9,8 @@ import { Link } from "react-router-dom";
 import { addDays, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
 import { useRef, useState, type FormEvent } from "react";
 import { BUILT_IN_SKILLS } from "@crewtavo/core/assistantSkills";
-import { Button } from "@/components/ui/Button";
+import { MEMORY_CHARS, memoryOn } from "@crewtavo/core/assistantChat";
+import { Button, cx } from "@/components/ui/Button";
 import { confirm } from "@/components/ui/Confirm";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, FormError } from "@/components/ui/Field";
@@ -22,6 +23,7 @@ import { mergeSettings } from "@/lib/companySettings";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { t } from "@/lib/i18n";
+import { SwitchRow } from "./SettingsKit";
 import styles from "./settings.module.css";
 
 interface SkillRow {
@@ -748,6 +750,220 @@ function PromptDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         <div className="dialog-actions">
           <Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? t("Scheduling…") : t("Schedule it")}</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+interface MemoryRow {
+  id: string;
+  text: string;
+  personal: boolean;
+  user_id: string;
+  created_at: string;
+}
+
+/** The memories the person may read: the business's and their own (row-level security keeps the rest out). */
+function useMemoryRows() {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: ["assistant", company.id, "memory-rows"],
+    queryFn: async () =>
+      unwrap(await supabase().from("assistant_memories").select("id, text, personal, user_id, created_at").eq("company_id", company.id).order("created_at", { ascending: false })) as MemoryRow[],
+  });
+}
+
+/** A memory as it's kept: one line, whatever was typed. */
+const memoryText = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/**
+ * Tavo's memory: short facts and preferences it reads before each answer in a person's own chat
+ * (public.assistant_memories). The business's are read by everyone there, whatever their role, and
+ * owners and admins add, change and delete them; each person's own are theirs alone. Owners and
+ * admins turn it on or off for everyone (companies.settings.assistants.memory), saved at once like
+ * the page's other switches. The chat's "Manage memory" link opens it here (#memory).
+ */
+export function AssistantMemorySettings() {
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const rows = useMemoryRows();
+  const admin = hasRole(session, "admin");
+  const [editing, setEditing] = useState<MemoryRow | "new" | null>(null);
+  const on = memoryOn(((session.company.settings ?? {}) as { assistants?: { memory?: unknown } }).assistants);
+  const invalidate = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["assistant", session.company.id, "memory-rows"] });
+  };
+  const switchMemory = useMutation({
+    scope: { id: `settings:${session.company.id}` },
+    mutationFn: async (memory: boolean) => {
+      await mergeSettings(session.company.id, { assistants: { memory } } as never);
+    },
+    onSuccess: async () => {
+      await session.refresh();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  const remove = useMutation({
+    mutationFn: async (row: MemoryRow) => {
+      const gone = unwrap(await supabase().from("assistant_memories").delete().eq("id", row.id).select("id"));
+      if (!gone.length) throw new Error(t("That memory isn't there anymore."));
+    },
+    onSuccess: async () => {
+      toast.success(t("Memory deleted"));
+      await invalidate();
+    },
+    onError: async (error) => {
+      toast.error(errorMessage(error));
+      await invalidate();
+    },
+  });
+  const removeAll = useMutation({
+    mutationFn: async () => {
+      unwrap(await supabase().from("assistant_memories").delete().eq("company_id", session.company.id).eq("user_id", session.userId).eq("personal", true).select("id"));
+    },
+    onSuccess: async () => {
+      toast.success(t("Your memories were deleted"));
+      await invalidate();
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  // Subcontractors aren't members the memory reaches (private.is_member), so there's nothing for them here.
+  if (!session.config?.features?.tavoBeta || session.role === "subcontractor") return null;
+  const shownOn = switchMemory.isPending && switchMemory.variables !== undefined ? switchMemory.variables : on;
+  const companyRows = (rows.data ?? []).filter((row) => !row.personal);
+  const ownRows = (rows.data ?? []).filter((row) => row.personal);
+  const memoryRow = (row: MemoryRow) => {
+    const canChange = row.personal || admin;
+    return (
+      <div className="set-row" key={row.id}>
+        <span className={styles.skillIcon}><Icon name={row.personal ? "user" : "users"} size={17} /></span>
+        {canChange ? (
+          <button type="button" className={cx(styles.toolRowText, styles.memoryText)} onClick={() => setEditing(row)}>
+            <span className="set-row-label">{row.text}</span>
+          </button>
+        ) : (
+          <div className={cx("set-row-text", styles.memoryText)}>
+            <span className="set-row-label">{row.text}</span>
+          </div>
+        )}
+        {canChange && (
+          <Button
+            variant="ghost"
+            size="sm"
+            icon="trash"
+            disabled={remove.isPending}
+            aria-label={t("Delete this memory")}
+            onClick={async () => {
+              const body = row.personal ? t("Tavo stops reading it in your chats.") : t("Tavo stops reading it for everyone at the business.");
+              if (await confirm({ title: t("Delete this memory?"), body, confirmLabel: t("Delete"), danger: true })) remove.mutate(row);
+            }}
+          />
+        )}
+      </div>
+    );
+  };
+  return (
+    <Section level={3} id="memory" title={t("Memory")} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New memory")}</Button>}>
+      <div className="set-stack">
+        <p className="set-note">{t("Short facts and preferences Tavo keeps between chats and reads before each answer in your own chat. Ask Tavo to remember or forget something, or add one here. What you ask in the moment wins over a memory.")}</p>
+        {admin ? (
+          <SwitchRow
+            label={t("Use Tavo's memory")}
+            hint={shownOn ? t("On for everyone at {company}.", { company: session.company.name }) : t("Off: Tavo doesn't read or save memories. The saved ones are kept.")}
+            checked={shownOn}
+            disabled={switchMemory.isPending}
+            onChange={(memory) => switchMemory.mutate(memory)}
+          />
+        ) : (
+          !on && <p className="set-note">{t("An owner or admin turned Tavo's memory off, so it doesn't read or save memories. Yours are kept.")}</p>
+        )}
+        <div className={styles.commandGroup} data-testid="company-memories">
+          <h4>{t("For everyone at {company}", { company: session.company.name })}</h4>
+          <p className={styles.memoryHint}>
+            {admin ? t("Everyone at the business reads these, whatever their role, so keep out anything only some people should see.") : t("Everyone at the business reads these. Owners and admins add and change them.")}
+          </p>
+          {companyRows.map(memoryRow)}
+          {rows.isSuccess && !companyRows.length && <p className={styles.toolEmpty}>{t("None yet.")}</p>}
+        </div>
+        <div className={styles.commandGroup} data-testid="own-memories">
+          <h4>{t("Only you")}</h4>
+          {ownRows.map(memoryRow)}
+          {rows.isSuccess && !ownRows.length && <p className={styles.toolEmpty}>{t("None yet. Tell Tavo to remember something in a chat, or add one here.")}</p>}
+          {ownRows.length > 0 && (
+            <div className={styles.toolActions}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="trash"
+                loading={removeAll.isPending}
+                onClick={async () => {
+                  if (
+                    await confirm({
+                      title: t("Delete all your memories?"),
+                      body: t("Tavo forgets everything it keeps for you alone. The business's memories stay."),
+                      confirmLabel: t("Delete all"),
+                      danger: true,
+                      permanent: true,
+                    })
+                  )
+                    removeAll.mutate();
+                }}
+              >
+                {t("Delete all")}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+      {editing && <MemoryDialog row={editing === "new" ? null : editing} admin={admin} onClose={() => setEditing(null)} onSaved={invalidate} />}
+    </Section>
+  );
+}
+
+function MemoryDialog({ row, admin, onClose, onSaved }: { row: MemoryRow | null; admin: boolean; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { company, userId } = useSession();
+  const [personal, setPersonal] = useState(row?.personal ?? true);
+  const save = useMutation({
+    mutationFn: async (text: string) => {
+      const saved = row
+        ? unwrap(await supabase().from("assistant_memories").update({ text }).eq("id", row.id).select("id"))
+        : unwrap(await supabase().from("assistant_memories").insert({ company_id: company.id, user_id: userId, personal, text }).select("id"));
+      if (!saved.length) throw new Error(t("That memory isn't there anymore."));
+    },
+    onSuccess: async () => {
+      toast.success(row ? t("Memory saved") : t("Memory added"));
+      await onSaved();
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    save.mutate(memoryText(String(new FormData(e.currentTarget).get("text") ?? "")));
+  };
+  return (
+    <Dialog open onClose={onClose} title={row ? t("Edit memory") : t("New memory")}>
+      <form className="dialog-body" onSubmit={submit}>
+        {!row && admin && (
+          <Field label={t("Who reads it")}>
+            <div className="radio-row">
+              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only you")}</label>
+              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the business")}</label>
+            </div>
+          </Field>
+        )}
+        <Field
+          label={t("Memory")}
+          hint={personal ? t("Only you, in your own chats with Tavo.") : t("Everyone at the business reads it, whatever their role.")}
+          requiredMessage={t("Write what Tavo should remember.")}
+        >
+          <textarea className="input" name="text" required rows={3} maxLength={MEMORY_CHARS} defaultValue={row?.text ?? ""} placeholder={t("Give times in 24-hour format.")} />
+        </Field>
+        <FormError error={save.error ? errorMessage(save.error) : null} />
+        <div className="dialog-actions">
+          <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
+          <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add memory")}</Button>
         </div>
       </form>
     </Dialog>

@@ -1,6 +1,6 @@
 /** Company and business facts both the assistant routes and the resumable-run runner need. */
 import { aiLimitFor, type AiLimit, type Role } from "@crewtavo/core";
-import { TAVO_NOTES_CHARS } from "@crewtavo/core/assistantChat";
+import { MEMORIES_MOST, TAVO_NOTES_CHARS } from "@crewtavo/core/assistantChat";
 import { BUILT_IN_SKILLS } from "@crewtavo/core/assistantSkills";
 import { countryName } from "@crewtavo/core/countries";
 import { msg } from "@crewtavo/core/i18n";
@@ -9,7 +9,7 @@ import type { Env } from "../env";
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { serverTwilio } from "../lib/twilio";
-import { appsOn, type BusinessFacts } from "./assistantChat";
+import { appsOn, type BusinessFacts, type NoteMemory } from "./assistantChat";
 
 export interface AssistantCompany {
   name: string;
@@ -65,6 +65,16 @@ export interface AssistantSkillRef {
   key: string;
   name: string;
   description: string;
+}
+
+/**
+ * Tavo's memory as the person may read it, for the note (services/assistantChat.ts questionNote):
+ * read with their own client, so row-level security decides, the business's and their own only.
+ */
+export async function memoriesFor(db: Db, companyId: string): Promise<NoteMemory[]> {
+  const { data, error } = await db.from("assistant_memories").select("id, text, personal, created_at").eq("company_id", companyId).order("created_at", { ascending: false }).limit(MEMORIES_MOST * 2);
+  if (error) throw dbError(error);
+  return data ?? [];
 }
 
 /**

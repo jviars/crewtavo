@@ -81,6 +81,11 @@ export const ERRORS: PatternTable = [
   ["That picture is not stored in this project.", "Esa imagen no está guardada en este proyecto."],
   ["That picture size is not valid.", "El tamaño de esa imagen no es válido."],
 
+  // Tavo's memory (private.assistant_memory_rules), as Settings → AI assistants → Memory shows it
+  ["A saved memory stays with the person or business it was saved for. Save a new one instead.", "Un recuerdo guardado se queda con la persona o el negocio para el que se guardó. Guarda uno nuevo en su lugar."],
+  ["You have 100 saved memories, the most Tavo keeps for one person. Delete one you no longer need first.", "Tienes 100 recuerdos guardados, lo máximo que Tavo guarda para una persona. Primero elimina uno que ya no necesites."],
+  ["The business has 100 saved memories, the most Tavo keeps. Delete one it no longer needs first.", "El negocio tiene 100 recuerdos guardados, lo máximo que Tavo guarda. Primero elimina uno que ya no necesite."],
+
   // Visits, from the field (private.visit_crew_guard, private.visit_sub_guard, routes/schedule.ts)
   ["You can change a visit's status and notes. Ask the office about anything else.", "Puedes cambiar el estado y las notas de una visita. Pregúntale a la oficina por lo demás."],
   ["You can change your own crew's visits. Ask the office to change this one.", "Puedes cambiar las visitas de tu cuadrilla. Pídele a la oficina que cambie esta."],

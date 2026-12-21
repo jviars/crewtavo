@@ -294,6 +294,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"assistant_memories": {
+                  Row: {
+                    "company_id": string,"created_at": string,"id": string,"personal": boolean,"source_chat_id": string | null,"text": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"id"?: string,"personal"?: boolean,"source_chat_id"?: string | null,"text": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"id"?: string,"personal"?: boolean,"source_chat_id"?: string | null,"text"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_memories_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_memories_source_chat_id_fkey"
+      columns: ["source_chat_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assistant_messages": {
                   Row: {
                     "changes": NonNullable<Json>,"chat_id": string,"context": Json | null,"created_at": string,"current": boolean,"files": NonNullable<Json>,"id": string,"mentions": NonNullable<Json>,"model": string | null,"note": string | null,"parts": NonNullable<Json>,"pending": Json | null,"plan": boolean,"questions": NonNullable<Json>,"reply_to": string | null,"role": string,"sources": NonNullable<Json>,"state": string,"steps": NonNullable<Json>,"text": string,"thought": Json | null,"transcript": NonNullable<Json>

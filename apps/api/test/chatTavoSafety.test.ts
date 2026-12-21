@@ -188,7 +188,7 @@ const { app } = await import("../src/app");
 const { NOT_YOURS: NOT_YOURS_TAVO } = await import("../src/routes/chatTavo");
 const { TAVO_NEW_ONLY, OFF: CHAT_OFF } = await import("../src/routes/chat");
 const { OFF: AI_OFF, ROLE_OFF } = await import("../src/routes/assistant");
-const { toolsFor } = await import("../src/services/assistantChat");
+const { toolsFor, toolsOffered } = await import("../src/services/assistantChat");
 
 const env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -544,5 +544,68 @@ describe("with Tavo's beta on (its tools in Team chat)", () => {
     expect(toolsFor(turns()[0]!.ctx).map((tool) => tool.name)).not.toContain("export_to_spreadsheet");
     expect(rows("chat_tavo_words")[0]!.files).toBeUndefined();
     expect(String(rows("assistant_messages").find((r) => r.role === "user")!.note)).not.toContain("A spreadsheet, Word document or PDF you make here");
+  });
+});
+
+describe("Tavo's memory", () => {
+  it("never reaches Team chat's @Tavo, with the beta on: no memory tools, and no memories in what it's told", async () => {
+    state.tables.assistant_memories = [
+      { id: "00000000-0000-4000-8000-0000000000e1", company_id: CO, user_id: PEOPLE.owner, personal: true, text: "Margins are 40 percent", created_at: "2026-12-20T10:00:00Z" },
+      { id: "00000000-0000-4000-8000-0000000000e2", company_id: CO, user_id: PEOPLE.owner, personal: false, text: "We never mow on Sundays", created_at: "2026-12-20T11:00:00Z" },
+    ];
+    const res = await app.request(`/api/chat/channels/${GENERAL}/messages`, { method: "POST", headers: as("owner"), body: JSON.stringify({ body: `${TAVO_TOKEN} what's on today?` }) }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(201);
+    await settle();
+    const turn = turns()[0]!;
+    expect(turn.ctx.chatMemory).toBeUndefined();
+    expect(toolsOffered(turn).map((tool) => tool.name)).not.toContain("remember");
+    expect(JSON.stringify(turn.history)).not.toMatch(/Margins are 40 percent|We never mow on Sundays|Your memory/);
+  });
+});
+
+describe("Tavo's memory with the beta off", () => {
+  it("isn't in the person's own chat either: no memory tools, and nothing of it in the note", async () => {
+    state.tables.assistant_memories = [{ id: "00000000-0000-4000-8000-0000000000e3", company_id: CO, user_id: PEOPLE.owner, personal: true, text: "Margins are 40 percent", created_at: "2026-12-20T10:00:00Z" }];
+    const res = await app.request("/api/assistant/ask", { method: "POST", headers: as("owner"), body: JSON.stringify({ text: "What's on today?", model: "claude-sonnet-5-5", access: { level: "changes", areas: [] } }) }, env);
+    expect(res.status).toBe(200);
+    await res.text();
+    const turn = turns()[0]!;
+    expect(turn.ctx.chatMemory).toBeUndefined();
+    expect(toolsOffered(turn).map((tool) => tool.name)).not.toContain("remember");
+    expect(JSON.stringify(turn.history)).not.toMatch(/Margins are 40 percent|Your memory/);
+  });
+});
+
+describe("Tavo's memory in the person's own chat", () => {
+  it("goes with the question, the business's and their own, and marks the run as theirs", async () => {
+    state.tables.assistant_memories = [
+      { id: "00000000-0000-4000-8000-0000000000e4", company_id: CO, user_id: PEOPLE.owner, personal: true, text: "Give times in 24-hour format", created_at: "2026-12-20T10:00:00Z" },
+      { id: "00000000-0000-4000-8000-0000000000e5", company_id: CO, user_id: PEOPLE.admin, personal: false, text: "We never mow on Sundays", created_at: "2026-12-20T11:00:00Z" },
+    ];
+    const res = await app.request("/api/assistant/ask", { method: "POST", headers: as("owner"), body: JSON.stringify({ text: "What's on today?", model: "claude-sonnet-5-5", access: { level: "changes", areas: [] } }) }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(200);
+    res.body?.cancel().catch(() => undefined);
+    const question = rows("assistant_messages").find((m) => m.role === "user")!;
+    expect(question.note).toMatch(/For everyone at Green Lawn:\n- We never mow on Sundays/);
+    expect(question.note).toMatch(/Only The owner's own:\n- Give times in 24-hour format/);
+    expect(rows("assistant_runs")[0]).toMatchObject({ payload: expect.objectContaining({ memory: true }) });
+    // The run, wherever it's picked up, offers the memory tools for this chat.
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(turns()[0]!.ctx.chatMemory).toEqual({ chatId: question.chat_id });
+  });
+
+  it("is left out when an owner or admin turned it off", async () => {
+    // New ids, so this run isn't taken for the one before it, which the runner still remembers.
+    state.seq = 900;
+    state.tables.companies = [company({ assistants: { enabled: true, memory: false } })];
+    state.tables.assistant_memories = [{ id: "00000000-0000-4000-8000-0000000000e6", company_id: CO, user_id: PEOPLE.owner, personal: true, text: "Give times in 24-hour format", created_at: "2026-12-20T10:00:00Z" }];
+    const res = await app.request("/api/assistant/ask", { method: "POST", headers: as("owner"), body: JSON.stringify({ text: "What's on today?", model: "claude-sonnet-5-5", access: { level: "changes", areas: [] } }) }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(200);
+    res.body?.cancel().catch(() => undefined);
+    const question = rows("assistant_messages").find((m) => m.role === "user")!;
+    expect(question.note).not.toMatch(/Your memory|24-hour/);
+    expect(rows("assistant_runs")[0]!.payload).not.toHaveProperty("memory");
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(turns()[0]!.ctx.chatMemory).toBeUndefined();
   });
 });

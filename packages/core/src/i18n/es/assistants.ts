@@ -282,6 +282,8 @@ export default {
   "Asked a helper": "Le pidió ayuda a un auxiliar",
   "Used a skill": "Usó una habilidad",
   "Read more of a tool result": "Leyó más de un resultado",
+  "Saved to memory": "Guardó en la memoria",
+  "Forgot a memory": "Olvidó un recuerdo",
   "Attached a photo": "Adjuntó una foto",
   "Listed jobs": "Vio la lista de trabajos",
   "Looked at a job": "Vio un trabajo",
@@ -603,6 +605,8 @@ export default {
   "Delete a social post": "Eliminar una publicación",
   "Save a promo code": "Guardar un código promocional",
   "Delete a promo code": "Eliminar un código promocional",
+  "Save to memory": "Guardar en la memoria",
+  "Forget a memory": "Olvidar un recuerdo",
 
   // The names of the lines on that card, and the fixed words its values have (CHANGE_CARD_WORDS): context "tavo"
   "tavo::Access": "Acceso",
@@ -744,6 +748,7 @@ export default {
   "tavo::Max uses": "Usos máximos",
   "tavo::Max wind mph": "Viento máximo (mph)",
   "tavo::Measurement": "Medición",
+  "tavo::Memory": "Recuerdo",
   "tavo::Merge": "Combinar",
   "tavo::Message": "Mensaje",
   "tavo::Method": "Método",
@@ -884,6 +889,7 @@ export default {
   "tavo::Website": "Sitio web",
   "tavo::Week": "Semana",
   "tavo::When": "Cuándo",
+  "tavo::Who reads it": "Quién lo lee",
   "tavo::With service": "Con servicio",
   "tavo::Work": "Trabajo",
   "tavo::Workdays": "Días de trabajo",

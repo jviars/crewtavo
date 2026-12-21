@@ -6,6 +6,7 @@
 import { markdownToGuide } from "@crewtavo/core/markdown";
 import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
@@ -272,11 +273,14 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   const steps = answer.steps;
   if (!steps.length) return null;
   const summary = working ? stepWords(steps.at(-1)!) : steps.length === 1 ? stepWords(steps[0]!) : t("{label} and {count} more", { label: stepWords(steps[0]!), count: steps.length - 1 });
+  // A memory saved or forgotten leads to where they're all kept, to read, change or delete.
+  const memory = steps.some((step) => (step.tool === "remember" || step.tool === "forget") && step.ok);
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={open} onClick={() => setOpen(!open)} data-working={working || undefined}>
         <span>{summary}</span>
       </button>
+      {memory && <Link className={styles.memoryLink} to="/settings?tab=assistants#memory">{t("Manage memory")}</Link>}
       {open && <StepList steps={steps} />}
     </>
   );
@@ -333,12 +337,15 @@ function Activity({ answer, working, run }: { answer: ChatMessage; working: bool
         : steps.length === 1 ? stepWords(steps[0]!) : steps.length ? t("{label} and {count} more", { label: stepWords(steps[0]!), count: steps.length - 1 }) : "";
   if (!label) return null;
   const opens = Boolean(thought?.text || steps.length);
+  // A memory saved or forgotten leads to where they're all kept, to read, change or delete.
+  const memory = !live && steps.some((step) => (step.tool === "remember" || step.tool === "forget") && step.ok);
   return (
     <>
       <button type="button" className={styles.did} aria-expanded={opens ? open : undefined} onClick={() => setOpen(!open)} disabled={!opens} data-live={live || undefined}>
         <span className={live ? styles.shimmer : undefined} role={live ? "status" : undefined}>{label}</span>
         {opens && <Icon name="chevronRight" size={14} className={styles.chevron} />}
       </button>
+      {memory && <Link className={styles.memoryLink} to="/settings?tab=assistants#memory">{t("Manage memory")}</Link>}
       {open && (
         <div className={styles.activity}>
           {html && <div className={`prose ${styles.prose} ${styles.thought}`} onClick={onLink} dangerouslySetInnerHTML={{ __html: html }} />}
@@ -350,7 +357,7 @@ function Activity({ answer, working, run }: { answer: ChatMessage; working: bool
 }
 
 const changeIcon = (tool: string): IconName =>
-  /^(delete|remove|archive|cancel)_/.test(tool) ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
+  /^(delete|remove|archive|cancel)_/.test(tool) || tool === "forget" ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
 
 /** Changes waiting for the person's OK: the one boxed thing in a conversation. */
 function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {

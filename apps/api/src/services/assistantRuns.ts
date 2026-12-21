@@ -10,10 +10,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { isRole } from "@crewtavo/core";
-import { CHAT_LEVELS, CHAT_THINKING, webSearchFor, type ChatEvent, type ChatRun } from "@crewtavo/core/assistantChat";
+import { CHAT_LEVELS, CHAT_THINKING, memoryOn, webSearchFor, type ChatEvent, type ChatRun } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { z } from "zod";
-import type { Env } from "../env";
+import { tavoBeta, type Env } from "../env";
 import { MEMBERSHIP_ROLE, membershipPermissions } from "../lib/auth";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
@@ -67,6 +67,11 @@ const payloadInput = z.object({
   locale: z.string().max(20).nullable().optional(),
   origin: z.string().max(300),
   plan: z.boolean().optional(),
+  /**
+   * Asked in the person's own chat (routes/assistant.ts): its memory tools may be offered. Never set
+   * by a scheduled question or Team chat's @Tavo, so a run without it never saves or forgets one.
+   */
+  memory: z.boolean().optional(),
   approved: z.array(z.string().max(200)).max(50).optional(),
   answers: z
     .record(
@@ -459,7 +464,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const admin = adminClient(env);
   const { row, payload } = local;
   const [{ data: chat, error: chatError }, member, company] = await Promise.all([
-    admin.from("assistant_chats").select("id, title, user_id, company_id, web").eq("id", row.chat_id).maybeSingle(),
+    admin.from("assistant_chats").select("id, title, user_id, company_id, web, chat_message").eq("id", row.chat_id).maybeSingle(),
     memberNow(admin, row.company_id, row.user_id),
     companyOf(admin, row.company_id),
   ]);
@@ -497,6 +502,9 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
         }
       : null;
 
+  // The memory tools: only for a run asked in the person's own chat, with the beta and the business's memory on.
+  const memoryHere = (settings: unknown) => payload.memory === true && !chat.chat_message && tavoBeta(env) && memoryOn((settings as { assistants?: { memory?: unknown } } | null)?.assistants);
+
   const tokenFor = () => (env.JWT_SECRET ? personToken(env.JWT_SECRET, row.user_id) : local.actorToken);
   const firstToken = tokenFor();
   if (!firstToken) throw new HttpError(409, PRESENCE_PAUSE);
@@ -521,6 +529,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       chatFiles: history.filter((r) => r.role === "user").flatMap((r) => r.files ?? []),
       ...(skills.length ? { chatSkills: skills } : {}),
       ...(web ? { chatWeb: web } : {}),
+      ...(memoryHere(company.settings) ? { chatMemory: { chatId: row.chat_id } } : {}),
     },
     access,
     locale: payload.locale ?? "en",
@@ -556,6 +565,8 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       turnNow.access = current.access;
       turnNow.readOnly = current.readOnly;
       turnNow.ctx.assistants = { enabled: freshCompany.enabled, read_only: current.readOnly };
+      // Memory turned off while it works: the memory tools aren't offered from the next round.
+      if (!memoryHere(freshCompany.settings)) delete turnNow.ctx.chatMemory;
       const token = tokenFor();
       if (!token) throw new HttpError(409, PRESENCE_PAUSE);
       turnNow.ctx.db = aiChatClient(env, token);

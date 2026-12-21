@@ -5,6 +5,7 @@
  * and deleting needs full access (packages/core/src/assistants.ts).
  */
 import { assistantRefusal, mayChange, type AssistantAccess, type AssistantArea, type Permission, type Role } from "@crewtavo/core";
+import type { ChatArea } from "@crewtavo/core/assistantChat";
 import { z } from "zod";
 import type { Env } from "../env";
 import { ASSISTANT_READ_ONLY } from "../lib/assistants";
@@ -58,6 +59,13 @@ export interface ToolContext {
     ollamaKey: string | null;
     model: string;
   };
+  /**
+   * In the person's own Tavo chat, with its beta on and the business's memory on: the chat its memory
+   * tools (memory.ts) save from. Never set for Team chat's @Tavo, a scheduled question, a helper, or an
+   * assistant from outside: a memory is read with every question after, so it's never saved from
+   * words other people wrote.
+   */
+  chatMemory?: { chatId: string };
 }
 
 /**
@@ -85,11 +93,11 @@ export const scopeOf = (ctx: ToolContext) => ({ db: ctx.db, companyId: ctx.compa
 export const roleAllows = (ctx: ToolContext, roles?: readonly Role[], permission?: Permission) =>
   !((roles && ctx.role !== "owner" && !roles.includes(ctx.role)) || (permission && !ctx.permissions.includes(permission)));
 
-export interface Tool<S extends z.ZodType> {
+export interface Tool<S extends z.ZodType, A extends ChatArea = ChatArea> {
   description: string;
   input: S;
-  /** The area it changes. Tools without one only read. */
-  area?: AssistantArea;
+  /** The area it changes. Tools without one only read. Tavo's memory (core MEMORY_AREA) is only ever its own chat's. */
+  area?: A;
   /** It deletes something: only an assistant with full access may. */
   destructive?: boolean;
   /** Unfinished Tavo work: offered only while the server's hidden beta switch is on. */
@@ -103,8 +111,10 @@ export interface Tool<S extends z.ZodType> {
    */
   pin?: (ctx: ToolContext, args: z.infer<S>) => Promise<Record<string, unknown>>;
 }
-export const tool = <S extends z.ZodType>(t: Tool<S>) => t;
+export const tool = <S extends z.ZodType, A extends ChatArea = AssistantArea>(t: Tool<S, A>) => t;
 export type AnyTool = Tool<z.ZodType>;
+/** A tool an assistant from outside may be offered (mcp.ts): one of the areas a person picks, never Tavo's memory. */
+export type SharedTool = Tool<z.ZodType, AssistantArea>;
 
 /** Database errors, worded for a person (no table or policy names). */
 export function friendly(message: string) {

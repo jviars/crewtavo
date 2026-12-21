@@ -185,6 +185,9 @@
 .toolRowText .set-row-label, .toolRowText .set-row-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .onlyAsked { flex: none; padding: 4px 9px; border-radius: 999px; background: var(--fill); color: var(--text-2); font-size: var(--fs-12); font-weight: 600; }
 .toolEmpty { margin: 10px 0 0; font-size: var(--fs-13); color: var(--text-3); }
+/* A memory is read whole: its words wrap rather than cut off. */
+.memoryText :global(.set-row-label) { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.memoryHint { margin: 4px 0 2px; font-size: var(--fs-13); color: var(--text-3); }
 .commandGroup { display: grid; width: 100%; }
 .commandGroup > h4 { margin: 14px 0 0; font-size: var(--fs-12); font-weight: 650; color: var(--text-3); }
 .commandGroup:first-of-type > h4 { margin-top: 0; }

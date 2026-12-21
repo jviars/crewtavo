@@ -329,6 +329,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   search_files: msg("Searched files"),
   read_stored_file: msg("Read a file"),
   read_tool_result: msg("Read more of a tool result"),
+  remember: msg("Saved to memory"),
+  forget: msg("Forgot a memory"),
   export_to_spreadsheet: msg("Made a spreadsheet"),
   export_to_document: msg("Made a Word document"),
   export_to_pdf: msg("Made a PDF"),
@@ -504,6 +506,8 @@ export const ASSISTANT_CHANGE_LABELS: Record<string, string> = {
   delete_social_post: msg("Delete a social post"),
   save_promo_code: msg("Save a promo code"),
   delete_promo_code: msg("Delete a promo code"),
+  remember: msg("Save to memory"),
+  forget: msg("Forget a memory"),
 };
 
 /**
@@ -650,6 +654,7 @@ export const CHANGE_CARD_WORDS: readonly string[] = [
   msg("Max uses", "tavo"),
   msg("Max wind mph", "tavo"),
   msg("Measurement", "tavo"),
+  msg("Memory", "tavo"),
   msg("Merge", "tavo"),
   msg("Message", "tavo"),
   msg("Method", "tavo"),
@@ -790,6 +795,7 @@ export const CHANGE_CARD_WORDS: readonly string[] = [
   msg("Website", "tavo"),
   msg("Week", "tavo"),
   msg("When", "tavo"),
+  msg("Who reads it", "tavo"),
   msg("With service", "tavo"),
   msg("Work", "tavo"),
   msg("Workdays", "tavo"),
