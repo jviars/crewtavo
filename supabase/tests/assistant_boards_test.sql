@@ -106,8 +106,8 @@ select tb.check((select count(*) from public.assistant_board_frames) = 2 and (se
   'and reads the shared board''s frames and notes');
 select tb.check(tb.changed(format('insert into public.assistant_board_frames (project_id, company_id, path, kind, title, x, y, width, height, created_by) values (%L, %L, %L, %L, %L, 3200, 0, 1080, 1080, %L)', :'board', :'co', 'square.html', 'piece', 'Postcard front', :'office')) = 1,
   'the office, which has Marketing, adds a frame');
-select tb.check(tb.changed(format('update public.assistant_board_comments set body = %L where id = %L', 'Make this warmer still', :'comment1')) = 1,
-  'and can answer a note on it');
+select tb.check(tb.changed(format('update public.assistant_board_comments set state = %L, sent_to_tavo = true where id = %L', 'done', :'comment1')) = 1,
+  'and can mark a note on it done, or send it to Tavo');
 select tb.expect_error(format('insert into public.assistant_board_comments (project_id, company_id, frame_id, file_path, kind, body, author_user_id) values (%L, %L, %L, %L, %L, %L, %L)', :'board', :'co', :'frame1', 'index.html', 'comment', 'Signed by the owner', :'owner'),
   'but not sign it as someone else');
 select tb.expect_error(format('update public.assistant_board_frames set company_id = %L where id = %L', '7b0a0000-0000-0000-0000-0000000000c2', :'frame1'),
@@ -184,6 +184,62 @@ update public.assistant_board_frames set meta = '{"note": "keep me"}'::jsonb whe
 select public.assistant_board_frame_change(:'board', 'index.html', 'Direction one', 'design', 'Main', 0, 0, 1440, 900, '<html><body><h1 id="headline">Warmer still</h1></body></html>', null, 9, 1) as rewritten \gset
 select tb.check((select meta ->> 'note' from public.assistant_board_frames where id = :'frame1') = 'keep me',
   'rewriting a frame keeps the board metadata already on it');
+rollback;
+
+-- Shared work can't be taken over or wiped by a teammate: a project keeps its maker, and only the
+-- maker decides who sees it; a note keeps its writer, and only the writer changes its words.
+begin;
+set local role authenticated;
+select tb.as_user(:'office');
+insert into public.assistant_projects (company_id, user_id, kind, personal, title) values
+  (:'co', :'office', 'board', false, 'Office flyer') returning id as office_board \gset
+insert into public.assistant_board_comments (project_id, company_id, x, y, kind, body, author_user_id) values
+  (:'board', :'co', 40, 40, 'sticky', 'Try the green', :'office') returning id as office_note \gset
+select tb.expect_error(format('update public.assistant_projects set personal = true, user_id = %L where id = %L', :'office', :'board'),
+  'a teammate can''t take a shared board as their own private one');
+select tb.expect_error(format('update public.assistant_projects set personal = true where id = %L', :'board'),
+  'nor hide it from the owners and admins');
+select tb.expect_error(format('update public.assistant_projects set user_id = %L where id = %L', :'office', :'board'),
+  'nor put their name on it');
+select tb.expect_error(format('update public.assistant_projects set chat_id = %L where id = %L', '7b0a1000-0000-0000-0000-000000000001', :'board'),
+  'nor tie it to a chat');
+select tb.check(tb.changed(format('update public.assistant_projects set title = %L where id = %L', 'Spring postcard, warmer', :'board')) = 1,
+  'while still working on it');
+select tb.check(tb.changed(format('delete from public.assistant_projects where id = %L', :'board')) = 0,
+  'a teammate can''t delete a board someone else made');
+select tb.check((select count(*) from public.assistant_project_files where project_id = :'board') > 0,
+  'so its files and their history stay');
+select tb.expect_error(format('update public.assistant_board_comments set body = %L where id = %L', 'Make it colder', :'comment1'),
+  'a teammate can''t rewrite someone else''s note');
+select tb.expect_error(format('update public.assistant_board_comments set author_user_id = %L where id = %L', :'office', :'comment1'),
+  'nor sign it as theirs');
+select tb.expect_error(format('update public.assistant_board_comments set x = 1, y = 1 where id = %L', :'sticky1'),
+  'nor move it');
+select tb.check(tb.changed(format('delete from public.assistant_board_comments where id = %L', :'sticky1')) = 0,
+  'nor delete it');
+select tb.check(tb.changed(format('update public.assistant_board_comments set body = %L, x = 60 where id = %L', 'Try the darker green', :'office_note')) = 1,
+  'a teammate changes their own note');
+select tb.check(tb.changed(format('update public.assistant_projects set personal = true where id = %L', :'office_board')) = 1
+  and tb.changed(format('update public.assistant_projects set personal = false where id = %L', :'office_board')) = 1,
+  'and the board they made is theirs to make private or share again');
+select tb.as_user(:'owner');
+select tb.expect_error(format('update public.assistant_projects set personal = true where id = %L', :'office_board'),
+  'an owner doesn''t make a teammate''s board private for them');
+select tb.check(tb.changed(format('delete from public.assistant_board_comments where id = %L', :'office_note')) = 1,
+  'but an owner deletes any note on a shared board');
+select tb.check(tb.changed(format('delete from public.assistant_projects where id = %L', :'office_board')) = 1,
+  'and any shared board');
+select tb.check(tb.changed(format('update public.assistant_projects set personal = true where id = %L', :'board')) = 1,
+  'the maker still decides who sees their own board');
+rollback;
+
+-- A removed account's name is cleared from what they wrote, past these rules.
+begin;
+insert into public.assistant_board_comments (project_id, company_id, x, y, kind, body, author_user_id) values
+  (:'board', :'co', 10, 10, 'sticky', 'Leaving soon', :'office') returning id as leaving_note \gset
+delete from auth.users where id = :'office';
+select tb.check((select author_user_id is null from public.assistant_board_comments where id = :'leaving_note'),
+  'removing an account clears its name from its notes');
 rollback;
 
 drop schema tb cascade;
