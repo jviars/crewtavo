@@ -13,7 +13,7 @@ import { strToU8, zipSync } from "fflate";
 import { SitemapStream, streamToPromise } from "sitemap";
 import { pack } from "tar-stream";
 import { ADMINS } from "@crewtavo/core";
-import { WEBSITE_FILE_LIMIT, WEBSITE_RELEASE_LIMIT, websiteContentType, websitePublishPagePaths } from "@crewtavo/core/assistantWebsite";
+import { WEBSITE_FILE_LIMIT, WEBSITE_RELEASE_LIMIT, websiteContentType, websitePageAddress, websitePublishPagePaths } from "@crewtavo/core/assistantWebsite";
 import type { Env } from "../env";
 import { checkWebsiteService, createGeneratedDomain, createWebsiteService, deploymentStatus, generatedDomains, RailwayError, uploadWebsiteRelease } from "../integrations/railway";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
@@ -86,8 +86,7 @@ function versionFiles(row: { files: unknown }): Record<string, WebsiteSnapshotFi
 }
 
 function pageUrl(origin: string, path: string) {
-  if (path === "index.html") return `${origin}/`;
-  return `${origin}/${path.replace(/\.html$/, "/")}`;
+  return `${origin}${websitePageAddress(path)}`;
 }
 
 async function sitemapXml(paths: string[], origin: string) {
@@ -117,7 +116,7 @@ function redirects(paths: string[]) {
   const lines = ["# Send the file addresses to the clean ones Railway already serves.", "/index.html / 301"];
   for (const path of paths) {
     if (path === "index.html" || !/\.html?$/i.test(path)) continue;
-    lines.push(`/${path} /${path.replace(/\.html?$/, "/")} 301`);
+    lines.push(`/${path} ${websitePageAddress(path)} 301`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -245,10 +244,19 @@ export async function buildWebsiteRelease(input: {
   return { files: out.sort((a, b) => a.path.localeCompare(b.path)), slot_sources, totalBytes };
 }
 
-/** The release as a zip, for the fallback download and for keeping or testing a version locally. */
+/**
+ * The release as a zip, for the fallback download and for keeping or testing a version locally,
+ * on any host. Each page but the home page goes in its own folder
+ * (about.html as about/index.html), so the clean addresses its links use (/about/) open on a plain
+ * file host too, not only on one that reads _redirects.
+ */
 export function websiteZip(files: WebsiteFileOut[]): Uint8Array {
   const input: Record<string, Uint8Array> = {};
-  for (const file of files) input[file.path] = file.bytes;
+  const paths = new Set(files.map((file) => file.path));
+  for (const file of files) {
+    const folder = /\.html?$/i.test(file.path) && !/(^|\/)index\.html?$/i.test(file.path) ? `${websitePageAddress(file.path).slice(1)}index.html` : null;
+    input[folder && !paths.has(folder) ? folder : file.path] = file.bytes;
+  }
   return zipSync(input, { level: 9 });
 }
 

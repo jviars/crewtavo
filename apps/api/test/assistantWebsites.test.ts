@@ -11,6 +11,7 @@ import { app } from "../src/app";
 import type { Env } from "../src/env";
 import { encryptJson } from "../src/lib/crypto";
 import type { Db } from "../src/lib/supabase";
+import { checkWebsiteFiles } from "../src/services/assistantWebsiteCheck";
 import { loadWebsiteLiveData, type WebsiteLiveData } from "../src/services/assistantWebsiteData";
 import {
   buildWebsiteRelease,
@@ -677,6 +678,88 @@ describe("what the website makes public", () => {
     expect(json.email).toBeUndefined();
     expect(html).not.toContain("10 Main Street");
     expect(html).not.toContain("hello@riverbend.example");
+  });
+});
+
+describe("links between the website's pages", () => {
+  const page = (title: string, body: string) =>
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><link rel="stylesheet" href="site.css"></head><body><header><nav><a href="index.html">Home</a></nav></header><main>${body}</main><footer>Riverbend Lawn</footer></body></html>`;
+  const ABOUT = page(
+    "About Riverbend Lawn",
+    `<a href="contact.html">Contact</a> <a href="index.html#reviews">Reviews</a> <a href="/">Top</a> <a href="services/lawn.html?from=about">Lawns</a> <a href="/contact/">Clean</a> <a href="mailto:hi@riverbend.example">Mail</a> <a href="#team">Team</a> <a href="pictures/hero.jpg">Photo</a>`,
+  );
+  const LAWN = page("Lawn care", `<a href="../about.html">About</a> <a href="../contact.html">Contact</a> <a href="index.html">Services</a>`);
+  const files = (): WebsiteVersionRow["files"] => ({
+    ...snapshotFiles(),
+    "about.html": { id: "file-about", kind: "page", version: 1, publish: true, content: ABOUT },
+    "contact.html": { id: "file-contact", kind: "page", version: 1, publish: true, content: page("Contact Riverbend Lawn", "<p>Call us.</p>") },
+    "services/lawn.html": { id: "file-lawn", kind: "page", version: 1, publish: true, content: LAWN },
+    "services/index.html": { id: "file-services", kind: "page", version: 1, publish: true, content: page("Our services", "<p>Everything we do.</p>") },
+  });
+  const hrefs = (html: string) => [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"/g)].map((match) => match[1]);
+
+  it("point at each page's clean address from the top of the site once published, so they work from /about/ too", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const release = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version: { ...versionRow(), files: files() } as WebsiteVersionRow, data, siteUrl: `https://${RAILWAY_DOMAIN}` });
+    const html = (path: string) => strFromU8(release.files.find((file) => file.path === path)!.bytes);
+
+    expect(hrefs(html("about.html"))).toEqual(["/", "/contact/", "/#reviews", "/", "/services/lawn/?from=about", "/contact/", "mailto:hi@riverbend.example", "#team", "pictures/hero.jpg"]);
+    // A page in a folder reads its links from that folder, as the project does: its header's
+    // index.html is the folder's own index page.
+    expect(hrefs(html("services/lawn.html"))).toEqual(["/services/", "/about/", "/contact/", "/services/"]);
+    expect(html("about.html")).toContain(`<link rel="canonical" href="https://${RAILWAY_DOMAIN}/about/">`);
+    expect(html("services/index.html")).toContain(`<link rel="canonical" href="https://${RAILWAY_DOMAIN}/services/">`);
+    const redirects = strFromU8(release.files.find((file) => file.path === "_redirects")!.bytes);
+    expect(redirects).toContain("/about.html /about/ 301");
+    expect(redirects).toContain("/services/index.html /services/ 301");
+    expect(strFromU8(release.files.find((file) => file.path === "sitemap.xml")!.bytes)).toContain(`<loc>https://${RAILWAY_DOMAIN}/services/</loc>`);
+  });
+
+  it("stay as written in the preview, which shows the project's own files", async () => {
+    const world = await websiteWorld();
+    world.tables.assistant_project_files = Object.entries(files()).map(([path, file]) => ({
+      id: file.id,
+      project_id: PROJECT,
+      company_id: COMPANY,
+      path,
+      kind: file.kind === "picture" ? "picture" : "text",
+      content: file.content ?? null,
+      storage_path: file.storage_path ?? null,
+      version: file.version,
+      size_bytes: file.size_bytes ?? 0,
+      deleted: false,
+    }));
+    world.tables.assistant_board_frames = [];
+    current.db = memoryClient(world, { sub: OWNER, role: "authenticated" });
+    const res = await app.request(`/api/assistant/websites/${PROJECT}/preview?page=about.html`, { headers: { Authorization: "Bearer token", "X-Company-Id": COMPANY } }, { ...env, CREWTAVO_TAVO_BETA: "1" });
+    expect(res.status).toBe(200);
+    expect(hrefs(((await res.json()) as { html: string }).html)).toContain("contact.html");
+  });
+
+  it("open on any file host from the zip, each page in its own folder", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const release = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version: { ...versionRow(), files: files() } as WebsiteVersionRow, data, siteUrl: null });
+    const names = Object.keys(unzipSync(websiteZip(release.files)));
+    expect(names).toEqual(expect.arrayContaining(["index.html", "about/index.html", "contact/index.html", "services/lawn/index.html", "services/index.html"]));
+    expect(names).not.toContain("about.html");
+  });
+
+  it("are read the same way by the finish check: from the page's folder, clean addresses included", () => {
+    const memory = { version: 1, colors: [], typography: {}, shape: {}, tone: { keywords: [], avoid: [] }, assets: { photos: [], fonts: [] }, pages: [], decisions: [] } as never;
+    const all = files();
+    const projectFiles = Object.entries(all).map(([path, file]) => ({ path, kind: file.kind, content: file.content ?? null }));
+    const frames = Object.keys(all)
+      .filter((path) => path.endsWith(".html"))
+      .map((path, index) => ({ id: `frame-${index}`, path, kind: "website", x: index * 1400, y: 0, width: 1280, height: 900, picked: false }));
+    const linkProblems = (list: typeof projectFiles) => checkWebsiteFiles({ memory, files: list, frames }).problems.filter((problem) => problem.includes("links to"));
+
+    expect(linkProblems(projectFiles)).toEqual(["about.html links to pictures/hero.jpg, which isn't a page in the project."]);
+    const broken = projectFiles.map((file) => (file.path === "services/lawn.html" ? { ...file, content: LAWN.replace("../contact.html", "contact.html") } : file));
+    expect(linkProblems(broken)).toContain("services/lawn.html links to contact.html, which isn't a page in the project.");
   });
 });
 

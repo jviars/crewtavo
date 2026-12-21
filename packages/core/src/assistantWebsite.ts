@@ -145,6 +145,45 @@ export function validateWebsitePage(html: string, options: { appHost?: string | 
   return { ok: !problems.length, problems };
 }
 
+/**
+ * The clean address a published page is served at: "/" for index.html, "/about/" for about.html,
+ * "/services/" for services/index.html. The sitemap, canonical links, redirects and the page's own
+ * links all use it, so a visitor on /about/ follows the same address search engines were given.
+ */
+export function websitePageAddress(path: string): string {
+  if (/^index\.html?$/i.test(path)) return "/";
+  const folder = /^(.*\/)index\.html?$/i.exec(path)?.[1];
+  if (folder) return `/${folder}`;
+  return `/${path.replace(/\.html?$/i, "/")}`;
+}
+
+/**
+ * The project page a link on `fromPage` means, and the ?query or #part after it, or null when the
+ * link isn't to one of the site's own pages (another website, mailto:, a picture, a page that isn't
+ * there). A relative link is read from the page's own folder, as it is in the project ("contact.html"
+ * on services/lawn.html is services/contact.html); a root one ("/contact/", "/contact") from the
+ * site's top. Clean addresses match the page they stand for.
+ */
+export function websiteLinkTarget(href: string, fromPage: string, pages: ReadonlySet<string>): { path: string; suffix: string } | null {
+  const link = href.trim();
+  if (!link || link.startsWith("#") || link.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(link)) return null;
+  const cut = link.search(/[?#]/);
+  const bare = cut < 0 ? link : link.slice(0, cut);
+  const suffix = cut < 0 ? "" : link.slice(cut);
+  if (!bare) return pages.has(fromPage) ? { path: fromPage, suffix } : null;
+  const folder = bare.startsWith("/") || !fromPage.includes("/") ? "" : fromPage.slice(0, fromPage.lastIndexOf("/"));
+  const parts: string[] = [];
+  for (const part of `${folder}/${bare}`.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  const joined = parts.join("/");
+  const candidates = !joined ? ["index.html", "index.htm"] : /\.html?$/i.test(joined) ? [joined] : [`${joined}.html`, `${joined}.htm`, `${joined}/index.html`, `${joined}/index.htm`];
+  const path = candidates.find((candidate) => pages.has(candidate));
+  return path ? { path, suffix } : null;
+}
+
 /** The pages in file order that publishing includes; index.html first when both orders tie. */
 export function websitePublishPagePaths(files: Record<string, { kind: string; publish?: boolean }>): string[] {
   return Object.keys(files)

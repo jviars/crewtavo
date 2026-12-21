@@ -11,7 +11,7 @@ import type { DefaultTreeAdapterMap } from "parse5";
 import { embedCode } from "@crewtavo/core/bookingEmbed";
 import type { Translate } from "@crewtavo/core/i18n";
 import { TURNSTILE_SCRIPT } from "@crewtavo/core/websiteForms";
-import { validateWebsitePage } from "@crewtavo/core/assistantWebsite";
+import { validateWebsitePage, websiteLinkTarget, websitePageAddress } from "@crewtavo/core/assistantWebsite";
 import type { LocalBusiness, WithContext } from "schema-dts";
 import { cleanBoardCss, sanitizeBoardHtml } from "./boardHtml";
 import type { WebsiteLiveData, WebsiteService, WebsiteShowcase } from "./assistantWebsiteData";
@@ -397,8 +397,19 @@ export function renderWebsitePage(options: WebsiteRenderOptions): WebsiteRenderR
   }
 
   if (options.mode === "publish") {
+    // A published page is served at its clean address (/about/ for about.html), where a link
+    // written relative to the project file ("contact.html") would look under /about/. Each link to
+    // one of the site's own pages becomes that page's address from the top of the site.
+    const pages = new Set(Object.keys(options.files).filter((path) => options.files[path]?.kind === "page"));
+    for (const element of [...walk(document as Node)]) {
+      const tag = element.tagName.toLowerCase();
+      if (tag !== "a" && tag !== "area") continue;
+      const href = attr(element, "href");
+      const target = href ? websiteLinkTarget(href, options.pagePath, pages) : null;
+      if (target) setAttr(element, "href", `${websitePageAddress(target.path)}${target.suffix}`);
+    }
     const origin = (options.siteUrl ?? "").replace(/\/$/, "");
-    const pageUrl = origin ? `${origin}/${options.pagePath === "index.html" ? "" : options.pagePath.replace(/\.html$/, "/")}` : "";
+    const pageUrl = origin ? `${origin}${websitePageAddress(options.pagePath)}` : "";
     const { title, description } = titleAndDescription(document, options.data.company.name);
     if (origin) {
       appendToHead(document, `<link rel="canonical" href="${escapeHtml(pageUrl || origin)}">`);

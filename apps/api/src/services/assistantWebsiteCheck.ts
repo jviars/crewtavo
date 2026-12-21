@@ -5,7 +5,7 @@
  * and responsive rules.
  */
 import type { DesignMemory } from "@crewtavo/core/assistantBoard";
-import { WEBSITE_SLOT_TAGS, WEBSITE_SLOT_TAG_LIST } from "@crewtavo/core/assistantWebsite";
+import { WEBSITE_SLOT_TAGS, WEBSITE_SLOT_TAG_LIST, websiteLinkTarget } from "@crewtavo/core/assistantWebsite";
 
 export interface WebsiteCheckFile {
   path: string;
@@ -38,22 +38,15 @@ function sectionSignature(html: string, tag: "header" | "footer") {
   return match ? normalizeMarkup(match[0]).slice(0, 4000) : null;
 }
 
+/** The links on a page that stay on the site: not another website, mailto: or a #part of the page. */
 function linksIn(html: string) {
   const links: string[] = [];
   for (const match of html.matchAll(/<a\b[^>]*\bhref=(["'])(.*?)\1/gi)) {
     const href = match[2]!.trim();
     if (!href || href.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) continue;
-    links.push(href.split(/[?#]/, 1)[0]!.replace(/^\//, ""));
+    links.push(href);
   }
   return links;
-}
-
-/** The project paths a site link can mean: clean addresses included, as publishing writes them. */
-function linkCandidates(path: string) {
-  const clean = path.replace(/\/+$/, "");
-  if (!clean) return ["index.html", "index.htm"];
-  if (/\.html?$/i.test(clean)) return [clean];
-  return [`${clean}.html`, `${clean}.htm`, `${clean}/index.html`, `${clean}/index.htm`];
 }
 
 function slotKindsIn(html: string) {
@@ -91,6 +84,7 @@ export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteC
   const frames = input.frames;
   const byPath = new Map(files.map((file) => [file.path, file]));
   const pages = frames.filter((frame) => frame.kind === "website" && byPath.get(frame.path)?.content);
+  const pagePaths = new Set(files.filter((file) => /\.html?$/i.test(file.path)).map((file) => file.path));
   const problems: string[] = [];
   const notes: string[] = [];
   if (!pages.some((frame) => frame.path === "index.html")) problems.push("Make index.html the home page.");
@@ -109,8 +103,9 @@ export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteC
       const signature = sectionSignature(html, tag);
       if (signature) signatures.set(tag, [...(signatures.get(tag) ?? []), signature]);
     }
+    // Read the way publishing reads them (websiteLinkTarget): from the page's own folder, clean addresses included.
     for (const href of linksIn(html)) {
-      if (!linkCandidates(href).some((path) => byPath.has(path))) problems.push(`${frame.path} links to ${href || "/"}, which isn't a page in the project.`);
+      if (!websiteLinkTarget(href, frame.path, pagePaths)) problems.push(`${frame.path} links to ${href.split(/[?#]/, 1)[0] || "/"}, which isn't a page in the project.`);
     }
     const unknownSlots = [...html.matchAll(/<(crewtavo-[a-z-]+)[\s>]/gi)].map((match) => match[1]!.toLowerCase()).filter((tag) => !WEBSITE_SLOT_TAG_LIST.includes(tag as never));
     if (unknownSlots.length) problems.push(`${frame.path} uses unknown live slot ${unknownSlots[0]}.`);
