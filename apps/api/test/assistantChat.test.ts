@@ -907,6 +907,9 @@ describe("working well", () => {
     const t = betaEnv(turn("full", []));
     t.admin = memoryClient(world) as unknown as Turn["admin"];
     t.history = [...makeQa(0), ...makeQa(1), ...makeQa(2), row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null })];
+    // Every tool sent whole, as the other services send them and as Claude is sent them once it has
+    // turned down having most held back (assistantToolLoading.test.ts counts the held-back case).
+    t.toolsWhole = true;
     // The instructions and the tools are most of what a short chat sends: tens of thousands of tokens.
     const prefix = Math.ceil((systemFor(t).length + JSON.stringify(toolsOffered(t)).length) / 3.5);
     expect(prefix).toBeGreaterThan(10_000);

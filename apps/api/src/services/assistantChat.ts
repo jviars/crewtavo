@@ -1189,6 +1189,8 @@ export interface Turn {
   web?: ChatWeb | null;
   /** Web content is already in this conversation (an earlier answer, or this one before an OK, read the web): changes wait for an OK, web on or off. */
   webRead?: boolean;
+  /** Claude turned down an ask whose tools were held back (claudeAsk): the rest of this answer sends every tool whole, as before. */
+  toolsWhole?: boolean;
   /** The chat's saved shortened beginning, read once for this turn; null when read and absent. */
   compaction?: ChatCompaction | null;
   /** The last model step's whole prompt size in tokens (cached tokens included), which starts shortening. */
@@ -2387,9 +2389,20 @@ const GUESSED_PREFIX_CHARS = 18_000;
  * the tools' place (ollamaLocalKit), and one on Ollama's cloud is under-counted as it was.
  */
 const prefixSizes = new WeakMap<ToolDef[], number>();
-function promptPrefixChars(turn: Turn): number {
+const heldPrefixSizes = new WeakMap<ToolDef[], number>();
+export function promptPrefixChars(turn: Turn): number {
   if (turn.model.service === "ollama") return GUESSED_PREFIX_CHARS;
   const defs = toolsOffered(turn);
+  // Claude with tools held back reads only the loaded ones, the list of the others' names, and what
+  // its searches have loaded since. Which those are isn't known before the ask: the held tools this
+  // chat has called stand in for them (a search may load a few it never calls, a small under-count).
+  if (turn.model.service === "claude" && holdsTools(turn, defs)) {
+    let loaded = heldPrefixSizes.get(defs);
+    if (loaded === undefined) heldPrefixSizes.set(defs, (loaded = JSON.stringify(defs.filter((d) => CLAUDE_LOADED_TOOLS.has(d.name))).length + heldToolsNote(defs).length));
+    const called = new Set<string>();
+    for (const row of [...turn.history, turn.answer]) for (const part of row.parts ?? []) if (part.type === "tool-call") called.add(part.name);
+    return systemFor(turn).length + loaded + defs.reduce((n, d) => n + (called.has(d.name) && !CLAUDE_LOADED_TOOLS.has(d.name) ? JSON.stringify(d).length : 0), 0);
+  }
   let tools = prefixSizes.get(defs);
   if (tools === undefined) prefixSizes.set(defs, (tools = JSON.stringify(defs).length));
   return systemFor(turn).length + tools;
@@ -2465,22 +2478,37 @@ async function claudeCompaction(turn: Turn, service: Provider, rows: MessageRow[
   else if (existing) entries.push(service.note(`Crewtavo: the earlier part of this chat was already shortened. Carry this summary forward:\n${existing.text}`));
   for (const q of range.questions) entries.push(...entriesForExchange(service, rows, q, files, turn.model, key, true));
   const client = new Anthropic({ apiKey: turn.services.claude.apiKey, baseURL: claudeApi(turn.env), maxRetries: 1 });
-  const businessTools = shaped(claudeTools, toolsOffered(turn), (d) => ({ name: d.name, description: d.description, input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema }));
-  try {
+  const summarize = async (ask: ClaudeAsk) => {
     const stream = client.beta.messages.stream(
       {
         model: turn.model.id,
         max_tokens: 32_000,
-        system: systemFor(turn),
-        messages: entries as Anthropic.Beta.BetaMessageParam[],
-        tools: turn.web ? [...businessTools, ...CLAUDE_WEB_TOOLS] : businessTools,
+        system: ask.system,
+        messages: ask.messages as Anthropic.Beta.BetaMessageParam[],
+        tools: ask.tools,
         compaction: { type: "summarize", instructions: COMPACTION_INSTRUCTIONS },
         betas: ["compact-2026-09-04"],
       },
       { signal: turn.stopped },
     );
     for await (const _event of stream) void _event;
-    const message = await stream.finalMessage();
+    return stream.finalMessage();
+  };
+  try {
+    // Asked with the same tools and instructions as the answers are, so what they cached is read here too.
+    const ask = claudeAsk(turn, entries);
+    let message: Anthropic.Beta.BetaMessage;
+    try {
+      message = await summarize(ask);
+    } catch (error) {
+      // Turned down with tools held back: once more with every tool whole, as an answer's own ask is
+      // (CLAUDE.step), and the answer that follows goes whole too. Without this a refusal would only
+      // ever show as long chats that are never shortened.
+      if (!(ask.held && error instanceof Anthropic.BadRequestError) || turn.stopped?.aborted) throw error;
+      reportError(error, { feature: "assistant_chat", step: "held_tools_compaction", model: turn.model.id });
+      turn.toolsWhole = true;
+      message = await summarize(claudeAsk(turn, entries));
+    }
     await recordUse(turn, message.model || turn.model.id, claudeBillTokens(message.usage));
     const block = message.content.find((b) => (b as { type?: string }).type === "compaction") as { type: "compaction"; content?: string | null } | undefined;
     if (!block?.content?.trim()) return null;
@@ -2643,6 +2671,132 @@ function claudeBillTokens(usage: Parameters<typeof claudeTokens>[0] & { iteratio
 }
 
 const claudeTools = new WeakMap<ToolDef[], Anthropic.Beta.BetaTool[]>();
+const claudeHeldTools = new WeakMap<ToolDef[], Anthropic.Beta.BetaTool[]>();
+const claudeCatalogs = new WeakMap<ToolDef[], string>();
+const claudeTool = (d: ToolDef, held = false) => ({ name: d.name, description: d.description, input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema, ...(held ? { defer_loading: true } : {}) }) as Anthropic.Beta.BetaTool;
+
+/**
+ * The tools Claude always has in front of it, with the Tavo beta on: what an answer needs whatever
+ * it's about (reading a long result on, its to-dos, asking the person, a helper, skills, the help
+ * pages, memory, the chat's own files) and the look-ups most questions begin with. Together about
+ * 18,000 of an owner's 215,000 characters of tools. Every other tool is sent held back
+ * (defer_loading) and enters the conversation only when Claude searches for it, so a question about
+ * one invoice no longer reads the instructions for boards, websites and payroll first.
+ */
+export const CLAUDE_LOADED_TOOLS: ReadonlySet<string> = new Set([
+  "read_tool_result", "write_todos", "ask_questions", "ask_helper", "use_skill", "read_crewtavo_docs", "remember", "forget",
+  "attach_chat_photo", "search_files", "read_stored_file", "list_files", "read_file",
+  "business_summary", "search_clients", "get_client", "list_requests", "list_jobs", "get_job", "get_schedule", "list_quotes", "get_quote", "list_invoices", "get_invoice", "list_team",
+]);
+
+/** With fewer tools than this to hold back there is nothing worth a search: the list goes whole. */
+const FEWEST_HELD_TOOLS = 20;
+
+/**
+ * Claude's own search over the tools held back: it runs at Anthropic's end, inside the same answer,
+ * and what it finds is loaded where the search stands in the conversation, for the rest of the chat.
+ */
+const CLAUDE_TOOL_SEARCH = { type: "tool_search_tool_bm25_20251119", name: "tool_search_tool_bm25" } as unknown as Anthropic.Beta.BetaTool;
+const isToolSearch = (block: { type?: string; name?: unknown }) => (block.type === "server_tool_use" && typeof block.name === "string" && block.name.startsWith("tool_search_tool")) || block.type === "tool_search_tool_result";
+
+/** Said after the instructions when tools are held back: that there are more, how to load them, and every one's name (a name is all a search needs). */
+function heldToolsNote(defs: ToolDef[]): string {
+  let note = claudeCatalogs.get(defs);
+  if (note === undefined) {
+    const held = defs.filter((d) => !CLAUDE_LOADED_TOOLS.has(d.name)).map((d) => d.name);
+    note = `\n\n## Your other tools\n\nOnly the tools you use most are loaded. The rest load when you search for them with tool_search_tool_bm25: search for a tool's name from the list below, or for what you need in a few words ("send invoice"), and ask for several at once when a task needs them. A tool you have found stays loaded for the rest of the chat. Don't call a tool before it is loaded: its name doesn't tell you what it takes. Never tell the person something can't be done before you have searched for a tool that does it.\n\nNot loaded yet: ${held.join(", ")}.`;
+    claudeCatalogs.set(defs, note);
+  }
+  return note;
+}
+
+type ClaudeBlock = { type?: string; name?: unknown; content?: unknown };
+const claudeBlocks = (entry: unknown): ClaudeBlock[] | null => {
+  const e = entry as { role?: string; content?: unknown } | null;
+  return e?.role === "assistant" && Array.isArray(e.content) ? (e.content as ClaudeBlock[]) : null;
+};
+const foundTools = (block: ClaudeBlock): Array<{ type?: string; tool_name?: unknown }> | null => {
+  const found = block.type === "tool_search_tool_result" ? (block.content as { type?: string; tool_references?: unknown } | null) : null;
+  return found?.type === "tool_search_tool_search_result" && Array.isArray(found.tool_references) ? (found.tool_references as Array<{ type?: string; tool_name?: unknown }>) : null;
+};
+
+/**
+ * The conversation without Claude's tool searches, for an ask that holds no tools back (the beta
+ * switched off, or the retry below): with every tool loaded there is no search tool for them to
+ * belong to. The same list comes back when there were none, so nothing sent before changes.
+ */
+function withoutToolSearches(messages: unknown[]): unknown[] {
+  if (!messages.some((entry) => claudeBlocks(entry)?.some(isToolSearch))) return messages;
+  return messages.map((entry) => {
+    const blocks = claudeBlocks(entry);
+    if (!blocks?.some(isToolSearch)) return entry;
+    const kept = blocks.filter((block) => !isToolSearch(block));
+    return { ...(entry as object), content: kept.length ? kept : [{ type: "text", text: "(Looked for a tool.)" }] };
+  });
+}
+
+/**
+ * The conversation with what Claude's searches found cut to the tools this ask declares. Claude
+ * refuses an ask that carries a found tool it isn't given, and what is offered narrows between asks
+ * (a plan, the web or memory turned off, a role changed, a tool renamed by an update). Only the
+ * searches that name such a tool are rewritten, so the rest is sent, and cached, as it was.
+ */
+function withFoundToolsOffered(messages: unknown[], offeredNames: ReadonlySet<string>): unknown[] {
+  const gone = (block: ClaudeBlock) => foundTools(block)?.some((ref) => typeof ref.tool_name !== "string" || !offeredNames.has(ref.tool_name)) === true;
+  if (!messages.some((entry) => claudeBlocks(entry)?.some(gone))) return messages;
+  return messages.map((entry) => {
+    const blocks = claudeBlocks(entry);
+    if (!blocks?.some(gone)) return entry;
+    return {
+      ...(entry as object),
+      content: blocks.map((block) => (gone(block) ? { ...block, content: { ...(block.content as object), tool_references: foundTools(block)!.filter((ref) => typeof ref.tool_name === "string" && offeredNames.has(ref.tool_name)) } } : block)),
+    };
+  });
+}
+
+/** Whether an ask to Claude holds tools back: the beta on, enough of them to be worth a search, and no refusal of it earlier in this answer. */
+const holdsTools = (turn: Pick<Turn, "env" | "toolsWhole">, defs: ToolDef[]): boolean => tavoBeta(turn.env) && !turn.toolsWhole && defs.filter((d) => !CLAUDE_LOADED_TOOLS.has(d.name)).length >= FEWEST_HELD_TOOLS;
+
+/** What one ask to Claude carries besides the turn's settings: its tools, its instructions and the conversation, made to agree with each other. */
+interface ClaudeAsk {
+  tools: Anthropic.Beta.BetaTool[];
+  system: string;
+  messages: unknown[];
+  /** Tools are held back in this ask (it carries the search tool). */
+  held: boolean;
+}
+
+/**
+ * The tools, instructions and conversation for an ask to Claude. With the Tavo beta on, all but the
+ * most-used tools are held back and Claude searches for the rest (CLAUDE_LOADED_TOOLS); with it off,
+ * or with too few to hold back, everything goes as it always has. Every definition is still sent
+ * each time, so what the person is offered and what runs are decided exactly as before: holding a
+ * tool back only keeps its definition out of what Claude reads until it asks.
+ *
+ * A tool the conversation calls before any search had found it (an answer from before this, one
+ * another AI service wrote, or a call Claude made from the name alone) stays loaded for that chat,
+ * since Claude is only sure to accept a call to a tool it could see by then. A chat's own past
+ * decides it, so the same chat is sent the same tools each time and its cache holds.
+ */
+export function claudeAsk(turn: Turn, messages: unknown[]): ClaudeAsk {
+  const defs = toolsOffered(turn);
+  const web = turn.web ? CLAUDE_WEB_TOOLS : [];
+  if (!holdsTools(turn, defs)) {
+    const tools = shaped(claudeTools, defs, (d) => claudeTool(d));
+    return { tools: web.length ? [...tools, ...web] : tools, system: systemFor(turn), messages: withoutToolSearches(messages), held: false };
+  }
+  const found = new Set<string>();
+  const calledUnfound = new Set<string>();
+  for (const entry of messages) {
+    for (const block of claudeBlocks(entry) ?? []) {
+      if (block.type === "tool_use" && typeof block.name === "string" && !found.has(block.name)) calledUnfound.add(block.name);
+      for (const ref of foundTools(block) ?? []) if (typeof ref.tool_name === "string") found.add(ref.tool_name);
+    }
+  }
+  const loaded = (d: ToolDef) => CLAUDE_LOADED_TOOLS.has(d.name) || calledUnfound.has(d.name);
+  const tools = defs.some((d) => !CLAUDE_LOADED_TOOLS.has(d.name) && loaded(d)) ? defs.map((d) => claudeTool(d, !loaded(d))) : shaped(claudeHeldTools, defs, (d) => claudeTool(d, !CLAUDE_LOADED_TOOLS.has(d.name)));
+  return { tools: [CLAUDE_TOOL_SEARCH, ...tools, ...web], system: systemFor(turn) + heldToolsNote(defs), messages: withFoundToolsOffered(messages, new Set(defs.map((d) => d.name))), held: true };
+}
 
 /**
  * Claude's own web tools (the handoff's matrix): searching the web and reading a page, Anthropic's
@@ -2658,16 +2812,15 @@ const CLAUDE_WEB_TOOLS = [
 const CLAUDE: Provider = {
   async step(turn, messages, write, think, closing = false) {
     const client = new Anthropic({ apiKey: turn.services.claude!.apiKey, baseURL: claudeApi(turn.env), maxRetries: 2 });
-    const businessTools = shaped(claudeTools, toolsOffered(turn), (d) => ({ name: d.name, description: d.description, input_schema: d.schema as Anthropic.Beta.BetaTool.InputSchema }));
-    const tools = turn.web ? [...businessTools, ...CLAUDE_WEB_TOOLS] : businessTools;
+    let ask = claudeAsk(turn, messages);
     const askClaude = (msgs: unknown[]) =>
       client.beta.messages.stream({
       model: turn.model.id,
       max_tokens: 32_000,
-      system: systemFor(turn),
+      system: ask.system,
       // The closing ask keeps the tools it was offered and is told not to use them: dropping them would
       // undo the answer's thinking and its cached prefix, and Claude wants tools wherever tool calls are.
-      tools,
+      tools: ask.tools,
       ...(closing ? { tool_choice: { type: "none" as const } } : {}),
       messages: msgs as Anthropic.Beta.BetaMessageParam[],
       output_config: { effort: EFFORT[turn.thinking] },
@@ -2743,10 +2896,22 @@ const CLAUDE: Provider = {
     // and what the whole turn wrote goes back as one message — the server tool's ask and its result
     // sit side by side in it either way.
     const content: unknown[] = [];
-    let conversationMsgs: unknown[] = messages;
+    let conversationMsgs: unknown[] = ask.messages;
     let last: Anthropic.Beta.BetaMessage | null = null;
     for (let pauses = 0; pauses < 20; pauses += 1) {
-      last = await once(conversationMsgs);
+      try {
+        last = await once(conversationMsgs);
+      } catch (error) {
+        // Turned down as asked, with tools held back: the same ask goes once more the way it went
+        // before there was any holding back, and so does the rest of this answer. A 400 comes before
+        // a word is written, so nothing is said twice; one that wasn't about the tools fails again here.
+        if (!(ask.held && pauses === 0 && error instanceof Anthropic.BadRequestError) || turn.stopped?.aborted) throw error;
+        reportError(error, { feature: "assistant_chat", step: "held_tools", model: turn.model.id });
+        turn.toolsWhole = true;
+        ask = claudeAsk(turn, messages);
+        conversationMsgs = ask.messages;
+        last = await once(conversationMsgs);
+      }
       content.push(...last.content);
       if (last.stop_reason !== "pause_turn") break;
       conversationMsgs = [...conversationMsgs, { role: "assistant", content: last.content }];
@@ -2785,6 +2950,9 @@ const CLAUDE: Provider = {
       if (block.type === "text") parts.push({ type: "text", text: block.text ?? "" });
       else if (block.type === "thinking" || block.type === "redacted_thinking") parts.push({ type: "thinking", text: block.type === "thinking" ? block.thinking ?? "" : "", native: { service: "claude", model: turn.model.id, key: keyFor(turn), data: b } });
       else if (block.type === "tool_use" || block.type === "server_tool_use") {
+        // Its search for a tool it wasn't holding is plumbing between it and Anthropic: no step to show,
+        // and nothing another service could carry on from. It stays in the entry above, where Claude reads it.
+        if (isToolSearch(block)) continue;
         if (block.type === "server_tool_use" && block.id && block.name) serverNames.set(block.id, block.name);
         parts.push({ type: "tool-call", id: block.id ?? "", name: block.name ?? "", input: block.input });
       } else if (block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result") {
