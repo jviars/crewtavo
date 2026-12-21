@@ -28,7 +28,7 @@ import { isAppPath } from "@/lib/html";
 import { hasRole, useSession } from "@/lib/session";
 import { replaceMessage, setReactions, type ChatMessage, type ChatReactionGroup, type JobCard } from "./data";
 import { ThreadSummary } from "./ThreadSummary";
-import { TavoPrivate, TavoStatus, useTavoWords } from "./TavoReply";
+import { TavoFiles, TavoPrivate, TavoStatus, useTavoWords } from "./TavoReply";
 import { FileCards } from "./ChatFiles";
 import { EmojiPicker } from "./EmojiPicker";
 import { LinkCards } from "./LinkCards";
@@ -237,7 +237,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
   const tavo = message.tavo ?? null;
   // Tavo's words aren't the message's: read as this person, and only if they may (TavoReply.tsx).
   const tavoWords = useTavoWords(message);
-  const words = tavo ? (tavoWords.data ?? "") : message.body;
+  const words = tavo ? (tavoWords.data?.body ?? "") : message.body;
   // In your language, asked of the AI: offered under someone else's words that look like the other language.
   const aiReady = useAiReady();
   const translation = useTranslation(`chat:${message.id}:${message.edited_at ?? ""}`, words);
@@ -405,6 +405,7 @@ export function MessageItem({ message, head, flash, ctx }: { message: ChatMessag
 
         {editing === null && words && <TranslationLine translation={translation} offer={offerTranslation} />}
         {tavo && tavoWords.isSuccess && tavoWords.data === null && tavo.state !== "working" && <TavoPrivate asker={ctx.personName(tavo.for)} />}
+        {tavo && tavoWords.data && tavo.state !== "working" && <TavoFiles message={message} files={tavoWords.data.files} />}
         {tavo && <TavoStatus message={message} tavo={tavo} asker={ctx.personName(tavo.for)} said={Boolean(words)} />}
 
         {photos.length > 0 && (

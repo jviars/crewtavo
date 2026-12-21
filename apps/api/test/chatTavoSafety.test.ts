@@ -131,6 +131,8 @@ vi.mock("../src/lib/supabase", async (original) => {
       who,
       ai,
       from,
+      // Stored files: a link to one, as the server makes it for a download.
+      storage: { from: () => ({ createSignedUrl: async (path: string) => ({ data: { signedUrl: `https://store.example/${path}` }, error: null }) }) },
       rpc: async (name: string) => ({ data: name === "chat_audience" ? Object.values({ ...PEOPLE_IDS }) : name === "rate_limit_hit" ? true : [], error: null }),
       auth: { getClaims: async (token: string) => ({ data: { claims: { sub: token, session_id: "s1" } }, error: null }) },
     };
@@ -493,5 +495,54 @@ describe("when the person can't use Tavo", () => {
     await settle();
     expect(rows("chat_messages")).toEqual([]);
     expect(turns()).toEqual([]);
+  });
+});
+
+describe("with Tavo's beta on (its tools in Team chat)", () => {
+  const beta = { ...env, CREWTAVO_TAVO_BETA: "1" } as Env;
+  const askWith = (on: Env, who: Person, words: string) => app.request(`/api/chat/channels/${GENERAL}/messages`, { method: "POST", headers: as(who), body: JSON.stringify({ body: `${TAVO_TOKEN} ${words}` }) }, on);
+  const fileAt = (path: string) => (turn: unknown) =>
+    Object.assign((turn as Turn).answer, { text: "Here's the list.", state: "done", parts: [{ type: "file", file: { path, name: "Clients.xlsx", kind: "spreadsheet", meta: { rows: 64, bytes: 5120 } } }] });
+  const download = (who: Person, n: number, on = beta) => app.request(`/api/chat/tavo/${replies()[0]!.id}/files/${n}`, { headers: as(who) }, on);
+
+  it("searches the web where the asker's role may, is offered only what a reply can show, and keeps the files it made with its words", async () => {
+    state.script = fileAt(`${CO}/ai-chat/${PEOPLE.office}/f1.xlsx`);
+    expect((await askWith(beta, "office", "make me a client list")).status).toBe(201);
+    await settle();
+    const turn = turns()[0]!;
+    expect(turn.teamChat).toBe(true);
+    expect(turn.web).toBeTruthy();
+    // Every change still waits for their OK, the web read or not.
+    expect(turn.access.level).toBe("ask");
+    expect(rows("chat_tavo_words")[0]!.files).toEqual([{ name: "Clients.xlsx", kind: "spreadsheet", size: 5120, rows: 64 }]);
+    // What the channel's message carries says nothing of them.
+    expect(JSON.stringify(replies()[0]!.tavo)).not.toContain("Clients.xlsx");
+    const got = await download("office", 0);
+    expect(got.status).toBe(200);
+    expect(((await got.json()) as { url: string }).url).toBe(`https://store.example/${CO}/ai-chat/${PEOPLE.office}/f1.xlsx`);
+    expect((await download("office", 1)).status).toBe(404);
+  });
+
+  it("never hands out a stored file from outside the asker's own chat folder", async () => {
+    state.script = fileAt(`${CO}/invoices/inv-5.pdf`);
+    await askWith(beta, "office", "make me a client list");
+    await settle();
+    expect((await download("office", 0)).status).toBe(404);
+  });
+
+  it("a role kept off the web gets none in Team chat either", async () => {
+    state.tables.companies = [company({ assistants: { enabled: true, web_search: "office" } })];
+    await askWith(beta, "field_crew", "what's the weather doing?");
+    await settle();
+    expect(turns()[0]!.web).toBeNull();
+  });
+
+  it("with the beta off, Tavo in Team chat is as it was: no web, no files to make, and nothing new in its note", async () => {
+    await askWith(env, "office", "make me a client list");
+    await settle();
+    expect(turns()[0]!.web).toBeNull();
+    expect(toolsFor(turns()[0]!.ctx).map((tool) => tool.name)).not.toContain("export_to_spreadsheet");
+    expect(rows("chat_tavo_words")[0]!.files).toBeUndefined();
+    expect(String(rows("assistant_messages").find((r) => r.role === "user")!.note)).not.toContain("A spreadsheet, Word document or PDF you make here");
   });
 });

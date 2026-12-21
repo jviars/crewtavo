@@ -17,7 +17,7 @@ export interface MadeFile extends ChatFile {
 }
 
 /** The card's small line: what it is, then what's in it or how big it is. */
-export function madeFileMeta(file: MadeFile): string {
+export function madeFileMeta(file: Pick<MadeFile, "kind" | "size" | "rows" | "sheets"> & Partial<MadeFile>): string {
   const kind = file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : t("PDF");
   const bits = [kind];
   if (file.kind === "spreadsheet") {

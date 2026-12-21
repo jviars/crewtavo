@@ -96,6 +96,12 @@ select tavochat.check((select tavo ->> 'state' = 'done' from public.chat_message
 select tavochat.check((select count(*) from public.notifications where company_id = :'co') = :notes_before, 'and still notifies no one');
 select tavochat.expect_error(format('insert into public.chat_tavo_words (message_id, asker, body) values (%L, %L, %L)', :'asked', 'fa7a0000-0000-0000-0000-000000000005', 'Hi'),
   'words are only ever for a reply of Tavo''s');
+-- The files it made go with its words, read under the same rule: a short list of what each is.
+update public.chat_tavo_words set files = '[{"name": "Clients.xlsx", "kind": "spreadsheet", "size": 5120, "rows": 64}]' where message_id = :'reply';
+select tavochat.check((select files -> 0 ->> 'name' = 'Clients.xlsx' from public.chat_tavo_words where message_id = :'reply'), 'the files it made are kept with its words');
+select tavochat.expect_error(format('update public.chat_tavo_words set files = %L where message_id = %L', '{"name": "Clients.xlsx"}', :'reply'), 'its files are a list');
+select tavochat.expect_error(format('update public.chat_tavo_words set files = %L where message_id = %L', (select jsonb_agg(jsonb_build_object('name', 'f' || g, 'kind', 'pdf', 'size', 1)) from generate_series(1, 7) g)::text, :'reply'),
+  'and a short one, no longer than an answer makes');
 
 -- ===== People and Tavo's reply ==============================================================
 begin;

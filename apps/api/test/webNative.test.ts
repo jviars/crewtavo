@@ -506,3 +506,19 @@ describe("the pieces carried to another service", () => {
     expect(String((toolMessage as { content?: string })?.content ?? "")).toContain("news.example.com/copper");
   });
 });
+
+describe("what Tavo is offered in Team chat", () => {
+  const names = (t: Turn) => toolsOffered(t).map((d) => d.name);
+  it("leaves out what only Tavo's own chat can show, and keeps the web and the files it makes", () => {
+    const own = turn(MODELS.chatgpt, [question("q1", "hi")], "a1");
+    const team = { ...turn(MODELS.chatgpt, [question("q1", "hi")], "a1"), teamChat: true };
+    // Its own chat has them all.
+    for (const name of ["create_board", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos"]) expect(names(own)).toContain(name);
+    // Team chat has none: a board, a project, a question or a to-do list can't be shown or answered there.
+    for (const name of ["create_board", "put_board_frame", "write_file", "read_file", "start_website", "start_campaign", "ask_questions", "write_todos"]) expect(names(team)).not.toContain(name);
+    // What a reply there can show: the web and Crewtavo's own records (here, the few this test gives it).
+    for (const name of ["read_web_page", "list_jobs", "add_note"]) expect(names(team)).toContain(name);
+    // A helper it asks for is held to the same.
+    expect(names({ ...team, helper: true })).not.toContain("create_board");
+  });
+});

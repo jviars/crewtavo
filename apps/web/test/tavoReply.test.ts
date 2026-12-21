@@ -14,7 +14,7 @@ vi.mock("@/lib/api", () => ({ activeCompany: () => null, api: {}, refreshSignIn:
 vi.mock("@/lib/session", () => ({ useSession: () => ({ userId: "00000000-0000-4000-8000-000000000002" }) }));
 vi.mock("@/features/assistant/data", () => ({ useTavoSettings: () => undefined }));
 
-const { TavoStatus, tavoStopped } = await import("../src/features/chat/TavoReply");
+const { TavoFiles, TavoStatus, tavoStopped } = await import("../src/features/chat/TavoReply");
 type Message = Parameters<typeof TavoStatus>[0]["message"];
 
 const STOPPED = "Tavo stopped before it finished.";
@@ -57,5 +57,25 @@ describe("a reply of Tavo's that is still working", () => {
     expect(tavoStopped({ state: "working", since: "not a time" }, "2026-12-11T11:59:00Z", now)).toBe(false);
     expect(tavoStopped({ state: "working", since: "not a time" }, "2026-12-11T11:00:00Z", now)).toBe(true);
     expect(tavoStopped({ state: "done" }, "2026-12-11T11:00:00Z", now)).toBe(false);
+  });
+});
+
+describe("the files Tavo made in its reply", () => {
+  const message = { id: "m1", channel_id: "general", created_at: minutesAgo(1), tavo: tavo({ state: "done" }) } as Message;
+  const show = (files: Parameters<typeof TavoFiles>[0]["files"]) => renderToStaticMarkup(createElement(TavoFiles, { message, files }));
+
+  it("shows each with what it is and Download, for whoever may read its words", () => {
+    const html = show([
+      { name: "Clients.xlsx", kind: "spreadsheet", size: 5120, sheets: ["Clients"], rows: 64 },
+      { name: "Price sheet.pdf", kind: "pdf", size: 900 },
+    ]);
+    expect(html).toContain("Clients.xlsx");
+    expect(html).toContain("Spreadsheet · 1 sheet · 64 rows");
+    expect(html).toContain("Price sheet.pdf");
+    expect(html.match(/Download/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows nothing when it made none", () => {
+    expect(show([])).toBe("");
   });
 });

@@ -7,13 +7,15 @@
  */
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { ChatTavo } from "@crewtavo/core/chat";
+import type { ChatTavo, ChatTavoFile } from "@crewtavo/core/chat";
 import type { ChatChange } from "@crewtavo/core/assistantChat";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useTavoSettings } from "@/features/assistant/data";
 import { changeWords, detailName, detailValue, stepWords, summaryWords } from "@/features/assistant/changeWords";
+import { madeFileMeta } from "@/features/assistant/madeFile";
 import { api, supabase, unwrap } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { errorMessage } from "@/lib/errors";
 import { getLocale, t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -25,6 +27,12 @@ import s from "./chat.module.css";
 const changeIcon = (tool: string): IconName =>
   /^(delete|remove|archive|cancel)_/.test(tool) ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
 
+/** Tavo's words in a reply, and the files its answer made (chat_tavo_words). */
+export interface TavoWords {
+  body: string;
+  files: ChatTavoFile[];
+}
+
 /**
  * Tavo's words in a reply, read as this person: null when they may not read them. Read again each
  * time the reply says its words changed (rev), keeping the last while the new ones come.
@@ -33,10 +41,61 @@ export function useTavoWords(message: ChatMessage) {
   const tavo = message.tavo;
   return useQuery({
     queryKey: ["chat", "tavo-words", message.id, tavo?.rev ?? 0],
-    queryFn: async () => (unwrap(await supabase().from("chat_tavo_words").select("body").eq("message_id", message.id).maybeSingle()) as { body: string } | null)?.body ?? null,
+    queryFn: async () => {
+      const row = unwrap(await supabase().from("chat_tavo_words").select("body, files").eq("message_id", message.id).maybeSingle()) as unknown as { body: string; files: ChatTavoFile[] | null } | null;
+      return row ? ({ body: row.body, files: row.files ?? [] } satisfies TavoWords) : null;
+    },
     enabled: Boolean(tavo) && !message.deleted_at,
     placeholderData: keepPreviousData,
   });
+}
+
+const KIND_ICON: Record<ChatTavoFile["kind"], IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf" };
+
+/**
+ * The files Tavo made in its reply, for whoever may read its words: what each is, and Download. The
+ * link comes from the server, which checks again that this person may read the reply.
+ */
+export function TavoFiles({ message, files }: { message: ChatMessage; files: ChatTavoFile[] }) {
+  const [busy, setBusy] = useState<number | null>(null);
+  if (!files.length) return null;
+  const download = async (n: number) => {
+    setBusy(n);
+    try {
+      const { url } = await api.get<{ url: string }>(`/chat/tavo/${message.id}/files/${n}`);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = files[n]!.name;
+      link.rel = "noopener";
+      link.click();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("That file couldn't be downloaded. Try again."));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <ul className={a.madeFiles}>
+      {files.map((file, n) => (
+        <li key={n} className={a.madeFile} data-kind={file.kind}>
+          <span className={a.madeFileMain}>
+            <span className={a.madeFileIcon} aria-hidden="true">
+              <Icon name={KIND_ICON[file.kind] ?? "file"} size={20} />
+            </span>
+            <span className={a.madeFileText}>
+              <span className={a.madeFileName}>{file.name}</span>
+              <span className={a.madeFileMeta}>{madeFileMeta(file)}</span>
+            </span>
+          </span>
+          <span className={a.madeFileActs}>
+            <button type="button" className={a.madeFileOpen} onClick={() => void download(n)} disabled={busy !== null} aria-label={t("Download {name}", { name: file.name })}>
+              {t("Download")}
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** For someone who may not read Tavo's words: that it answered, and who may. */

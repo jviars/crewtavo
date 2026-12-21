@@ -460,10 +460,22 @@ const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
 const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
-export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper">): ToolDef[] {
+/**
+ * What Tavo isn't offered in Team chat: a project, board, website or campaign opens on Tavo's own
+ * screens, and a question card or a to-do list is answered and shown only in Tavo's own chat. A
+ * reply there shows its words, its steps, the changes waiting for an OK, and the files it made.
+ */
+let notInTeamChat: Set<string> | undefined;
+export function offeredInTeamChat(name: string): boolean {
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), "ask_questions", "write_todos"]);
+  return !notInTeamChat.has(name);
+}
+
+export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper" | "teamChat">): ToolDef[] {
   const base = toolsFor(turn.ctx);
   const filterMode = (defs: ToolDef[]) => {
     let out = defs;
+    if (turn.teamChat) out = out.filter((d) => offeredInTeamChat(d.name));
     // Plan mode reads and plans only: nothing that changes Crewtavo's records or a project file is even offered.
     if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name));
     // A helper is one level deep and read-only in this phase: no helper of its own, no questions to
@@ -482,7 +494,7 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
 }
 
 /** Whether the person is offered the tool: the AI is given only those, but may name another. */
-function offered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan">, name: string): boolean {
+function offered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "teamChat">, name: string): boolean {
   return !Object.hasOwn(TOOLS(), name) || toolsOffered(turn).some((d) => d.name === name);
 }
 
@@ -1069,6 +1081,8 @@ export interface Turn {
   compactNow?: boolean;
   /** A read-only helper's own turn: one level deep, with nothing that changes even project files. */
   helper?: boolean;
+  /** Asked in Team chat (routes/chatTavo.ts): nothing that needs Tavo's own screens to show or answer. */
+  teamChat?: boolean;
   /** This answer's web use (assistant-tools/web.ts ChatWeb), or null where the web is off: the chat's pill, the person's role, or the beta switch. */
   web?: ChatWeb | null;
   /** Web content is already in this conversation (an earlier answer, or this one before an OK, read the web): changes wait for an OK, web on or off. */

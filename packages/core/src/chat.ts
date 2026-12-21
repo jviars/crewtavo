@@ -123,6 +123,19 @@ export interface ChatTavo {
   since?: string;
 }
 
+/**
+ * A file Tavo made in its Team chat reply (a spreadsheet, Word document or PDF), as the people who may
+ * read its words see it (chat_tavo_words.files): no place in storage, which only the server knows.
+ */
+export interface ChatTavoFile {
+  name: string;
+  kind: "spreadsheet" | "document" | "pdf";
+  size: number;
+  /** A spreadsheet's sheets, by name. */
+  sheets?: string[];
+  rows?: number;
+}
+
 /** Message text with @names put back in, for editing it. */
 export function toEditable(body: string, name: (part: NamedPart) => string): string {
   return messageParts(body)
