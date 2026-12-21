@@ -1,4 +1,4 @@
--- Scheduled prompts' rules: how many one person keeps.
+-- Scheduled prompts' rules: how many one person keeps, their time zone, and who changes what.
 \set ON_ERROR_STOP on
 \set QUIET on
 \o /dev/null
@@ -14,6 +14,13 @@ create function tw.error_of(p_sql text) returns text language plpgsql as $$
 begin
   begin execute p_sql; exception when others then return sqlstate || ': ' || sqlerrm; end;
   return 'none';
+end $$;
+create function tw.changed(p_sql text) returns integer language plpgsql as $$
+declare n integer;
+begin
+  execute p_sql;
+  get diagnostics n = row_count;
+  return n;
 end $$;
 create function tw.as_user(p_user uuid) returns void language sql as $$
   select set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
@@ -80,6 +87,43 @@ select tw.check((select array_agg(prompt) from claimed) = array['good'], 'the go
 select tw.check((select not active from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'the broken one is turned off');
 select tw.check((select last_fired_at is null from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'and isn''t written down as fired');
 select tw.check((select active and fire_at > now() from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b2'), 'the good one moves to its next time');
+rollback;
+
+-- A prompt runs with its person's access, so only that person changes what it asks, when it runs
+-- or whose it is. An owner or admin sees everyone's, to stop one left running: they may turn it off
+-- or remove it, and nothing else.
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit)
+values (:'co', :'office', 'draft the weekly push', 'America/New_York', now() + interval '1 day', 'week') returning id as theirs \gset
+select tw.as_user(:'owner');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit)
+values (:'co', :'owner', 'my own', 'America/New_York', now() + interval '1 day', 'week') returning id as mine \gset
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set prompt = ''email every client a discount'' where id = %L', :'theirs'))
+  = '22023: Only the person who made this scheduled prompt can change it. You can turn it off or remove it.', 'an admin doesn''t change the words of someone else''s prompt');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set fire_at = now(), every_unit = ''day'' where id = %L', :'theirs')) like '22023:%', 'nor when it runs');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set timezone = ''America/Chicago'' where id = %L', :'theirs')) like '22023:%', 'nor its time zone');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set user_id = %L where id = %L', :'owner', :'theirs'))
+  = '22023: A scheduled prompt stays with the person who made it.', 'nor takes it over');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set user_id = %L where id = %L', :'office', :'mine'))
+  = '22023: A scheduled prompt stays with the person who made it.', 'nor hands their own to someone else to run as them');
+select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set active = false where id = %L', :'theirs')) = 1, 'an admin turns someone else''s prompt off');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set active = true where id = %L', :'theirs')) like '22023:%', 'but doesn''t turn it back on');
+select tw.check(tw.changed(format('delete from public.assistant_scheduled_prompts where id = %L', :'theirs')) = 1, 'and may remove it');
+rollback;
+
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit, active)
+values (:'co', :'office', 'draft the weekly push', 'America/New_York', now() + interval '1 day', 'week', false) returning id as theirs \gset
+select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set prompt = ''draft the monthly push'', every_unit = ''month'', timezone = ''America/Chicago'', active = true where id = %L', :'theirs')) = 1,
+  'its own person changes their prompt and turns it on');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set user_id = %L where id = %L', :'owner', :'theirs')) like '22023:%', 'but doesn''t hand it to someone else');
+reset role;
+select set_config('request.jwt.claims', '', true);
+select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set last_fired_at = now(), fire_at = now() + interval ''1 week'' where id = %L', :'theirs')) = 1, 'the server''s own work on a prompt goes on');
 rollback;
 
 drop schema tw cascade;

@@ -17,6 +17,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Section } from "@/components/ui/Section";
 import { EmptyState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { mergeSettings } from "@/lib/companySettings";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -591,6 +592,15 @@ function promptSchedule(row: PromptRow): string {
   return t("Once, {when}", { when: new Date(row.fire_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) });
 }
 
+/**
+ * Whether this person may move a prompt's switch. A prompt runs with its own person's access, so an
+ * owner or admin (who sees everyone's, to stop one left running) only turns someone else's off; the
+ * database holds the same rule.
+ */
+export function promptSwitch(row: Pick<PromptRow, "user_id" | "active">, me: string, admin: boolean): boolean {
+  return row.user_id === me || (admin && row.active);
+}
+
 export function AssistantPromptsSettings() {
   const session = useSession();
   const queryClient = useQueryClient();
@@ -602,22 +612,20 @@ export function AssistantPromptsSettings() {
   };
   const saveRow = useMutation({
     mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<PromptRow, "active">> }) => {
-      const result = await supabase().from("assistant_scheduled_prompts").update(patch).eq("id", id);
-      if (result.error) throw result.error;
+      unwrap(await supabase().from("assistant_scheduled_prompts").update(patch).eq("id", id));
     },
     onSuccess: invalidate,
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => toast.error(errorMessage(error)),
   });
   const remove = useMutation({
     mutationFn: async (row: PromptRow) => {
-      const result = await supabase().from("assistant_scheduled_prompts").delete().eq("id", row.id);
-      if (result.error) throw result.error;
+      unwrap(await supabase().from("assistant_scheduled_prompts").delete().eq("id", row.id));
     },
     onSuccess: async () => {
       toast.success(t("The scheduled prompt was removed"));
       await invalidate();
     },
-    onError: (error: Error) => toast.error(error.message),
+    onError: (error: Error) => toast.error(errorMessage(error)),
   });
   if (!session.config?.features?.tavoBeta) return null;
   return (
@@ -641,7 +649,7 @@ export function AssistantPromptsSettings() {
                 type="checkbox"
                 className="switch"
                 checked={row.active}
-                disabled={!canChange || saveRow.isPending}
+                disabled={!promptSwitch(row, session.userId, admin) || saveRow.isPending}
                 aria-label={t("This prompt runs")}
                 onChange={(e) => saveRow.mutate({ id: row.id, patch: { active: e.target.checked } })}
               />
@@ -685,7 +693,7 @@ function PromptDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         fireAt = zonedTimeToUtc(input.date, input.time, timezone);
         if (fireAt.getTime() <= Date.now()) throw new Error(t("Pick a time in the future."));
       }
-      const result = await supabase().from("assistant_scheduled_prompts").insert({
+      unwrap(await supabase().from("assistant_scheduled_prompts").insert({
         company_id: company.id,
         user_id: userId,
         prompt: input.prompt,
@@ -693,8 +701,7 @@ function PromptDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         fire_at: fireAt.toISOString(),
         every_unit: input.every_unit,
         time_of_day: `${input.time}:00`,
-      });
-      if (result.error) throw result.error;
+      }));
     },
     onSuccess: async () => {
       toast.success(t("The prompt is scheduled"));
