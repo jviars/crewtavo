@@ -244,12 +244,13 @@ function Board() {
       const element = point.selector.slice(1).replace(/[^A-Za-z0-9_-]/g, "-");
       const stem = frame.path.replace(/\.html?$/i, "").replace(/[^A-Za-z0-9/_-]+/g, "-");
       const picturePath = `pictures/${stem}-${element}-${crypto.randomUUID()}.jpg`.slice(0, 280);
-      const uploaded = await api.post<{ file: { id: string; path: string; version: number } }>(`/assistant/boards/${projectId}/picture`, {
+      // One request: the photo is stored only if it can go into the slot, and counts toward the company's storage.
+      await api.post(`/assistant/boards/${projectId}/picture`, {
         path: picturePath,
         data: await base64Of(body),
         type: "image/jpeg",
+        place: { path: frame.path, selector: point.selector, expected_version: file.version },
       });
-      await api.post(`/assistant/boards/${projectId}/place-picture`, { path: frame.path, picture_path: uploaded.file.path, selector: point.selector, expected_version: file.version });
     },
     onSuccess: async () => {
       toast.success(t("Photo placed"));

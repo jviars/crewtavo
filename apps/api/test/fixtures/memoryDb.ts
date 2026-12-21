@@ -40,6 +40,10 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
           world().files[path] = bytes as Uint8Array<ArrayBuffer>;
           return { data: { path }, error: null };
         },
+        remove: async (paths: string[]) => {
+          for (const path of paths) delete world().files[path];
+          return { data: paths.map((name) => ({ name })), error: null };
+        },
       }),
     },
     rpc: (fn: string, args: Row = {}) => {

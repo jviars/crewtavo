@@ -16,6 +16,7 @@ import type { AppEnv } from "../env";
 import { ownOrigin } from "../lib/address";
 import { requireCompany, requireUser } from "../lib/auth";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { reserveStorage, snapshotsFrom } from "../lib/storageLimits";
 import { dbError, HttpError, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
@@ -28,6 +29,7 @@ import { searchBackendFor, type SearchBackend } from "../integrations/websearch"
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { boardProjectMentioned, chatProjectFor, lineCounts } from "../assistant-tools/projectFiles";
 import { isBoardHtmlPath, lockBoardHtml, replaceBoardPicture, replaceBoardText, sanitizeBoardHtml } from "../services/boardHtml";
+import { removeStored } from "../services/planFiles";
 import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, type AssistantCompany } from "../services/assistantShared";
 import { activeRun, createRun, listenToRun, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
@@ -744,6 +746,9 @@ assistant.post("/assistant/boards/:projectId/word-edit", requireUser, requireCom
   return c.json({ file: await writeBoardHtml(c, projectId, body.path, file.content ?? "", html, body.expected_version, "words") });
 });
 
+/** A picture placed nowhere yet, while it's checked that the frame's slot can take one. */
+const NO_PICTURE_YET = "crewtavo:file/00000000-0000-4000-8000-000000000000";
+
 assistant.post("/assistant/boards/:projectId/picture", requireUser, requireCompany(), async (c) => {
   if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
   const projectId = uuid.parse(c.req.param("projectId"));
@@ -754,6 +759,8 @@ assistant.post("/assistant/boards/:projectId/picture", requireUser, requireCompa
       data: z.string().min(20).max(1_950_000).regex(/^[A-Za-z0-9+/=]+$/),
       type: z.enum(["image/jpeg", "image/png", "image/webp"]).default("image/jpeg"),
       expected_version: z.number().int().min(1).optional(),
+      // Where the photo goes, so it's stored only once it can be placed and never left behind unused.
+      place: z.object({ path: boardPathInput, selector: z.string().trim().min(2).max(100), expected_version: z.number().int().min(1) }).optional(),
     }),
   );
   await boardProjectFor(c, projectId);
@@ -766,11 +773,27 @@ assistant.post("/assistant/boards/:projectId/picture", requireUser, requireCompa
         ? bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
         : bytes.length > 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
   if (!image) throw new HttpError(400, msg("That photo couldn't be read."));
+  const frame = body.place ? await boardFile(c, projectId, body.place.path) : null;
+  if (body.place && frame) {
+    if (frame.version !== body.place.expected_version) throw new HttpError(409, msg("The frame changed since it was read. Open it again before editing it."));
+    try {
+      replaceBoardPicture(frame.content ?? "", body.place.selector, NO_PICTURE_YET);
+    } catch (error) {
+      throw new HttpError(422, error instanceof Error ? error.message : msg("That picture couldn't be placed."));
+    }
+  }
   const extension = body.type === "image/png" ? "png" : body.type === "image/webp" ? "webp" : "jpg";
   const storagePath = `${c.var.companyId}/assistant-projects/${projectId}/${randomUUID()}.${extension}`;
   const admin = adminClient(c.env);
-  const uploaded = await admin.storage.from("files").upload(storagePath, bytes, { contentType: body.type, upsert: false });
-  if (uploaded.error) throw new HttpError(500, msg("That picture couldn't be stored. Try again."));
+  const store = admin.storage.from("files");
+  // Board photos count toward the company's storage like every other upload.
+  const held = await reserveStorage(snapshotsFrom(() => admin), { company: c.var.companyId, user: c.var.userId, folder: "assistant-projects", bytes: bytes.length, contentType: body.type, name: body.path });
+  if (!held.ok) throw new HttpError(507, held.message);
+  const uploaded = await store.upload(storagePath, bytes, { contentType: body.type, upsert: false });
+  if (uploaded.error) {
+    held.release();
+    throw new HttpError(500, msg("That picture couldn't be stored. Try again."));
+  }
   const written = await c.var.db.rpc("assistant_project_picture_change", {
     p_project_id: projectId,
     p_path: body.path,
@@ -780,11 +803,31 @@ assistant.post("/assistant/boards/:projectId/picture", requireUser, requireCompa
     p_actor_kind: "person",
   });
   if (written.error) {
-    await admin.storage.from("files").remove([storagePath]);
+    held.release();
+    await removeStored(store, [storagePath]);
     throw dbError(written.error);
   }
   const result = written.data as unknown as { file_id: string; path: string; version: number };
-  return c.json({ file: result, ref: `crewtavo:file/${result.file_id}` });
+  const ref = `crewtavo:file/${result.file_id}`;
+  if (body.place && frame) {
+    try {
+      const html = replaceBoardPicture(frame.content ?? "", body.place.selector, ref);
+      const placed = await writeBoardHtml(c, projectId, body.place.path, frame.content ?? "", html, body.place.expected_version, "picture");
+      held.stored();
+      return c.json({ file: result, ref, placed });
+    } catch (error) {
+      // Not placed, so not kept: a new picture goes with its one version; a replaced one keeps its history.
+      held.release();
+      if (result.version === 1) {
+        await noteFailedWrite(admin.from("assistant_project_file_versions").delete().eq("file_id", result.file_id).eq("project_id", projectId), "take back a board picture that couldn't be placed", { company_id: c.var.companyId });
+        await noteFailedWrite(admin.from("assistant_project_files").delete().eq("id", result.file_id).eq("project_id", projectId), "take back a board picture that couldn't be placed", { company_id: c.var.companyId });
+        await removeStored(store, [storagePath]);
+      }
+      throw error;
+    }
+  }
+  held.stored();
+  return c.json({ file: result, ref });
 });
 
 assistant.post("/assistant/boards/:projectId/place-picture", requireUser, requireCompany(), async (c) => {
