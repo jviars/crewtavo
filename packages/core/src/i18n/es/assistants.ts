@@ -216,6 +216,8 @@ export default {
   // The tool labels: what each thing the assistant did is called in Recent assistant activity.
   "Searched the web": "Buscó en la web",
   "Read a web page": "Leyó una página web",
+  "Searched files": "Buscó archivos",
+  "Read a file": "Leyó un archivo",
   "Made a spreadsheet": "Hizo una hoja de cálculo",
   "Made a Word document": "Hizo un documento de Word",
   "Made a PDF": "Hizo un PDF",

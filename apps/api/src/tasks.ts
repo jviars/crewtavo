@@ -44,12 +44,13 @@ import { runWebsiteRepublishes } from "./services/assistantWebsites";
 import { deliverWebhooks } from "./services/webhooks";
 import { queueDueReports, runReportJob } from "./services/savedReports";
 import { followScheduleChanges } from "./services/meetings";
+import { indexFileTexts } from "./services/files/storedText";
 
 export const TASKS = [
   "automations", "campaigns", "notify", "outbox", "autopay", "calendars", "recurrence", "followups", "weather", "snow", "address",
   "railway", "hosting", "plans", "trash", "storage", "routes", "website", "reviews", "inactive", "review_sync",
   "social", "backups", "profits", "installments", "postcards", "pins", "review_tidy", "chat_later", "usage_reports", "reports", "chatgpt_plans",
-  "webhooks", "webhook_log", "meetings", "assistant_websites", "assistant_prompts",
+  "webhooks", "webhook_log", "meetings", "assistant_websites", "assistant_prompts", "file_texts",
 ] as const;
 export type TaskName = (typeof TASKS)[number];
 
@@ -70,6 +71,9 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
   // whoever booked is told (services/meetings.ts).
   "*/5 * * * *": ["outbox", "reviews", "autopay", "installments", "meetings"],
   "*/15 * * * *": ["calendars"],
+  // The words of a few stored files (Drive, Plans and files), read for Tavo's file search, oldest
+  // first; only while Tavo's beta switch is on (services/files/storedText.ts).
+  "4-59/5 * * * *": ["file_texts"],
   // Google reviews come in every 30 minutes for each company with Google Business Profile connected
   // (services/googleReviews.ts); review_syncs_due says which are due.
   "12,42 * * * *": ["review_sync"],
@@ -213,6 +217,8 @@ export async function runTask(name: TaskName, env: Env): Promise<Record<string, 
       return tavoBeta(env) ? runWebsiteRepublishes(env, adminClient(env)) : { off: true };
     case "assistant_prompts":
       return fireDuePrompts(env);
+    case "file_texts":
+      return indexFileTexts(env);
   }
 }
 

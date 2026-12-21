@@ -298,6 +298,10 @@ insert into public.assistant_board_comments (project_id, company_id, frame_id, f
 insert into public.ai_usage (company_id, user_id, model, cost_usd) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'claude-sonnet-5-5', 0.01);
 insert into public.calendar_sources (company_id, kind, app, name) values (:'co', 'file', 'ics_calendar', 'Holidays') returning id as cal_source \gset
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
+-- The words of the roof job's plan and its contract, read for Tavo's file search (20261224030000): a
+-- sub reads the words of the plan they can open, as they read the plan, and never the contract's.
+insert into public.file_texts (file_id, company_id, path, kind, text)
+  select id, company_id, path, 'pdf', title || ': the words inside' from public.plan_files where company_id = :'co' and job_id = :'j1';
 insert into public.calendar_feeds (company_id, user_id, token_hash, token_sealed) values (:'co', 'd1070000-0000-0000-0000-000000000002', repeat('a', 64), 'sealed');
 insert into public.calendar_shares (company_id, name, shows, feed_token_hash, feed_token_sealed, invite_token_hash, invite_token_sealed, invite_until) values (:'co', 'Birch Lawn Care', 'busy', repeat('b', 64), 'sealed', repeat('c', 64), 'sealed', now() + interval '30 days');
 insert into public.booking_links (company_id, user_id, slug) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'owner-time') returning id as meet_link \gset
@@ -472,7 +476,9 @@ insert into t1070.allowed values
   ('checklist_templates', 2), ('checklist_responses', 1), ('attachments', 1), ('visit_equipment', 1), ('equipment', 1),
   ('plan_files', 1), ('notifications', 2), ('notification_prefs', 1), ('memberships', 1), ('profiles', 1),
   ('sub_documents', 2), ('sub_paperwork', 3), ('push_subscriptions', 1), ('storage.objects', 6),
-  ('job_pay', 1), ('job_pay_lines', 1), ('job_pay_visits', 1);
+  ('job_pay', 1), ('job_pay_lines', 1), ('job_pay_visits', 1),
+  -- The words of the one plan they can open, readable exactly as the plan is.
+  ('file_texts', 1);
 create function t1070.sweep() returns void language plpgsql as $$
 declare t record; n bigint;
 begin
@@ -799,6 +805,8 @@ select t1070.check(array(
   'request_manual_charges(uuid, uuid[], numeric[])', 'restock_order(uuid, uuid)', 'review_stats(uuid)',
   -- Saving a read receipt as an expense: runs as the caller, so a sub can no more add one this way than any other.
   'save_read_expense(jsonb, jsonb, uuid)',
+  -- Tavo's file search: runs as the caller and, like Drive's lists, finds nothing for anyone but the team.
+  'search_files(uuid, text, uuid, uuid, uuid, uuid, uuid, integer, boolean)',
   'search_sops(uuid, text, integer, boolean)', 'send_sub_offer(uuid, timestamp with time zone)',
   -- Runs as the caller: no rule lets a sub link a checklist to an item.
   'set_checklist_services(uuid, uuid[])',
@@ -962,8 +970,9 @@ select public.remove_promo_code('quote', :'q1');
 select t1070.check(not exists (select 1 from public.global_search(:'co', 'Ann')) and not exists (select 1 from public.global_search(:'co', 'roof'))
   and not exists (select 1 from public.search_sops(:'co', 'ladder')) and not exists (select 1 from public.campaign_audience(:'co', '{}'))
   and not exists (select 1 from public.campaign_text_audience(:'co', '{}'))
-  and not exists (select 1 from public.promo_code_usage(:'co')),
-  'search, guides, marketing audiences and promo codes find nothing');
+  and not exists (select 1 from public.promo_code_usage(:'co'))
+  and not exists (select 1 from public.search_files(:'co', 'roof plan')) and not exists (select 1 from public.search_files(:'co', null, p_job => :'j1')),
+  'search, guides, marketing audiences, promo codes and file search find nothing');
 -- Drive is the team's: its lists show a sub nothing (not even the plan they can open), and its
 -- switch, Company files and the Trash refuse them.
 select t1070.check(not exists (select 1 from public.drive_list(:'co', 'recent')) and not exists (select 1 from public.drive_list(:'co', 'search', null, 'roof'))

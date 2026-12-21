@@ -1,13 +1,20 @@
 /**
- * Reading an attached spreadsheet or Word document into words (officeReader.ts), on a thread of its
- * own so a big or broken file never holds the server up: a few at once, each stopped when it takes
- * too long, with its memory capped (a file packed tight unpacks in there, never here). Without the
- * worker's file (running from the source, as the tests do) it's read on this thread instead.
+ * Reading a spreadsheet, a Word document or a PDF into words (officeReader.ts, pdfReader.ts), on a
+ * thread of its own so a big or broken file never holds the server up: a few at once, each stopped
+ * when it takes too long, with its memory capped (a file packed tight unpacks in there, never here).
+ * Without the worker's file (running from the source, as the tests do) it's read on this thread instead.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { docxWords, xlsxWords } from "./officeReader";
+import { pdfWords } from "./pdfReader";
+
+/** What a file is read as: a spreadsheet, a Word document or a PDF. */
+export type ReadKind = "sheet" | "doc" | "pdf";
+
+/** The reader for each kind, on whichever thread reads it. */
+export const readAs = (kind: ReadKind, bytes: Uint8Array): Promise<string> => (kind === "sheet" ? xlsxWords(bytes) : kind === "pdf" ? pdfWords(bytes) : docxWords(bytes));
 
 /** How long one file's reading may take before the thread is stopped. */
 const OFFICE_READ_MS = 20_000;
@@ -45,9 +52,9 @@ async function turn(): Promise<() => void> {
 }
 
 /** The file's words, read on a thread of its own within the time allowed, or inline when there's no worker. */
-export async function readOfficeFile(kind: "sheet" | "doc", bytes: Uint8Array): Promise<string> {
+export async function readOfficeFile(kind: ReadKind, bytes: Uint8Array): Promise<string> {
   const file = officeWorker();
-  if (!file) return kind === "sheet" ? xlsxWords(bytes) : docxWords(bytes);
+  if (!file) return readAs(kind, bytes);
   const done = await turn();
   try {
     // The bytes cross as a copy: the buffer stays the caller's.

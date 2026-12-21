@@ -326,6 +326,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   read_crewtavo_docs: msg("Read Crewtavo's help"),
   search_web: msg("Searched the web"),
   read_web_page: msg("Read a web page"),
+  search_files: msg("Searched files"),
+  read_stored_file: msg("Read a file"),
   read_tool_result: msg("Read more of a tool result"),
   export_to_spreadsheet: msg("Made a spreadsheet"),
   export_to_document: msg("Made a Word document"),

@@ -598,6 +598,19 @@ describe("Google reviews", () => {
   });
 });
 
+describe("reading stored files for Tavo's file search", () => {
+  it("runs every five minutes, but asks nothing of anyone while Tavo's beta switch is off", async () => {
+    expect(TASKS).toContain("file_texts");
+    expect(Object.entries(CRON_TASKS).filter(([, tasks]) => tasks.includes("file_texts")).map(([cron]) => cron)).toEqual(["4-59/5 * * * *"]);
+    expect(cronMatches("4-59/5 * * * *", new Date(Date.UTC(2026, 11, 21, 14, 9)))).toBe(true);
+    const calls = serve(() => []);
+    expect(await runTask("file_texts", env)).toEqual({ read: 0, unreadable: 0 });
+    expect(calls).toEqual([]);
+    expect(await runTask("file_texts", { ...env, CREWTAVO_TAVO_BETA: "1" })).toEqual({ read: 0, unreadable: 0 });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST rpc/file_texts_due"]);
+  });
+});
+
 describe("social posts", () => {
   it("go every minute, one claim at a time (services/social.ts), with a tally", async () => {
     expect(TASKS).toContain("social");

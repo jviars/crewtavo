@@ -86,7 +86,7 @@ const bundle = async (entry, outfile) => {
 await bundle(join(root, "apps/api/src/server.ts"), join(out, "server.mjs"));
 // The server starts it next to itself (services/documentPdf.ts), so a PDF never holds up its own thread.
 await bundle(join(root, "apps/api/src/pdf/worker.ts"), join(out, "pdf-worker.mjs"));
-// The thread an attached spreadsheet or Word document is read on (services/files/officeRead.ts).
+// The thread a spreadsheet, a Word document or a PDF is read on (services/files/officeRead.ts).
 await bundle(join(root, "apps/api/src/services/files/officeWorker.ts"), join(out, "office-worker.mjs"));
 await bundle(join(root, "scripts/migrate.mjs"), join(out, "scripts/migrate.mjs"));
 await bundle(join(root, "apps/api/src/scripts/renderCard.ts"), join(out, "scripts/render-card.mjs"));
