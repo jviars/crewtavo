@@ -21,6 +21,7 @@
  * and a reply lands in Messages as any text does.
  */
 import { renderTemplate } from "@crewtavo/core";
+import { escapeHtml } from "@crewtavo/core/postcards";
 import { HUB_HOME_BUTTON, renderCampaignText, TEXT_LIMIT_MAX, textCampaignEstimate, textCampaignLink, textLinkSample, textProblems, trackableLinks, type CampaignChannel } from "@crewtavo/core/campaigns";
 import { inTextQuietHours, marketingOn, textQuietHoursEnd } from "@crewtavo/core/marketing";
 import { phoneMatchKey } from "@crewtavo/core/recipients";
@@ -116,6 +117,13 @@ interface Tally {
   lost: number;
   /** Texts left waiting for 8am. */
   waiting: number;
+}
+
+/** Merge fields as they go into a designed (HTML) body: every value escaped, so it's text wherever it lands. */
+function htmlVars<T extends Record<string, Record<string, string> | string>>(vars: T): T {
+  return Object.fromEntries(
+    Object.entries(vars).map(([key, value]) => [key, typeof value === "string" ? escapeHtml(value) : Object.fromEntries(Object.entries(value).map(([k, v]) => [k, escapeHtml(v)]))]),
+  ) as T;
 }
 
 export async function processCampaigns(env: Env, options: { campaignId?: string; baseUrl?: string | null } = {}) {
@@ -241,7 +249,8 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
       // Either way the footer's postal address, unsubscribe link and tracking image are added by
       // the pipeline, so nothing a design carries can drop them.
       const designed = typeof campaign.html_body === "string" && Boolean(campaign.html_body.trim());
-      const text = renderTemplate(designed ? (campaign.html_body as string) : campaign.body, vars);
+      // Into HTML, what's filled in is words: a client's name written as markup shows as typed.
+      const text = designed ? renderTemplate(campaign.html_body as string, htmlVars(vars)) : renderTemplate(campaign.body, vars);
       // A designed piece is cleaned as it's read, here, whoever wrote it: its pictures only this
       // campaign's own frozen copies, its links read from the same parse they're tracked from.
       const piece = designed ? prepareDesignedEmail(text, { bases: campaignArtBases(env, baseUrl, campaign.company_id, campaign.id) }) : null;

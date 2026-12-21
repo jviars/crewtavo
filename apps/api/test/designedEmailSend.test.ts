@@ -92,13 +92,13 @@ function memoryWorld(tables: Record<string, Row[]>) {
   return rpcCalls;
 }
 
-function sendWorld(html: string) {
+function sendWorld(html: string, name = "Dana Reyes") {
   current.sent = [];
   const company = { name: "Riverbend Lawn", email: null, phone: null, address: { line1: "123 Main St", city: "Round Rock", region: "TX", postal_code: "78664" }, country: "US", settings: { marketing: { enabled: true } } };
   return memoryWorld({
     campaigns: [{ id: CAMPAIGN, company_id: COMPANY, status: "sending", subject: "Spring aeration", body: "Spring aeration is booking now.", html_body: html, channels: ["email"], sms_body: null, company, sent_count: 0, failed_count: 0 }],
     clients: [{ id: "client-1", marketing_opt_out: false, locale: null }],
-    campaign_recipients: [{ id: 1, campaign_id: CAMPAIGN, company_id: COMPANY, client_id: "client-1", email: "dana@example.com", name: "Dana Reyes", status: "pending", track_token: "tok1", email_attempted_at: null }],
+    campaign_recipients: [{ id: 1, campaign_id: CAMPAIGN, company_id: COMPANY, client_id: "client-1", email: "dana@example.com", name, status: "pending", track_token: "tok1", email_attempted_at: null }],
   });
 }
 
@@ -198,5 +198,20 @@ describe("a designed campaign email as it's sent", () => {
     const { html } = current.sent[0]!;
     const book = [...elements(parse(html) as Node)].find((element) => element.tagName === "a" && textOf(element).includes("Book now"))!;
     expect(attrOf(book, "href")).toBe(`${APP}/api/public/c/tok1/0`);
+  });
+
+  it("fills a client's name in as words: a name written as markup is shown as typed, and makes no link or picture", async () => {
+    // A name as a booking form might have taken it, filled into the text and into a link's address.
+    const name = 'Dana"><a href="https://evil.example.com/x">Claim your prize</a><img src="https://evil.example.com/p.gif">';
+    const rpcCalls = sendWorld('<html><body><h1>Hi {{client.name}}</h1><a href="https://book.example.com/?who={{client.first_name}}">Book now</a></body></html>', name);
+    await processCampaigns(env);
+    const { html } = current.sent[0]!;
+    const tree = [...elements(parse(html) as Node)];
+    expect(textOf(tree.find((element) => element.tagName === "h1")!)).toBe(`Hi ${name}`);
+    expect(tree.filter((element) => element.tagName === "img" && (attrOf(element, "src") ?? "").includes("evil.example.com"))).toEqual([]);
+    expect(tree.filter((element) => element.tagName === "a" && textOf(element).includes("Claim"))).toEqual([]);
+    const renewed = rpcCalls.find((call) => call.fn === "renew_campaign_recipient")!;
+    expect(renewed.args.p_links).toHaveLength(1);
+    expect(String((renewed.args.p_links as string[])[0])).toMatch(/^https:\/\/book\.example\.com\/\?who=Dana"/);
   });
 });
