@@ -37,7 +37,7 @@ ALTER TABLE ONLY public.showcase_photos
 ALTER TABLE ONLY public.showcase_photos
     ADD CONSTRAINT showcase_photos_company_id_showcase_id_fkey FOREIGN KEY (company_id, showcase_id) REFERENCES public.showcases(company_id, id) ON DELETE CASCADE;
 
-CREATE TRIGGER assistant_websites_showcase_photos_changed AFTER INSERT OR DELETE OR UPDATE ON public.showcase_photos FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+CREATE TRIGGER assistant_websites_showcase_photos_changed AFTER INSERT OR DELETE OR UPDATE ON public.showcase_photos FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed('company_id', 'showcase_id', 'role', 'sort', 'public_path');
 
 CREATE TRIGGER showcase_copy_gone AFTER DELETE OR UPDATE OF public_path ON public.showcase_photos FOR EACH ROW EXECUTE FUNCTION private.showcase_copy_gone();
 

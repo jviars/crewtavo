@@ -18,6 +18,7 @@ CREATE TABLE public.assistant_project_files (
     CONSTRAINT assistant_project_files_kind_check CHECK ((kind = ANY (ARRAY['text'::text, 'picture'::text]))),
     CONSTRAINT assistant_project_files_path_check CHECK (((length(path) <= 300) AND (path ~ '^[^/\\\\]+(/[^/\\\\]+)*$'::text) AND (path !~~ '%..%'::text))),
     CONSTRAINT assistant_project_files_size_bytes_check CHECK ((size_bytes >= 0)),
+    CONSTRAINT assistant_project_files_storage_path_check CHECK (((storage_path IS NULL) OR (starts_with(storage_path, ((((company_id)::text || '/assistant-projects/'::text) || (project_id)::text) || '/'::text)) AND (length(storage_path) <= 600) AND (storage_path !~ '(^|/)\.\.?(/|$)'::text) AND (POSITION(('\'::text) IN (storage_path)) = 0) AND (POSITION(('//'::text) IN (storage_path)) = 0)))),
     CONSTRAINT assistant_project_files_version_check CHECK ((version >= 0))
 );
 

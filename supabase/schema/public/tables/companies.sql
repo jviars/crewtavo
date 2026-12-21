@@ -33,7 +33,7 @@ CREATE TRIGGER ai_settings_guard BEFORE UPDATE OF settings ON public.companies F
 
 CREATE TRIGGER assistant_guard BEFORE UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION private.assistant_company_guard();
 
-CREATE TRIGGER assistant_websites_company_changed AFTER UPDATE OF name, phone, email, website, currency, country, address, settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_company_changed();
+CREATE TRIGGER assistant_websites_company_changed AFTER UPDATE ON public.companies FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_company_changed('name', 'slug', 'phone', 'currency', 'settings');
 
 CREATE TRIGGER autopay_settings_guard BEFORE UPDATE OF settings ON public.companies FOR EACH ROW EXECUTE FUNCTION private.autopay_settings_guard();
 

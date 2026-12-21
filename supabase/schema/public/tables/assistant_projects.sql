@@ -37,11 +37,13 @@ ALTER TABLE ONLY public.assistant_projects
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_projects_keep_maker BEFORE UPDATE ON public.assistant_projects FOR EACH ROW EXECUTE FUNCTION private.assistant_projects_keep_maker();
+
 CREATE TRIGGER assistant_projects_touch BEFORE UPDATE ON public.assistant_projects FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
 ALTER TABLE public.assistant_projects ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assistant_projects_delete ON public.assistant_projects FOR DELETE TO authenticated USING (private.assistant_project_writeable(company_id, user_id, personal, kind));
+CREATE POLICY assistant_projects_delete ON public.assistant_projects FOR DELETE TO authenticated USING ((private.assistant_project_writeable(company_id, user_id, personal, kind) AND ((user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[])))));
 
 CREATE POLICY assistant_projects_insert ON public.assistant_projects FOR INSERT TO authenticated WITH CHECK (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND (user_id = ( SELECT auth.uid() AS uid)) AND private.assistant_project_writeable(company_id, user_id, personal, kind)));
 

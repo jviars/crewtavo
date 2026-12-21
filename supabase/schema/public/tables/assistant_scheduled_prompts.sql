@@ -36,6 +36,12 @@ ALTER TABLE ONLY public.assistant_scheduled_prompts
 ALTER TABLE ONLY public.assistant_scheduled_prompts
     ADD CONSTRAINT assistant_scheduled_prompts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_scheduled_prompts_a_who_changes BEFORE UPDATE ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_who_changes();
+
+CREATE TRIGGER assistant_scheduled_prompts_cap BEFORE INSERT ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_cap();
+
+CREATE TRIGGER assistant_scheduled_prompts_timezone BEFORE INSERT OR UPDATE OF timezone ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_timezone();
+
 ALTER TABLE public.assistant_scheduled_prompts ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY assistant_scheduled_prompts_delete ON public.assistant_scheduled_prompts FOR DELETE TO authenticated USING ((COALESCE((company_id = ANY (private.member_companies())), false) AND ((user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (private.role_companies('{owner,admin}'::public.member_role[]))))));
@@ -44,7 +50,7 @@ CREATE POLICY assistant_scheduled_prompts_insert ON public.assistant_scheduled_p
 
 CREATE POLICY assistant_scheduled_prompts_read ON public.assistant_scheduled_prompts FOR SELECT TO authenticated USING ((COALESCE((company_id = ANY (private.member_companies())), false) AND ((user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (private.role_companies('{owner,admin}'::public.member_role[]))))));
 
-CREATE POLICY assistant_scheduled_prompts_update ON public.assistant_scheduled_prompts FOR UPDATE TO authenticated USING ((COALESCE((company_id = ANY (private.member_companies())), false) AND ((user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (private.role_companies('{owner,admin}'::public.member_role[]))))));
+CREATE POLICY assistant_scheduled_prompts_update ON public.assistant_scheduled_prompts FOR UPDATE TO authenticated USING ((COALESCE((company_id = ANY (private.member_companies())), false) AND ((user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (private.role_companies('{owner,admin}'::public.member_role[])))))) WITH CHECK ((COALESCE((company_id = ANY (private.member_companies())), false) AND ((user_id = ( SELECT auth.uid() AS uid)) OR ((company_id = ANY (private.role_companies('{owner,admin}'::public.member_role[]))) AND (NOT active)))));
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.assistant_scheduled_prompts TO authenticated;
 GRANT ALL ON TABLE public.assistant_scheduled_prompts TO service_role;

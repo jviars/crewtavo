@@ -58,7 +58,7 @@ CREATE INDEX website_forms_company_idx ON public.website_forms USING btree (comp
 ALTER TABLE ONLY public.website_forms
     ADD CONSTRAINT website_forms_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
-CREATE TRIGGER assistant_websites_website_forms_changed AFTER INSERT OR DELETE OR UPDATE ON public.website_forms FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+CREATE TRIGGER assistant_websites_website_forms_changed AFTER INSERT OR DELETE OR UPDATE ON public.website_forms FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed('company_id', 'name', 'key', 'kind', 'bot_check');
 
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON public.website_forms FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 

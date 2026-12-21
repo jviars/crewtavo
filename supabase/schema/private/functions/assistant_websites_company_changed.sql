@@ -4,7 +4,22 @@ CREATE OR REPLACE FUNCTION private.assistant_websites_company_changed() RETURNS 
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare
+  v_column text;
+  v_shown boolean;
 begin
+  v_shown := tg_nargs = 0;
+  if not v_shown then
+    foreach v_column in array tg_argv loop
+      if (to_jsonb(old) -> v_column) is distinct from (to_jsonb(new) -> v_column) then
+        v_shown := true;
+        exit;
+      end if;
+    end loop;
+  end if;
+  if not v_shown then
+    return null;
+  end if;
   update public.assistant_website_sites
   set republish_after = now() + interval '2 minutes',
       updated_at = now()

@@ -16,7 +16,7 @@ ALTER TABLE ONLY public.website_form_turnstile
 ALTER TABLE ONLY public.website_form_turnstile
     ADD CONSTRAINT website_form_turnstile_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
 
-CREATE TRIGGER assistant_websites_turnstile_changed AFTER INSERT OR DELETE OR UPDATE ON public.website_form_turnstile FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+CREATE TRIGGER assistant_websites_turnstile_changed AFTER INSERT OR DELETE OR UPDATE ON public.website_form_turnstile FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed('company_id', 'site_key');
 
 CREATE TRIGGER website_form_turnstile_changed AFTER UPDATE ON public.website_form_turnstile FOR EACH ROW EXECUTE FUNCTION private.website_form_turnstile_changed();
 

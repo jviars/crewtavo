@@ -4,31 +4,51 @@ CREATE OR REPLACE FUNCTION public.assistant_prompts_claim(p_limit integer DEFAUL
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+declare
+  v_due public.assistant_scheduled_prompts;
+  v_base date;
+  v_step interval;
+  v_steps integer;
+  v_next timestamptz;
+  v_claimed public.assistant_scheduled_prompts;
 begin
-  return query
-  with due as (
-    select id
+  for v_due in
+    select *
     from public.assistant_scheduled_prompts
     where active and fire_at <= now()
     order by fire_at
     limit greatest(p_limit, 1)
     for update skip locked
-  ), advanced as (
+  loop
+    if v_due.every_unit is null then
+      v_next := v_due.fire_at;
+    else
+      begin
+        v_base := (v_due.fire_at at time zone v_due.timezone)::date;
+        v_step := case v_due.every_unit when 'day' then interval '1 day' when 'week' then interval '1 week' else interval '1 month' end;
+        -- Each step counted from when it was due (base + n steps), not from the step before.
+        v_steps := 1;
+        loop
+          v_next := ((v_base + v_steps * v_step)::date::text || ' ' || v_due.time_of_day::text)::timestamp at time zone v_due.timezone;
+          exit when v_next > now() or v_steps >= 4000;
+          v_steps := v_steps + 1;
+        end loop;
+      exception when others then
+        -- A repeating prompt whose next time can't be worked out (a zone this server can't read)
+        -- is turned off and not handed out; the others go on.
+        update public.assistant_scheduled_prompts set active = false, updated_at = now() where id = v_due.id;
+        continue;
+      end;
+    end if;
     update public.assistant_scheduled_prompts p
-    set fire_at = case
-        when p.every_unit is null then p.fire_at
-        else (
-          ((((now() at time zone p.timezone)::date + (case p.every_unit when 'day' then interval '1 day' when 'week' then interval '1 week' else interval '1 month' end))::date)::text || ' ' || p.time_of_day::text)::timestamp at time zone p.timezone
-        )
-      end,
-      active = p.every_unit is not null,
+    set fire_at = v_next,
+      active = v_due.every_unit is not null,
       last_fired_at = now(),
       updated_at = now()
-    from due
-    where p.id = due.id
-    returning p.*
-  )
-  select * from advanced;
+    where p.id = v_due.id
+    returning p.* into v_claimed;
+    return next v_claimed;
+  end loop;
 end $$;
 
 REVOKE ALL ON FUNCTION public.assistant_prompts_claim(p_limit integer) FROM PUBLIC;

@@ -7,7 +7,9 @@ CREATE TABLE public.chat_tavo_words (
     asker uuid NOT NULL,
     body text DEFAULT ''::text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT chat_tavo_words_body_check CHECK ((length(body) <= 20000))
+    files jsonb DEFAULT '[]'::jsonb NOT NULL,
+    CONSTRAINT chat_tavo_words_body_check CHECK ((length(body) <= 20000)),
+    CONSTRAINT chat_tavo_words_files_check CHECK (((jsonb_typeof(files) = 'array'::text) AND (jsonb_array_length(files) <= 6) AND (octet_length((files)::text) <= 16000)))
 );
 
 ALTER TABLE ONLY public.chat_tavo_words

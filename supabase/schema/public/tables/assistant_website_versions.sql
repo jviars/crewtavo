@@ -38,13 +38,9 @@ ALTER TABLE ONLY public.assistant_website_versions
 
 ALTER TABLE public.assistant_website_versions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assistant_website_versions_insert ON public.assistant_website_versions FOR INSERT TO authenticated WITH CHECK ((EXISTS ( SELECT 1
-   FROM public.assistant_projects p
-  WHERE ((p.id = assistant_website_versions.project_id) AND (p.company_id = assistant_website_versions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
-
 CREATE POLICY assistant_website_versions_read ON public.assistant_website_versions FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
   WHERE ((p.id = assistant_website_versions.project_id) AND (p.company_id = assistant_website_versions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind)))));
 
-GRANT SELECT,INSERT ON TABLE public.assistant_website_versions TO authenticated;
+GRANT SELECT ON TABLE public.assistant_website_versions TO authenticated;
 GRANT ALL ON TABLE public.assistant_website_versions TO service_role;

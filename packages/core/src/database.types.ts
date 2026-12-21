@@ -1338,14 +1338,14 @@ isOneToOne: true
                   ]
                 },"chat_tavo_words": {
                   Row: {
-                    "asker": string,"body": string,"channel_id": string,"company_id": string,"message_id": string,"updated_at": string
+                    "asker": string,"body": string,"channel_id": string,"company_id": string,"files": NonNullable<Json>,"message_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "asker": string,"body"?: string,"channel_id": string,"company_id": string,"message_id": string,"updated_at"?: string
+                    "asker": string,"body"?: string,"channel_id": string,"company_id": string,"files"?: NonNullable<Json>,"message_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "asker"?: string,"body"?: string,"channel_id"?: string,"company_id"?: string,"message_id"?: string,"updated_at"?: string
+                    "asker"?: string,"body"?: string,"channel_id"?: string,"company_id"?: string,"files"?: NonNullable<Json>,"message_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {

@@ -87,7 +87,7 @@ ALTER TABLE ONLY public.reviews
 ALTER TABLE ONLY public.reviews
     ADD CONSTRAINT reviews_replied_by_fkey FOREIGN KEY (replied_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
-CREATE TRIGGER assistant_websites_reviews_changed AFTER INSERT OR DELETE OR UPDATE ON public.reviews FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+CREATE TRIGGER assistant_websites_reviews_changed AFTER INSERT OR DELETE OR UPDATE ON public.reviews FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed('company_id', 'location_id', 'reviewer_name', 'reviewer_anonymous', 'rating', 'comment', 'posted_at', 'quote_pick', 'deleted_at');
 
 CREATE TRIGGER auto_review_post AFTER INSERT ON public.reviews FOR EACH ROW WHEN (((new.notify = 'new'::text) AND (new.rating = 5))) EXECUTE FUNCTION private.auto_review_post();
 

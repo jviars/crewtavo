@@ -47,13 +47,15 @@ ALTER TABLE ONLY public.assistant_board_comments
 ALTER TABLE ONLY public.assistant_board_comments
     ADD CONSTRAINT assistant_board_comments_project_id_fkey FOREIGN KEY (project_id) REFERENCES public.assistant_projects(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_board_comments_keep_author BEFORE UPDATE ON public.assistant_board_comments FOR EACH ROW EXECUTE FUNCTION private.assistant_board_comments_keep_author();
+
 CREATE TRIGGER assistant_board_comments_touch BEFORE UPDATE ON public.assistant_board_comments FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
 
 ALTER TABLE public.assistant_board_comments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assistant_board_comments_delete ON public.assistant_board_comments FOR DELETE TO authenticated USING ((EXISTS ( SELECT 1
+CREATE POLICY assistant_board_comments_delete ON public.assistant_board_comments FOR DELETE TO authenticated USING ((((author_user_id = ( SELECT auth.uid() AS uid)) OR (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))) AND (EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_board_comments.project_id) AND (p.company_id = assistant_board_comments.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
+  WHERE ((p.id = assistant_board_comments.project_id) AND (p.company_id = assistant_board_comments.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind))))));
 
 CREATE POLICY assistant_board_comments_insert ON public.assistant_board_comments FOR INSERT TO authenticated WITH CHECK (((author_user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1
    FROM public.assistant_projects p

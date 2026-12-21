@@ -56,7 +56,7 @@ ALTER TABLE ONLY public.showcases
 ALTER TABLE ONLY public.showcases
     ADD CONSTRAINT showcases_visit_id_fkey FOREIGN KEY (visit_id) REFERENCES public.visits(id) ON DELETE SET NULL;
 
-CREATE TRIGGER assistant_websites_showcases_changed AFTER INSERT OR DELETE OR UPDATE ON public.showcases FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed();
+CREATE TRIGGER assistant_websites_showcases_changed AFTER INSERT OR DELETE OR UPDATE ON public.showcases FOR EACH ROW EXECUTE FUNCTION private.assistant_websites_data_changed('company_id', 'title', 'description', 'status', 'published_at');
 
 CREATE TRIGGER showcase_guard BEFORE INSERT OR DELETE OR UPDATE ON public.showcases FOR EACH ROW EXECUTE FUNCTION private.showcase_guard();
 

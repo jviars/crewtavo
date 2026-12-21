@@ -6,7 +6,21 @@ CREATE OR REPLACE FUNCTION private.assistant_websites_data_changed() RETURNS tri
     AS $$
 declare
   v_company uuid;
+  v_column text;
+  v_shown boolean;
 begin
+  v_shown := tg_op <> 'UPDATE' or tg_nargs = 0;
+  if not v_shown then
+    foreach v_column in array tg_argv loop
+      if (to_jsonb(old) -> v_column) is distinct from (to_jsonb(new) -> v_column) then
+        v_shown := true;
+        exit;
+      end if;
+    end loop;
+  end if;
+  if not v_shown then
+    return null;
+  end if;
   v_company := case when tg_op = 'DELETE' then old.company_id else new.company_id end;
   update public.assistant_website_sites
   set republish_after = now() + interval '2 minutes',

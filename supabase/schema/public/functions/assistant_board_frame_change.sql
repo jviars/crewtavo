@@ -7,6 +7,7 @@ CREATE OR REPLACE FUNCTION public.assistant_board_frame_change(p_project_id uuid
 declare
   v_file jsonb;
   v_frame public.assistant_board_frames%rowtype;
+  v_page text := coalesce(p_page, 'Main');
 begin
   v_file := public.assistant_project_file_change(
     p_project_id,
@@ -24,17 +25,24 @@ begin
   );
 
   insert into public.assistant_board_frames (project_id, company_id, path, title, kind, x, y, width, height, page, meta, created_by)
-  select p_project_id, p.company_id, p_path, p_title, p_kind, p_x, p_y, p_width, p_height, p_page, '{}'::jsonb, (select auth.uid())
+  select
+    p_project_id, p.company_id, p_path, p_title, coalesce(p_kind, 'design'),
+    coalesce(p_x, (
+      select least(coalesce(max(f.x + f.width) + 80, 0), 95000)
+      from public.assistant_board_frames f
+      where f.project_id = p_project_id and f.page = v_page and f.path <> p_path
+    )),
+    coalesce(p_y, 0), p_width, p_height, v_page, '{}'::jsonb, (select auth.uid())
   from public.assistant_projects p
   where p.id = p_project_id
   on conflict (project_id, path) do update set
     title = excluded.title,
-    kind = excluded.kind,
-    x = excluded.x,
-    y = excluded.y,
+    kind = coalesce(p_kind, assistant_board_frames.kind),
+    x = coalesce(p_x, assistant_board_frames.x),
+    y = coalesce(p_y, assistant_board_frames.y),
     width = excluded.width,
     height = excluded.height,
-    page = excluded.page
+    page = coalesce(p_page, assistant_board_frames.page)
   returning * into v_frame;
 
   if v_frame.id is null then

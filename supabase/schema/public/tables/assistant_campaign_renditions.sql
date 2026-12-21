@@ -15,6 +15,7 @@ CREATE TABLE public.assistant_campaign_renditions (
     CONSTRAINT assistant_campaign_renditions_bytes_check CHECK (((bytes >= 100) AND (bytes <= 26000000))),
     CONSTRAINT assistant_campaign_renditions_file_version_check CHECK ((file_version >= 0)),
     CONSTRAINT assistant_campaign_renditions_height_check CHECK (((height >= 8) AND (height <= 12000))),
+    CONSTRAINT assistant_campaign_renditions_own_folder CHECK (starts_with(storage_path, ((((company_id)::text || '/assistant-projects/'::text) || (project_id)::text) || '/renditions/'::text))),
     CONSTRAINT assistant_campaign_renditions_path_check CHECK (((length(path) >= 1) AND (length(path) <= 300))),
     CONSTRAINT assistant_campaign_renditions_storage_path_check CHECK ((((length(storage_path) >= 10) AND (length(storage_path) <= 600)) AND (storage_path !~ '(^|/)\.\.?(/|$)'::text))),
     CONSTRAINT assistant_campaign_renditions_width_check CHECK (((width >= 8) AND (width <= 12000)))
@@ -37,10 +38,6 @@ ALTER TABLE ONLY public.assistant_campaign_renditions
 
 ALTER TABLE public.assistant_campaign_renditions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assistant_campaign_renditions_change ON public.assistant_campaign_renditions FOR UPDATE TO authenticated USING ((EXISTS ( SELECT 1
-   FROM public.assistant_projects p
-  WHERE ((p.id = assistant_campaign_renditions.project_id) AND (p.company_id = assistant_campaign_renditions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
-
 CREATE POLICY assistant_campaign_renditions_read ON public.assistant_campaign_renditions FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
   WHERE ((p.id = assistant_campaign_renditions.project_id) AND (p.company_id = assistant_campaign_renditions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind)))));
@@ -49,9 +46,5 @@ CREATE POLICY assistant_campaign_renditions_remove ON public.assistant_campaign_
    FROM public.assistant_projects p
   WHERE ((p.id = assistant_campaign_renditions.project_id) AND (p.company_id = assistant_campaign_renditions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
 
-CREATE POLICY assistant_campaign_renditions_write ON public.assistant_campaign_renditions FOR INSERT TO authenticated WITH CHECK ((EXISTS ( SELECT 1
-   FROM public.assistant_projects p
-  WHERE ((p.id = assistant_campaign_renditions.project_id) AND (p.company_id = assistant_campaign_renditions.company_id) AND COALESCE((p.company_id = ANY (private.member_companies())), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
-
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.assistant_campaign_renditions TO authenticated;
+GRANT SELECT,DELETE ON TABLE public.assistant_campaign_renditions TO authenticated;
 GRANT ALL ON TABLE public.assistant_campaign_renditions TO service_role;
