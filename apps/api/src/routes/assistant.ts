@@ -1093,11 +1093,11 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
 });
 
 /**
- * Return the scratch project to how it was just after one version ("Undo to here"). Each file's own
- * write is undoable on its own; this is the whole-project restore point, so every file that changed
- * after it is written back, moved back or removed, and files missing then are brought back. The
- * project-file function writes each file and its restore-point version together, as it does Tavo's
- * own edits; the actor is the person, not the assistant.
+ * Undo to here: the files one answer changed go back to how that answer left them. Only those files:
+ * a board is shared, so frames, photos and words others added since stay as they are, and if
+ * someone else has changed one of the answer's files since, nothing is undone and the person is
+ * told which file. The project-file function writes each file and its restore-point version
+ * together, as it does Tavo's own edits; the actor is the person, not the assistant.
  */
 assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(), async (c) => {
   if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
@@ -1108,60 +1108,97 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
   const answerResult = await c.var.db.from("assistant_messages").select("id").eq("id", answer_id).eq("chat_id", chatId).maybeSingle();
   if (answerResult.error) throw dbError(answerResult.error);
   if (!answerResult.data) throw new HttpError(404, msg("That answer didn't change project files."));
-  // A turn is the restore point: everything its answer wrote, through its last file version. One
-  // answer can write several files, so no single file's version can stand for the whole project.
-  // The versions themselves name the project: a chat can have its scratch project beside its board.
-  const targetResult = await c.var.db
-    .from("assistant_project_file_versions")
-    .select("id, file_id, project_id, company_id, created_at, change")
-    .eq("answer_id", answer_id)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (targetResult.error) throw dbError(targetResult.error);
-  const target = targetResult.data;
-  if (!target) throw new HttpError(404, msg("That answer didn't change project files."));
 
   interface VersionRow {
     file_id: string;
+    project_id: string;
     version: number;
     path: string;
     content: string | null;
     storage_path: string | null;
     change: string;
-    created_at: string;
   }
-  const versionsResult = await c.var.db
-    .from("assistant_project_file_versions")
-    .select("file_id, version, path, content, storage_path, change, created_at")
-    .eq("project_id", target.project_id)
-    .lte("created_at", target.created_at)
-    .order("created_at", { ascending: true })
-    .order("version", { ascending: true })
-    .limit(2000);
-  if (versionsResult.error) throw dbError(versionsResult.error);
-  // Fold each file's versions forward. A move's row carries no text, so taking only its newest row
-  // would mistake the file for an empty one; its text is the newest write before that move.
-  const wanted = new Map<string, { path: string; content: string; storagePath: string | null; exists: boolean }>();
-  for (const row of versionsResult.data as VersionRow[]) {
-    const current = wanted.get(row.file_id) ?? { path: row.path, content: "", storagePath: null, exists: false };
-    if (row.change === "delete") {
-      wanted.set(row.file_id, { ...current, content: row.content ?? current.content, storagePath: row.storage_path ?? current.storagePath, exists: false });
-    } else {
-      wanted.set(row.file_id, { path: row.path, content: row.content ?? current.content, storagePath: row.storage_path ?? current.storagePath, exists: true });
+  const VERSION = "file_id, project_id, version, path, content, storage_path, change";
+  // Each file's restore point is the newest version this answer wrote of it, by version number: the
+  // order rows were written in, or read back in, doesn't decide it.
+  const ownResult = await c.var.db.from("assistant_project_file_versions").select(VERSION).eq("answer_id", answer_id).order("version", { ascending: false }).limit(2000);
+  if (ownResult.error) throw dbError(ownResult.error);
+  const targets = new Map<string, VersionRow>();
+  for (const row of ownResult.data as VersionRow[]) if ((targets.get(row.file_id)?.version ?? -1) < row.version) targets.set(row.file_id, row);
+  if (!targets.size) throw new HttpError(404, msg("That answer didn't change project files."));
+  const fileIds = [...targets.keys()];
+
+  const filesResult = await c.var.db.from("assistant_project_files").select("id, project_id, path, kind, content, storage_path, version, deleted").in("id", fileIds).limit(fileIds.length);
+  if (filesResult.error) throw dbError(filesResult.error);
+  const files = filesResult.data as Array<{ id: string; project_id: string; path: string; kind: string; content: string | null; storage_path: string | null; version: number; deleted: boolean }>;
+
+  // Someone else's later change to one of these files is theirs to keep: refuse before writing anything.
+  for (const file of files) {
+    const target = targets.get(file.id)!;
+    if (file.version <= target.version) continue;
+    const [others, unknown] = await Promise.all([
+      c.var.db.from("assistant_project_file_versions").select("version").eq("file_id", file.id).gt("version", target.version).neq("actor_user_id", c.var.userId).limit(1),
+      c.var.db.from("assistant_project_file_versions").select("version").eq("file_id", file.id).gt("version", target.version).is("actor_user_id", null).limit(1),
+    ]);
+    if (others.error) throw dbError(others.error);
+    if (unknown.error) throw dbError(unknown.error);
+    if (others.data.length || unknown.data.length) {
+      throw new HttpError(409, c.var.t(msg("Someone else changed {path} after this answer, so Undo would take back their work. Nothing was undone."), { path: file.path }));
     }
   }
 
-  const projectRow = await c.var.db.from("assistant_projects").select("kind").eq("id", target.project_id).maybeSingle();
-  if (projectRow.error) throw dbError(projectRow.error);
-  const designProject = !projectRow.data || ["board", "website", "campaign"].includes(projectRow.data.kind);
-  const filesResult = await c.var.db.from("assistant_project_files").select("id, path, kind, content, storage_path, version, deleted").eq("project_id", target.project_id).limit(1000);
-  if (filesResult.error) throw dbError(filesResult.error);
-  const files = filesResult.data;
+  // What each file was just after the answer. A version that carries no text (a move written before
+  // moves kept it) takes the text of the newest version before it that does.
+  const wanted = new Map<string, { project: string; path: string; content: string; storagePath: string | null; exists: boolean }>();
+  for (const file of files) {
+    const target = targets.get(file.id)!;
+    let content = target.content;
+    let storagePath = target.storage_path;
+    if (content == null && storagePath == null && file.kind !== "picture") {
+      const earlier = await c.var.db
+        .from("assistant_project_file_versions")
+        .select("content")
+        .eq("file_id", file.id)
+        .lt("version", target.version)
+        .not("content", "is", null)
+        .order("version", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (earlier.error) throw dbError(earlier.error);
+      content = earlier.data?.content ?? "";
+    }
+    if (storagePath == null && file.kind === "picture") {
+      const earlier = await c.var.db
+        .from("assistant_project_file_versions")
+        .select("storage_path")
+        .eq("file_id", file.id)
+        .lte("version", target.version)
+        .not("storage_path", "is", null)
+        .order("version", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (earlier.error) throw dbError(earlier.error);
+      storagePath = earlier.data?.storage_path ?? null;
+    }
+    wanted.set(file.id, { project: file.project_id, path: target.path, content: content ?? "", storagePath, exists: target.change !== "delete" });
+  }
+
+  // A path the answer's file goes back to may since hold another file, which stays where it is.
+  for (const file of files) {
+    const want = wanted.get(file.id)!;
+    if (!want.exists || want.path === file.path) continue;
+    const taken = await c.var.db.from("assistant_project_files").select("id").eq("project_id", want.project).eq("path", want.path).eq("deleted", false).not("id", "in", `(${fileIds.join(",")})`).limit(1);
+    if (taken.error) throw dbError(taken.error);
+    if (taken.data.length) throw new HttpError(409, c.var.t(msg("Another file is at {path} now, so Undo can't put this answer's file back there. Nothing was undone."), { path: want.path }));
+  }
+
+  const kinds = await c.var.db.from("assistant_projects").select("id, kind").in("id", [...new Set(files.map((file) => file.project_id))]);
+  if (kinds.error) throw dbError(kinds.error);
+  const designProjects = new Set(kinds.data.filter((row) => ["board", "website", "campaign"].includes(row.kind)).map((row) => row.id));
   let changed = 0;
-  const rpc = async (file: { id: string; path: string }, action: "write" | "delete" | "move", content?: string | null, newPath?: string) => {
+  const rpc = async (file: { project_id: string; path: string }, action: "write" | "delete" | "move", content?: string | null, newPath?: string) => {
     const { error } = await c.var.db.rpc("assistant_project_file_change", {
-      p_project_id: target.project_id,
+      p_project_id: file.project_id,
       p_path: file.path,
       p_action: action,
       ...(content != null ? { p_content: content } : {}),
@@ -1175,38 +1212,38 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
   // Deleting first clears live paths. Moves then go through a temporary path each, so restoring a
   // swap (a ↔ b) or a chain never meets the file now at the path it's returning to.
   for (const file of files) {
-    const wantedVersion = wanted.get(file.id);
-    const shouldExist = wantedVersion?.exists === true;
-    if (!shouldExist && !file.deleted) {
+    if (!wanted.get(file.id)!.exists && !file.deleted) {
       await rpc(file, "delete");
       file.deleted = true;
     }
   }
   const moving: Array<{ file: (typeof files)[number]; to: string }> = [];
   for (const file of files) {
-    const wantedVersion = wanted.get(file.id);
-    if (!wantedVersion?.exists || wantedVersion.path === file.path) continue;
+    const want = wanted.get(file.id)!;
+    if (!want.exists || want.path === file.path) continue;
     const temporary = `.undo-${file.id.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
     await rpc(file, "move", null, temporary);
-    moving.push({ file: { ...file, path: temporary }, to: wantedVersion.path });
+    moving.push({ file: { ...file, path: temporary }, to: want.path });
     file.path = temporary;
   }
-  for (const move of moving) await rpc(move.file, "move", null, move.to);
+  for (const move of moving) {
+    await rpc(move.file, "move", null, move.to);
+    move.file.path = move.to;
+  }
   for (const file of files) {
-    const wantedVersion = wanted.get(file.id);
-    const shouldExist = wantedVersion?.exists === true;
-    if (!shouldExist) continue;
-    if (file.kind === "picture" || wantedVersion!.storagePath) {
+    const want = wanted.get(file.id)!;
+    if (!want.exists) continue;
+    if (file.kind === "picture" || want.storagePath) {
       // A picture's bytes stay in storage; restoring one points the file at the bytes its version
       // names. The size is read from those bytes because versions don't duplicate binary metadata.
-      const storagePath = wantedVersion!.storagePath;
+      const storagePath = want.storagePath;
       if (!storagePath) throw new HttpError(409, c.var.t(msg("A picture needed for that restore isn't there anymore.")));
       if (file.deleted || file.storage_path !== storagePath) {
         const { data, error } = await admin.storage.from("files").download(storagePath);
         if (error || !data) throw new HttpError(409, c.var.t(msg("A picture needed for that restore isn't there anymore.")));
         const restored = await c.var.db.rpc("assistant_project_picture_change", {
-          p_project_id: target.project_id,
-          p_path: wantedVersion!.path,
+          p_project_id: file.project_id,
+          p_path: want.path,
           p_storage_path: storagePath,
           p_size_bytes: data.size,
           p_actor_kind: "person",
@@ -1217,8 +1254,8 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
       continue;
     }
     // A version from before frames were locked as they're stored is locked as it comes back.
-    const content = designProject && isBoardHtmlPath(wantedVersion!.path) ? lockBoardHtml(wantedVersion!.content) : wantedVersion!.content;
-    if (file.deleted || (file.content ?? "") !== content) await rpc({ ...file, path: wantedVersion!.path }, "write", content);
+    const content = designProjects.has(file.project_id) && isBoardHtmlPath(want.path) ? lockBoardHtml(want.content) : want.content;
+    if (file.deleted || (file.content ?? "") !== content) await rpc({ project_id: file.project_id, path: want.path }, "write", content);
   }
   return c.json({ ok: true, changed });
 });

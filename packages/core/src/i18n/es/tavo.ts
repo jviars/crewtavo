@@ -228,7 +228,7 @@ export default {
   "Show the diff of {path}": "Ver los cambios de {path}",
   "{added} lines added, {removed} removed": "{added} líneas agregadas, {removed} eliminadas",
   "Undo project files to here?": "¿Deshacer los archivos del proyecto hasta aquí?",
-  "Every project-file change after this answer is undone. The restore itself is written as new versions, so nothing in the history is lost.": "Cada cambio de los archivos del proyecto después de esta respuesta se deshace. La restauración se guarda como versiones nuevas, así que no se pierde nada del historial.",
+  "The files this answer changed go back to how it left them; everything else in the project stays as it is. If someone else has changed one of them since, nothing is undone. The restore is written as new versions, so nothing in the history is lost.": "Los archivos que cambió esta respuesta vuelven a como los dejó; todo lo demás del proyecto se queda como está. Si otra persona cambió alguno de ellos desde entonces, no se deshace nada. La restauración se guarda como versiones nuevas, así que no se pierde nada del historial.",
   "Undo to here": "Deshacer hasta aquí",
   "Project files restored": "Archivos del proyecto restaurados",
   "Project files were already there": "Los archivos del proyecto ya estaban así",
@@ -506,6 +506,8 @@ export default {
   "That file isn't a picture.": "Ese archivo no es una foto.",
   "That picture couldn't be placed.": "No se pudo colocar esa foto.",
   "A picture needed for that restore isn't there anymore.": "Una foto necesaria para restaurar eso ya no está.",
+  "Someone else changed {path} after this answer, so Undo would take back their work. Nothing was undone.": "Otra persona cambió {path} después de esta respuesta, así que Deshacer quitaría su trabajo. No se deshizo nada.",
+  "Another file is at {path} now, so Undo can't put this answer's file back there. Nothing was undone.": "Ahora hay otro archivo en {path}, así que Deshacer no puede devolver ahí el archivo de esta respuesta. No se deshizo nada.",
 
   // apps/web/src/features/assistant/BoardPage.tsx and WebsitePreview.tsx: the website workspace's
   // Code tab, its preview and its Publish button.

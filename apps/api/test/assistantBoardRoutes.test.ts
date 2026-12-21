@@ -141,3 +141,107 @@ describe("a photo dropped on a board", () => {
   });
 });
 
+
+const CHAT = "8b000000-0000-4000-8000-000000000050";
+const ANSWER = "8b000000-0000-4000-8000-000000000051";
+const LATER = "8b000000-0000-4000-8000-000000000052";
+const OFFICE = "8b000000-0000-4000-8000-000000000004";
+
+/** A shared board whose files the project-file function changes as the database does, signed by whoever is signed in. */
+function undoWorld() {
+  const db = world(OWNER);
+  db.tables.memberships!.push({ company_id: COMPANY, user_id: OFFICE, role: "office", active: true });
+  db.tables.assistant_chats = [{ id: CHAT, company_id: COMPANY, user_id: OWNER, title: "Spring", web: false }];
+  db.tables.assistant_messages = [
+    { id: ANSWER, chat_id: CHAT, role: "assistant" },
+    { id: LATER, chat_id: CHAT, role: "assistant" },
+  ];
+  db.tables.assistant_project_files = [];
+  db.tables.assistant_project_file_versions = [];
+  let who = OWNER;
+  let ids = 0;
+  db.rpc.assistant_project_file_change = (args, world) => {
+    const files = world.tables.assistant_project_files!;
+    const file = files.filter((row) => row.project_id === args.p_project_id && row.path === args.p_path).sort((a, b) => Number(a.deleted) - Number(b.deleted))[0];
+    let row = file;
+    let change: string;
+    if (!row) {
+      row = { id: `8b000000-0000-4000-8000-0000000001${String(++ids).padStart(2, "0")}`, project_id: args.p_project_id, path: args.p_path, kind: "text", content: args.p_content, version: 1, deleted: false };
+      files.push(row);
+      change = "create";
+    } else {
+      row.version++;
+      if (args.p_action === "delete") ((row.deleted = true), (change = "delete"));
+      else if (args.p_action === "move") ((row.path = args.p_new_path), (change = "move"));
+      else ((change = row.deleted ? "create" : args.p_action), (row.deleted = false), (row.content = args.p_content));
+    }
+    world.tables.assistant_project_file_versions!.push({
+      file_id: row.id,
+      project_id: row.project_id,
+      version: row.version,
+      path: row.path,
+      content: row.content,
+      storage_path: null,
+      change,
+      answer_id: args.p_answer_id ?? null,
+      actor_user_id: who,
+    });
+    if (args.p_action === "delete") row.content = null;
+    return { file_id: row.id, path: row.path, version: row.version, change };
+  };
+  const as = (person: string, answer: string | null, action: string, path: string, content?: string, newPath?: string) => {
+    who = person;
+    db.rpc.assistant_project_file_change!({ p_project_id: BOARD, p_path: path, p_action: action, p_content: content, p_new_path: newPath, p_answer_id: answer }, db);
+    who = OWNER;
+  };
+  return { db, as };
+}
+
+const undo = () => post(`/assistant/chats/${CHAT}/project/undo`, { answer_id: ANSWER }, beta);
+const live = (db: ReturnType<typeof world>, path: string) => db.tables.assistant_project_files!.find((row) => row.path === path && !row.deleted);
+
+describe("Undo to here on a shared board", () => {
+  it("puts back only the files that answer changed, and leaves what teammates added", async () => {
+    const { db, as } = undoWorld();
+    as(OWNER, ANSWER, "write", "directions/one.html", "<h1>First</h1>");
+    as(OWNER, ANSWER, "write", "directions/one.html", "<h1>As the answer left it</h1>");
+    as(OWNER, LATER, "write", "directions/one.html", "<h1>A later answer</h1>");
+    as(OWNER, LATER, "write", "notes/later.txt", "kept\n");
+    as(OFFICE, null, "write", "directions/two.html", "<h1>A teammate's frame</h1>");
+    // Read back in any order, the answer's newest version is still the restore point.
+    db.tables.assistant_project_file_versions!.reverse();
+
+    const answer = await undo();
+    expect(answer.status).toBe(200);
+    expect(live(db, "directions/one.html")!.content).toBe("<h1>As the answer left it</h1>");
+    expect(live(db, "directions/two.html")!.content).toBe("<h1>A teammate's frame</h1>");
+    expect(live(db, "notes/later.txt")!.content).toBe("kept\n");
+  });
+
+  it("brings back a file the answer made that was deleted later, and moves one back", async () => {
+    const { db, as } = undoWorld();
+    as(OWNER, ANSWER, "write", "directions/one.html", "<h1>One</h1>");
+    as(OWNER, ANSWER, "write", "directions/three.html", "<h1>Three</h1>");
+    as(OWNER, LATER, "delete", "directions/one.html");
+    as(OWNER, LATER, "move", "directions/three.html", undefined, "old/three.html");
+    expect((await undo()).status).toBe(200);
+    expect(live(db, "directions/one.html")!.content).toBe("<h1>One</h1>");
+    expect(live(db, "directions/three.html")!.content).toBe("<h1>Three</h1>");
+    expect(live(db, "old/three.html")).toBeUndefined();
+  });
+
+  it("refuses, changing nothing, when someone else changed one of those files since", async () => {
+    const { db, as } = undoWorld();
+    as(OWNER, ANSWER, "write", "directions/one.html", "<h1>One</h1>");
+    as(OWNER, ANSWER, "write", "directions/two.html", "<h1>Two</h1>");
+    as(OWNER, LATER, "write", "directions/two.html", "<h1>Two, later</h1>");
+    as(OFFICE, null, "edit", "directions/one.html", "<h1>One, warmer</h1>");
+    const before = db.tables.assistant_project_file_versions!.length;
+    const answer = await undo();
+    expect(answer.status).toBe(409);
+    expect((await answer.json()).error).toMatch(/Someone else changed directions\/one\.html after this answer/);
+    expect(db.tables.assistant_project_file_versions).toHaveLength(before);
+    expect(live(db, "directions/one.html")!.content).toBe("<h1>One, warmer</h1>");
+    expect(live(db, "directions/two.html")!.content).toBe("<h1>Two, later</h1>");
+  });
+});

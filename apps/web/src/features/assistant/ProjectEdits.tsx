@@ -126,7 +126,7 @@ function UndoToHere({ answer, chatId, disabled }: { answer: ChatMessage; chatId?
     if (!chatId) return;
     const ok = await confirm({
       title: t("Undo project files to here?"),
-      body: t("Every project-file change after this answer is undone. The restore itself is written as new versions, so nothing in the history is lost."),
+      body: t("The files this answer changed go back to how it left them; everything else in the project stays as it is. If someone else has changed one of them since, nothing is undone. The restore is written as new versions, so nothing in the history is lost."),
       confirmLabel: t("Undo to here"),
     });
     if (!ok) return;
