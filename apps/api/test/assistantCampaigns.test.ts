@@ -135,7 +135,7 @@ describe("audience facts", () => {
     const facts = await emailFacts(dbOf(db), dbOf(db), COMPANY, { no_visit_days: 90 });
     expect(facts).toEqual({ count: 2, opted_out: 6, no_email: 2, assistant_added: 1 });
   });
-  it("a postcard's count is the cards the send mails, and only address problems are named as no mailing address", async () => {
+  it("a postcard's count is the cards the send mails, counted as the send confirms it, and only address problems are named as no mailing address", async () => {
     const db = memoryDb();
     db.rpc.postcard_audience = () => [
       // More than the card names, opted out first: the address problems after them are still the ones named.
@@ -148,8 +148,13 @@ describe("audience facts", () => {
       { client_id: "5", display_name: "Lee", address: { line1: "1 Main St" }, left_out: "same_address" },
       { client_id: "6", display_name: "Old", address: { line1: "8 Oak St" }, left_out: "archived" },
     ];
+    // The database counts: here 1,402 cards, past the 1,000 rows the Data API answers with at once.
+    db.rpc.postcard_audience_summary = () => ({
+      count: 1402,
+      left_out: { archived: 1, opted_out: 22, no_address: 30, outside_us: 4, bad_state: 0, too_long: 0, same_address: 9 },
+    });
     const facts = await postcardFacts(dbOf(db), COMPANY, {});
-    expect(facts).toEqual({ count: 2, no_address: ["Kim", "Ray"], no_address_count: 2, opted_out: 22, archived: 1, same_address: 1 });
+    expect(facts).toEqual({ count: 1402, no_address: ["Kim", "Ray"], no_address_count: 34, opted_out: 22, archived: 1, same_address: 9 });
   });
 });
 
@@ -602,11 +607,8 @@ describe("what the card pins is what runs", () => {
       assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "campaign", title: "Spring push" }],
       assistant_project_files: [{ project_id: PROJECT, path: "pieces/postcard.html", kind: "file", content: "<html><body>card</body></html>", version: 4, deleted: false }],
     });
-    db.rpc.postcard_audience = () => [
-      { client_id: "c1", display_name: "Dana", address: { line1: "1 Oak St" }, left_out: null },
-      { client_id: "c2", display_name: "Lee", address: { line1: "2 Oak St" }, left_out: null },
-      { client_id: "c3", display_name: "Sam", address: null, left_out: "no_address" },
-    ];
+    db.rpc.postcard_audience = () => [{ client_id: "c3", display_name: "Sam", address: null, left_out: "no_address" }];
+    db.rpc.postcard_audience_summary = () => ({ count: 2, left_out: { no_address: 1 } });
     const pinned = await pinnedInput(toolCtx(db), "send_campaign_postcards", { piece_path: "pieces/postcard.html", name: "Spring cards", message: "Hi", audience: {}, expected_count: 7 });
     expect(pinned).toMatchObject({ project_id: PROJECT, piece_version: 4, expected_count: 2, size: "6x9" });
   });

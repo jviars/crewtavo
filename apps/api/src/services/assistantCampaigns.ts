@@ -181,20 +181,30 @@ export interface PostcardFacts {
   same_address: number;
 }
 
-/** Who a postcard audience reaches, as the card says it and the send mails it. */
+/**
+ * Who a postcard audience reaches, as the card says it and the send mails it. The count and the
+ * totals are postcard_audience_summary's, the number startPostcards confirms (counted in the
+ * database, so never cut short at the Data API's row limit); the names are the first 20 with an
+ * address problem.
+ */
 export async function postcardFacts(db: Db, companyId: string, audience: CampaignAudience): Promise<PostcardFacts> {
-  const { data, error } = await db.rpc("postcard_audience", { p_company: companyId, p_audience: audienceKeys(audience) as never });
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Array<{ display_name: string; left_out: string | null }>;
-  const reason = (key: string) => rows.filter((row) => row.left_out === key).length;
-  const address = rows.filter((row) => row.left_out && ADDRESS_PROBLEMS.includes(row.left_out as LeftOut));
+  const clean = audienceKeys(audience) as never;
+  const [summaryResult, namesResult] = await Promise.all([
+    db.rpc("postcard_audience_summary", { p_company: companyId, p_audience: clean }),
+    db.rpc("postcard_audience", { p_company: companyId, p_audience: clean }).in("left_out", [...ADDRESS_PROBLEMS]).limit(20),
+  ]);
+  if (summaryResult.error) throw new Error(summaryResult.error.message);
+  if (namesResult.error) throw new Error(namesResult.error.message);
+  const summary = (summaryResult.data ?? {}) as { count?: number; left_out?: Partial<Record<LeftOut, number>> };
+  const left = summary.left_out ?? {};
+  const named = ((namesResult.data ?? []) as Array<{ display_name: string; left_out: string | null }>).filter((row) => ADDRESS_PROBLEMS.includes(row.left_out as LeftOut));
   return {
-    count: rows.filter((row) => !row.left_out).length,
-    no_address: address.slice(0, 20).map((row) => row.display_name),
-    no_address_count: address.length,
-    opted_out: reason("opted_out"),
-    archived: reason("archived"),
-    same_address: reason("same_address"),
+    count: Number(summary.count ?? 0),
+    no_address: named.slice(0, 20).map((row) => row.display_name),
+    no_address_count: ADDRESS_PROBLEMS.reduce((sum, key) => sum + Number(left[key] ?? 0), 0),
+    opted_out: Number(left.opted_out ?? 0),
+    archived: Number(left.archived ?? 0),
+    same_address: Number(left.same_address ?? 0),
   };
 }
 
