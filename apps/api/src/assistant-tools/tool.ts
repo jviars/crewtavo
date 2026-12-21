@@ -41,6 +41,8 @@ export interface ToolContext {
     /** The tool call being written down, when the runner knows it. */
     callId?: string;
     ensure: () => Promise<string>;
+    /** The board, website or campaign project this chat works in, or null: never makes one. */
+    existing?: () => Promise<string | null>;
   };
   /** In Tavo: run a read-only helper on a piece of the work. */
   chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[] }>;
@@ -93,6 +95,13 @@ export interface Tool<S extends z.ZodType> {
   /** Unfinished Tavo work: offered only while the server's hidden beta switch is on. */
   beta?: boolean;
   run: (ctx: ToolContext, args: z.infer<S>) => Promise<unknown>;
+  /**
+   * For a change that waits for an OK: what its card pins, worked out as the card is made and
+   * written into the call itself over whatever the model gave, so what runs after the OK is what
+   * the card said (the campaign sends: the project, the piece's version, how many it reaches).
+   * Throwing means no card: the model is told why instead.
+   */
+  pin?: (ctx: ToolContext, args: z.infer<S>) => Promise<Record<string, unknown>>;
 }
 export const tool = <S extends z.ZodType>(t: Tool<S>) => t;
 export type AnyTool = Tool<z.ZodType>;

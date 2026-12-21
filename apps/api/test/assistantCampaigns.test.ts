@@ -27,8 +27,9 @@ vi.mock("../src/integrations/tokens", async (original) => ({
 vi.mock("../src/lib/storedFile", () => ({ storedFile: async () => new Uint8Array([0xff, 0xd8, 0xff]) }));
 vi.mock("../src/lib/shareImage", async (original) => ({ ...(await original<typeof import("../src/lib/shareImage")>()), shareJpeg: async () => ({ body: new Uint8Array([0xff, 0xd8, 0xff]), width: 1875, height: 1275 }) }));
 import {
-  audienceFacts,
   checkCampaignPieces,
+  emailFacts,
+  postcardFacts,
   executeCampaignEmail,
   loadCampaignPieces,
   renditionStoragePath,
@@ -116,28 +117,38 @@ describe("checking a campaign's pieces", () => {
 });
 
 describe("audience facts", () => {
-  it("email counts come with who was left off and why", async () => {
-    const db = memoryDb();
-    db.rpc.campaign_audience = () => [{ client_id: "1" }, { client_id: "2" }];
+  it("an email's count is who it goes to: clients whose email an AI assistant put on file are left off, as the send leaves them off", async () => {
+    const db = memoryDb({
+      clients: [
+        { id: "1", company_id: COMPANY, contact_from_assistant: false },
+        { id: "2", company_id: COMPANY, contact_from_assistant: true },
+        { id: "3", company_id: COMPANY, contact_from_assistant: false },
+      ],
+      client_contacts: [],
+    });
+    db.rpc.campaign_audience = () => [{ client_id: "1" }, { client_id: "2" }, { client_id: "3" }];
     db.rpc.campaign_audience_left_out = () => [
       { reason: "opted_out", clients: 6 },
       { reason: "no_email", clients: 2 },
     ];
-    const facts = await audienceFacts(dbOf(db), COMPANY, { no_visit_days: 90 }, false);
-    expect(facts.count).toBe(2);
-    expect(facts.opted_out).toBe(6);
-    expect(facts.no_email).toBe(2);
+    const facts = await emailFacts(dbOf(db), dbOf(db), COMPANY, { no_visit_days: 90 });
+    expect(facts).toEqual({ count: 2, opted_out: 6, no_email: 2, assistant_added: 1 });
   });
-  it("mailing counts name who has no complete mailing address", async () => {
+  it("a postcard's count is the cards the send mails, and only address problems are named as no mailing address", async () => {
     const db = memoryDb();
     db.rpc.postcard_audience = () => [
+      // More than the card names, opted out first: the address problems after them are still the ones named.
+      ...Array.from({ length: 22 }, (_, i) => ({ client_id: `o${i}`, display_name: `Opted ${i}`, address: { line1: `${i} Elm St` }, left_out: "opted_out" })),
       { client_id: "1", display_name: "Dana", address: { line1: "1 Main St" }, left_out: null },
       { client_id: "2", display_name: "Sam", address: { line1: "2 Main St" }, left_out: null },
-      { client_id: "3", display_name: "Kim", address: null, left_out: "no mailing address" },
+      { client_id: "3", display_name: "Kim", address: null, left_out: "no_address" },
+      { client_id: "4", display_name: "Ray", address: { line1: "9 Rue" }, left_out: "outside_us" },
+      // At an address another client's card goes to: mailed, just on one card.
+      { client_id: "5", display_name: "Lee", address: { line1: "1 Main St" }, left_out: "same_address" },
+      { client_id: "6", display_name: "Old", address: { line1: "8 Oak St" }, left_out: "archived" },
     ];
-    const facts = await audienceFacts(dbOf(db), COMPANY, {}, true);
-    expect(facts.count).toBe(2);
-    expect(facts.left_out).toEqual([{ name: "Kim", reason: "no mailing address" }]);
+    const facts = await postcardFacts(dbOf(db), COMPANY, {});
+    expect(facts).toEqual({ count: 2, no_address: ["Kim", "Ray"], no_address_count: 2, opted_out: 22, archived: 1, same_address: 1 });
   });
 });
 
@@ -429,5 +440,121 @@ describe("executing the sends", () => {
       }),
     ).rejects.toThrow(/Facebook isn't connected/);
     expect(db.tables.social_posts ?? []).toHaveLength(0);
+  });
+});
+
+// The OK card and what runs after it: the card is made from the call, with what it says worked out
+// right then (the board, the piece's version, how many it reaches) written into the call over
+// whatever the model gave, and what runs after the OK is that call, read back from the database.
+describe("what the card pins is what runs", () => {
+  const toolCtx = (db: MemoryDb, over: Record<string, unknown> = {}) =>
+    ({
+      db: dbOf(db),
+      env,
+      userId: USER,
+      companyId: COMPANY,
+      timezone: "America/Chicago",
+      role: "owner",
+      permissions: ["marketing"],
+      access: null,
+      origin: "https://ops.example.com",
+      assistants: { enabled: true, read_only: false },
+      chatProject: { chatId: "chat-1", answerId: "answer-1", ensure: async () => PROJECT, existing: async () => PROJECT },
+      ...over,
+    }) as never;
+  // As the answer is saved and read back before the OK runs it.
+  const throughTheDatabase = (input: unknown) => JSON.parse(JSON.stringify(input)) as Record<string, unknown>;
+
+  function emailCard(version = 2) {
+    const db = memoryDb({
+      companies: [{ id: COMPANY, name: "Riverbend", address: { line1: "123 Main St", city: "Round Rock", region: "TX", postal_code: "78664", country: "US" }, country: "US", settings: { marketing: { enabled: true } } }],
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "campaign", title: "Spring push" }],
+      assistant_board_frames: [{ id: "f-email", project_id: PROJECT, path: "pieces/email.html", title: "Email", kind: "email", width: 640, height: 1200, x: 0, y: 0, page: "Campaign", picked: false }],
+      assistant_project_files: [{ project_id: PROJECT, path: "pieces/email.html", kind: "file", content: "<html><body>Spring aeration is booking now for every lawn.</body></html>", version, deleted: false }],
+      clients: [
+        { id: "c1", company_id: COMPANY, contact_from_assistant: false },
+        { id: "c2", company_id: COMPANY, contact_from_assistant: true },
+      ],
+      client_contacts: [],
+      campaigns: [],
+    }, {}, { campaigns: { status: "draft", channels: ["email"] } });
+    db.rpc.campaign_audience = () => [
+      { client_id: "c1", display_name: "Dana", email: "dana@example.com" },
+      { client_id: "c2", display_name: "Lee", email: "lee@example.com" },
+    ];
+    db.rpc.campaign_audience_left_out = () => [];
+    current.db = memoryClient(db, { sub: USER, role: "authenticated" });
+    return db;
+  }
+  const emailAsk = { piece_path: "pieces/email.html", name: "Spring push", subject: "Spring aeration", audience: {} };
+
+  it("the email card pins the board, the piece's version and the count it really reaches, over the model's own numbers", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const db = emailCard();
+    const pinned = await pinnedInput(toolCtx(db), "send_campaign_email", { ...emailAsk, piece_version: 9, expected_count: 40 });
+    expect(pinned).toMatchObject({ ...emailAsk, project_id: PROJECT, piece_version: 2, expected_count: 1 });
+  });
+
+  it("an email whose piece changed after the card isn't sent, and writes nothing", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const { campaignTools } = await import("../src/assistant-tools/campaigns");
+    const db = emailCard();
+    const ctx = toolCtx(db);
+    const call = throughTheDatabase(await pinnedInput(ctx, "send_campaign_email", emailAsk));
+    db.tables.assistant_project_files![0]!.version = 3;
+    db.tables.assistant_project_files![0]!.content = "<html><body>Something else entirely, written after the OK.</body></html>";
+    const send = campaignTools.send_campaign_email;
+    await expect(send.run(ctx, send.input.parse(call))).rejects.toThrow(/changed after/);
+    expect(db.tables.campaigns).toHaveLength(0);
+  });
+
+  it("an email whose piece is as the card showed it goes out", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const { campaignTools } = await import("../src/assistant-tools/campaigns");
+    const db = emailCard();
+    const ctx = toolCtx(db);
+    const call = throughTheDatabase(await pinnedInput(ctx, "send_campaign_email", emailAsk));
+    const send = campaignTools.send_campaign_email;
+    const result = (await send.run(ctx, send.input.parse(call))) as { recipients?: number };
+    expect(result.recipients).toBe(1);
+    expect(db.tables.campaigns).toHaveLength(1);
+  });
+
+  it("in Tavo, a send that wasn't pinned by a card doesn't run", async () => {
+    const { campaignTools } = await import("../src/assistant-tools/campaigns");
+    const db = emailCard();
+    const send = campaignTools.send_campaign_email;
+    await expect(send.run(toolCtx(db), send.input.parse({ ...emailAsk, project_id: PROJECT }))).rejects.toThrow(/presented again/);
+    expect(db.tables.campaigns).toHaveLength(0);
+  });
+
+  it("a card for a piece that isn't on the board isn't made", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const db = emailCard();
+    await expect(pinnedInput(toolCtx(db), "send_campaign_email", { ...emailAsk, piece_path: "pieces/gone.html" })).rejects.toThrow(/isn't on the board/);
+  });
+
+  it("finding the board for the card never makes one", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const db = emailCard();
+    let made = 0;
+    const ctx = toolCtx(db, { chatProject: { chatId: "chat-1", answerId: "answer-1", ensure: async () => (made++, PROJECT), existing: async () => null } });
+    await expect(pinnedInput(ctx, "send_campaign_email", emailAsk)).rejects.toThrow(/no campaign board/);
+    expect(made).toBe(0);
+  });
+
+  it("the postcard card pins the cards the send mails and the size, over the model's count", async () => {
+    const { pinnedInput } = await import("../src/services/assistantChat");
+    const db = memoryDb({
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "campaign", title: "Spring push" }],
+      assistant_project_files: [{ project_id: PROJECT, path: "pieces/postcard.html", kind: "file", content: "<html><body>card</body></html>", version: 4, deleted: false }],
+    });
+    db.rpc.postcard_audience = () => [
+      { client_id: "c1", display_name: "Dana", address: { line1: "1 Oak St" }, left_out: null },
+      { client_id: "c2", display_name: "Lee", address: { line1: "2 Oak St" }, left_out: null },
+      { client_id: "c3", display_name: "Sam", address: null, left_out: "no_address" },
+    ];
+    const pinned = await pinnedInput(toolCtx(db), "send_campaign_postcards", { piece_path: "pieces/postcard.html", name: "Spring cards", message: "Hi", audience: {}, expected_count: 7 });
+    expect(pinned).toMatchObject({ project_id: PROJECT, piece_version: 4, expected_count: 2, size: "6x9" });
   });
 });

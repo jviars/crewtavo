@@ -12,7 +12,7 @@ import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
 import type { CampaignAudience } from "@crewtavo/core/campaigns";
 import { z } from "zod";
 import { adminClient } from "../lib/supabase";
-import { audienceFacts, checkCampaignPieces, executeCampaignEmail, executeCampaignPost, executeCampaignPostcards, loadCampaignPieces } from "../services/assistantCampaigns";
+import { checkCampaignPieces, emailFacts, executeCampaignEmail, executeCampaignPost, executeCampaignPostcards, loadCampaignPieces, postcardFacts } from "../services/assistantCampaigns";
 import { sanitizeBoardHtml } from "../services/boardHtml";
 import { companyLob } from "../services/postcards";
 import { emailReady } from "../lib/notify";
@@ -33,6 +33,44 @@ const audienceInput = z
     recurring_ending: z.boolean().optional().describe("An active recurring job ends in the next 30 days."),
   })
   .describe("Who gets it. Clients who unsubscribed, have no email address, or have no complete mailing address (for postcards) never do.");
+
+const pieceVersionInput = z
+  .number()
+  .int()
+  .optional()
+  .describe("Filled in by Crewtavo when the send is presented: the piece's version the person saw. Leave it out.");
+
+/**
+ * The campaign project a send's card is about, found without making one: the one named, or the
+ * board this chat works in. Making a project just to show a card would leave one behind.
+ */
+async function cardProject(ctx: ToolContext, explicit?: string): Promise<string> {
+  const id = explicit ?? (ctx.chatProject?.existing ? await ctx.chatProject.existing() : null);
+  if (!id) throw new Error("This chat has no campaign board. Build the campaign with start_campaign first.");
+  const { data, error } = await ctx.db.from("assistant_projects").select("id, kind").eq("id", id).eq("company_id", ctx.companyId).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  if (!data) throw new Error("That campaign board isn't there anymore.");
+  if (data.kind !== "campaign") throw new Error("This board isn't a campaign project yet. Call start_campaign after the design is picked.");
+  return data.id;
+}
+
+/** The piece's version as the card shows it. */
+async function cardPieceVersion(ctx: ToolContext, projectId: string, path: string): Promise<number> {
+  const { data, error } = await ctx.db.from("assistant_project_files").select("version").eq("project_id", projectId).eq("path", path).eq("deleted", false).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  if (!data) throw new Error(`${path} isn't on the board. Write it with put_campaign_piece, then present the send.`);
+  return data.version;
+}
+
+/**
+ * In Tavo, every send runs from a card that pinned it. One that wasn't (its arguments never went
+ * through a card) doesn't run: what goes out must be what the person saw.
+ */
+function requirePinned(ctx: ToolContext, a: { project_id?: string; piece_version?: number }) {
+  if (ctx.chatProject && (a.piece_version === undefined || !a.project_id)) {
+    throw new Error("This send wasn't checked when it was presented, so it can't run. It has to be presented again.");
+  }
+}
 
 async function campaignProjectOf(ctx: ToolContext, explicit?: string) {
   const project = await boardProject(ctx, explicit);
@@ -158,18 +196,8 @@ export const campaignTools = {
     run: async (ctx, a) => {
       requireRole(ctx, OFFICE, "marketing");
       const out: Record<string, unknown> = {};
-      if (a.postcard_audience) {
-        const facts = await audienceFacts(ctx.db, ctx.companyId, a.postcard_audience as CampaignAudience, true);
-        out.postcards = {
-          count: facts.count,
-          no_address: facts.left_out.filter((row) => row.reason !== "opted_out" && row.reason !== "archived").map((row) => row.name),
-          opted_out: facts.left_out.filter((row) => row.reason === "opted_out").length,
-        };
-      }
-      if (a.email_audience) {
-        const facts = await audienceFacts(ctx.db, ctx.companyId, a.email_audience as CampaignAudience, false);
-        out.email = { count: facts.count, opted_out: facts.opted_out ?? 0, no_email: facts.no_email ?? 0 };
-      }
+      if (a.postcard_audience) out.postcards = await postcardFacts(ctx.db, ctx.companyId, a.postcard_audience as CampaignAudience);
+      if (a.email_audience) out.email = await emailFacts(ctx.db, adminClient(ctx.env), ctx.companyId, a.email_audience as CampaignAudience);
       return out;
     },
   }),
@@ -183,24 +211,31 @@ export const campaignTools = {
       caption: z.string().max(2200).describe("The post's words, as reviewed on the board."),
       networks: z.array(z.enum(["facebook", "instagram", "google"])).min(1).max(3),
       scheduled_at: z.iso.datetime({ offset: true }).optional().describe("When it posts. Leave out to post now (it goes out within a minute)."),
+      piece_version: pieceVersionInput,
     }),
     area: "marketing",
     beta: true,
+    pin: async (ctx, a) => {
+      const project = await cardProject(ctx, a.project_id);
+      return { project_id: project, piece_version: await cardPieceVersion(ctx, project, a.piece_path) };
+    },
     run: async (ctx, a) => {
       requireRole(ctx, OFFICE, "marketing");
+      requirePinned(ctx, a);
       return executeCampaignPost(ctx.env, ctx.db, ctx.companyId, ctx.userId, {
-        project_id: a.project_id ?? (ctx.chatProject ? await ctx.chatProject.ensure() : ""),
+        project_id: a.project_id ?? "",
         piece_path: a.piece_path,
         caption: a.caption,
         networks: a.networks,
         ...(a.scheduled_at ? { scheduled_at: a.scheduled_at } : {}),
+        ...(a.piece_version !== undefined ? { piece_version: a.piece_version } : {}),
       });
     },
   }),
 
   send_campaign_postcards: tool({
     description:
-      "Mail the campaign's postcard piece to its audience through the business's Lob account. The front is the piece's rendition at print sharpness; the back is the message. Say how many cards that is before calling this, and pass that number as expected_count: with a live Lob key, a count that has changed since refuses the send rather than mailing a different number than the person approved. This mails real cards, so it always waits for the person's OK.",
+      "Mail the campaign's postcard piece to its audience through the business's Lob account. The front is the piece's rendition at print sharpness; the back is the message. Say how many cards that is before calling this (campaign_send_facts). Crewtavo counts the cards again as the send is presented and that count is what the person approves: with a live Lob key, a count that has changed by the time of the OK refuses the send rather than mailing a different number. This mails real cards, so it always waits for the person's OK.",
     input: z.object({
       project_id: projectInput,
       piece_path: boardPathInput.describe("The postcard piece, such as pieces/postcard.html."),
@@ -208,20 +243,28 @@ export const campaignTools = {
       name: z.string().trim().min(1).max(120).describe("The campaign's name in Crewtavo, such as Spring push."),
       message: z.string().max(2000).describe("The back of the card: the words, with the merge fields the postcards page uses."),
       audience: audienceInput,
-      expected_count: z.number().int().min(0).max(10000).describe("How many cards the person saw when they said yes."),
+      expected_count: z.number().int().min(0).max(10000).optional().describe("Filled in by Crewtavo when the send is presented: the cards the person approves. Leave it out."),
+      piece_version: pieceVersionInput,
     }),
     area: "marketing",
     beta: true,
+    pin: async (ctx, a) => {
+      const project = await cardProject(ctx, a.project_id);
+      const [version, facts] = await Promise.all([cardPieceVersion(ctx, project, a.piece_path), postcardFacts(ctx.db, ctx.companyId, a.audience as CampaignAudience)]);
+      return { project_id: project, piece_version: version, size: a.size, expected_count: facts.count };
+    },
     run: async (ctx, a) => {
       requireRole(ctx, OFFICE, "marketing");
+      requirePinned(ctx, a);
       return executeCampaignPostcards(ctx.env, ctx.db, ctx.companyId, ctx.userId, {
-        project_id: a.project_id ?? (ctx.chatProject ? await ctx.chatProject.ensure() : ""),
+        project_id: a.project_id ?? "",
         piece_path: a.piece_path,
         size: a.size,
         name: a.name,
         message: a.message,
         audience: a.audience as CampaignAudience,
-        expected_count: a.expected_count,
+        ...(a.expected_count !== undefined ? { expected_count: a.expected_count } : {}),
+        ...(a.piece_version !== undefined ? { piece_version: a.piece_version } : {}),
       });
     },
   }),
@@ -236,18 +279,27 @@ export const campaignTools = {
       subject: z.string().trim().min(1).max(200),
       audience: audienceInput,
       scheduled_at: z.iso.datetime({ offset: true }).optional(),
+      expected_count: z.number().int().min(0).optional().describe("Filled in by Crewtavo when the send is presented: the clients it reaches. Leave it out."),
+      piece_version: pieceVersionInput,
     }),
     area: "marketing",
     beta: true,
+    pin: async (ctx, a) => {
+      const project = await cardProject(ctx, a.project_id);
+      const [version, facts] = await Promise.all([cardPieceVersion(ctx, project, a.piece_path), emailFacts(ctx.db, adminClient(ctx.env), ctx.companyId, a.audience as CampaignAudience)]);
+      return { project_id: project, piece_version: version, expected_count: facts.count };
+    },
     run: async (ctx, a) => {
       requireRole(ctx, OFFICE, "marketing");
+      requirePinned(ctx, a);
       return executeCampaignEmail(ctx.env, ctx.db, ctx.companyId, ctx.userId, {
-        project_id: a.project_id ?? (ctx.chatProject ? await ctx.chatProject.ensure() : ""),
+        project_id: a.project_id ?? "",
         piece_path: a.piece_path,
         name: a.name,
         subject: a.subject,
         audience: a.audience as CampaignAudience,
         ...(a.scheduled_at ? { scheduled_at: a.scheduled_at } : {}),
+        ...(a.piece_version !== undefined ? { piece_version: a.piece_version } : {}),
       });
     },
   }),

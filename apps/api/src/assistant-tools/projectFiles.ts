@@ -55,33 +55,39 @@ interface ChangeResult {
 /** The scratch project of the chat, made the first time a file tool needs it. */
 export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string, boardProjectId?: string) {
   let promised: Promise<string> | null = null;
+  /** The design project this chat works in, if it has one: the board opened beside it, or the one it made. */
+  const designProject = async (): Promise<string | null> => {
+    if (boardProjectId) {
+      // A board opened beside the chat is the project its file tools work in. Reading it as the
+      // person proves they may see it; writing is still held to the project's own policy.
+      const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).maybeSingle();
+      if (board.error) throw new Error(friendly(board.error.message));
+      if (!board.data) throw new Error("That board isn't there anymore.");
+      return boardProjectId;
+    }
+    // The board or website this chat made is its design project; ordinary file work still falls
+    // back to the chat's scratch project when no design project is linked.
+    const linked = await ctx.db
+      .from("assistant_projects")
+      .select("id")
+      .eq("chat_id", chatId)
+      .eq("company_id", ctx.companyId)
+      .in("kind", ["board", "website", "campaign"])
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (linked.error) throw new Error(friendly(linked.error.message));
+    return linked.data?.id ?? null;
+  };
   return {
     chatId,
     answerId,
     runId,
+    existing: designProject,
     async ensure() {
       promised ??= (async () => {
-        if (boardProjectId) {
-          // A board opened beside the chat is the project its file tools work in. Reading it as the
-          // person proves they may see it; writing is still held to the project's own policy.
-          const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).maybeSingle();
-          if (board.error) throw new Error(friendly(board.error.message));
-          if (!board.data) throw new Error("That board isn't there anymore.");
-          return boardProjectId;
-        }
-        // The board or website this chat made is its design project; ordinary file work still falls
-        // back to the chat's scratch project when no design project is linked.
-        const linked = await ctx.db
-          .from("assistant_projects")
-          .select("id")
-          .eq("chat_id", chatId)
-          .eq("company_id", ctx.companyId)
-          .in("kind", ["board", "website", "campaign"])
-          .order("updated_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (linked.error) throw new Error(friendly(linked.error.message));
-        if (linked.data) return linked.data.id;
+        const design = await designProject();
+        if (design) return design;
         const existing = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).eq("kind", "scratch").maybeSingle();
         if (existing.error) throw new Error(friendly(existing.error.message));
         if (existing.data) return existing.data.id;

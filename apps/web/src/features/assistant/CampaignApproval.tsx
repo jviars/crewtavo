@@ -59,9 +59,11 @@ function whenWords(iso: string | undefined): string {
 /** "6x9" as the mockup writes it: "6×9". */
 const sizeWords = (size: string | undefined) => (size ?? "").replace(/x/gi, "×");
 
+/** The server's postcardFacts and emailFacts (services/assistantCampaigns.ts). */
 interface AudienceFacts {
-  postcards?: { count: number; no_address: string[]; opted_out: number };
-  email?: { count: number; opted_out: number; no_email: number };
+  /** no_address names at most 20; no_address_count is all of them. */
+  postcards?: { count: number; no_address: string[]; no_address_count: number; opted_out: number; archived: number; same_address: number };
+  email?: { count: number; opted_out: number; no_email: number; assistant_added: number };
 }
 
 /** Who the sends reach now, read live as the card opens: the counts it shows are the counts as they will be when the send goes. */
@@ -89,7 +91,8 @@ export function sendTitle(change: ChatChange, facts: AudienceFacts | undefined):
     const count = facts?.postcards?.count ?? input.expected_count ?? 0;
     return t("{count} postcards, {size}", { count, size: sizeWords(input.size) });
   }
-  const count = facts?.email?.count;
+  // The live count, or the one Crewtavo pinned when the card was made, never the model's own number.
+  const count = facts?.email?.count ?? input.expected_count;
   if (count != null) return t("Email to {count} clients", { count });
   return t("Email — {subject}", { subject: input.subject ?? "" });
 }
@@ -99,17 +102,20 @@ export function sendDetail(change: ChatChange, facts: AudienceFacts | undefined)
   const input = inputOf(change);
   if (change.tool === "send_campaign_post") return input.scheduled_at ? t("The picture and its caption, posted {when}.", { when: whenWords(input.scheduled_at) }) : t("The picture and its caption, posted now.");
   if (change.tool === "send_campaign_postcards") {
-    const missing = facts?.postcards?.no_address?.length ?? 0;
+    const missing = facts?.postcards ? (facts.postcards.no_address_count ?? facts.postcards.no_address.length) : 0;
     const price = t("Printed and mailed by Lob. The price per card is in your Lob account.");
     if (!facts) return price;
     if (missing === 0) return `${price} ${t("Everyone in the audience can be mailed to.")}`;
     return `${price} ${t.plural(missing, { one: "{count} client has no mailing address.", other: "{count} clients have no mailing address." })}`;
   }
   const optedOut = facts?.email?.opted_out ?? 0;
+  const added = facts?.email?.assistant_added ?? 0;
   const base = t("With your unsubscribe link and address added.");
   if (!facts) return base;
-  if (optedOut === 0) return base;
-  return `${base} ${t.plural(optedOut, { one: "{count} who opted out of marketing is left off.", other: "{count} who opted out of marketing are left off." })}`;
+  const parts = [base];
+  if (optedOut > 0) parts.push(t.plural(optedOut, { one: "{count} who opted out of marketing is left off.", other: "{count} who opted out of marketing are left off." }));
+  if (added > 0) parts.push(t.plural(added, { one: "{count} whose email an AI assistant put on file is left off.", other: "{count} whose email an AI assistant put on file are left off." }));
+  return parts.join(" ");
 }
 
 export function CampaignApproval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {

@@ -13,6 +13,7 @@
 import { CAMPAIGN_SEND_KINDS, postcardSizeForFrame, renditionCovers, type CampaignSendKind } from "@crewtavo/core/assistantCampaign";
 import { audienceKeys, type CampaignAudience } from "@crewtavo/core/campaigns";
 import { msg } from "@crewtavo/core/i18n";
+import type { LeftOut } from "@crewtavo/core/postcards";
 import type { Env } from "../env";
 import { HttpError } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
@@ -165,16 +166,48 @@ export function sendKindsOf(pieces: CampaignPiece[]): CampaignSendKind[] {
 
 export const CAMPAIGN_AUDIENCE_LIMIT = 5000;
 
-/** Who a postcard or email audience reaches, in the shape the card shows: the count, and who is left out and why. */
-export async function audienceFacts(db: Db, companyId: string, audience: CampaignAudience, mailing: boolean): Promise<{ count: number; left_out: Array<{ name: string; reason: string }>; opted_out?: number; no_email?: number }> {
-  if (mailing) {
-    const { data, error } = await db.rpc("postcard_audience", { p_company: companyId, p_audience: audienceKeys(audience) as never });
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as Array<{ display_name: string; address: unknown; left_out: string | null }>;
-    const counted = rows.filter((row) => !row.left_out && row.address);
-    const left = rows.filter((row) => row.left_out || !row.address).slice(0, 20).map((row) => ({ name: row.display_name, reason: row.left_out ?? "no_address" }));
-    return { count: counted.length, left_out: left };
-  }
+/** Why a client gets no card because of their address: the reasons the card names as "no mailing address". */
+const ADDRESS_PROBLEMS: readonly LeftOut[] = ["no_address", "outside_us", "bad_state", "too_long"];
+
+export interface PostcardFacts {
+  /** The cards the send mails: the audience's clients left out for nothing, as postcard_audience_summary counts them and startPostcards confirms. */
+  count: number;
+  /** Up to 20 of the clients with an address problem, by name, and how many there are in all. */
+  no_address: string[];
+  no_address_count: number;
+  opted_out: number;
+  archived: number;
+  /** At an address another client's card goes to: they're reached, on that one card. */
+  same_address: number;
+}
+
+/** Who a postcard audience reaches, as the card says it and the send mails it. */
+export async function postcardFacts(db: Db, companyId: string, audience: CampaignAudience): Promise<PostcardFacts> {
+  const { data, error } = await db.rpc("postcard_audience", { p_company: companyId, p_audience: audienceKeys(audience) as never });
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Array<{ display_name: string; left_out: string | null }>;
+  const reason = (key: string) => rows.filter((row) => row.left_out === key).length;
+  const address = rows.filter((row) => row.left_out && ADDRESS_PROBLEMS.includes(row.left_out as LeftOut));
+  return {
+    count: rows.filter((row) => !row.left_out).length,
+    no_address: address.slice(0, 20).map((row) => row.display_name),
+    no_address_count: address.length,
+    opted_out: reason("opted_out"),
+    archived: reason("archived"),
+    same_address: reason("same_address"),
+  };
+}
+
+export interface EmailFacts {
+  /** The clients the send emails: the audience without those whose email an AI assistant put on file, as startCampaign leaves them off. */
+  count: number;
+  opted_out: number;
+  no_email: number;
+  assistant_added: number;
+}
+
+/** Who an email audience reaches, as the card says it and the send emails it. */
+export async function emailFacts(db: Db, admin: Db, companyId: string, audience: CampaignAudience): Promise<EmailFacts> {
   const clean = audienceKeys(audience) as never;
   const [audienceResult, leftOutResult] = await Promise.all([
     db.rpc("campaign_audience", { p_company_id: companyId, p_audience: clean }),
@@ -182,12 +215,14 @@ export async function audienceFacts(db: Db, companyId: string, audience: Campaig
   ]);
   if (audienceResult.error) throw new Error(audienceResult.error.message);
   if (leftOutResult.error) throw new Error(leftOutResult.error.message);
+  const matched = (audienceResult.data ?? []) as Array<{ client_id: string }>;
+  const added = (await addedByAssistant(admin, companyId, matched.map((row) => row.client_id))).clients;
   const reasons = new Map(((leftOutResult.data ?? []) as unknown as Array<{ reason: string; clients: number }>).map((row) => [row.reason, Number(row.clients)]));
   return {
-    count: ((audienceResult.data ?? []) as unknown[]).length,
-    left_out: [],
+    count: matched.filter((row) => !added.has(row.client_id)).length,
     opted_out: reasons.get("opted_out") ?? 0,
     no_email: reasons.get("no_email") ?? 0,
+    assistant_added: matched.filter((row) => added.has(row.client_id)).length,
   };
 }
 
@@ -202,6 +237,15 @@ import { checkPost } from "./social";
 import { startPostcards } from "./postcards";
 import { startCampaign } from "./campaigns";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
+import { addedByAssistant } from "./recipients";
+
+/** Said when a piece was changed between the card that asked for the OK and the send. */
+export const PIECE_CHANGED = msg("This piece changed after the send was put to you. Look it over on the board, then ask Tavo to send it again.");
+
+/** The piece is still the version the card showed, or the send is refused. */
+function sameAsTheCard(file: { version: number }, pinned: number | undefined) {
+  if (pinned !== undefined && file.version !== pinned) throw new HttpError(409, PIECE_CHANGED);
+}
 
 /** The project a send belongs to, or the refusal. Reads as the approving person: a project they can't see is simply not there. */
 async function campaignProject(db: Db, companyId: string, projectId: string): Promise<{ id: string; title: string }> {
@@ -223,11 +267,12 @@ export async function executeCampaignPost(
   db: Db,
   companyId: string,
   userId: string,
-  args: { project_id: string; piece_path: string; caption: string; networks: Array<"facebook" | "instagram" | "google">; scheduled_at?: string },
+  args: { project_id: string; piece_path: string; caption: string; networks: Array<"facebook" | "instagram" | "google">; scheduled_at?: string; piece_version?: number },
 ): Promise<{ post_id: string; status: string; scheduled_for: string | null; warnings: string[] }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
-  const { bytes, rendition } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "post");
+  const { bytes, rendition, file } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "post");
+  sameAsTheCard(file, args.piece_version);
   // The attachment is the rendition itself: the posting minute copies it into the post's own image
   // files anyway, so nothing here duplicates bytes. Artwork the business owns, marked OK to share
   // by the approval this send is: it shows no client's place.
@@ -278,11 +323,12 @@ export async function executeCampaignPostcards(
   db: Db,
   companyId: string,
   userId: string,
-  args: { project_id: string; piece_path: string; size: "4x6" | "6x9" | "6x11"; name: string; message: string; audience: CampaignAudience; expected_count?: number },
+  args: { project_id: string; piece_path: string; size: "4x6" | "6x9" | "6x11"; name: string; message: string; audience: CampaignAudience; expected_count?: number; piece_version?: number },
 ): Promise<{ campaign_id: string; status: string; recipients: number; mode: string | null }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
-  const { bytes } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "postcard");
+  const { bytes, file } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "postcard");
+  sameAsTheCard(file, args.piece_version);
   const frontPath = `${companyId}/postcards/${randomUUID()}.jpg`;
   const { error: uploadError } = await admin.storage.from("files").upload(frontPath, bytes, { contentType: "image/jpeg", upsert: false });
   if (uploadError) throw new Error(`Couldn't save the card's front: ${uploadError.message}`);
@@ -323,14 +369,15 @@ export async function executeCampaignEmail(
   db: Db,
   companyId: string,
   userId: string,
-  args: { project_id: string; piece_path: string; name: string; subject: string; audience: CampaignAudience; scheduled_at?: string },
+  args: { project_id: string; piece_path: string; name: string; subject: string; audience: CampaignAudience; scheduled_at?: string; piece_version?: number },
 ): Promise<{ campaign_id: string; status: string; recipients?: number; scheduled_at?: string | null }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
   const { data: file, error: fileError } = await admin.from("assistant_project_files").select("content, version").eq("project_id", project.id).eq("path", args.piece_path).eq("deleted", false).maybeSingle();
   if (fileError) throw new Error(fileError.message);
   const html = (file?.content ?? "").trim();
-  if (!html) throw new HttpError(400, msg("That email piece isn't on the board anymore. Ask Tavo to make it again."));
+  if (!file || !html) throw new HttpError(400, msg("That email piece isn't on the board anymore. Ask Tavo to make it again."));
+  sameAsTheCard(file, args.piece_version);
   if (html.length > 100_000) throw new HttpError(400, msg("This email is too large to send. Make the piece smaller first."));
   // The check the board shows, enforced: a piece that fetches from another address isn't sent (the
   // send would strip it anyway, and what went out wouldn't be what was approved).

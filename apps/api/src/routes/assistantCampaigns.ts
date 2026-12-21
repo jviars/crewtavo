@@ -17,7 +17,7 @@ import { allow } from "../lib/limit";
 import { isJpeg } from "../services/photos";
 import { companyLob } from "../services/postcards";
 import { emailReady } from "../lib/notify";
-import { audienceFacts, loadCampaignPieces, renditionStoragePath } from "../services/assistantCampaigns";
+import { emailFacts, loadCampaignPieces, postcardFacts, renditionStoragePath } from "../services/assistantCampaigns";
 import type { CampaignAudience } from "@crewtavo/core/campaigns";
 
 export const assistantCampaigns = new Hono<AppEnv>();
@@ -92,18 +92,8 @@ assistantCampaigns.post("/assistant/campaigns/:projectId/audience-facts", ...mar
   const project = await campaignProject(c, c.req.param("projectId"));
   const body = await readJson(c, z.object({ postcard_audience: audienceInput.optional(), email_audience: audienceInput.optional() }));
   const out: Record<string, unknown> = {};
-  if (body.postcard_audience) {
-    const facts = await audienceFacts(c.var.db, c.var.companyId, body.postcard_audience as CampaignAudience, true);
-    out.postcards = {
-      count: facts.count,
-      no_address: facts.left_out.filter((row) => row.reason !== "opted_out" && row.reason !== "archived").map((row) => row.name),
-      opted_out: facts.left_out.filter((row) => row.reason === "opted_out").length,
-    };
-  }
-  if (body.email_audience) {
-    const facts = await audienceFacts(c.var.db, c.var.companyId, body.email_audience as CampaignAudience, false);
-    out.email = { count: facts.count, opted_out: facts.opted_out ?? 0, no_email: facts.no_email ?? 0 };
-  }
+  if (body.postcard_audience) out.postcards = await postcardFacts(c.var.db, c.var.companyId, body.postcard_audience as CampaignAudience);
+  if (body.email_audience) out.email = await emailFacts(c.var.db, adminClient(c.env), c.var.companyId, body.email_audience as CampaignAudience);
   return c.json({ ...out, project: project.id });
 });
 

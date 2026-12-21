@@ -1430,9 +1430,17 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       const repeated = turn.run ? await changeAlreadyRan(turn, call) : false;
       const mustAsk = turn.web?.read === true || turn.webRead === true || chatAlwaysAsks(turn.access.level, call.name, call.input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true);
       if (mustAsk || repeated) {
-        const change = await changeOf(turn, call);
-        if (repeated) change.details = [["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."], ...change.details];
-        waiting.push(change);
+        // A card that can't be made as it would run (its piece gone, its board not found) isn't
+        // shown: the model is told why, and nothing waits for an OK.
+        const change = await changeOf(turn, call).catch((error: unknown) => ({ failed: error instanceof Error ? error.message : "The change couldn't be presented." }));
+        if ("failed" in change) {
+          results[call.id] = { ok: false, text: change.failed };
+          await journalSkipped(turn, call, results[call.id]!);
+          noteStep(turn, call, results[call.id]!);
+        } else {
+          if (repeated) change.details = [["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."], ...change.details];
+          waiting.push(change);
+        }
       } else {
         results[call.id] = await journaledStep(turn, call, autoAccess(turn.access));
       }
@@ -1751,7 +1759,25 @@ async function journaledStep(turn: Turn, call: Call, access: AssistantAccess): P
 }
 
 
+/**
+ * What runs after an OK is what the card said. A tool that pins (the campaign sends) works out, as
+ * its card is made, what the card shows and the run must hold to (the project, the piece's version,
+ * how many it reaches); that is written over whatever the model gave. Arguments that don't read are
+ * left as they are: they fail the same way when run.
+ */
+export async function pinnedInput(ctx: ToolContext, name: string, input: unknown): Promise<unknown> {
+  const t = Object.hasOwn(TOOLS(), name) ? TOOLS()[name] : undefined;
+  if (!t?.pin || !input || typeof input !== "object") return input;
+  const given = input as Record<string, unknown>;
+  const { [CHANGE_SUMMARY]: _line, company_id: _company, ...asked } = given;
+  const parsed = t.input.safeParse(asked);
+  if (!parsed.success) return input;
+  return { ...given, ...(await t.pin(ctx, parsed.data)) };
+}
+
 async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
+  // Pinned into the call itself: the saved call is what runs after the OK.
+  call.input = await pinnedInput({ ...turn.ctx, ...(turn.ctx.chatProject ? { chatProject: { ...turn.ctx.chatProject, callId: call.id } } : {}) }, call.name, call.input);
   const given = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
   const summary = typeof given[CHANGE_SUMMARY] === "string" && given[CHANGE_SUMMARY].trim() ? given[CHANGE_SUMMARY].trim().slice(0, 300) : changeLabel(call.name);
   // What the tool fills in by itself is part of what runs: a switch it turns on unasked (moving the whole series) shows too.

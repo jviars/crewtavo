@@ -639,6 +639,7 @@ export default {
   "{count} clients have no mailing address.": { one: "{count} cliente no tiene dirección postal.", other: "{count} clientes no tienen dirección postal." },
   "With your unsubscribe link and address added.": "Con tu enlace para cancelar la suscripción y tu dirección agregados.",
   "{count} who opted out of marketing are left off.": { one: "{count} que canceló la suscripción al marketing queda fuera.", other: "{count} que cancelaron la suscripción al marketing quedan fuera." },
+  "{count} whose email an AI assistant put on file are left off.": { one: "{count} cuyo correo lo guardó un asistente de IA queda fuera.", other: "{count} cuyos correos los guardó un asistente de IA quedan fuera." },
   "No mailing address": "Sin dirección postal",
   "Reaches": "Llega a",
   "No email address": "Sin correo",
@@ -700,6 +701,7 @@ export default {
   "That email piece isn't on the board anymore. Ask Tavo to make it again.": "Esa pieza de correo ya no está en el tablero. Pídele a Tavo que la haga de nuevo.",
   "This email is too large to send. Make the piece smaller first.": "Este correo es demasiado grande para enviarse. Haz la pieza más chica primero.",
   "This email uses pictures or styles from other websites, which can't be sent. Ask Tavo to use the project's own pictures, then send again.": "Este correo usa imágenes o estilos de otros sitios web, y así no se puede enviar. Pídele a Tavo que use las imágenes del propio proyecto, y luego envía otra vez.",
+  "This piece changed after the send was put to you. Look it over on the board, then ask Tavo to send it again.": "Esta pieza cambió después de que se te presentó el envío. Revísala en el tablero y luego pídele a Tavo que la envíe otra vez.",
   "A picture in this email couldn't be copied for sending. Open the campaign board, check its pictures, then send again.": "No se pudo copiar una imagen de este correo para enviarlo. Abre el tablero de campaña, revisa sus imágenes y luego envía otra vez.",
 
 } satisfies Catalog;
