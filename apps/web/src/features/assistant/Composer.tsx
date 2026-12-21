@@ -117,7 +117,7 @@ function commandForSend(text: string, rows: AssistantCommand[] | undefined): Com
   return { name: row.name, template: row.template, arguments: (match[2] ?? "").trim(), plan: row.plan, helper: row.helper };
 }
 
-const MENTION_ICONS: Record<ChatMention["kind"], IconName> = { client: "clients", quote: "quote", file: "fileText", board: "pipeline" };
+const MENTION_ICONS: Record<ChatMention["kind"], IconName> = { client: "clients", quote: "quote", file: "fileText", board: "palette" };
 
 export function Composer({
   options,
@@ -196,7 +196,7 @@ export function Composer({
   const mentionRows = useMentionSuggestions(mention?.query ?? "", commandsOn && mention !== null && menuClosed !== "mention");
   const mentionChoices = useMemo(() => {
     if (!mentionRows.data) return [] as MentionSuggestion[];
-    return [...mentionRows.data.clients, ...mentionRows.data.quotes, ...mentionRows.data.files].slice(0, 10);
+    return [...mentionRows.data.clients, ...mentionRows.data.quotes, ...mentionRows.data.files, ...mentionRows.data.boards].slice(0, 10);
   }, [mentionRows.data]);
   const mentionOpen = mention !== null && menuClosed !== "mention";
   useEffect(() => setActive(0), [slash, mention?.query, choices.length, mentionChoices.length]);
@@ -484,16 +484,17 @@ function CommandMenu({ choices, active, onPick, onHover }: { choices: CommandCho
   );
 }
 
-function MentionMenu({ data, loading, choices, active, onPick, onHover }: { data: { clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[] } | undefined; loading: boolean; choices: MentionSuggestion[]; active: number; onPick: (choice: MentionSuggestion) => void; onHover: (index: number) => void }) {
+function MentionMenu({ data, loading, choices, active, onPick, onHover }: { data: { clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[]; boards: MentionSuggestion[] } | undefined; loading: boolean; choices: MentionSuggestion[]; active: number; onPick: (choice: MentionSuggestion) => void; onHover: (index: number) => void }) {
   if (loading && !data) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("Looking…")}</div></div>;
-  if (!choices.length) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("No matching clients, quotes or files")}</div></div>;
+  if (!choices.length) return <div className={styles.typeMenu}><div className={styles.typeMenuEmpty}>{t("No matching clients, quotes, files or boards")}</div></div>;
   const sections = [
     ["client", t("Clients"), data?.clients ?? []],
     ["quote", t("Quotes"), data?.quotes ?? []],
     ["file", t("Files"), data?.files ?? []],
+    ["board", t("Boards"), data?.boards ?? []],
   ] as const;
   return (
-    <div className={styles.typeMenu} role="listbox" aria-label={t("Add a record or file")}>
+    <div className={styles.typeMenu} role="listbox" aria-label={t("Add a record, file or board")}>
       {sections.map(([kind, label, rows]) => {
         if (!rows.length) return null;
         return (

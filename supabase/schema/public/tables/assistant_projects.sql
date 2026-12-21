@@ -22,7 +22,7 @@ COMMENT ON TABLE public.assistant_projects IS 'Tavo projects: files, notes and d
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_pkey PRIMARY KEY (id);
 
-CREATE UNIQUE INDEX assistant_projects_chat_idx ON public.assistant_projects USING btree (chat_id) WHERE (chat_id IS NOT NULL);
+CREATE UNIQUE INDEX assistant_projects_chat_kind_idx ON public.assistant_projects USING btree (chat_id, kind) WHERE (chat_id IS NOT NULL);
 
 CREATE INDEX assistant_projects_owner_idx ON public.assistant_projects USING btree (user_id, company_id, updated_at DESC);
 
@@ -35,15 +35,17 @@ ALTER TABLE ONLY public.assistant_projects
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
+CREATE TRIGGER assistant_projects_touch BEFORE UPDATE ON public.assistant_projects FOR EACH ROW EXECUTE FUNCTION private.touch_updated_at();
+
 ALTER TABLE public.assistant_projects ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assistant_projects_delete ON public.assistant_projects FOR DELETE TO authenticated USING (((personal AND (user_id = ( SELECT auth.uid() AS uid))) OR ((NOT personal) AND (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[])))));
+CREATE POLICY assistant_projects_delete ON public.assistant_projects FOR DELETE TO authenticated USING (private.assistant_project_writeable(company_id, user_id, personal, kind));
 
-CREATE POLICY assistant_projects_insert ON public.assistant_projects FOR INSERT TO authenticated WITH CHECK (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND (user_id = ( SELECT auth.uid() AS uid)) AND (personal OR (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[])))));
+CREATE POLICY assistant_projects_insert ON public.assistant_projects FOR INSERT TO authenticated WITH CHECK (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND (user_id = ( SELECT auth.uid() AS uid)) AND private.assistant_project_writeable(company_id, user_id, personal, kind)));
 
-CREATE POLICY assistant_projects_read ON public.assistant_projects FOR SELECT TO authenticated USING (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND ((NOT personal) OR (user_id = ( SELECT auth.uid() AS uid)))));
+CREATE POLICY assistant_projects_read ON public.assistant_projects FOR SELECT TO authenticated USING (private.assistant_project_visible(company_id, user_id, personal, kind));
 
-CREATE POLICY assistant_projects_update ON public.assistant_projects FOR UPDATE TO authenticated USING (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND ((personal AND (user_id = ( SELECT auth.uid() AS uid))) OR ((NOT personal) AND (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[])))))) WITH CHECK (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND ((personal AND (user_id = ( SELECT auth.uid() AS uid))) OR ((NOT personal) AND (company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))))));
+CREATE POLICY assistant_projects_update ON public.assistant_projects FOR UPDATE TO authenticated USING (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND private.assistant_project_writeable(company_id, user_id, personal, kind))) WITH CHECK (((company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])) AND private.assistant_project_writeable(company_id, user_id, personal, kind)));
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.assistant_projects TO authenticated;
 GRANT ALL ON TABLE public.assistant_projects TO service_role;

@@ -559,3 +559,12 @@ button.questionChoice:hover:not(:disabled) { border-color: var(--green); }
 .typeMenuText span { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
 .typeMenuRow em { flex: none; font-size: var(--fs-12); font-style: normal; color: var(--text-3); }
 .typeMenuEmpty { padding: 18px 12px; font-size: var(--fs-13); color: var(--text-3); text-align: center; }
+
+/* Beside a board: the same conversation in a narrow design-review column. */
+.conversationBody[data-variant="board"] .thread { padding: 16px 14px 8px; }
+.conversationBody[data-variant="board"] .bubble, .conversationBody[data-variant="board"] .sent { max-width: 90%; font-size: var(--fs-14); }
+.conversationBody[data-variant="board"] .answer { grid-template-columns: 24px minmax(0, 1fr); column-gap: 12px; }
+.conversationBody[data-variant="board"] .say { font-size: var(--fs-14); }
+.conversationBody[data-variant="board"] .dock { padding: 8px 12px 12px; }
+.conversationBody[data-variant="board"] .composer { border-radius: 22px; }
+.conversationBody[data-variant="board"] .composer textarea { min-height: 40px; font-size: var(--fs-14); }

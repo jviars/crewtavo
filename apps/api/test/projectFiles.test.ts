@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
-import { PROJECT_FILE_EDIT, projectFileTools } from "../src/assistant-tools/projectFiles";
+import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools } from "../src/assistant-tools/projectFiles";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb } from "./fixtures/memoryDb";
 
@@ -52,7 +52,7 @@ function ctxFor(world: ReturnType<typeof worldWithProjectRpc>): ToolContext {
     access: null,
     origin: "http://localhost",
     assistants: { enabled: true, read_only: false },
-    chatProject: { answerId: "a1", callId: "call-1", ensure: async () => "p1" },
+    chatProject: { chatId: "c1", answerId: "a1", callId: "call-1", ensure: async () => "p1" },
   };
 }
 
@@ -91,6 +91,17 @@ describe("project file tools", () => {
     await expect(projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "same", new_text: "x", version: 1 })).rejects.toThrow(/more than once/);
     await projectFileTools.write_file.run(ctx, { path: "index.html", content: "newer\n" });
     await expect(projectFileTools.edit_file.run(ctx, { path: "index.html", old_text: "newer", new_text: "x", version: 1 })).rejects.toThrow(/changed since it was read/);
+  });
+
+  it("uses the newest board a chat mentions, not the first one it ever named", () => {
+    expect(
+      boardProjectMentioned([
+        { role: "user", mentions: [{ kind: "board", id: "old-board" }] },
+        { role: "assistant", mentions: [{ kind: "board", id: "answer-board" }] },
+        { role: "user", mentions: [{ kind: "client", id: "client" }, { kind: "board", id: "new-board" }] },
+      ]),
+    ).toBe("new-board");
+    expect(boardProjectMentioned([{ role: "user", mentions: [{ kind: "client", id: "client" }] }])).toBeUndefined();
   });
 
   it("moves and deletes as restore points rather than losing history", async () => {

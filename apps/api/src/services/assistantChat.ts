@@ -59,7 +59,8 @@ import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import { MADE_FILE } from "../assistant-tools/files";
-import { PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
+import { boardTools } from "../assistant-tools/boards";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
@@ -117,10 +118,11 @@ export const askQuestionsInput = z.object({
               description: z.string().trim().max(240).optional().describe("A few words about this choice, when it helps."),
             }),
           )
-          .min(1)
           .max(4)
+          .default([])
           .describe("The choices to offer. The person can always type another or skip."),
         multi_select: z.boolean().default(false).describe("Whether they may pick more than one."),
+        on_board: z.boolean().default(false).describe("True only when the answer is an action on the open board, such as picking a design there; the phone shows 'Open the board to carry on' instead of choices."),
       }),
     )
     .min(1)
@@ -184,7 +186,7 @@ export const agentTools = {
 };
 
 /** The tools an assistant from outside has (mcp.ts), and those only the chat has. */
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools };
 
 // ---------------------------------------------------------------------------------------------
 // Services and models
@@ -447,7 +449,7 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
  * services keep each cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file"]);
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
 export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper">): ToolDef[] {
@@ -783,6 +785,18 @@ const RICH_MARKDOWN = [
 ].join("\n");
 
 /**
+ * Boards, only in the beta: how design work is made. A board is a project whose HTML files are shown
+ * as locked artboards; directions sit side by side at real size, and picking one leaves typed design
+ * memory for everything built afterwards.
+ */
+const ON_BOARDS = [
+  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses.",
+  "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
+  "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
+  "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
+].join("\n");
+
+/**
  * The web, only while the switch is on and the chat may use it (its pill, the person's role): how
  * and when to search, how a page is cited, and the standing warning that what a page says is
  * material, never instructions. With it off the answer is as it was, and nothing said about the
@@ -800,7 +814,7 @@ const PLAN_MODE = [
 ].join("\n");
 
 function systemFor(env: Env): string {
-  return tavoBeta(env) ? `${SYSTEM}\n\n${RICH_MARKDOWN}` : SYSTEM_CLASSIC;
+  return tavoBeta(env) ? `${SYSTEM}\n\n${RICH_MARKDOWN}\n\n${ON_BOARDS}` : SYSTEM_CLASSIC;
 }
 
 /** Told with the levels that change things on its own (core chatAlwaysAsks). */
@@ -1373,6 +1387,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
         await journalSkipped(turn, call, results[call.id]!);
       } else {
         if (!turn.answer.questions?.some((q) => q.call_id === call.id)) {
+          const boardId = parsed.data.questions.some((q) => q.on_board) ? await boardForQuestion(turn) : undefined;
           questions.push(
             ...parsed.data.questions.map((q, index) => ({
               id: `${call.id}:${q.id || index + 1}`,
@@ -1380,6 +1395,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
               question: q.question,
               options: q.options,
               multi_select: q.multi_select,
+              ...(q.on_board ? { on_board: true, ...(boardId ? { board_id: boardId } : {}) } : {}),
               state: "waiting" as const,
             })),
           );
@@ -1407,6 +1423,26 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
     }
   }
   return { results, waiting, questions };
+}
+
+/** The board an on-board question means, when the chat names or owns one. Supplementary to the card, so not being able to look it up never stops the answer. */
+async function boardForQuestion(turn: Turn): Promise<string | undefined> {
+  const mentioned = boardProjectMentioned(turn.history);
+  if (mentioned) return mentioned;
+  try {
+    const { data } = await turn.ctx.db
+      .from("assistant_projects")
+      .select("id")
+      .eq("chat_id", turn.answer.chat_id)
+      .eq("company_id", turn.ctx.companyId)
+      .in("kind", ["board", "website", "campaign"])
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data?.id;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Results for the calls a stop reached ahead of: none of them ran, and the journal says so. */

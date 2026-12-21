@@ -80,6 +80,64 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"assistant_board_comments": {
+                  Row: {
+                    "author_user_id": string | null,"body": string,"company_id": string,"created_at": string,"file_path": string | null,"frame_id": string | null,"id": string,"kind": string,"project_id": string,"selector": string | null,"sent_to_tavo": boolean,"state": string,"updated_at": string,"x": number | null,"y": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_user_id"?: string | null,"body": string,"company_id": string,"created_at"?: string,"file_path"?: string | null,"frame_id"?: string | null,"id"?: string,"kind"?: string,"project_id": string,"selector"?: string | null,"sent_to_tavo"?: boolean,"state"?: string,"updated_at"?: string,"x"?: number | null,"y"?: number | null
+                  }
+                  Update: {
+                    "author_user_id"?: string | null,"body"?: string,"company_id"?: string,"created_at"?: string,"file_path"?: string | null,"frame_id"?: string | null,"id"?: string,"kind"?: string,"project_id"?: string,"selector"?: string | null,"sent_to_tavo"?: boolean,"state"?: string,"updated_at"?: string,"x"?: number | null,"y"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_board_comments_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_board_comments_frame_fkey"
+      columns: ["project_id","frame_id"]
+isOneToOne: false
+      referencedRelation: "assistant_board_frames"
+      referencedColumns: ["project_id","id"]
+    },{
+      foreignKeyName: "assistant_board_comments_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"assistant_board_frames": {
+                  Row: {
+                    "company_id": string,"created_at": string,"created_by": string | null,"height": number,"id": string,"kind": string,"meta": NonNullable<Json>,"page": string,"path": string,"picked": boolean,"project_id": string,"title": string,"updated_at": string,"width": number,"x": number,"y": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"created_by"?: string | null,"height": number,"id"?: string,"kind"?: string,"meta"?: NonNullable<Json>,"page"?: string,"path": string,"picked"?: boolean,"project_id": string,"title": string,"updated_at"?: string,"width": number,"x"?: number,"y"?: number
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"created_by"?: string | null,"height"?: number,"id"?: string,"kind"?: string,"meta"?: NonNullable<Json>,"page"?: string,"path"?: string,"picked"?: boolean,"project_id"?: string,"title"?: string,"updated_at"?: string,"width"?: number,"x"?: number,"y"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "assistant_board_frames_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_board_frames_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"assistant_call_ledger": {
                   Row: {
                     "answer_id": string,"call_id": string,"chat_id": string,"company_id": string,"created_at": string,"id": string,"input": NonNullable<Json>,"input_hash": string,"malformed": boolean,"ok": boolean | null,"position": number,"result": string | null,"retryable": boolean,"round": number,"run_id": string,"state": string,"tool": string,"updated_at": string,"user_id": string,"view": Json | null
@@ -5908,8 +5966,14 @@ isOneToOne: false
 "approve_hub_quote":
 { Args: { "p_approval": Json,"p_company": string,"p_expected_total"?: number,"p_option"?: string,"p_quote": string,"p_selected": (string)[] }; Returns: boolean
                            },
+"assistant_board_frame_change":
+{ Args: { "p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_height": number,"p_html": string,"p_kind": string,"p_page": string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string,"p_title": string,"p_width": number,"p_x": number,"p_y": number }; Returns: Json
+                           },
 "assistant_project_file_change":
 { Args: { "p_action": string,"p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_content"?: string,"p_expected_version"?: number,"p_new_path"?: string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string }; Returns: Json
+                           },
+"assistant_project_picture_change":
+{ Args: { "p_actor_kind"?: string,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_path": string,"p_project_id": string,"p_run_id"?: string,"p_size_bytes": number,"p_storage_path": string }; Returns: Json
                            },
 "assistant_switch":
 { Args: Record<PropertyKey, never>; Returns: Json

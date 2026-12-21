@@ -76,7 +76,8 @@ export function companyFeatures(
 let configPromise: Promise<AppConfig> | null = import.meta.hot?.data.configPromise ?? null;
 let client: SupabaseClient<Database> | null = import.meta.hot?.data.client ?? null;
 let activeCompanyId: string | null = import.meta.hot?.data.activeCompanyId ?? null;
-import.meta.hot?.dispose((data) => Object.assign(data, { configPromise, client, activeCompanyId }));
+let currentConfig: AppConfig | null = import.meta.hot?.data.currentConfig ?? null;
+import.meta.hot?.dispose((data) => Object.assign(data, { configPromise, client, activeCompanyId, currentConfig }));
 
 const CONFIG_KEY = "crewtavo.config";
 
@@ -126,6 +127,7 @@ export function loadConfig(): Promise<AppConfig> {
       // A Crewtavo instance serves Supabase from its own address (apps/api/src/lib/stack.ts).
       config.supabaseUrl ||= window.location.origin;
       if (typeof window !== "undefined") config.supabaseUrl = reachableSupabaseUrl(config.supabaseUrl, window.location.hostname);
+      currentConfig = config;
       startMonitoring(config.sentry);
       // A sign-in in the address's hash isn't taken by supabase-js by itself: anyone could put their
       // own there and switch this browser to their account. session.tsx takes it, asking first when
@@ -190,6 +192,11 @@ export function refreshSignIn(): Promise<"ok" | "offline" | "expired"> {
 export function supabase(): SupabaseClient<Database> {
   if (!client) throw new Error(t("Still loading. Try again in a moment."));
   return client;
+}
+
+/** Where this browser reaches Supabase, once the instance's settings have loaded. */
+export function supabaseUrl(): string | null {
+  return currentConfig?.supabaseUrl ?? null;
 }
 
 export function setActiveCompany(id: string | null) {

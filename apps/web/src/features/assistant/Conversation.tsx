@@ -3,9 +3,10 @@
  * the newest words while they come in, and the composer under it. Before the first question it
  * shows `hello` instead, which places the composer itself.
  */
-import type { ChatContext, ChatFile, ChatMessage } from "@crewtavo/core/assistantChat";
+import type { ChatContext, ChatFile, ChatMention, ChatMessage } from "@crewtavo/core/assistantChat";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
@@ -28,6 +29,11 @@ export function Conversation({
   selectionTag,
   placeholder,
   variant = "page",
+  mention,
+  draftKey,
+  onSendReady,
+  threadTail,
+  onOpenBoard,
   hello,
 }: {
   chatId: string | null;
@@ -42,10 +48,21 @@ export function Conversation({
   /** The pick as the composer's chip ("F4 selected"), with dropping it meaning "don't send it". */
   selectionTag?: { label: string; onDrop: () => void } | null;
   placeholder?: string;
-  variant?: "page" | "panel";
+  variant?: "page" | "panel" | "board";
+  /** A board the chat is about: sent with every question without the person picking it each time. */
+  mention?: ChatMention | null;
+  /** The key its unfinished words are kept under (each board its own). */
+  draftKey?: string;
+  /** Given the way to send once rendered, so the board can turn its comments into a question. */
+  onSendReady?: (send: (text: string) => Promise<boolean>) => void;
+  /** Shown after the thread's messages (the board's saved-design card). */
+  threadTail?: ReactNode;
+  /** On a board: hiding this chat leaves the board itself in view for the run's next step. */
+  onOpenBoard?: () => void;
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { company, userId, config } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
@@ -91,8 +108,9 @@ export function Conversation({
       slideFrom.current = box.current?.getBoundingClientRect().top ?? null;
       setAsking({ text, files });
     }
+    const mentions = [...(mention ? [mention] : []), ...(meta?.mentions ?? [])].filter((row, index, all) => all.findIndex((other) => other.kind === row.kind && other.id === row.id) === index);
     let turnedAway = false;
-    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(meta?.mentions.length ? { mentions: meta.mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
+    await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(mentions.length ? { mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
       chatId,
       onChat: (id) => {
         if (!here.current) return;
@@ -109,6 +127,10 @@ export function Conversation({
     setAsking(null);
     return !turnedAway;
   };
+  // The board asks from its own buttons (Send to Tavo); the newest closure carries the chat it became.
+  useEffect(() => {
+    onSendReady?.((text) => send(text));
+  });
 
   const threadActions: ThreadActions = {
     retry: async (answer) => {
@@ -176,7 +198,7 @@ export function Conversation({
         tag={selectionTag}
         placeholder={placeholder ?? (chatId ? t("Reply to Tavo") : t("Ask Tavo"))}
         autoFocus={variant === "page" && window.matchMedia("(pointer: fine)").matches}
-        keep={`crewtavo.assistant.draft.${company.id}.${userId}.${variant}`}
+        keep={`crewtavo.assistant.draft.${company.id}.${userId}.${draftKey ?? variant}`}
       />
     </div>
   );
@@ -186,7 +208,7 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread}>
-          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true} />}
+          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true}>{threadTail}</Thread>}
         </div>
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
@@ -194,7 +216,20 @@ export function Conversation({
         {busy ? t("Tavo is answering.") : messages.at(-1)?.state === "waiting" ? t("Tavo needs your OK to make a change.") : messages.at(-1)?.state === "failed" ? t("The answer stopped before it finished.") : messages.length ? t("Tavo answered.") : ""}
       </p>
       <div className={styles.dock}>
-        <AgentDocks run={activeRun} answer={questionAnswer} busy={busy} onDecide={(answers) => questionAnswer && threadActions.decide(questionAnswer, [], answers)} />
+        <AgentDocks
+          run={activeRun}
+          answer={questionAnswer}
+          busy={busy}
+          boardAction={
+            variant === "board" || questionAnswer?.questions?.some((q) => q.state === "waiting" && q.on_board && q.board_id)
+              ? (question) => {
+                  if (variant === "board") onOpenBoard?.();
+                  else if (question.board_id) navigate(`/assistant/boards/${question.board_id}`);
+                }
+              : undefined
+          }
+          onDecide={(answers) => questionAnswer && threadActions.decide(questionAnswer, [], answers)}
+        />
         {composer}
         {variant === "page" && <p className={styles.fine}>{t("Tavo is an AI and can make mistakes. It sees only what your role can.")}</p>}
       </div>

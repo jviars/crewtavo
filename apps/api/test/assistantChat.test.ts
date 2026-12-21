@@ -332,8 +332,11 @@ describe("the AI chat answering", () => {
     beta.ctx.env = beta.env;
     await carryOn(beta);
     expect(state.requests[0]!.system).not.toContain("```chart");
+    expect(state.requests[0]!.system).not.toContain("create_board");
     expect(state.requests[1]!.system).toContain("```chart");
     expect(state.requests[1]!.system).toContain("```mermaid");
+    expect(state.requests[1]!.system).toContain("create_board");
+    expect(state.requests[1]!.system).toContain("on_board true");
   });
 
   it("keeps the instructions of before the overhaul while the beta is off", async () => {
@@ -718,6 +721,17 @@ describe("working well", () => {
     expect(String(results[0]!.content)).toContain("Roof repair");
     expect(String(results[0]!.content)).toContain("Not sure yet");
     expect(t.answer.state).toBe("done");
+  });
+
+  it("marks a question whose answer is an action on the board", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "ask_questions", { questions: [{ id: "pick", question: "Pick the design you like on the board.", on_board: true }] })], stop_reason: "tool_use" },
+    ];
+    const t = betaEnv(turn("full", []));
+    t.history[0]!.mentions = [{ kind: "board", id: "board-1", label: "Riverbend website" }];
+    await carryOn(t);
+    expect(t.answer.state).toBe("waiting");
+    expect(t.answer.questions?.[0]).toMatchObject({ id: "t1:pick", on_board: true, board_id: "board-1", options: [], state: "waiting" });
   });
 
   it("plan mode offers nothing that changes records, so nothing is changed before Build this", async () => {

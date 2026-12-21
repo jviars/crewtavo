@@ -76,6 +76,11 @@ export const ERRORS: PatternTable = [
   ["There's no custom field \"{key}\".", "No hay un campo personalizado \"{key}\"."],
 
 
+  // Tavo's project pictures (public.assistant_project_picture_change and the file function's picture guard)
+  ["That file is a picture. Change it as a picture.", "Ese archivo es una imagen. Cámbialo como imagen."],
+  ["That picture is not stored in this project.", "Esa imagen no está guardada en este proyecto."],
+  ["That picture size is not valid.", "El tamaño de esa imagen no es válido."],
+
   // Visits, from the field (private.visit_crew_guard, private.visit_sub_guard, routes/schedule.ts)
   ["You can change a visit's status and notes. Ask the office about anything else.", "Puedes cambiar el estado y las notas de una visita. Pregúntale a la oficina por lo demás."],
   ["You can change your own crew's visits. Ask the office to change this one.", "Puedes cambiar las visitas de tu cuadrilla. Pídele a la oficina que cambie esta."],

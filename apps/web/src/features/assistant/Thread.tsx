@@ -5,7 +5,7 @@
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
 import { chatFileKind, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { FileCard, viewerFile } from "@/features/chat/ChatFiles";
@@ -33,7 +33,7 @@ export interface ThreadActions {
 /** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
 const STALE_MS = 10 * 60_000;
 
-export function Thread({ messages, models, busy, actions, chatId, run, planning = false }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean }) {
+export function Thread({ messages, models, busy, actions, chatId, run, planning = false, children }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean; children?: ReactNode }) {
   const questions = messages.filter((m) => m.role === "user");
   const lastQuestion = questions.at(-1);
   return (
@@ -52,6 +52,7 @@ export function Thread({ messages, models, busy, actions, chatId, run, planning 
           </div>
         );
       })}
+      {children}
     </>
   );
 }

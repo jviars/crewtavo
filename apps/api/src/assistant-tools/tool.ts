@@ -35,6 +35,7 @@ export interface ToolContext {
   chatTodos?: (todos: Array<{ content: string; status: "pending" | "in_progress" | "done"; active_form?: string }>) => Promise<void>;
   /** In Tavo: the scratch project of this chat, made the first time a project-file tool needs it. */
   chatProject?: {
+    chatId: string;
     answerId: string;
     runId?: string;
     /** The tool call being written down, when the runner knows it. */

@@ -110,7 +110,7 @@ export interface MentionSuggestion extends ChatMention {
   detail?: string;
 }
 
-/** Clients, quotes and Drive files matching an @ word. Boards join this list when the board phase lands. */
+/** Clients, quotes, Drive files and boards matching an @ word. */
 export function useMentionSuggestions(query: string, enabled: boolean) {
   const { company } = useSession();
   const wanted = query.trim().replace(/[%,()*]/g, " ").slice(0, 80);
@@ -118,21 +118,24 @@ export function useMentionSuggestions(query: string, enabled: boolean) {
     queryKey: [...assistantKeys.all(company.id), "mentions", wanted],
     enabled,
     staleTime: 10_000,
-    queryFn: async (): Promise<{ clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[] }> => {
+    queryFn: async (): Promise<{ clients: MentionSuggestion[]; quotes: MentionSuggestion[]; files: MentionSuggestion[]; boards: MentionSuggestion[] }> => {
       const db = supabase();
       const like = `%${wanted.replace(/[%_]/g, "")}%`;
-      const [clients, quotes, files] = await Promise.all([
+      const [clients, quotes, files, boards] = await Promise.all([
         db.from("clients").select("id, display_name, company_name, status").eq("company_id", company.id).neq("status", "archived").ilike("display_name", like).order("updated_at", { ascending: false }).limit(4),
         db.from("quotes").select("id, number, title, status, total").eq("company_id", company.id).eq("is_template", false).ilike("title", like).order("updated_at", { ascending: false }).limit(4),
         db.from("plan_files").select("id, title, file_name, content_type").eq("company_id", company.id).is("deleted_at", null).eq("archived", false).or(`title.ilike.${like},file_name.ilike.${like}`).order("updated_at", { ascending: false }).limit(4),
+        db.from("assistant_projects").select("id, title, kind").eq("company_id", company.id).in("kind", ["board", "website", "campaign"]).ilike("title", like).order("updated_at", { ascending: false }).limit(4),
       ]);
       if (clients.error) throw clients.error;
       if (quotes.error) throw quotes.error;
       if (files.error) throw files.error;
+      if (boards.error) throw boards.error;
       return {
         clients: (clients.data ?? []).map((row) => ({ kind: "client", id: row.id, label: row.display_name, detail: row.company_name ?? undefined })),
         quotes: (quotes.data ?? []).map((row) => ({ kind: "quote", id: row.id, label: `${row.number ? `#${row.number} ` : ""}${row.title}`, detail: row.status })),
         files: (files.data ?? []).map((row) => ({ kind: "file", id: row.id, label: row.title || row.file_name, detail: row.file_name })),
+        boards: (boards.data ?? []).map((row) => ({ kind: "board", id: row.id, label: row.title })),
       };
     },
   });

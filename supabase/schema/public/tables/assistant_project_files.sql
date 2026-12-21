@@ -40,21 +40,21 @@ ALTER TABLE public.assistant_project_files ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY assistant_project_files_delete ON public.assistant_project_files FOR DELETE TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((p.personal AND (p.user_id = ( SELECT auth.uid() AS uid))) OR ((NOT p.personal) AND (p.company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))))))));
+  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = assistant_project_files.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
 
 CREATE POLICY assistant_project_files_insert ON public.assistant_project_files FOR INSERT TO authenticated WITH CHECK ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((p.personal AND (p.user_id = ( SELECT auth.uid() AS uid))) OR ((NOT p.personal) AND (p.company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))))))));
+  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = assistant_project_files.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
 
 CREATE POLICY assistant_project_files_read ON public.assistant_project_files FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((NOT p.personal) OR (p.user_id = ( SELECT auth.uid() AS uid)))))));
+  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = assistant_project_files.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind)))));
 
 CREATE POLICY assistant_project_files_update ON public.assistant_project_files FOR UPDATE TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((p.personal AND (p.user_id = ( SELECT auth.uid() AS uid))) OR ((NOT p.personal) AND (p.company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[])))))))) WITH CHECK ((EXISTS ( SELECT 1
+  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = assistant_project_files.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind))))) WITH CHECK ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((p.personal AND (p.user_id = ( SELECT auth.uid() AS uid))) OR ((NOT p.personal) AND (p.company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))))))));
+  WHERE ((p.id = assistant_project_files.project_id) AND (p.company_id = assistant_project_files.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.assistant_project_files TO authenticated;
 GRANT ALL ON TABLE public.assistant_project_files TO service_role;

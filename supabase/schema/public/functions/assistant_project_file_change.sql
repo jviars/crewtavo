@@ -49,6 +49,11 @@ begin
     v_size := length(p_content);
   else
     v_file_id := v_file.id;
+    -- Pictures are binary files. Text writes never overwrite one; moves and deletes still work,
+    -- and their versions carry the storage path so Undo can put the same picture back.
+    if v_file.kind <> 'text' and p_action in ('write', 'edit') then
+      raise exception 'That file is a picture. Change it as a picture.' using errcode = '22023';
+    end if;
     if p_expected_version is not null and v_file.version <> p_expected_version then
       raise exception 'The file changed since it was read. Read it again before editing it.' using errcode = '40001';
     end if;
@@ -127,7 +132,7 @@ begin
     select
       v_file_id, p_project_id, p.company_id, v_version, v_path,
       case when v_change = 'move' then p_path else null end,
-      v_content, case when v_change = 'move' then v_file.storage_path else null end,
+      v_content, case when v_file.kind = 'picture' then v_file.storage_path else null end,
       v_change, greatest(coalesce(p_added, 0), 0), greatest(coalesce(p_removed, 0), 0),
       p_answer_id, p_run_id, p_call_id, (select auth.uid()), p_actor_kind
     from public.assistant_projects p

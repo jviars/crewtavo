@@ -643,8 +643,8 @@ describe("the functions the assistant's tools call with the person's token", () 
   const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
   const dir = fileURLToPath(new URL("../src/assistant-tools", import.meta.url));
   // Called by the tools themselves, and by the two services they share with the office's screens.
-  // projectFiles.ts is Tavo's chat-only project work, never one of the MCP tools this boundary is about.
-  const sources = [...readdirSync(dir).filter((f) => f.endsWith(".ts") && f !== "projectFiles.ts").map((f) => readFileSync(join(dir, f), "utf8")), read("../src/services/sales.ts")];
+  // projectFiles.ts and boards.ts are Tavo's chat-only project work, never the MCP tools this boundary is about.
+  const sources = [...readdirSync(dir).filter((f) => f.endsWith(".ts") && !["projectFiles.ts", "boards.ts"].includes(f)).map((f) => readFileSync(join(dir, f), "utf8")), read("../src/services/sales.ts")];
   const called = [...new Set(sources.flatMap((source) => [...source.matchAll(/\b(?:ctx|s)\.db\s*\.rpc\(\s*"(\w+)"/g)].map((m) => m[1]!)))].sort();
   const test = read("../../../supabase/tests/assistants_off_everywhere_test.sql");
   const list = (name: string) => new RegExp(`^\\\\set ${name} '\\{([a-z_,]+)\\}'$`, "m").exec(test)![1]!.split(",");

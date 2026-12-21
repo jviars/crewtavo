@@ -13,19 +13,42 @@ export function AgentDocks({
   run,
   answer,
   busy,
+  boardAction,
   onDecide,
 }: {
   run: ChatRun | null;
   answer: ChatMessage | null;
   busy: boolean;
+  /** The question is about what is on the board: opening it, not picking words here, carries the run on. */
+  boardAction?: (question: ChatQuestion) => void;
   onDecide: (answers: Record<string, ChatQuestionReply>) => void;
 }) {
   const waiting = answer?.questions?.filter((q) => q.state === "waiting") ?? [];
+  const boardQuestion = waiting.length === 1 ? waiting.find((q) => q.on_board) : undefined;
   return (
     <>
       {run?.todos?.length ? <TodoDock run={run} /> : null}
-      {answer && waiting.length > 0 && <QuestionDock key={`${answer.id}:${waiting.map((q) => q.id).join()}`} questions={waiting} busy={busy} onDecide={onDecide} />}
+      {answer && boardQuestion && boardAction ? (
+        <BoardGateDock question={boardQuestion} onOpenBoard={() => boardAction(boardQuestion)} />
+      ) : answer && waiting.length > 0 ? (
+        <QuestionDock key={`${answer.id}:${waiting.map((q) => q.id).join()}`} questions={waiting} busy={busy} onDecide={onDecide} />
+      ) : null}
     </>
+  );
+}
+
+/** A question whose answer is on the canvas: the button puts the board in front, and what the person does or types there rides with the run. */
+export function BoardGateDock({ question, onOpenBoard }: { question: ChatQuestion; onOpenBoard: () => void }) {
+  return (
+    <section className={styles.questionDock} aria-label={t("Tavo is waiting on the board")}>
+      <header className={styles.questionDockHead}>
+        <Icon name="help" size={17} />
+        <span>{question.question}</span>
+      </header>
+      <footer className={styles.questionFoot}>
+        <button type="button" className="btn btn-primary" onClick={onOpenBoard}>{t("Open the board to carry on")}</button>
+      </footer>
+    </section>
   );
 }
 

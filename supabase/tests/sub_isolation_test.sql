@@ -287,6 +287,14 @@ insert into public.assistant_calls (company_id, user_id, tool, ok) values (:'co'
 insert into public.assistant_connections (user_id, client_id, level) values ('d1070000-0000-0000-0000-000000000001', 't1070-client', 'read');
 insert into public.assistant_chats (company_id, user_id, title) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'Who is on tomorrow?') returning id as ai_chat \gset
 insert into public.assistant_messages (chat_id, role, text) values (:'ai_chat', 'user', 'Who is on tomorrow?');
+-- A Tavo project, one versioned file, a board frame and a pinned note (20261221100000, 20261222000000):
+-- visible to the team as its kind allows, never to someone who only subs here.
+insert into public.assistant_projects (company_id, user_id, chat_id, kind, personal, title) values (:'co', 'd1070000-0000-0000-0000-000000000001', :'ai_chat', 'board', false, 'Spring postcard') returning id as ai_project \gset
+insert into public.assistant_project_files (project_id, company_id, path, content, version, size_bytes) values (:'ai_project', :'co', 'index.html', '<html><body>Postcard</body></html>', 1, 40) returning id as ai_file \gset
+insert into public.assistant_project_file_versions (file_id, project_id, company_id, version, path, content, change, actor_user_id, actor_kind)
+  values (:'ai_file', :'ai_project', :'co', 1, 'index.html', '<html><body>Postcard</body></html>', 'create', 'd1070000-0000-0000-0000-000000000001', 'assistant');
+insert into public.assistant_board_frames (project_id, company_id, path, title, x, y, width, height, created_by) values (:'ai_project', :'co', 'index.html', 'Front', 0, 0, 1080, 1080, 'd1070000-0000-0000-0000-000000000001') returning id as ai_frame \gset
+insert into public.assistant_board_comments (project_id, company_id, frame_id, file_path, selector, body, author_user_id) values (:'ai_project', :'co', :'ai_frame', 'index.html', '#headline', 'Make this warmer', 'd1070000-0000-0000-0000-000000000001');
 insert into public.ai_usage (company_id, user_id, model, cost_usd) values (:'co', 'd1070000-0000-0000-0000-000000000001', 'claude-sonnet-5-5', 0.01);
 insert into public.calendar_sources (company_id, kind, app, name) values (:'co', 'file', 'ics_calendar', 'Holidays') returning id as cal_source \gset
 insert into public.calendar_events (company_id, source_id, key, title, starts_on, ends_on, all_day) values (:'co', :'cal_source', 'k1', 'Closed', current_date, current_date, true);
@@ -670,9 +678,13 @@ select t1070.check(array(
   'apply_price_change(uuid, uuid, jsonb, jsonb)',
   'apply_promo_code(text, uuid, text, uuid, uuid[])',
   'apply_quote_options(uuid, jsonb, text, uuid[], jsonb)', 'apply_referral_credit(uuid, uuid)', 'approve_autopay_charge(uuid)',
+  -- Writing a board frame writes its project file first, under the same caller-side project rules.
+  'assistant_board_frame_change(uuid, text, text, text, text, double precision, double precision, integer, integer, text, integer, integer, integer, uuid, uuid, text, text)',
   -- Writing Tavo's scratch-project files (20261221100000): runs as the caller over projects and files
   -- member_companies keeps to the team, so a sub has no project the function can touch.
   'assistant_project_file_change(uuid, text, text, text, text, integer, integer, integer, uuid, uuid, text, text)',
+  -- Replacing a board picture keeps the same project rules and storage-path checks (20261222000000).
+  'assistant_project_picture_change(uuid, text, text, integer, integer, uuid, uuid, text, text)',
   -- The company's switch for AI assistants, for the person's own assistant: on for anyone signed in
   -- themselves, and a business someone only subs for isn't counted (and tells them nothing).
   'assistant_switch()',

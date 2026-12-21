@@ -1,0 +1,173 @@
+/* Tavo's board: chat beside a dotted infinite canvas, locked artboards, pins and sticky notes. */
+
+/* The list of boards. */
+.boardGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.boardCard { display: grid; grid-template-columns: 64px minmax(0, 1fr) 20px; align-items: center; gap: 14px; min-height: 88px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: 0 8px 24px -22px rgb(15 42 53 / 0.5); }
+.boardCard:hover { border-color: var(--border-strong); box-shadow: 0 12px 30px -22px rgb(15 42 53 / 0.55); }
+.boardPreview { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; width: 64px; height: 64px; padding: 6px; border-radius: 12px; background: var(--fill-2); overflow: hidden; }
+.boardPreview span { min-width: 0; min-height: 0; border-radius: 5px; background: linear-gradient(135deg, var(--green), var(--solid)); }
+.boardPreview span:nth-child(2) { background: var(--fill-3); }
+.boardPreview span:nth-child(3) { background: var(--raised); box-shadow: inset 0 0 0 1px var(--border); }
+.boardPreview span:first-child:last-child { grid-column: 1 / -1; grid-row: 1 / -1; }
+.boardCardBody { display: grid; min-width: 0; gap: 5px; }
+.boardCardBody strong { overflow: hidden; font-size: var(--fs-15); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.boardMeta { overflow: hidden; font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; text-overflow: ellipsis; }
+.boardCard > svg { color: var(--quiet); }
+.boardCardSkeleton { height: 88px; border-radius: 16px; background: var(--fill-2); }
+
+/* The board screen fills the shell below its own top bar. */
+.page { display: flex; flex-direction: column; height: calc(100dvh - var(--page-top)); min-height: 0; overflow: hidden; background: var(--page); }
+.top { display: flex; flex: none; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 18px; border-bottom: 1px solid var(--row-divider); background: var(--page); }
+.crumbs { display: flex; align-items: center; min-width: 0; gap: 7px; font-size: var(--fs-13); color: var(--text-3); }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { color: var(--ink); }
+.crumbs strong { overflow: hidden; color: var(--ink); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.topActions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.topButton, .iconButton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-13); font-weight: 600; text-decoration: none; cursor: pointer; }
+.iconButton { width: 32px; padding: 0; }
+.topButton:hover, .iconButton:hover { background: var(--fill-2); color: var(--ink); }
+.topButton[data-primary] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border); }
+.chatToggle { display: none; }
+.body { position: relative; display: flex; flex: 1; min-height: 0; }
+.chat { display: flex; flex: none; flex-direction: column; width: 322px; min-height: 0; border-right: 1px solid var(--row-divider); background: var(--page); }
+.chat > * { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.boardHello { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; min-height: 0; padding: 18px 14px 12px; }
+.boardHelloWords { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 0; }
+.boardHelloWords h2 { margin: 0; font-size: var(--fs-18); font-weight: 650; letter-spacing: -0.015em; }
+.boardHelloWords p { margin: 0; font-size: var(--fs-13); line-height: 1.5; color: var(--text-3); }
+.workspace { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background: var(--fill-2); }
+.tabs { display: flex; flex: none; align-items: center; gap: 8px; height: 50px; padding: 0 12px; border-bottom: 1px solid var(--row-divider); background: var(--page); }
+.viewTabs, .pageTabs { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.pageTabs { padding-left: 8px; border-left: 1px solid var(--row-divider); overflow-x: auto; scrollbar-width: none; }
+.tab { display: inline-flex; align-items: center; flex: none; min-height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--text-3); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[data-current] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border); }
+.commentCount { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-left: auto; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text-2); font: inherit; font-size: var(--fs-12); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.commentCount:hover { background: var(--fill-3); color: var(--ink); }
+.canvasArea { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: var(--fill-2); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1px, transparent 1.2px); background-size: 18px 18px; }
+.zoomWrapper { width: 100% !important; height: 100% !important; overflow: hidden; cursor: grab; }
+.zoomWrapper:active { cursor: grabbing; }
+.zoomContent { transform-origin: 0 0; }
+.plane { position: relative; overflow: visible; }
+
+/* An artboard: its label floats over the top-left corner; the locked HTML is inside. */
+.frameShell { position: absolute; filter: drop-shadow(0 12px 18px rgb(15 42 53 / 0.13)); }
+.frameBox { position: relative; overflow: hidden; width: 100%; height: 100%; border-radius: 4px; background: #fff; outline: 1px solid rgb(15 42 53 / 0.1); }
+.frameShell[data-selected] .frameBox { outline: 2px solid #3286ff; outline-offset: 0; }
+.frameShell[data-picked] .frameBox { outline-color: #2c7a3f; }
+.frameFrame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.frameShield { position: absolute; z-index: 2; inset: 0; background: transparent; }
+.frameShield[data-mode="comment"], .frameShield[data-mode="sticky"] { cursor: crosshair; }
+.frameLabel { position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 0; display: flex; align-items: center; gap: 6px; max-width: max(100%, 180px); min-height: 22px; padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.frameLabel svg { flex: none; color: var(--green); }
+.frameLabel small { margin-left: auto; padding-left: 18px; color: var(--dot-info); font-size: 11px; font-weight: 600; }
+.frameTitle { overflow: hidden; text-overflow: ellipsis; }
+.frameActions { position: absolute; z-index: 5; top: calc(100% + 10px); left: 0; display: flex; align-items: center; gap: 2px; height: 34px; padding: 3px; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px var(--menu-border), var(--menu-shadow); transform-origin: left top; }
+.frameAction { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.frameAction:hover { background: var(--fill-2); }
+.frameAction[data-primary] { background: var(--green-solid); color: white; }
+.frameAction[data-primary]:hover { background: var(--green-solid-hover); }
+.elementSelection { position: absolute; z-index: 3; border: 2px solid #3286ff; border-radius: 3px; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.75), 0 0 0 5px rgb(50 134 255 / 0.18); pointer-events: none; transform: translate(-2px, -2px); }
+.pin { position: absolute; z-index: 6; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--dot-info); color: #fff; font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 7px rgb(15 42 53 / 0.25); transform: translate(-50%, -50%); }
+.pin[data-done] { background: var(--quiet); }
+.pin::after { position: absolute; inset: -8px; content: ""; }
+
+/* Sticky notes sit in the board's own coordinates, not inside a frame. */
+.sticky { position: absolute; z-index: 3; width: 184px; min-height: 68px; padding: 13px 14px; border: 0; border-radius: 2px; background: #fff1a8; color: #35402d; font: inherit; font-size: 13px; line-height: 1.35; text-align: left; box-shadow: 0 8px 16px rgb(15 42 53 / 0.13); cursor: pointer; }
+.sticky[data-done] { opacity: 0.48; }
+.sticky strong { display: block; margin-bottom: 4px; font-size: 11px; color: rgb(53 64 45 / 0.68); }
+
+.emptyCanvas { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; pointer-events: none; }
+.emptyCanvas > div { max-width: 360px; padding: 22px 24px; border-radius: 18px; background: var(--menu); box-shadow: 0 0 0 1px var(--menu-border), var(--menu-shadow); text-align: center; }
+.emptyCanvas h2 { margin: 0 0 6px; font-size: var(--fs-16); }
+.emptyCanvas p { margin: 0; color: var(--text-3); font-size: var(--fs-13); line-height: 1.5; }
+
+/* The floating toolbar at the bottom of the canvas. */
+.toolbar { position: absolute; z-index: 20; bottom: 18px; left: 50%; display: flex; align-items: center; gap: 2px; height: 38px; padding: 4px; border-radius: 12px; background: var(--menu); box-shadow: 0 0 0 1px var(--menu-border), var(--menu-shadow); transform: translateX(-50%); }
+.tool { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-2); cursor: pointer; }
+.tool:hover { background: var(--fill-2); color: var(--ink); }
+.tool[data-current] { background: var(--fill-3); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border); }
+.zoomReadout { min-width: 46px; padding: 0 8px; color: var(--text-2); font-size: var(--fs-12); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+.toolSep { width: 1px; height: 20px; margin: 0 3px; background: var(--row-divider); }
+
+/* Comments beside the canvas. */
+.commentsPanel { position: absolute; z-index: 30; top: 0; right: 0; bottom: 0; display: flex; flex-direction: column; width: min(340px, 100%); border-left: 1px solid var(--row-divider); background: var(--page); box-shadow: -18px 0 34px rgb(15 42 53 / 0.08); }
+.commentsHead { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--row-divider); }
+.commentsHead h2 { flex: 1; margin: 0; font-size: var(--fs-15); font-weight: 650; }
+.commentsList { flex: 1; min-height: 0; padding: 10px; overflow-y: auto; }
+.commentCard { display: grid; gap: 7px; margin-bottom: 8px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.commentCard[data-done] { opacity: 0.58; }
+.commentMeta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-3); font-size: var(--fs-11); font-weight: 600; }
+.commentMeta span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.commentBody { margin: 0; font-size: var(--fs-13); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.commentActions { display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+.commentAction { min-height: 26px; padding: 0 7px; border: 0; border-radius: 7px; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-11); font-weight: 650; cursor: pointer; }
+.commentAction:hover { background: var(--fill-2); color: var(--ink); }
+.commentsFoot { padding: 10px; border-top: 1px solid var(--row-divider); }
+.commentsEmpty { padding: 28px 18px; color: var(--text-3); font-size: var(--fs-13); line-height: 1.5; text-align: center; }
+
+/* Preview and code tabs. */
+.previewPane { flex: 1; min-height: 0; padding: 26px; overflow: auto; background-color: var(--fill-2); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1px, transparent 1.2px); background-size: 18px 18px; }
+.previewStack { display: grid; justify-items: center; gap: 36px; }
+.previewItem { display: grid; gap: 8px; }
+.previewItem h2 { margin: 0; color: var(--text-2); font-size: var(--fs-13); }
+.previewScale { transform-origin: top left; }
+.previewBox { overflow: hidden; background: #fff; box-shadow: 0 10px 22px rgb(15 42 53 / 0.14); }
+.previewBox iframe { display: block; border: 0; pointer-events: none; }
+.codePane { flex: 1; min-height: 0; overflow: auto; background: #0d2936; }
+.codePane pre { box-sizing: border-box; min-width: 100%; margin: 0; padding: 20px 24px 28px; color: #e6f0f2; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55; tab-size: 2; }
+
+/* Play: full-screen, one artboard at a time. */
+.playOverlay { position: fixed; z-index: 80; inset: 0; display: flex; flex-direction: column; background: rgb(12 24 27 / 0.94); color: white; }
+.playTop { display: flex; flex: none; align-items: center; gap: 12px; height: 54px; padding: 0 14px; background: rgb(255 255 255 / 0.05); }
+.playTop strong { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-14); white-space: nowrap; text-overflow: ellipsis; }
+.playButton { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 9px; background: none; color: white; cursor: pointer; }
+.playButton:hover { background: rgb(255 255 255 / 0.1); }
+.playStage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; padding: 22px; }
+.playScale { flex: none; transform-origin: center center; }
+.playFrame { display: block; border: 0; background: white; box-shadow: 0 18px 70px rgb(0 0 0 / 0.45); }
+.playHint { position: absolute; bottom: 12px; left: 50%; margin: 0; padding: 6px 10px; border-radius: var(--radius-pill); background: rgb(0 0 0 / 0.45); color: rgb(255 255 255 / 0.76); font-size: var(--fs-12); transform: translateX(-50%); }
+
+/* Word edits and export choices use the app's dialogs; these small pieces are theirs. */
+.dialogNote { margin: 0; color: var(--text-3); font-size: var(--fs-12); line-height: 1.5; }
+.exportChoices { display: grid; gap: 8px; }
+.exportChoice { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.exportChoice:hover, .exportChoice[data-current] { border-color: var(--border-strong); background: var(--fill); }
+.exportChoice:focus-within { box-shadow: var(--ring); }
+.exportChoice svg { justify-self: center; color: var(--text-2); }
+.exportChoice strong { display: block; font-size: var(--fs-13); }
+.exportChoice span { display: block; margin-top: 2px; color: var(--text-3); font-size: var(--fs-12); line-height: 1.35; }
+.exportFrame { margin: 0 0 12px; color: var(--text-2); font-size: var(--fs-13); }
+
+@media (max-width: 1100px) {
+  .chat { width: 300px; }
+}
+
+@media (max-width: 900px) {
+  .page { height: calc(100dvh - var(--page-top) - var(--mobile-nav-height) - env(safe-area-inset-bottom)); }
+  .top { padding-inline: 10px; }
+  .crumbs > a:first-child, .crumbs > span:first-child { display: none; }
+  .topButton span { display: none; }
+  .topButton { width: 34px; padding: 0; }
+  .chatToggle { display: grid; }
+  .chat { position: absolute; z-index: 50; inset: 0 auto 0 0; width: min(340px, calc(100vw - 34px)); box-shadow: 22px 0 44px rgb(15 42 53 / 0.18); visibility: hidden; transform: translateX(-102%); transition: transform var(--dur-enter) var(--ease-enter), visibility 0s var(--dur-enter); }
+  .page[data-chat-open] .chat { visibility: visible; transform: none; transition-delay: 0s; }
+  .tabs { gap: 5px; padding-inline: 8px; }
+  .tab { padding-inline: 8px; }
+  .pageTabs { display: none; }
+  .toolbar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .commentsPanel { width: 100%; }
+  .sticky { width: 156px; }
+}
+
+/* The picked direction remembered in the conversation. */
+.designCard { margin: 18px 4px 6px 36px; padding: 15px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.designHead { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: var(--fs-13); }
+.designHead > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.designHead > button { border: 0; padding: 0; background: none; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; }
+.designRow { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; padding: 5px 0; font-size: var(--fs-13); line-height: 1.35; }
+.designRow > span { color: var(--text-3); }
+.designRow p, .designRow strong { margin: 0; font-size: inherit; overflow-wrap: anywhere; }
+.swatches { display: flex; align-items: center; gap: 5px; }
+.swatches i { width: 18px; height: 18px; border: 1px solid rgb(0 0 0 / 0.08); border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.designActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }

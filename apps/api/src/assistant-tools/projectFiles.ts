@@ -29,6 +29,7 @@ const pathInput = z
   .regex(/^[^/\\]+(\/[^/\\]+)*$/, "Use a project path like index.html or css/site.css, without leading or trailing slashes.")
   .refine((path) => !path.includes(".."), "The path can't include '..'.");
 const textInput = z.string().max(200_000);
+const projectInput = { project_id: z.uuid().optional().describe("The board or project to work in. Leave it out in an ordinary chat; on a board Crewtavo fills it in for you.") };
 
 interface FileRow {
   id: string;
@@ -51,14 +52,36 @@ interface ChangeResult {
 }
 
 /** The scratch project of the chat, made the first time a file tool needs it. */
-export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string) {
+export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string, boardProjectId?: string) {
   let promised: Promise<string> | null = null;
   return {
+    chatId,
     answerId,
     runId,
     async ensure() {
       promised ??= (async () => {
-        const existing = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).maybeSingle();
+        if (boardProjectId) {
+          // A board opened beside the chat is the project its file tools work in. Reading it as the
+          // person proves they may see it; writing is still held to the project's own policy.
+          const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).maybeSingle();
+          if (board.error) throw new Error(friendly(board.error.message));
+          if (!board.data) throw new Error("That board isn't there anymore.");
+          return boardProjectId;
+        }
+        // The board or website this chat made is its design project; ordinary file work still falls
+        // back to the chat's scratch project when no design project is linked.
+        const linked = await ctx.db
+          .from("assistant_projects")
+          .select("id")
+          .eq("chat_id", chatId)
+          .eq("company_id", ctx.companyId)
+          .in("kind", ["board", "website", "campaign"])
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (linked.error) throw new Error(friendly(linked.error.message));
+        if (linked.data) return linked.data.id;
+        const existing = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).eq("kind", "scratch").maybeSingle();
         if (existing.error) throw new Error(friendly(existing.error.message));
         if (existing.data) return existing.data.id;
         const made = await ctx.db
@@ -68,7 +91,7 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
           .single();
         if (!made.error && made.data) return made.data.id;
         // Another step of the same run may have made it first: the chat has only one scratch project.
-        const again = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).maybeSingle();
+        const again = await ctx.db.from("assistant_projects").select("id").eq("chat_id", chatId).eq("company_id", ctx.companyId).eq("user_id", ctx.userId).eq("kind", "scratch").maybeSingle();
         if (again.data) return again.data.id;
         throw new Error(friendly(made.error?.message ?? again.error?.message ?? "The project couldn't be made."));
       })();
@@ -78,7 +101,19 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
 }
 export type ChatProject = ReturnType<typeof chatProjectFor>;
 
-async function projectId(ctx: ToolContext): Promise<string> {
+/** The board the newest question naming one is about. A chat can mention more than one over time; only the latest is beside the work now. */
+export function boardProjectMentioned(history: ReadonlyArray<{ role: string; mentions?: ReadonlyArray<{ kind: string; id: string }> | null }>): string | undefined {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const message = history[index]!;
+    if (message.role !== "user") continue;
+    const boards = (message.mentions ?? []).filter((mention) => mention.kind === "board");
+    if (boards.length) return boards.at(-1)!.id;
+  }
+  return undefined;
+}
+
+async function projectId(ctx: ToolContext, explicit?: string): Promise<string> {
+  if (explicit) return explicit;
   if (!ctx.chatProject) throw new Error("Project files are only in Crewtavo's own chat.");
   return ctx.chatProject.ensure();
 }
@@ -89,7 +124,7 @@ async function fileAt(ctx: ToolContext, project: string, path: string): Promise<
   return (data as FileRow | null) ?? null;
 }
 
-function lineCounts(before: string, after: string): { added: number; removed: number } {
+export function lineCounts(before: string, after: string): { added: number; removed: number } {
   let added = 0;
   let removed = 0;
   for (const part of diffLines(before, after)) {
@@ -100,8 +135,8 @@ function lineCounts(before: string, after: string): { added: number; removed: nu
   return { added, removed };
 }
 
-async function change(ctx: ToolContext, args: { path: string; action: "write" | "edit" | "move" | "delete"; content?: string | null; newPath?: string | null; expectedVersion?: number | null; added?: number; removed?: number }): Promise<ChangeResult> {
-  const project = await projectId(ctx);
+async function change(ctx: ToolContext, args: { path: string; action: "write" | "edit" | "move" | "delete"; project?: string; content?: string | null; newPath?: string | null; expectedVersion?: number | null; added?: number; removed?: number }): Promise<ChangeResult> {
+  const project = await projectId(ctx, args.project);
   const { data, error } = await ctx.db.rpc("assistant_project_file_change", {
     p_project_id: project,
     p_path: args.path,
@@ -111,7 +146,7 @@ async function change(ctx: ToolContext, args: { path: string; action: "write" | 
     ...(args.expectedVersion != null ? { p_expected_version: args.expectedVersion } : {}),
     p_added: args.added ?? 0,
     p_removed: args.removed ?? 0,
-    p_answer_id: ctx.chatProject?.answerId ?? "",
+    ...(ctx.chatProject?.answerId ? { p_answer_id: ctx.chatProject.answerId } : {}),
     ...(ctx.chatProject?.runId ? { p_run_id: ctx.chatProject.runId } : {}),
     ...(ctx.chatProject?.callId ? { p_call_id: ctx.chatProject.callId } : {}),
     p_actor_kind: "assistant",
@@ -138,10 +173,10 @@ const readLength = z.number().int().min(1).max(40_000).default(20_000);
 export const projectFileTools = {
   list_files: tool({
     description: "List this project's files: path, size and version. Use before writing so an existing file is edited rather than overwritten.",
-    input: z.object({}),
+    input: z.object({ ...projectInput }),
     beta: true,
-    run: async (ctx) => {
-      const project = await projectId(ctx);
+    run: async (ctx, a) => {
+      const project = await projectId(ctx, a.project_id);
       const { data, error } = await ctx.db.from("assistant_project_files").select("path, kind, version, size_bytes, deleted, updated_at").eq("project_id", project).order("path").limit(500);
       if (error) throw new Error(friendly(error.message));
       return { files: (data ?? []).filter((f) => !f.deleted), project };
@@ -150,10 +185,10 @@ export const projectFileTools = {
 
   find_files: tool({
     description: "Find text in this project's files, by their paths or contents. Returns matching paths with a short excerpt.",
-    input: z.object({ query: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(50).default(10) }),
+    input: z.object({ query: z.string().trim().min(1).max(200), limit: z.number().int().min(1).max(50).default(10), ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const needle = a.query.replace(/[%,()*]/g, " ").trim();
       const { data, error } = await ctx.db
         .from("assistant_project_files")
@@ -177,10 +212,10 @@ export const projectFileTools = {
 
   read_file: tool({
     description: "Read a project file. The result includes its version: pass that version back to edit_file. Read another slice with start and length for a long file.",
-    input: z.object({ path: pathInput, start: z.number().int().min(0).default(0), length: readLength }),
+    input: z.object({ path: pathInput, start: z.number().int().min(0).default(0), length: readLength, ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
       const whole = file.content ?? "";
@@ -198,13 +233,13 @@ export const projectFileTools = {
 
   write_file: tool({
     description: "Write a project text file, creating it or replacing it whole. Use list_files or read_file first; for changing part of a file, edit_file is safer. The write is undoable and doesn't need an OK.",
-    input: z.object({ path: pathInput, content: textInput }),
+    input: z.object({ path: pathInput, content: textInput, ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const before = (await fileAt(ctx, project, a.path))?.content ?? "";
       const counts = lineCounts(before, a.content);
-      const result = await change(ctx, { path: a.path, action: "write", content: a.content, ...counts });
+      const result = await change(ctx, { path: a.path, action: "write", project: a.project_id, content: a.content, ...counts });
       return withEdit(result, { bytes: a.content.length, unchanged: result.unchanged === true });
     },
   }),
@@ -212,10 +247,10 @@ export const projectFileTools = {
   edit_file: tool({
     description:
       "Edit part of a project file. old_text must match the file exactly once; include enough context. version must be the version read_file gave for the file: if it changed since then, the edit is refused and you must read it again. Line endings get one forgiving retry.",
-    input: z.object({ path: pathInput, old_text: z.string().min(1).max(40_000), new_text: z.string().max(40_000), version: z.number().int().min(1) }),
+    input: z.object({ path: pathInput, old_text: z.string().min(1).max(40_000), new_text: z.string().max(40_000), version: z.number().int().min(1), ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
       if (file.version !== a.version) throw new Error(`The file changed since it was read. Read ${a.path} again before editing it.`);
@@ -234,34 +269,34 @@ export const projectFileTools = {
         throw new Error(count === 0 ? "That exact text isn't in the file. Read it again and copy the text exactly." : "That text appears more than once. Include more context so it appears exactly once.");
       }
       const counts = lineCounts(content, next);
-      const result = await change(ctx, { path: a.path, action: "edit", content: next, expectedVersion: a.version, ...counts });
+      const result = await change(ctx, { path: a.path, action: "edit", project: a.project_id, content: next, expectedVersion: a.version, ...counts });
       return withEdit(result);
     },
   }),
 
   delete_file: tool({
     description: "Delete a project file. Its versions stay, so Undo can bring it back.",
-    input: z.object({ path: pathInput }),
+    input: z.object({ path: pathInput, ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
       const removed = lineCounts(file.content ?? "", "").removed;
-      const result = await change(ctx, { path: a.path, action: "delete", removed });
+      const result = await change(ctx, { path: a.path, action: "delete", project: a.project_id, removed });
       return withEdit(result);
     },
   }),
 
   move_file: tool({
     description: "Move or rename a project file. Its versions move with it, so Undo can bring it back.",
-    input: z.object({ path: pathInput, new_path: pathInput }),
+    input: z.object({ path: pathInput, new_path: pathInput, ...projectInput }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await projectId(ctx);
+      const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
       if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
-      const result = await change(ctx, { path: a.path, action: "move", newPath: a.new_path });
+      const result = await change(ctx, { path: a.path, action: "move", project: a.project_id, newPath: a.new_path });
       return withEdit(result, { new_path: result.path });
     },
   }),

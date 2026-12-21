@@ -1,0 +1,651 @@
+/**
+ * One Tavo board: the Assistant on the left and the canvas on the right. Frames are locked HTML,
+ * comments and sticky notes pin to real places, and small edits go through the API as new versions.
+ */
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Link, useParams } from "react-router-dom";
+import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import { useDocumentTitle } from "@/components/ui/PageHeader";
+import { ErrorState } from "@/components/ui/States";
+import { api, supabase, unwrapOne } from "@/lib/api";
+import { base64Of, packagePicture } from "@/lib/files";
+import { useSession } from "@/lib/session";
+import { toast } from "@/lib/toast";
+import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
+import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
+import { Conversation } from "./Conversation";
+import { useAssistantOptions } from "./data";
+import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
+import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
+import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
+import styles from "./board.module.css";
+import { t } from "@/lib/i18n";
+
+interface PinDraft {
+  kind: "comment" | "sticky";
+  frame: BoardFrame | null;
+  selector: string | null;
+  x: number | null;
+  y: number | null;
+  where: string;
+}
+
+interface Bounds {
+  minX: number;
+  minY: number;
+  width: number;
+  height: number;
+}
+
+const LOCAL_CHAT = (projectId: string, userId: string) => `crewtavo.board.chat.${userId}.${projectId}`;
+
+export function BoardPage() {
+  const { projectId = null } = useParams();
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const options = useAssistantOptions();
+  const board = useBoard(projectId);
+  const data = board.data ?? null;
+  const pictureUrls = useBoardPictureUrls(data?.files ?? []);
+  useDocumentTitle(data?.project.title ?? t("Board"));
+
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [page, setPage] = useState<string | null>(null);
+  const [view, setView] = useState<"board" | "preview" | "code">("board");
+  const [mode, setMode] = useState<BoardMode>("select");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPoint, setSelectedPoint] = useState<FramePoint | null>(null);
+  const [zoom, setZoom] = useState(0.4);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [pinDraft, setPinDraft] = useState<PinDraft | null>(null);
+  const [wordEdit, setWordEdit] = useState<{ frame: BoardFrame; selector: string; text: string } | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [playId, setPlayId] = useState<string | null>(null);
+  const transform = useRef<ReactZoomPanPinchRef | null>(null);
+  const sendToAssistant = useRef<((text: string) => Promise<boolean>) | null>(null);
+
+  // The board's chat follows the project where its maker knows it. Tavo chats are personal, so on
+  // a shared board a teammate's own conversation is this device's, never the maker's chat.
+  useEffect(() => {
+    if (!projectId) return;
+    if (data?.project.chat_id && data.project.user_id === session.userId) {
+      setChatId(data.project.chat_id);
+      return;
+    }
+    try {
+      setChatId(localStorage.getItem(LOCAL_CHAT(projectId, session.userId)));
+    } catch {
+      setChatId(null);
+    }
+  }, [projectId, data?.project.chat_id, data?.project.user_id, session.userId]);
+
+  const pages = useMemo(() => boardPages(data?.frames ?? []), [data?.frames]);
+  useEffect(() => {
+    if (!page || !pages.includes(page)) setPage(pages[0] ?? "Main");
+  }, [pages, page]);
+  const visibleFrames = useMemo(() => framesOnPage(data?.frames ?? [], page), [data?.frames, page]);
+  const hasFrames = visibleFrames.length > 0;
+  const selected = visibleFrames.find((frame) => frame.id === selectedId) ?? null;
+  const fileFor = useMemo(() => {
+    const byPath = new Map((data?.files ?? []).map((file) => [file.path, file]));
+    return (frame: BoardFrame) => byPath.get(frame.path);
+  }, [data?.files]);
+
+  const bounds = useMemo(() => boundsFor(visibleFrames, data?.comments ?? []), [visibleFrames, data?.comments]);
+  const firstFrameId = visibleFrames[0]?.id ?? null;
+  const fitted = useRef("");
+  useEffect(() => {
+    if (!data || view !== "board") return;
+    const key = `${projectId}:${page}:${hasFrames}`;
+    if (fitted.current === key) return;
+    fitted.current = key;
+    const timer = setTimeout(() => {
+      const board = transform.current;
+      if (!board) return;
+      if (firstFrameId && window.innerWidth <= 700) {
+        const first = visibleFrames[0]!;
+        const scale = Math.min(0.6, (window.innerWidth - 28) / first.width, (window.innerHeight - 210) / first.height);
+        void board.zoomToElement(`board-frame-${firstFrameId}`, scale, 0).catch(() => undefined);
+      } else void board.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 0 }).catch(() => undefined);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [data, view, projectId, page, hasFrames, firstFrameId, visibleFrames]);
+
+  const rememberChat = (id: string) => {
+    if (!projectId) return;
+    setChatId(id);
+    try {
+      localStorage.setItem(LOCAL_CHAT(projectId, session.userId), id);
+    } catch {
+      // Private mode can't remember it here; the maker's project row is still asked below.
+    }
+    if (data?.project.chat_id || data?.project.user_id !== session.userId) return;
+    void (async () => {
+      await supabase().from("assistant_projects").update({ chat_id: id }).eq("id", projectId).is("chat_id", null);
+    })();
+  };
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["assistant-board", projectId] });
+
+  const ask = async (text: string) => {
+    setChatOpen(true);
+    await sendToAssistant.current?.(text);
+  };
+
+  const pinMutation = useMutation({
+    mutationFn: async ({ draft, body }: { draft: PinDraft; body: string }) => {
+      if (!projectId || !data) throw new Error(t("The board isn't loaded yet."));
+      unwrapOne(
+        await supabase()
+          .from("assistant_board_comments")
+          .insert({
+            project_id: projectId,
+            company_id: session.company.id,
+            frame_id: draft.frame?.id ?? null,
+            file_path: draft.frame?.path ?? null,
+            selector: draft.selector,
+            x: draft.x,
+            y: draft.y,
+            kind: draft.kind,
+            body,
+            author_user_id: session.userId,
+          })
+          .select("id")
+          .single(),
+      );
+    },
+    onSuccess: async () => {
+      setPinDraft(null);
+      setCommentsOpen(true);
+      await invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const wordMutation = useMutation({
+    mutationFn: async ({ frame, selector, text }: { frame: BoardFrame; selector: string; text: string }) => {
+      const file = fileFor(frame);
+      if (!file) throw new Error(t("This frame's HTML isn't here yet."));
+      return api.post(`/assistant/boards/${projectId}/word-edit`, { path: frame.path, selector, text, expected_version: file.version });
+    },
+    onSuccess: async () => {
+      setWordEdit(null);
+      toast.success(t("Words saved"));
+      await invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const photoMutation = useMutation({
+    mutationFn: async ({ frame, point, photo }: { frame: BoardFrame; point: FramePoint; photo: File }) => {
+      if (!point.selector) throw new Error(t("Drop the photo on a named picture slot."));
+      if (!point.hasImage) throw new Error(t("That spot isn't a picture slot."));
+      const file = fileFor(frame);
+      if (!file) throw new Error(t("This frame's HTML isn't here yet."));
+      const body = await packagePicture(photo);
+      if (!body) throw new Error(t("Crewtavo can't read that photo. Try a JPEG or PNG."));
+      const element = point.selector.slice(1).replace(/[^A-Za-z0-9_-]/g, "-");
+      const stem = frame.path.replace(/\.html?$/i, "").replace(/[^A-Za-z0-9/_-]+/g, "-");
+      const picturePath = `pictures/${stem}-${element}-${crypto.randomUUID()}.jpg`.slice(0, 280);
+      const uploaded = await api.post<{ file: { id: string; path: string; version: number } }>(`/assistant/boards/${projectId}/picture`, {
+        path: picturePath,
+        data: await base64Of(body),
+        type: "image/jpeg",
+      });
+      await api.post(`/assistant/boards/${projectId}/place-picture`, { path: frame.path, picture_path: uploaded.file.path, selector: point.selector, expected_version: file.version });
+    },
+    onSuccess: async () => {
+      toast.success(t("Photo placed"));
+      await invalidate();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
+  const doneMutation = useMutation({
+    mutationFn: async ({ comment, done }: { comment: BoardComment; done: boolean }) => {
+      unwrapOne(await supabase().from("assistant_board_comments").update({ state: done ? "done" : "open" }).eq("id", comment.id).select("id").single());
+    },
+    onSuccess: invalidate,
+    onError: (error) => toast.error(error.message),
+  });
+
+  const [exporting, setExporting] = useState(false);
+  const [sendingComments, setSendingComments] = useState(false);
+
+  const pinAtFrame = (frame: BoardFrame, point: FramePoint) => {
+    // A sticky note lies on the canvas even when it names the frame it belongs to. The frame row
+    // reaching this callback is already placed in the plane, so its own place plus the point in it
+    // is the plane point; the database keeps the board's unshifted coordinates.
+    const sticky = mode === "sticky" && point.x != null && point.y != null;
+    const x = sticky ? Math.round(frame.x + point.x! + bounds.minX) : (point.x ?? null);
+    const y = sticky ? Math.round(frame.y + point.y! + bounds.minY) : (point.y ?? null);
+    setPinDraft({
+      kind: sticky ? "sticky" : "comment",
+      frame,
+      selector: sticky ? null : point.selector,
+      x,
+      y,
+      where: point.selector && !sticky ? t("On “{title}”, at {selector}.", { title: frame.title, selector: point.selector }) : t("On “{title}”.", { title: frame.title }),
+    });
+  };
+
+  const canvasPin = (event: MouseEvent<HTMLDivElement>) => {
+    if (mode === "select" || !transform.current) return;
+    if ((event.target as Element).closest(`.${styles.frameShell}, .${styles.sticky}, .${styles.toolbar}`)) return;
+    const point = transform.current.clientToContent(event.clientX, event.clientY);
+    const x = Math.round(point.x + bounds.minX);
+    const y = Math.round(point.y + bounds.minY);
+    setPinDraft({ kind: mode, frame: null, selector: null, x, y, where: mode === "sticky" ? t("A note on the board.") : t("A spot on the board.") });
+  };
+
+  const sendComments = async (comments: BoardComment[]) => {
+    if (!comments.length) return;
+    setSendingComments(true);
+    try {
+      const lines = comments.map((comment, index) => {
+        const frame = data?.frames.find((row) => row.id === comment.frame_id);
+        const place = [frame ? t("frame “{title}” ({path})", { title: frame.title, path: frame.path }) : t("the board"), comment.selector].filter(Boolean).join(", ");
+        return t("{index}. On {place}: {body}", { index: index + 1, place, body: comment.body });
+      });
+      const sent = await sendToAssistant.current?.(t("Please work through these open board comments. Make each requested change, then mark that comment done:\n{lines}", { lines: lines.join("\n") }));
+      setChatOpen(true);
+      if (sent !== false) {
+        await Promise.all(
+          comments.map(async (comment) => {
+            const { error } = await supabase().from("assistant_board_comments").update({ sent_to_tavo: true }).eq("id", comment.id);
+            if (error) throw error;
+          }),
+        );
+        await invalidate();
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Those comments couldn't be sent. Try again."));
+    } finally {
+      setSendingComments(false);
+    }
+  };
+
+  const useDesign = (frame: BoardFrame) => {
+    void ask(t("I like “{title}”. Use it as this board's design.", { title: frame.title }));
+  };
+
+  const askAboutFrame = (frame: BoardFrame) => {
+    const point = selectedId === frame.id ? selectedPoint : null;
+    if (point?.selector) {
+      void ask(
+        point.text
+          ? t("What works in “{title}” at {selector} on this board, and what would you change next? Its words are “{text}”.", { title: frame.title, selector: point.selector, text: point.text })
+          : t("What works in “{title}” at {selector} on this board, and what would you change next?", { title: frame.title, selector: point.selector }),
+      );
+      return;
+    }
+    void ask(t("What works in “{title}” on this board, and what would you change next?", { title: frame.title }));
+  };
+
+  const hydratedFor = (frame: BoardFrame) => {
+    const file = fileFor(frame);
+    return file?.content ? hydrateBoardHtml(file.content, data?.files ?? [], pictureUrls.data ?? {}) : "";
+  };
+
+  const doExport = async (format: "png" | "pdf" | "html", all: boolean) => {
+    const targetFrames = all ? visibleFrames : [selected ?? visibleFrames[0]].filter((frame): frame is BoardFrame => Boolean(frame));
+    if (!targetFrames.length) return;
+    setExporting(true);
+    try {
+      if (format === "html") {
+        const frame = targetFrames[0]!;
+        await exportFrameHtml(frame.title, hydratedFor(frame), Object.values(pictureUrls.data ?? {}));
+      } else if (format === "png") {
+        const frame = targetFrames[0]!;
+        await exportFramePng(frame.title, hydratedFor(frame), frame.width, frame.height);
+      } else {
+        await exportFramesPdf(all ? `${data?.project.title ?? t("Board")} ${page ?? ""}` : targetFrames[0]!.title, targetFrames.map((frame) => ({ title: frame.title, html: hydratedFor(frame), width: frame.width, height: frame.height })));
+      }
+      setExportOpen(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("That export couldn't be written. Try again."));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  if (!projectId) return null;
+  if (board.error) {
+    return <div className="page-narrow"><div className="card"><ErrorState error={board.error} onRetry={() => void board.refetch()} /></div></div>;
+  }
+
+  const project = data?.project;
+  const designMemory = hasDesignMemory(project?.design_memory) ? designMemoryFrom(project?.design_memory) : null;
+  const openComments = (data?.comments ?? []).filter((comment) => comment.state === "open").length;
+  const playFrame = visibleFrames.find((frame) => frame.id === playId) ?? null;
+  const codeFrame = selected ?? visibleFrames[0] ?? null;
+
+  return (
+    <div className={styles.page} data-chat-open={chatOpen || undefined}>
+      <header className={styles.top}>
+        <button type="button" className={`${styles.iconButton} ${styles.chatToggle}`} onClick={() => setChatOpen((open) => !open)} aria-label={chatOpen ? t("Hide Tavo") : t("Show Tavo")} title={chatOpen ? t("Hide Tavo") : t("Show Tavo")}>
+          <Icon name="sparkle" size={18} />
+        </button>
+        <nav className={styles.crumbs} aria-label={t("Board path")}>
+          <Link to="/assistant">{t("Tavo")}</Link>
+          <span>›</span>
+          <Link to="/assistant/boards">{t("Projects")}</Link>
+          <span>›</span>
+          <strong>{project?.title ?? "…"}</strong>
+        </nav>
+        <div className={styles.topActions}>
+          <button type="button" className={styles.topButton} onClick={() => visibleFrames[0] && setPlayId((selected ?? visibleFrames[0]).id)} disabled={!visibleFrames.length}>
+            <Icon name="play" size={15} />
+            <span>{t("Play")}</span>
+          </button>
+          <button type="button" className={styles.topButton} data-primary onClick={() => setExportOpen(true)} disabled={!visibleFrames.length}>
+            <Icon name="download" size={15} />
+            <span>{t("Export")}</span>
+          </button>
+        </div>
+      </header>
+
+      <div className={styles.body}>
+        <aside className={styles.chat} aria-label={t("Tavo beside the board")}>
+          {options.data ? (
+            <Conversation
+              key={chatId ?? `new-${projectId}`}
+              chatId={chatId}
+              options={options.data}
+              onChat={rememberChat}
+              onGone={() => {
+                setChatId(null);
+                try {
+                  localStorage.removeItem(LOCAL_CHAT(projectId, session.userId));
+                } catch {
+                  // Nothing to forget.
+                }
+              }}
+              mention={project ? { kind: "board", id: project.id, label: project.title, detail: t("The board beside this chat") } : null}
+              draftKey={`board-${projectId}`}
+              onSendReady={(send) => {
+                sendToAssistant.current = send;
+              }}
+              threadTail={designMemory ? (
+                <DesignMemoryCard
+                  memory={designMemory}
+                  onEdit={() => void ask(t("I want to change the design memory saved for this board. Ask me what should change, then update it."))}
+                  onBuild={() => void ask(t("Build the website from this board's picked design."))}
+                  onPost={() => void ask(t("Make a matching social post from this board's picked design."))}
+                />
+              ) : null}
+              onOpenBoard={() => setChatOpen(false)}
+              variant="board"
+              placeholder={t("Ask about the board, or select something first")}
+              hello={(composer) => (
+                <div className={styles.boardHello}>
+                  <div className={styles.boardHelloWords}>
+                    <h2>{t("Design it with Tavo")}</h2>
+                    <p>{t("Ask for a few directions, then click the one you like. Tavo draws on the board to the right.")}</p>
+                  </div>
+                  {composer}
+                </div>
+              )}
+            />
+          ) : null}
+        </aside>
+
+        <main className={styles.workspace}>
+          <div className={styles.tabs}>
+            <div className={styles.viewTabs} role="tablist" aria-label={t("Board views")}>
+              <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => setView("preview")}>{t("Preview")}</button>
+              <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => setView("code")}>{t("Code")}</button>
+              <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => setView("board")}>{t("Board")}</button>
+            </div>
+            <div className={styles.pageTabs} aria-label={t("Board pages")}>
+              {pages.map((name) => (
+                <button key={name} type="button" className={styles.tab} data-current={name === page || undefined} onClick={() => setPage(name)}>{name}</button>
+              ))}
+            </div>
+            <button type="button" className={styles.commentCount} onClick={() => setCommentsOpen((open) => !open)}>
+              {t.plural(openComments, { one: "{count} comment", other: "{count} comments" }, { count: openComments })}
+            </button>
+          </div>
+
+          {view === "board" ? (
+            <div className={styles.canvasArea}>
+              <TransformWrapper
+                ref={transform}
+                minScale={0.05}
+                maxScale={2.5}
+                initialScale={0.4}
+                centerOnInit
+                limitToBounds={false}
+                doubleClick={{ disabled: true }}
+                panning={{ velocityDisabled: true, excluded: ["toolbar", "frameActions", "sticky"] }}
+                onTransform={(_ref, state) => setZoom(state.scale)}
+              >
+                <TransformComponent wrapperClass={styles.zoomWrapper} contentClass={styles.zoomContent}>
+                  <div className={styles.plane} style={{ width: bounds.width, height: bounds.height }} onClick={canvasPin}>
+                    {visibleFrames.map((frame) => {
+                      const placed = { ...frame, x: frame.x - bounds.minX, y: frame.y - bounds.minY };
+                      return (
+                        <BoardFrameArt
+                          key={frame.id}
+                          frame={placed}
+                          file={fileFor(frame)}
+                          files={data?.files ?? []}
+                          pictureUrls={pictureUrls.data ?? {}}
+                          comments={data?.comments ?? []}
+                          selected={selectedId === frame.id}
+                          selectedPoint={selectedId === frame.id ? selectedPoint : null}
+                          zoom={zoom}
+                          mode={mode}
+                          onSelect={(row, point) => {
+                            setSelectedId(row.id);
+                            setSelectedPoint(point);
+                          }}
+                          onPinPoint={pinAtFrame}
+                          onEditWords={(row, point) => point.selector && setWordEdit({ frame: row, selector: point.selector, text: point.text })}
+                          onDropPhoto={(row, point, photo) => photoMutation.mutate({ frame: row, point, photo })}
+                          onUseDesign={useDesign}
+                          onAsk={askAboutFrame}
+                        />
+                      );
+                    })}
+                    {(data?.comments ?? [])
+                      .filter((comment) => comment.kind === "comment" && !comment.frame_id && comment.x !== null && comment.y !== null)
+                      .map((comment, index) => (
+                        <button
+                          key={comment.id}
+                          type="button"
+                          className={styles.pin}
+                          data-done={comment.state === "done" || undefined}
+                          style={{ left: comment.x! - bounds.minX, top: comment.y! - bounds.minY }}
+                          title={comment.body}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setCommentsOpen(true);
+                          }}
+                        >
+                          {index + 1}
+                        </button>
+                      ))}
+                    {(data?.comments ?? [])
+                      .filter((comment) => comment.kind === "sticky" && comment.x !== null && comment.y !== null)
+                      .map((comment) => (
+                        <button
+                          key={comment.id}
+                          type="button"
+                          className={`${styles.sticky} sticky`}
+                          data-done={comment.state === "done" || undefined}
+                          style={{ left: comment.x! - bounds.minX, top: comment.y! - bounds.minY }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setCommentsOpen(true);
+                          }}
+                        >
+                          <strong>{comment.author_user_id && data?.authors[comment.author_user_id] ? t("From {name}", { name: data.authors[comment.author_user_id]! }) : t("Note")}</strong>
+                          {comment.body}
+                        </button>
+                      ))}
+                  </div>
+                </TransformComponent>
+              </TransformWrapper>
+
+              {!visibleFrames.length && (
+                <div className={styles.emptyCanvas}>
+                  <div>
+                    <h2>{t("A blank board")}</h2>
+                    <p>{t("Ask Tavo for a few directions. They'll draw here side by side, ready for comments.")}</p>
+                    <p style={{ marginTop: 12, pointerEvents: "auto" }}>
+                      <Button variant="primary" onClick={() => void ask(t("Show me three different design directions for this board. Put each on its own frame here, side by side, with a phone-sized version of the one you think works best."))}>{t("Ask for directions")}</Button>
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className={`${styles.toolbar} toolbar`}>
+                <button type="button" className={styles.tool} data-current={mode === "select" || undefined} onClick={() => setMode("select")} aria-label={t("Select")} title={t("Select")}><Icon name="pointer" size={16} /></button>
+                <button type="button" className={styles.tool} data-current={mode === "comment" || undefined} onClick={() => setMode("comment")} aria-label={t("Comment")} title={t("Comment")}><Icon name="chat" size={16} /></button>
+                <button type="button" className={styles.tool} data-current={mode === "sticky" || undefined} onClick={() => setMode("sticky")} aria-label={t("Sticky note")} title={t("Sticky note")}><Icon name="note" size={16} /></button>
+                <span className={styles.toolSep} />
+                <button type="button" className={styles.tool} onClick={() => void transform.current?.zoomOut()} aria-label={t("Zoom out")} title={t("Zoom out")}><Icon name="zoomOut" size={16} /></button>
+                <button type="button" className={styles.zoomReadout} onClick={() => void transform.current?.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 160 })} aria-label={t("Fit the board")} title={t("Fit the board")}>{Math.round(zoom * 100)}%</button>
+                <button type="button" className={styles.tool} onClick={() => void transform.current?.zoomIn()} aria-label={t("Zoom in")} title={t("Zoom in")}><Icon name="zoomIn" size={16} /></button>
+                <span className={styles.toolSep} />
+                <button type="button" className={styles.tool} onClick={() => (selected ?? visibleFrames[0]) && setPlayId((selected ?? visibleFrames[0]!).id)} disabled={!visibleFrames.length} aria-label={t("Play")} title={t("Play")}><Icon name="play" size={16} /></button>
+              </div>
+
+              {commentsOpen && (
+                <CommentsPanel
+                  comments={data?.comments ?? []}
+                  frames={data?.frames ?? []}
+                  authors={data?.authors ?? {}}
+                  onClose={() => setCommentsOpen(false)}
+                  onDone={(comment, done) => doneMutation.mutate({ comment, done })}
+                  onSend={(comments) => void sendComments(comments)}
+                  sending={sendingComments}
+                />
+              )}
+            </div>
+          ) : view === "preview" ? (
+            <div className={styles.previewPane}>
+              <div className={styles.previewStack}>
+                {visibleFrames.map((frame) => {
+                  const scale = Math.min(1, 880 / frame.width);
+                  const html = hydratedFor(frame);
+                  return (
+                    <section key={frame.id} className={styles.previewItem}>
+                      <h2>{frame.title}</h2>
+                      <div style={{ width: frame.width * scale, height: frame.height * scale }}>
+                        <div className={styles.previewScale} style={{ width: frame.width, height: frame.height, transform: `scale(${scale})` }}>
+                          <div className={styles.previewBox}>
+                            <iframe title={frame.title} width={frame.width} height={frame.height} sandbox="allow-same-origin" srcDoc={frameDocument(html)} />
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className={styles.codePane}>
+              <pre>{codeFrame ? fileFor(codeFrame)?.content ?? "" : ""}</pre>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <PinDialog
+        kind={pinDraft?.kind ?? "comment"}
+        where={pinDraft?.where ?? ""}
+        open={Boolean(pinDraft)}
+        onClose={() => setPinDraft(null)}
+        saving={pinMutation.isPending}
+        onSave={(body) => pinDraft && pinMutation.mutate({ draft: pinDraft, body })}
+      />
+      <WordEditDialog
+        edit={wordEdit ? { selector: wordEdit.selector, text: wordEdit.text } : null}
+        onClose={() => setWordEdit(null)}
+        saving={wordMutation.isPending}
+        onSave={(text) => wordEdit && wordMutation.mutate({ frame: wordEdit.frame, selector: wordEdit.selector, text })}
+      />
+      <ExportDialog
+        open={exportOpen}
+        frameTitle={(selected ?? visibleFrames[0])?.title ?? null}
+        canPdfAll={visibleFrames.length > 1}
+        onClose={() => setExportOpen(false)}
+        onExport={(format, all) => void doExport(format, all)}
+        busy={exporting}
+      />
+      {playFrame && (
+        <PlayOverlay
+          frame={playFrame}
+          frames={visibleFrames}
+          html={hydratedFor(playFrame)}
+          files={data?.files ?? []}
+          pictureUrls={pictureUrls.data ?? {}}
+          onFrame={(frame) => setPlayId(frame.id)}
+          onClose={() => setPlayId(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The picked direction as typed memory in the chat, with the work it is meant to start. */
+function DesignMemoryCard({ memory, onEdit, onBuild, onPost }: { memory: DesignMemory; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
+  const type = [...new Set([memory.typography.heading?.family, memory.typography.body?.family].filter(Boolean) as string[])].join(" and ");
+  const shape = [memory.shape.radius, memory.shape.spacing, memory.shape.shadow, memory.shape.layout].filter(Boolean).join(", ");
+  const voice = memory.tone.voice?.toLowerCase() ?? "";
+  const tone = [memory.tone.voice, ...memory.tone.keywords.filter((keyword) => !voice.includes(keyword.toLowerCase()))].filter(Boolean).join(", ");
+  return (
+    <section className={styles.designCard} aria-label={t("Saved design")}>
+      <header className={styles.designHead}>
+        <Icon name="palette" size={16} />
+        <strong>{t("Design: {title}", { title: memory.source?.title ?? t("Picked") })}</strong>
+        <button type="button" onClick={onEdit}>{t("Edit")}</button>
+      </header>
+      {memory.colors.length > 0 && (
+        <div className={styles.designRow}>
+          <span>{t("Colors")}</span>
+          <div className={styles.swatches} aria-label={memory.colors.map((color) => `${color.role} ${color.hex}`).join(", ")}>
+            {memory.colors.slice(0, 7).map((color) => <i key={`${color.role}:${color.hex}`} style={{ background: color.hex }} title={`${color.role} ${color.hex}`} />)}
+          </div>
+        </div>
+      )}
+      {type && <div className={styles.designRow}><span>{t("Type")}</span><strong>{type}</strong></div>}
+      {shape && <div className={styles.designRow}><span>{t("Shapes")}</span><p>{shape}</p></div>}
+      {tone && <div className={styles.designRow}><span>{t("Tone")}</span><p>{tone}</p></div>}
+      <div className={styles.designActions}>
+        <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button>
+        <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button>
+      </div>
+    </section>
+  );
+}
+
+/** A canvas plane exactly around the work, with room for labels, actions and notes. */
+function boundsFor(frames: BoardFrame[], comments: BoardComment[]): Bounds {
+  if (!frames.length) return { minX: -500, minY: -350, width: 1000, height: 700 };
+  const xs = frames.map((frame) => frame.x);
+  const ys = frames.map((frame) => frame.y);
+  const rights = frames.map((frame) => frame.x + frame.width);
+  const bottoms = frames.map((frame) => frame.y + frame.height);
+  for (const comment of comments) {
+    // Frame comments' points are inside their frame, which is already measured. Board comments and
+    // sticky notes use the canvas's own coordinates.
+    if ((comment.kind === "sticky" || !comment.frame_id) && comment.x !== null && comment.y !== null) {
+      xs.push(comment.x);
+      ys.push(comment.y);
+      rights.push(comment.x + 190);
+      bottoms.push(comment.y + 110);
+    }
+  }
+  const minX = Math.min(...xs) - 90;
+  const minY = Math.min(...ys) - 80;
+  const maxX = Math.max(...rights) + 220;
+  const maxY = Math.max(...bottoms) + 190;
+  return { minX, minY, width: maxX - minX, height: maxY - minY };
+}

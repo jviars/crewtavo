@@ -26,7 +26,8 @@ import { tavoBeta } from "../env";
 import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
-import { chatProjectFor } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, chatProjectFor, lineCounts } from "../assistant-tools/projectFiles";
+import { replaceBoardPicture, replaceBoardText } from "../services/boardHtml";
 import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, type AssistantCompany } from "../services/assistantShared";
 import { activeRun, createRun, listenToRun, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
@@ -385,7 +386,10 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
     web,
     webRead: alreadyRead,
   };
-  turn.ctx.chatProject = chatProjectFor(turn.ctx, answer.chat_id, answer.id);
+  // A question asked beside a board (its mention) makes that board the project every file and
+  // board tool works in, including after a durable run is resumed on another server.
+  const boardProjectId = boardProjectMentioned(history);
+  turn.ctx.chatProject = chatProjectFor(turn.ctx, answer.chat_id, answer.id, undefined, boardProjectId);
   return turn;
 }
 
@@ -655,6 +659,134 @@ assistant.post("/assistant/sheet", requireUser, requireCompany(), async (c) => {
   return c.json({ size: bytes.byteLength, fingerprint: await sheetFingerprint(bytes) });
 });
 
+
+// ---------------------------------------------------------------------------------------------
+// Board edits the person makes on the canvas: words and photos. The server applies them with an
+// HTML parser as new project-file versions, so Undo and the board's comments point at real places.
+// ---------------------------------------------------------------------------------------------
+
+const boardPathInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .regex(/^[^/\\]+(\/[^/\\]+)*$/)
+  .refine((path) => !path.includes(".."));
+
+async function boardProjectFor(c: Context<AppEnv>, projectId: string) {
+  const { data, error } = await c.var.db.from("assistant_projects").select("id, title, kind").eq("id", projectId).eq("company_id", c.var.companyId).maybeSingle();
+  if (error) throw dbError(error);
+  if (!data || !["board", "website", "campaign"].includes(data.kind)) throw new HttpError(404, msg("That board isn't there anymore."));
+  return data;
+}
+
+async function boardFile(c: Context<AppEnv>, projectId: string, path: string) {
+  const { data, error } = await c.var.db
+    .from("assistant_project_files")
+    .select("id, path, kind, content, storage_path, version, deleted")
+    .eq("project_id", projectId)
+    .eq("path", path)
+    .order("deleted")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw dbError(error);
+  if (!data || data.deleted) throw new HttpError(404, msg("That file isn't on the board anymore."));
+  return data as unknown as { id: string; path: string; kind: string; content: string | null; storage_path: string | null; version: number; deleted: boolean };
+}
+
+async function writeBoardHtml(c: Context<AppEnv>, projectId: string, path: string, before: string, html: string, expectedVersion: number, note: string) {
+  const counts = lineCounts(before, html);
+  const { data, error } = await c.var.db.rpc("assistant_project_file_change", {
+    p_project_id: projectId,
+    p_path: path,
+    p_action: "edit",
+    p_content: html,
+    p_expected_version: expectedVersion,
+    p_added: counts.added,
+    p_removed: counts.removed,
+    p_actor_kind: "person",
+  });
+  if (error) throw dbError(error);
+  return { ...(data as unknown as Record<string, unknown>), note };
+}
+
+assistant.post("/assistant/boards/:projectId/word-edit", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const projectId = uuid.parse(c.req.param("projectId"));
+  const body = await readJson(c, z.object({ path: boardPathInput, selector: z.string().trim().min(2).max(100), text: z.string().trim().min(1).max(2000), expected_version: z.number().int().min(1) }));
+  await boardProjectFor(c, projectId);
+  const file = await boardFile(c, projectId, body.path);
+  if (file.version !== body.expected_version) throw new HttpError(409, msg("The frame changed since it was read. Open it again before editing it."));
+  let html: string;
+  try {
+    html = replaceBoardText(file.content ?? "", body.selector, body.text);
+  } catch (error) {
+    throw new HttpError(422, error instanceof Error ? error.message : msg("Those words couldn't be changed."));
+  }
+  return c.json({ file: await writeBoardHtml(c, projectId, body.path, file.content ?? "", html, body.expected_version, "words") });
+});
+
+assistant.post("/assistant/boards/:projectId/picture", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const projectId = uuid.parse(c.req.param("projectId"));
+  const body = await readJson(
+    c,
+    z.object({
+      path: boardPathInput,
+      data: z.string().min(20).max(1_950_000).regex(/^[A-Za-z0-9+/=]+$/),
+      type: z.enum(["image/jpeg", "image/png", "image/webp"]).default("image/jpeg"),
+      expected_version: z.number().int().min(1).optional(),
+    }),
+  );
+  await boardProjectFor(c, projectId);
+  const bytes = Buffer.from(body.data, "base64");
+  if (!bytes.length || bytes.length > 1_400_000) throw new HttpError(400, msg("That picture is too large for the board. Try a smaller photo."));
+  const image =
+    body.type === "image/jpeg"
+      ? bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : body.type === "image/png"
+        ? bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+        : bytes.length > 12 && bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
+  if (!image) throw new HttpError(400, msg("That photo couldn't be read."));
+  const extension = body.type === "image/png" ? "png" : body.type === "image/webp" ? "webp" : "jpg";
+  const storagePath = `${c.var.companyId}/assistant-projects/${projectId}/${randomUUID()}.${extension}`;
+  const admin = adminClient(c.env);
+  const uploaded = await admin.storage.from("files").upload(storagePath, bytes, { contentType: body.type, upsert: false });
+  if (uploaded.error) throw new HttpError(500, msg("That picture couldn't be stored. Try again."));
+  const written = await c.var.db.rpc("assistant_project_picture_change", {
+    p_project_id: projectId,
+    p_path: body.path,
+    p_storage_path: storagePath,
+    p_size_bytes: bytes.length,
+    ...(body.expected_version ? { p_expected_version: body.expected_version } : {}),
+    p_actor_kind: "person",
+  });
+  if (written.error) {
+    await admin.storage.from("files").remove([storagePath]);
+    throw dbError(written.error);
+  }
+  const result = written.data as unknown as { file_id: string; path: string; version: number };
+  return c.json({ file: result, ref: `crewtavo:file/${result.file_id}` });
+});
+
+assistant.post("/assistant/boards/:projectId/place-picture", requireUser, requireCompany(), async (c) => {
+  if (!tavoBeta(c.env)) throw new HttpError(404, NOT_FOUND);
+  const projectId = uuid.parse(c.req.param("projectId"));
+  const body = await readJson(c, z.object({ path: boardPathInput, picture_path: boardPathInput, selector: z.string().trim().min(2).max(100), expected_version: z.number().int().min(1) }));
+  await boardProjectFor(c, projectId);
+  const [file, picture] = await Promise.all([boardFile(c, projectId, body.path), boardFile(c, projectId, body.picture_path)]);
+  if (picture.kind !== "picture" || !picture.storage_path) throw new HttpError(422, msg("That file isn't a picture."));
+  if (file.version !== body.expected_version) throw new HttpError(409, msg("The frame changed since it was read. Open it again before editing it."));
+  let html: string;
+  try {
+    html = replaceBoardPicture(file.content ?? "", body.selector, `crewtavo:file/${picture.id}`);
+  } catch (error) {
+    throw new HttpError(422, error instanceof Error ? error.message : msg("That picture couldn't be placed."));
+  }
+  return c.json({ file: await writeBoardHtml(c, projectId, body.path, file.content ?? "", html, body.expected_version, "picture") });
+});
+
 assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   const body = await readJson(
     c,
@@ -903,16 +1035,15 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
   const { answer_id } = await readJson(c, z.object({ answer_id: uuid }));
   const admin = adminClient(c.env);
   await loadChat(c, admin, chatId);
-  const projectResult = await c.var.db.from("assistant_projects").select("id, chat_id").eq("chat_id", chatId).maybeSingle();
-  if (projectResult.error) throw dbError(projectResult.error);
-  if (!projectResult.data) throw new HttpError(404, msg("This chat has no project files yet."));
-  const project = projectResult.data;
+  const answerResult = await c.var.db.from("assistant_messages").select("id").eq("id", answer_id).eq("chat_id", chatId).maybeSingle();
+  if (answerResult.error) throw dbError(answerResult.error);
+  if (!answerResult.data) throw new HttpError(404, msg("That answer didn't change project files."));
   // A turn is the restore point: everything its answer wrote, through its last file version. One
   // answer can write several files, so no single file's version can stand for the whole project.
+  // The versions themselves name the project: a chat can have its scratch project beside its board.
   const targetResult = await c.var.db
     .from("assistant_project_file_versions")
     .select("id, file_id, project_id, company_id, created_at, change")
-    .eq("project_id", project.id)
     .eq("answer_id", answer_id)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -926,12 +1057,13 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
     version: number;
     path: string;
     content: string | null;
+    storage_path: string | null;
     change: string;
     created_at: string;
   }
   const versionsResult = await c.var.db
     .from("assistant_project_file_versions")
-    .select("file_id, version, path, content, change, created_at")
+    .select("file_id, version, path, content, storage_path, change, created_at")
     .eq("project_id", target.project_id)
     .lte("created_at", target.created_at)
     .order("created_at", { ascending: true })
@@ -940,17 +1072,17 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
   if (versionsResult.error) throw dbError(versionsResult.error);
   // Fold each file's versions forward. A move's row carries no text, so taking only its newest row
   // would mistake the file for an empty one; its text is the newest write before that move.
-  const wanted = new Map<string, { path: string; content: string; exists: boolean }>();
+  const wanted = new Map<string, { path: string; content: string; storagePath: string | null; exists: boolean }>();
   for (const row of versionsResult.data as VersionRow[]) {
-    const current = wanted.get(row.file_id) ?? { path: row.path, content: "", exists: false };
+    const current = wanted.get(row.file_id) ?? { path: row.path, content: "", storagePath: null, exists: false };
     if (row.change === "delete") {
-      wanted.set(row.file_id, { ...current, content: row.content ?? current.content, exists: false });
+      wanted.set(row.file_id, { ...current, content: row.content ?? current.content, storagePath: row.storage_path ?? current.storagePath, exists: false });
     } else {
-      wanted.set(row.file_id, { path: row.path, content: row.content ?? current.content, exists: true });
+      wanted.set(row.file_id, { path: row.path, content: row.content ?? current.content, storagePath: row.storage_path ?? current.storagePath, exists: true });
     }
   }
 
-  const filesResult = await c.var.db.from("assistant_project_files").select("id, path, content, version, deleted").eq("project_id", target.project_id).limit(1000);
+  const filesResult = await c.var.db.from("assistant_project_files").select("id, path, kind, content, storage_path, version, deleted").eq("project_id", target.project_id).limit(1000);
   if (filesResult.error) throw dbError(filesResult.error);
   const files = filesResult.data;
   let changed = 0;
@@ -991,6 +1123,26 @@ assistant.post("/assistant/chats/:id/project/undo", requireUser, requireCompany(
     const wantedVersion = wanted.get(file.id);
     const shouldExist = wantedVersion?.exists === true;
     if (!shouldExist) continue;
+    if (file.kind === "picture" || wantedVersion!.storagePath) {
+      // A picture's bytes stay in storage; restoring one points the file at the bytes its version
+      // names. The size is read from those bytes because versions don't duplicate binary metadata.
+      const storagePath = wantedVersion!.storagePath;
+      if (!storagePath) throw new HttpError(409, c.var.t(msg("A picture needed for that restore isn't there anymore.")));
+      if (file.deleted || file.storage_path !== storagePath) {
+        const { data, error } = await admin.storage.from("files").download(storagePath);
+        if (error || !data) throw new HttpError(409, c.var.t(msg("A picture needed for that restore isn't there anymore.")));
+        const restored = await c.var.db.rpc("assistant_project_picture_change", {
+          p_project_id: target.project_id,
+          p_path: wantedVersion!.path,
+          p_storage_path: storagePath,
+          p_size_bytes: data.size,
+          p_actor_kind: "person",
+        });
+        if (restored.error) throw dbError(restored.error);
+        changed++;
+      }
+      continue;
+    }
     const content = wantedVersion!.content;
     if (file.deleted || (file.content ?? "") !== content) await rpc({ ...file, path: wantedVersion!.path }, "write", content);
   }

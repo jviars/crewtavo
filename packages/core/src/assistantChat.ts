@@ -273,6 +273,10 @@ export interface ChatQuestion {
   question: string;
   options: Array<{ label: string; description?: string }>;
   multi_select: boolean;
+  /** Its answer is an action on the open board rather than a choice in this card. */
+  on_board?: boolean;
+  /** The board that action belongs to, when Crewtavo knows it, so the card can open it. */
+  board_id?: string;
   state: "waiting" | "answered" | "skipped";
   /** The option labels picked, or what the person typed. */
   answer?: string[];

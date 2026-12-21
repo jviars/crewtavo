@@ -62,11 +62,11 @@ ALTER TABLE public.assistant_project_file_versions ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY assistant_project_file_versions_insert ON public.assistant_project_file_versions FOR INSERT TO authenticated WITH CHECK ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_file_versions.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((p.personal AND (p.user_id = ( SELECT auth.uid() AS uid))) OR ((NOT p.personal) AND (p.company_id = ANY (( SELECT private.role_companies('{owner,admin}'::public.member_role[]) AS role_companies)::uuid[]))))))));
+  WHERE ((p.id = assistant_project_file_versions.project_id) AND (p.company_id = assistant_project_file_versions.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_writeable(p.company_id, p.user_id, p.personal, p.kind)))));
 
 CREATE POLICY assistant_project_file_versions_read ON public.assistant_project_file_versions FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.assistant_projects p
-  WHERE ((p.id = assistant_project_file_versions.project_id) AND (p.company_id = p.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND ((NOT p.personal) OR (p.user_id = ( SELECT auth.uid() AS uid)))))));
+  WHERE ((p.id = assistant_project_file_versions.project_id) AND (p.company_id = assistant_project_file_versions.company_id) AND COALESCE((p.company_id = ANY (( SELECT private.member_companies() AS member_companies)::uuid[])), false) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind)))));
 
 GRANT SELECT,INSERT ON TABLE public.assistant_project_file_versions TO authenticated;
 GRANT ALL ON TABLE public.assistant_project_file_versions TO service_role;

@@ -19,6 +19,20 @@ CREATE POLICY files_assistant_delete ON storage.objects AS RESTRICTIVE FOR DELET
 
 CREATE POLICY files_assistant_insert ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (( SELECT private.assistant_may_change('files'::text, false) AS assistant_may_change));
 
+CREATE POLICY files_assistant_project_change_restrict ON storage.objects AS RESTRICTIVE FOR UPDATE TO authenticated USING (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'assistant-projects'::text))) WITH CHECK (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'assistant-projects'::text)));
+
+CREATE POLICY files_assistant_project_delete_restrict ON storage.objects AS RESTRICTIVE FOR DELETE TO authenticated USING (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'assistant-projects'::text)));
+
+CREATE POLICY files_assistant_project_read ON storage.objects FOR SELECT TO authenticated USING (((bucket_id = 'files'::text) AND (split_part(name, '/'::text, 2) = 'assistant-projects'::text) AND (split_part(name, '/'::text, 3) ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
+   FROM public.assistant_projects p
+  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 3)) AND ((p.company_id)::text = split_part(objects.name, '/'::text, 1)) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind))))));
+
+CREATE POLICY files_assistant_project_restrict ON storage.objects AS RESTRICTIVE FOR SELECT TO authenticated USING (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'assistant-projects'::text) OR ((split_part(name, '/'::text, 3) ~ '^[0-9a-f-]{36}$'::text) AND (EXISTS ( SELECT 1
+   FROM public.assistant_projects p
+  WHERE (((p.id)::text = split_part(objects.name, '/'::text, 3)) AND ((p.company_id)::text = split_part(objects.name, '/'::text, 1)) AND private.assistant_project_visible(p.company_id, p.user_id, p.personal, p.kind)))))));
+
+CREATE POLICY files_assistant_project_write_restrict ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'assistant-projects'::text)));
+
 CREATE POLICY files_assistant_update ON storage.objects AS RESTRICTIVE FOR UPDATE TO authenticated USING (( SELECT private.assistant_may_change('files'::text, false) AS assistant_may_change)) WITH CHECK (( SELECT private.assistant_may_change('files'::text, false) AS assistant_may_change));
 
 CREATE POLICY files_chat_insert ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated WITH CHECK (((bucket_id <> 'files'::text) OR (split_part(name, '/'::text, 2) <> 'chat'::text) OR private.chat_can(private.chat_file_channel(name), 'post'::text)));

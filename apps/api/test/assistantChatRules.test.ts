@@ -5,6 +5,7 @@ import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
 import { chatFileTools } from "../src/assistant-tools/chatFiles";
 import { projectFileTools } from "../src/assistant-tools/projectFiles";
 import { webTools } from "../src/assistant-tools/web";
+import { boardTools } from "../src/assistant-tools/boards";
 import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, questionNote, resultTools, toolsFor } from "../src/services/assistantChat";
 import type { Env } from "../src/env";
 
@@ -72,7 +73,7 @@ describe("what the AI chat may do without asking", () => {
 });
 
 // The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools };
 
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
@@ -81,7 +82,11 @@ describe("the tools the chat offers", () => {
     const owner = toolsFor({ env: {} as Env, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] });
     expect(owner).toHaveLength(defs.length - Object.values(TOOLS).filter((tool) => tool.beta).length);
     expect(owner.map((d) => d.name)).not.toContain("read_booking_embed");
-    expect(toolsFor({ env: { CREWTAVO_TAVO_BETA: "1" } as Env, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] }).map((d) => d.name)).toContain("read_booking_embed");
+    const beta = toolsFor({ env: { CREWTAVO_TAVO_BETA: "1" } as Env, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner] }).map((d) => d.name);
+    expect(beta).toContain("read_booking_embed");
+    expect(beta).toContain("create_board");
+    expect(beta).toContain("put_board_frame");
+    expect(owner.map((d) => d.name)).not.toContain("create_board");
     const crew = toolsFor({ env: {} as Env, role: "field_crew", permissions: [] }).map((d) => d.name);
     expect(crew).toContain("list_jobs");
     // Their clock, the parts on their truck (moved, added, taken off and counted), and a photo from the chat onto a

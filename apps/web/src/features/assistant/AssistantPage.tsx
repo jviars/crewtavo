@@ -179,6 +179,7 @@ function groupChats(chats: ChatRow[], now = new Date()): Array<[string, ChatRow[
 }
 
 function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; current: string | null; onPicked: () => void; onClose: () => void }) {
+  const beta = useSession().config.features.tavoBeta === true;
   const [search, setSearch] = useState("");
   const words = search.trim().toLowerCase();
   const shown = words ? chats.filter((c) => c.title.toLowerCase().includes(words)) : chats;
@@ -211,6 +212,12 @@ function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; curr
         {words && !shown.length && <p className={styles.historyNone}>{t("No chats match “{query}”.", { query: search.trim() })}</p>}
       </div>
       <div className={styles.historyFoot}>
+        {beta && (
+          <Link to="/assistant/boards" className={styles.historyRow} onClick={onPicked}>
+            <Icon name="palette" size={16} />
+            <span>{t("Boards")}</span>
+          </Link>
+        )}
         <Link to="/settings?tab=assistants" className={styles.historyRow}>
           <Icon name="settings" size={16} />
           <span>{t("AI settings")}</span>
