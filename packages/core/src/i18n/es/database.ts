@@ -82,6 +82,9 @@ export default {
   "That file is deleted. Write it again instead.": "Ese archivo está eliminado. Escríbelo de nuevo en su lugar.",
   "A move needs a new path.": "Un movimiento necesita una ruta nueva.",
 
+  // private.assistant_scheduled_prompts_cap: Tavo's scheduled prompts (Settings → Tavo)
+  "You can keep up to 20 scheduled prompts. Remove one you no longer need first.": "Puedes tener hasta 20 prompts programados. Quita primero uno que ya no necesites.",
+
   // Drive and plans: plan_files_fill, plan_files_place, drive_folders_guard, drive_trash_*, drive_restore,
   // trash_delete_forever, drive_list, applicant_files_guard, stored_path_guard
   "That file is in the Trash. Restore it first.": "Ese archivo está en la Papelera. Restáuralo primero.",

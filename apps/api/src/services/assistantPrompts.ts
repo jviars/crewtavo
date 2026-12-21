@@ -11,7 +11,7 @@
  */
 import { msg } from "@crewtavo/core/i18n";
 import { noteFailedWrite } from "../lib/dbWrite";
-import type { Env } from "../env";
+import { tavoBeta, type Env } from "../env";
 import { reportError } from "../lib/monitoring";
 import { personToken } from "../lib/stack";
 import { adminClient } from "../lib/supabase";
@@ -31,6 +31,10 @@ interface DuePrompt {
 }
 
 export async function fireDuePrompts(env: Env): Promise<{ fired: number; dropped: number }> {
+  // Part of Tavo's beta: with the server's switch off there is no screen to see or stop them, so
+  // none is claimed (claiming advances it, or turns a one-time one off) and none runs or spends.
+  // They wait as they are, and carry on if the switch is turned on again.
+  if (!tavoBeta(env)) return { fired: 0, dropped: 0 };
   const admin = adminClient(env);
   const { data, error } = await admin.rpc("assistant_prompts_claim", { p_limit: 20 });
   if (error) throw new Error(error.message);
