@@ -268,8 +268,9 @@ export const campaignTools = {
         audience: a.audience as CampaignAudience,
         ...(a.expected_count !== undefined ? { expected_count: a.expected_count } : {}),
         ...(a.piece_version !== undefined ? { piece_version: a.piece_version } : {}),
-        // A live Lob key spends the business's money: an owner's or admin's OK, as on the postcards page.
-        sendLive: ADMINS.includes(ctx.role),
+        // A live Lob key spends the business's money: an owner's or admin's OK on Tavo's card, as on
+        // the postcards page. An assistant from outside Crewtavo has no card to OK, so it never does.
+        sendLive: ADMINS.includes(ctx.role) && Boolean(ctx.chatProject),
       });
     },
   }),

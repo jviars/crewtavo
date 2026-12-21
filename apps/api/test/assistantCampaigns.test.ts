@@ -479,6 +479,14 @@ describe("executing the sends", () => {
       expect(await sendAs(db, "admin")).toMatchObject({ mode: "live" });
     });
 
+    it("an assistant from outside Crewtavo, with no card to OK, never mails with a live key, even for an owner", async () => {
+      const { campaignTools } = await import("../src/assistant-tools/campaigns");
+      const db = liveWorld();
+      const outside = { ...(toolCtx(db, "owner") as Record<string, unknown>), chatProject: undefined } as never;
+      const send = campaignTools.send_campaign_postcards;
+      await expect(send.run(outside, send.input.parse({ ...cardAsk, project_id: PROJECT, expected_count: 3 }))).rejects.toThrow(/only an owner or admin can send it/);
+    });
+
     it("an office member's is refused, as on the postcards page, and the draft is left for an owner or admin to send", async () => {
       const db = liveWorld();
       await expect(sendAs(db, "office")).rejects.toThrow(/only an owner or admin can send it/);
