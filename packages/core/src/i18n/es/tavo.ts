@@ -220,6 +220,7 @@ export default {
   "{minutes}m {seconds}s": "{minutes} min {seconds} s",
   "{minutes}m": "{minutes} min",
   "Worked for {time}": "Trabajó {time}",
+  "New answer": "Respuesta nueva",
 
   // apps/web/src/features/assistant/ProjectEdits.tsx: the files an answer wrote, their diffs, and Undo to here
   "Files changed": "Archivos cambiados",

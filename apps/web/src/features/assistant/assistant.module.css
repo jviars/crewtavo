@@ -41,9 +41,10 @@
 .historyLabel { padding: 14px 10px 4px; font-size: var(--fs-11); font-weight: 600; color: var(--text-3); }
 .historyItem { position: relative; }
 .historyRow { box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 30px 0 10px; border-radius: 7px; font-size: var(--fs-13); font-weight: 500; color: var(--text-2); text-decoration: none; white-space: nowrap; }
-.historyRow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.historyRow > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .historyRow:hover, .historyItem[data-current] .historyRow { background: var(--fill-2); color: var(--ink); }
 .historyItem[data-current] .historyRow { font-weight: 600; }
+.historyDot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
 .historyMore { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); opacity: 0; cursor: pointer; }
 .historyMore:hover { background: var(--fill-3); color: var(--ink); }
 .historyItem:hover .historyMore, .historyItem:focus-within .historyMore, .historyItem[data-current] .historyMore, .historyMore[aria-expanded="true"] { opacity: 1; }

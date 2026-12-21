@@ -3,19 +3,20 @@
  * the conversation beside them. A new chat greets the person with the composer in the middle and a
  * few things to try (as Gemini does); on a phone the history is a button away.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
 import { navVisible, type NavItem } from "@/components/shell/nav";
 import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
+import { Spinner } from "@/components/ui/Button";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
 import { useKeyboardFit } from "@/lib/keyboardFit";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
-import { useAssistantOptions, useChatActions, useChats, type AssistantOptions, type ChatRow } from "./data";
+import { useAssistantOptions, useChatActions, useChats, useWorkingChats, type AssistantOptions, type ChatRow } from "./data";
 import styles from "./assistant.module.css";
 import { intlLocale, msg, t } from "@/lib/i18n";
 
@@ -178,8 +179,44 @@ function groupChats(chats: ChatRow[], now = new Date()): Array<[string, ChatRow[
   return [...groups];
 }
 
+/**
+ * The chats whose run finished while another chat was open: a dot beside them in the list, as ChatGPT
+ * shows, until they're opened. Kept for the tab, so a reload doesn't lose it.
+ */
+export function finishedAway(was: string[], now: string[], current: string | null): string[] {
+  return was.filter((id) => !now.includes(id) && id !== current);
+}
+
+function useFinishedAway(companyId: string, working: string[], current: string | null): Set<string> {
+  const key = `crewtavo.assistant.unread.${companyId}`;
+  const [unread, setUnread] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem(key) ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const was = useRef(working);
+  const workingNow = working.join();
+  useEffect(() => {
+    const done = finishedAway(was.current, working, current);
+    was.current = working;
+    if (done.length) setUnread((prev) => new Set([...prev, ...done]));
+    // `working` is a new array each render; its ids are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workingNow, current]);
+  useEffect(() => {
+    if (current) setUnread((prev) => (prev.has(current) ? new Set([...prev].filter((id) => id !== current)) : prev));
+  }, [current]);
+  useEffect(() => sessionStorage.setItem(key, JSON.stringify([...unread])), [key, unread]);
+  return unread;
+}
+
 function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; current: string | null; onPicked: () => void; onClose: () => void }) {
-  const beta = useSession().config.features.tavoBeta === true;
+  const { company, config } = useSession();
+  const beta = config.features.tavoBeta === true;
+  const working = useWorkingChats(beta).data ?? [];
+  const unread = useFinishedAway(company.id, beta ? working : [], current);
   const [search, setSearch] = useState("");
   const words = search.trim().toLowerCase();
   const shown = words ? chats.filter((c) => c.title.toLowerCase().includes(words)) : chats;
@@ -205,7 +242,7 @@ function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; curr
           <div key={label}>
             <div className={styles.historyLabel}>{t(label)}</div>
             {rows.map((chat) => (
-              <HistoryRow key={chat.id} chat={chat} current={chat.id === current} onPicked={onPicked} />
+              <HistoryRow key={chat.id} chat={chat} current={chat.id === current} working={beta && working.includes(chat.id)} unread={beta && unread.has(chat.id)} onPicked={onPicked} />
             ))}
           </div>
         ))}
@@ -227,7 +264,7 @@ function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; curr
   );
 }
 
-function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boolean; onPicked: () => void }) {
+function HistoryRow({ chat, current, working = false, unread = false, onPicked }: { chat: ChatRow; current: boolean; working?: boolean; unread?: boolean; onPicked: () => void }) {
   const navigate = useNavigate();
   const actions = useChatActions();
   const [renaming, setRenaming] = useState(false);
@@ -271,6 +308,7 @@ function HistoryRow({ chat, current, onPicked }: { chat: ChatRow; current: boole
     <div className={styles.historyItem} data-current={current || undefined}>
       <NavLink to={`/assistant/${chat.id}`} className={styles.historyRow} onClick={onPicked} aria-current={current ? "page" : undefined}>
         <span>{chat.title}</span>
+        {working ? <Spinner size={12} label={t("Working")} /> : unread ? <i className={styles.historyDot} role="img" aria-label={t("New answer")} /> : null}
       </NavLink>
       <Menu
         label={t("More for {title}", { title: chat.title })}

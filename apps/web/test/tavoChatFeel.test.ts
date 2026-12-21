@@ -23,6 +23,7 @@ vi.mock("../src/lib/html", () => ({ sanitizeHtml: (html: string) => html, isAppP
 
 const { Thread } = await import("../src/features/assistant/Thread");
 const { commandMenuChoices } = await import("../src/features/assistant/Composer");
+const { finishedAway } = await import("../src/features/assistant/AssistantPage");
 
 const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" };
 const base = { files: [], context: null, model: claude.id, created_at: new Date().toISOString(), changes: [], current: true };
@@ -110,5 +111,13 @@ describe("the / menu", () => {
   it("lists rows in the order the menu draws them, so the row lit is the row Return picks", () => {
     const names = commandMenuChoices([row("1", "mine", true), row("2", "ours", false), row("3", "also-mine", true)], null).map((choice) => choice.name);
     expect(names.slice(-3)).toEqual(["ours", "mine", "also-mine"]);
+  });
+});
+
+describe("the chat list", () => {
+  it("marks a chat whose run finished while another was open, and not the one being watched", () => {
+    expect(finishedAway(["a", "b", "c"], ["c"], "b")).toEqual(["a"]);
+    expect(finishedAway(["a"], ["a"], null)).toEqual([]);
+    expect(finishedAway([], [], "a")).toEqual([]);
   });
 });

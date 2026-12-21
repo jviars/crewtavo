@@ -194,6 +194,23 @@ export function useChats() {
   });
 }
 
+/**
+ * With the Tavo beta, which of this person's chats have a run working right now: the chat list shows a
+ * spinner on them, as ChatGPT's does. Asked more often while one is working, rarely otherwise.
+ */
+export function useWorkingChats(enabled: boolean) {
+  const { company } = useSession();
+  return useQuery({
+    queryKey: [...assistantKeys.chats(company.id), "working"],
+    enabled,
+    refetchInterval: (query) => (query.state.data?.length ? 4_000 : 15_000),
+    queryFn: async () => {
+      const rows = unwrap(await supabase().from("assistant_runs").select("chat_id").eq("company_id", company.id).eq("status", "running").limit(50)) as Array<{ chat_id: string }>;
+      return [...new Set(rows.map((row) => row.chat_id))];
+    },
+  });
+}
+
 /** A chat's messages oldest first. Left alone while an answer streams into them (see `ask`). */
 export function useMessages(chatId: string | null) {
   const { company } = useSession();
