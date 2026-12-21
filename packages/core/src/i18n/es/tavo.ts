@@ -699,5 +699,7 @@ export default {
   "That project isn't a campaign.": "Ese proyecto no es una campaña.",
   "That email piece isn't on the board anymore. Ask Tavo to make it again.": "Esa pieza de correo ya no está en el tablero. Pídele a Tavo que la haga de nuevo.",
   "This email is too large to send. Make the piece smaller first.": "Este correo es demasiado grande para enviarse. Haz la pieza más chica primero.",
+  "This email uses pictures or styles from other websites, which can't be sent. Ask Tavo to use the project's own pictures, then send again.": "Este correo usa imágenes o estilos de otros sitios web, y así no se puede enviar. Pídele a Tavo que use las imágenes del propio proyecto, y luego envía otra vez.",
+  "A picture in this email couldn't be copied for sending. Open the campaign board, check its pictures, then send again.": "No se pudo copiar una imagen de este correo para enviarlo. Abre el tablero de campaña, revisa sus imágenes y luego envía otra vez.",
 
 } satisfies Catalog;

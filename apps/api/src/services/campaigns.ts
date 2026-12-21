@@ -26,7 +26,9 @@ import { inTextQuietHours, marketingOn, textQuietHoursEnd } from "@crewtavo/core
 import { phoneMatchKey } from "@crewtavo/core/recipients";
 import { formatter } from "@crewtavo/core/format";
 import type { Env } from "../env";
-import { firstName, htmlLinks, renderDesignedEmail, renderEmail } from "../lib/email";
+import { firstName, renderDesignedEmail, renderEmail } from "../lib/email";
+import { prepareDesignedEmail } from "../lib/designedEmail";
+import { campaignArtBases } from "../lib/campaignArt";
 import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import { clientTranslator, dbError, HttpError, must } from "../lib/http";
 import { clientLink, KEPT_LINK } from "../lib/links";
@@ -240,11 +242,14 @@ async function sendEmails(env: Env, admin: Db, campaign: SendingCampaign, baseUr
       // the pipeline, so nothing a design carries can drop them.
       const designed = typeof campaign.html_body === "string" && Boolean(campaign.html_body.trim());
       const text = renderTemplate(designed ? (campaign.html_body as string) : campaign.body, vars);
-      const links = designed ? htmlLinks(text) : trackableLinks(text);
+      // A designed piece is cleaned as it's read, here, whoever wrote it: its pictures only this
+      // campaign's own frozen copies, its links read from the same parse they're tracked from.
+      const piece = designed ? prepareDesignedEmail(text, { bases: campaignArtBases(env, baseUrl, campaign.company_id, campaign.id) }) : null;
+      const links = piece ? piece.links : trackableLinks(text);
       const tracked = trackedLinks(baseUrl, r.track_token, links);
-      const message = designed
+      const message = piece
         ? renderDesignedEmail({
-            html: text,
+            html: piece,
             footer: [company.name, companyAddress(company.address)].filter(Boolean).join(" · "),
             unsubscribeUrl: unsubscribe,
             href: tracked.href,

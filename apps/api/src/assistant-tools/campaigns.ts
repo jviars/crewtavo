@@ -99,7 +99,7 @@ export const campaignTools = {
         x = anchor ? Math.min(100_000, anchor.x + anchor.width + 80) : 0;
         y = anchor ? anchor.y : 0;
       }
-      const html = sanitizeBoardHtml(a.html);
+      const html = sanitizeBoardHtml(a.html, { links: a.kind === "email" });
       const written = await writeFrameFile(ctx, {
         project: project.id,
         path: a.path,

@@ -91,6 +91,24 @@ describe("checking a campaign's pieces", () => {
     expect(checkCampaignPieces([inside]).problems).toEqual([]);
     expect(checkCampaignPieces([inside]).ready).toEqual(["email:pieces/email.html"]);
   });
+  it("an email that would fetch anything from another address when opened isn't ready", () => {
+    const email = (content: string) =>
+      piece({ frame: { ...piece({}).frame, kind: "email", path: "pieces/email.html" }, file: { path: "pieces/email.html", kind: "file", content, version: 1 }, rendition: null });
+    for (const content of [
+      '<img src="crewtavo:file/8a000000-0000-4000-8000-000000000099" srcset="https://evil.example.com/x.png 2x">',
+      "<html><head><style>.hero { background: url(https://evil.example.com/bg.gif) }</style></head><body class=hero>x</body></html>",
+      '<html><head><style>@import "https://evil.example.com/s.css";</style></head><body>x</body></html>',
+      '<table background="https://evil.example.com/t.gif"><tr><td>x</td></tr></table>',
+      '<div style="background-image:url(&quot;https://evil.example.com/d.gif&quot;)">x</div>',
+      '<div style="background-image:image-set(\'https://evil.example.com/s.gif\' 1x)">x</div>',
+      '<img src="//evil.example.com/p.gif">',
+      '<link rel="stylesheet" href="https://evil.example.com/l.css">',
+    ]) {
+      expect(checkCampaignPieces([email(content)]).problems, content).toEqual(["email:pieces/email.html:outside_pictures"]);
+    }
+    // Links out are the email's point, and its own pictures are copied for sending.
+    expect(checkCampaignPieces([email('<a href="https://book.example.com/spring">Book</a><div style="background:url(crewtavo:file/8a000000-0000-4000-8000-000000000099)">x</div>')]).problems).toEqual([]);
+  });
   it("the send kinds are the pieces that are ready", () => {
     expect(sendKindsOf([piece({})]).length).toBeGreaterThan(0);
     expect(sendKindsOf([])).toEqual([]);
@@ -173,6 +191,18 @@ describe("sending a campaign email", () => {
     expect(campaigns[0]!.html_body).toContain("Designed");
     expect(campaigns[0]!.status).toBe("scheduled");
     expect(campaigns[0]!.subject).toBe("Spring aeration is booking now");
+  });
+
+  it("refuses a piece that fetches from another address, and writes no campaign", async () => {
+    const db = emailWorld('<html><body>Spring aeration is booking. <img src="https://tracker.example.com/open.gif"></body></html>');
+    await expect(executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs())).rejects.toThrow(/pictures or styles from other websites/);
+    expect(db.tables.campaigns).toHaveLength(0);
+  });
+
+  it("refuses, and leaves no draft behind, when a picture of the piece couldn't be copied for sending", async () => {
+    const db = emailWorld('<html><body>Spring aeration is booking now. <img src="crewtavo:file/8a000000-0000-4000-8000-000000000099"></body></html>');
+    await expect(executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs())).rejects.toThrow(/couldn't be copied/);
+    expect(db.tables.campaigns).toHaveLength(0);
   });
 
   it("refuses an empty piece", async () => {

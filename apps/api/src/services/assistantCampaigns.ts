@@ -16,6 +16,8 @@ import { msg } from "@crewtavo/core/i18n";
 import type { Env } from "../env";
 import { HttpError } from "../lib/http";
 import { adminClient, type Db } from "../lib/supabase";
+import { outsideFetches } from "../lib/designedEmail";
+import { campaignArtUrl } from "../lib/campaignArt";
 
 export interface CampaignFrame {
   id: string;
@@ -85,9 +87,10 @@ function pieceProblem(frame: CampaignFrame, file: CampaignFile | null, rendition
     if (!renditionCovers(frame.kind, frame, rendition)) return "low_rendition";
   }
   // The email's footer (the business's address and its unsubscribe link) is added when it's sent,
-  // never written into the piece; what the piece must not carry is outside pictures, which no mail
-  // app can be sure to draw and the send can't copy.
-  if (frame.kind === "email" && /<(img|source|video)[^>]+src\s*=\s*["']https?:\/\//i.test(file.content ?? "")) return "outside_pictures";
+  // never written into the piece; what the piece must not carry is anything fetched from another
+  // address when it's opened (a picture, a srcset, a background, a stylesheet), which no mail app
+  // can be sure to draw, the send can't copy, and a stranger could count opens with.
+  if (frame.kind === "email" && outsideFetches(file.content ?? "").length) return "outside_pictures";
   return null;
 }
 
@@ -322,6 +325,9 @@ export async function executeCampaignEmail(
   const html = (file?.content ?? "").trim();
   if (!html) throw new HttpError(400, msg("That email piece isn't on the board anymore. Ask Tavo to make it again."));
   if (html.length > 100_000) throw new HttpError(400, msg("This email is too large to send. Make the piece smaller first."));
+  // The check the board shows, enforced: a piece that fetches from another address isn't sent (the
+  // send would strip it anyway, and what went out wouldn't be what was approved).
+  if (outsideFetches(html).length) throw new HttpError(400, OUTSIDE_PICTURES);
   const text = htmlToText(html);
   const { data: campaign, error: insertError } = await admin.from("campaigns").insert({
     company_id: companyId,
@@ -337,6 +343,11 @@ export async function executeCampaignEmail(
   // picture someone later deletes from the board would break in mail already sent. Each is copied
   // under the campaign once, and the frozen body pointed at the copy's public address.
   const frozen = await freezeEmailArt(env, admin, companyId, project.id, campaign.id, html);
+  // A picture that couldn't be copied would be a broken picture in every client's email.
+  if (/crewtavo:file\//i.test(frozen)) {
+    await noteFailedWrite(admin.from("campaigns").delete().eq("id", campaign.id).eq("status", "draft"), "remove a campaign email that couldn't be sent");
+    throw new HttpError(409, msg("A picture in this email couldn't be copied for sending. Open the campaign board, check its pictures, then send again."));
+  }
   if (frozen !== html) {
     const { error: updateError } = await admin.from("campaigns").update({ html_body: frozen } as never).eq("id", campaign.id);
     if (updateError) throw new Error(updateError.message);
@@ -346,6 +357,7 @@ export async function executeCampaignEmail(
 }
 
 const EMAIL_REF = /crewtavo:file\/([0-9a-f-]{36})/gi;
+export const OUTSIDE_PICTURES = msg("This email uses pictures or styles from other websites, which can't be sent. Ask Tavo to use the project's own pictures, then send again.");
 const ART_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 
 /**
@@ -370,7 +382,7 @@ export async function freezeEmailArt(env: Env, admin: Db, companyId: string, pro
     const copyPath = `${companyId}/campaign-art/${campaignId}/${id}.${extension}`;
     const uploaded = await admin.storage.from("files").upload(copyPath, await downloaded.data.arrayBuffer(), { contentType: ART_TYPES[extension], upsert: true });
     if (uploaded.error) continue;
-    out = out.replace(new RegExp(`crewtavo:file/${id}`, "gi"), `${base}/api/public/campaign-art/${companyId}/${campaignId}/${id}.${extension}`);
+    out = out.replace(new RegExp(`crewtavo:file/${id}`, "gi"), campaignArtUrl(base, companyId, campaignId, `${id}.${extension}`));
   }
   return out;
 }

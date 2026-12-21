@@ -50,12 +50,15 @@ const ADDRESS_ATTRIBUTES = new Set(["src", "href", "xlink:href", "poster"]);
 const PICTURE_ELEMENTS = new Set(["img", "source", "video", "audio", "track", "image", "feimage"]);
 
 /** Whether an address attribute may stay on its element in a stored frame. */
-function addressAllowed(tag: string, name: string, raw: string, rel: string | null): boolean {
+function addressAllowed(tag: string, name: string, raw: string, rel: string | null, links = false): boolean {
   const value = boardAddress(raw);
   if (value.startsWith("javascript:") || value.startsWith("vbscript:") || value.startsWith("//")) return false;
   if (value.startsWith("#")) return true;
   if (value.startsWith("data:")) return tag === "img" && name === "src" && value.startsWith("data:image/");
   if (BOARD_PICTURE_REF.test(value)) return (PICTURE_ELEMENTS.has(tag) && name !== "poster") || (name === "poster" && tag === "video");
+  // An email piece's links go to the web (its "Book now"): the email is read in a mail app,
+  // never inside the board, and its send tracks each one. Every other frame keeps none.
+  if (links && tag === "a" && name === "href" && /^https?:\/\/[^/]/.test(value)) return true;
   if (/^[a-z][a-z0-9+.-]*:/.test(value)) return tag === "a" && name === "href" && (value.startsWith("tel:") || value.startsWith("mailto:"));
   // A website page may link its stylesheet project file; publishing folds that file in. The
   // board frame itself still cannot load it: its policy allows inline styles only.
@@ -70,9 +73,10 @@ const isWholePage = (html: string) => /^\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype|h
  * embedded documents, animation, refresh metadata, comments and anything that loads from an
  * outside address never belong in a design file at all: an export, a publish or an email isn't
  * drawn under that policy. Forms are unwrapped rather than deleted so a mocked-up booking form
- * still looks like one. A piece of a page stays a piece; a page stays a page.
+ * still looks like one. A piece of a page stays a piece; a page stays a page. `links` keeps an
+ * <a>'s web address, for a campaign's email piece.
  */
-export function sanitizeBoardHtml(html: string): string {
+export function sanitizeBoardHtml(html: string, options: { links?: boolean } = {}): string {
   const whole = isWholePage(html);
   const document = whole ? parse(html) : parseFragment(html);
   const detach = (node: Node) => {
@@ -124,7 +128,7 @@ export function sanitizeBoardHtml(html: string): string {
         return true;
       }
       if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name) || DROPPED_ATTRIBUTES.has(attribute.name.toLowerCase())) return false;
-      if (ADDRESS_ATTRIBUTES.has(name) || attribute.name.toLowerCase() === "href") return addressAllowed(tag, name === "xlink:href" ? "href" : name, attribute.value, rel);
+      if (ADDRESS_ATTRIBUTES.has(name) || attribute.name.toLowerCase() === "href") return addressAllowed(tag, name === "xlink:href" ? "href" : name, attribute.value, rel, options.links === true);
       // Anything else written like CSS (fill="url(#shine)") may only point inside the frame.
       return !attribute.value.includes("(") || !boardCssValueLoads(attribute.value);
     });

@@ -129,65 +129,41 @@ export function companyFooter(company: { name: string; address?: unknown }) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Designed campaign emails: a board piece's HTML, sent as the email. The piece's styles are inlined
-// (juice) because mail apps strip <style>; its links go through the same tracked links as a plain
-// campaign's; and the company's postal address, unsubscribe link and tracking image are added here,
-// never inside the piece, so no design can drop them.
+// Designed campaign emails: a board piece's HTML, sent as the email. The piece is cleaned as it goes
+// (lib/designedEmail.ts): its styles inlined (juice) because mail apps strip <style>, nothing left
+// that fetches from another address or can reach past the piece, and its links tracked from the
+// same parse. The company's postal address, unsubscribe link and tracking image are added here,
+// after the piece's own box, never inside it, so no design can drop or hide them.
 // ---------------------------------------------------------------------------------------------
 
-import juice from "juice";
+import { prepareDesignedEmail, type PictureRules, type PreparedEmail } from "./designedEmail";
 
-/** The links an href carries, in order of first use: what renew_campaign_recipient allows the tracked links to go to. */
-export function htmlLinks(html: string): string[] {
-  const links: string[] = [];
-  for (const match of html.matchAll(/<a\s[^>]*href="([^"]+)"/gi)) {
-    const url = match[1];
-    if (/^https?:\/\//i.test(url) && !links.includes(url)) links.push(url);
-    if (links.length >= 30) break;
-  }
-  return links;
+/** The links a designed piece carries, decoded, in order of first use: what renew_campaign_recipient allows the tracked links to go to. */
+export function htmlLinks(html: string, pictures: PictureRules = {}): string[] {
+  return prepareDesignedEmail(html, pictures).links;
 }
 
 /**
- * A piece is a whole HTML document (it is drawn as one on the board), but the email's own document
- * is the wrapper's: the piece's body content is what goes inside, its body's own style kept on a
- * div so a background or font set there still holds. Done after juicing, so the head's styles have
- * already become inline and nothing they shaped is lost with the envelope.
+ * The piece ready to send: cleaned, styles inlined, links tracked, the unsubscribe and postal
+ * address underneath in the email's own document. `html` is the piece as stored, or one already
+ * prepared (to count its links first). Returns the HTML and the text part (the piece's words, with
+ * the links it carried).
  */
-function bodyContent(html: string): string {
-  const body = /<body([^>]*)>([\s\S]*?)<\/body>/i.exec(html);
-  if (!body) return html;
-  const style = /style="([^"]*)"/i.exec(body[1] ?? "")?.[1];
-  const inner = (body[2] ?? "").trim();
-  return style ? `<div style="${style}">${inner}</div>` : inner;
-}
-
-/**
- * The piece ready to send: styles inlined, links tracked, the unsubscribe and postal address
- * underneath. Returns the HTML and the text part (the piece's words, with the links it carried).
- */
-export function renderDesignedEmail({ html, footer, unsubscribeUrl, href = asIs, pixel, locale }: { html: string; footer: string; unsubscribeUrl: string; href?: (url: string) => string; pixel: string | null; locale?: string }): { html: string; text: string } {
+export function renderDesignedEmail({ html, footer, unsubscribeUrl, href = asIs, pixel, locale, pictures = {} }: { html: string | PreparedEmail; footer: string; unsubscribeUrl: string; href?: (url: string) => string; pixel: string | null; locale?: string; pictures?: PictureRules }): { html: string; text: string } {
   const t = translator(locale);
-  const inlined = juice(html, {
-    applyStyleTags: true,
-    removeStyleTags: true,
-    preserveMediaQueries: true,
-    preserveFontFaces: true,
-    applyWidthAttributes: true,
-    applyHeightAttributes: true,
-    applyAttributesTableElements: true,
-    xmlMode: false,
-  });
-  const tracked = bodyContent(inlined).replace(/(<a\s[^>]*href=")([^"]+)(")/gi, (whole, before, url, after) => (url.startsWith("http") ? `${before}${href(url)}${after}` : whole));
+  const piece = typeof html === "string" ? prepareDesignedEmail(html, pictures) : html;
+  const content = piece.content(href);
   const unsubscribe = t("Unsubscribe");
-  const foot = `<p style="max-width:600px;margin:14px auto 0;font-size:12px;color:#5f6f76;text-align:center;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">${escape(footer)} · <a href="${escape(unsubscribeUrl)}" style="color:#5f6f76">${escape(unsubscribe)}</a></p>`;
+  // The piece sits in a box of its own that clips it, so nothing in it can be drawn over what
+  // follows; the footer is outside that box and styled only here.
+  const foot = `<p style="max-width:600px;margin:14px auto 0;font-size:12px;color:#5f6f76;text-align:center;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;display:block;visibility:visible">${escape(footer)} · <a href="${escape(unsubscribeUrl)}" style="color:#5f6f76">${escape(unsubscribe)}</a></p>`;
   const out = `<!doctype html><html lang="${intlLocaleOf(t.locale)}"><body style="margin:0;padding:24px 12px;background:#f6f5f1">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<div style="max-width:600px;margin:0 auto">${tracked}</div>
+<div style="max-width:600px;margin:0 auto;position:relative;overflow:hidden">${content}</div>
 ${foot}
 ${pixel ? `<img src="${escape(pixel)}" width="1" height="1" alt="" style="display:block;border:0;width:1px;height:1px">` : ""}
 </td></tr></table></body></html>`;
-  const text = [designedText(tracked), footer, `${unsubscribe}: ${unsubscribeUrl}`].filter(Boolean).join("\n\n");
+  const text = [designedText(content), footer, `${unsubscribe}: ${unsubscribeUrl}`].filter(Boolean).join("\n\n");
   return { html: out, text };
 }
 
