@@ -205,6 +205,30 @@ describe("sending a campaign email", () => {
     expect(db.tables.campaigns).toHaveLength(0);
   });
 
+  it("copies only the project's own pictures: a picture file whose stored copy lies elsewhere is refused, not sent", async () => {
+    const PICTURE = "8a000000-0000-4000-8000-000000000099";
+    const db = emailWorld(`<html><body>Spring aeration is booking now. <img src="crewtavo:file/${PICTURE}"></body></html>`);
+    // Another of the business's files (a client's document, say), named as if it were the project's picture.
+    const elsewhere = `${COMPANY}/clients/c1/insurance.jpg`;
+    db.tables.assistant_project_files!.push({ id: PICTURE, project_id: PROJECT, path: "pictures/hero.jpg", kind: "picture", storage_path: elsewhere, version: 1, deleted: false });
+    db.files[elsewhere] = new Uint8Array([0xff, 0xd8, 0xff, 0x02]) as Uint8Array<ArrayBuffer>;
+    await expect(executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs())).rejects.toThrow(/couldn't be copied/);
+    expect(Object.keys(db.files).filter((path) => path.includes("/campaign-art/"))).toEqual([]);
+    expect(db.tables.campaigns).toHaveLength(0);
+  });
+
+  it("copies the project's own picture beside the campaign and points the email at the copy", async () => {
+    const PICTURE = "8a000000-0000-4000-8000-000000000099";
+    const db = emailWorld(`<html><body>Spring aeration is booking now. <img src="crewtavo:file/${PICTURE}"></body></html>`);
+    const own = `${COMPANY}/assistant-projects/${PROJECT}/pictures/hero.jpg`;
+    db.tables.assistant_project_files!.push({ id: PICTURE, project_id: PROJECT, path: "pictures/hero.jpg", kind: "picture", storage_path: own, version: 1, deleted: false });
+    db.files[own] = new Uint8Array([0xff, 0xd8, 0xff, 0x02]) as Uint8Array<ArrayBuffer>;
+    await executeCampaignEmail(env, dbOf(db), COMPANY, USER, sendArgs());
+    const campaign = db.tables.campaigns![0]!;
+    expect(campaign.html_body).toContain(`/api/public/campaign-art/${COMPANY}/${campaign.id}/${PICTURE}.jpg`);
+    expect(db.files[`${COMPANY}/campaign-art/${campaign.id}/${PICTURE}.jpg`]).toBeDefined();
+  });
+
   it("refuses an empty piece", async () => {
     const db = emailWorld("   ");
     await expect(
@@ -365,6 +389,31 @@ describe("executing the sends", () => {
     expect(posts[0]).toMatchObject({ caption: "Spring aeration is booking now.", networks: ["facebook"], company_id: COMPANY });
     expect(posts[0]!.attachment_ids).toEqual([attachments[0]!.id]);
     expect(posts[0]!.scheduled_for).toBeTruthy();
+  });
+
+  it("the post send refuses a picture row that points anywhere but the piece's own drawing", async () => {
+    const { executeCampaignPost } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    // Someone else's file, named in the row as if it were this piece's picture.
+    const elsewhere = `8b000000-0000-4000-8000-000000000001/clients/c9/license.jpg`;
+    db.tables.assistant_campaign_renditions!.find((r) => r.path === POST_PATH)!.storage_path = elsewhere;
+    db.files[elsewhere] = new Uint8Array([0xff, 0xd8, 0xff, 0x09]) as Uint8Array<ArrayBuffer>;
+    await expect(
+      executeCampaignPost(env, dbOf(db), COMPANY, USER, { project_id: PROJECT, piece_path: POST_PATH, caption: "Spring aeration is booking now.", networks: ["facebook"] }),
+    ).rejects.toThrow(/isn't current/);
+    expect(db.tables.attachments ?? []).toHaveLength(0);
+    expect(db.tables.social_posts ?? []).toHaveLength(0);
+  });
+
+  it("the postcard send refuses one too", async () => {
+    const { executeCampaignPostcards } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    const elsewhere = `${COMPANY}/assistant-projects/${PROJECT}/renditions/pieces-post.html-v1.jpg`;
+    db.tables.assistant_campaign_renditions!.find((r) => r.path === CARD_PATH)!.storage_path = elsewhere;
+    await expect(
+      executeCampaignPostcards(env, dbOf(db), COMPANY, USER, { project_id: PROJECT, piece_path: CARD_PATH, size: "4x6", name: "Spring cards", message: "Hi", audience: {}, expected_count: 3 }),
+    ).rejects.toThrow(/isn't current/);
+    expect(db.tables.postcard_campaigns ?? []).toHaveLength(0);
   });
 
   it("the post send says honestly when Facebook isn't connected", async () => {

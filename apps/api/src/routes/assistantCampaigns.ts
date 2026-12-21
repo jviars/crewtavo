@@ -111,7 +111,9 @@ assistantCampaigns.post("/assistant/campaigns/:projectId/audience-facts", ...mar
  * One piece's picture as the browser drew it. The upload must be the file version it names, of a
  * piece that's really on the board: anything else would let a picture that isn't the piece go out
  * as the piece. Stored inside the project's own folder, one per version; the row says which file
- * version it draws so a send never mistakes an old picture for the piece.
+ * version it draws so a send never mistakes an old picture for the piece. This route is the only
+ * writer of rendition rows (people can't write the table), so the row always names the file it
+ * saved here.
  */
 assistantCampaigns.post("/assistant/campaigns/:projectId/renditions", ...marketing, async (c) => {
   const project = await campaignProject(c, c.req.param("projectId"));
@@ -140,7 +142,7 @@ assistantCampaigns.post("/assistant/campaigns/:projectId/renditions", ...marketi
   const admin = adminClient(c.env);
   const { error: uploadError } = await admin.storage.from("files").upload(storagePath, bytes, { contentType: "image/jpeg", upsert: true });
   if (uploadError) throw new HttpError(500, c.var.t(msg("The picture couldn't be saved. Try again.")));
-  const { error: writeError } = await c.var.db.from("assistant_campaign_renditions").upsert({
+  const { error: writeError } = await admin.from("assistant_campaign_renditions").upsert({
     project_id: project.id,
     company_id: c.var.companyId,
     path,

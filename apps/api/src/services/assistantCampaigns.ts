@@ -119,9 +119,11 @@ export function checkCampaignPieces(pieces: CampaignPiece[]): { problems: string
 /**
  * The picture a send is made of: the rendition's bytes out of storage, checked one last time
  * against the piece's version as it is now — a rendition that no longer draws the piece is never
- * sent, whatever the card said when it was presented.
+ * sent, whatever the card said when it was presented. Read only from the one place the upload route
+ * writes this piece's drawing of this version, so a row naming any other file (someone else's, or
+ * another piece's) never goes out as the piece.
  */
-export async function renditionForSend(db: Db, admin: Db, projectId: string, path: string, kind: "post" | "postcard"): Promise<{ bytes: Uint8Array; rendition: CampaignRendition; file: CampaignFile }> {
+export async function renditionForSend(db: Db, admin: Db, companyId: string, projectId: string, path: string, kind: "post" | "postcard"): Promise<{ bytes: Uint8Array; rendition: CampaignRendition; file: CampaignFile }> {
   const [fileRow, renditionRow, frameRow] = await Promise.all([
     admin.from("assistant_project_files").select("path, kind, content, version").eq("project_id", projectId).eq("path", path).eq("deleted", false).maybeSingle(),
     admin.from("assistant_campaign_renditions").select("path, file_version, storage_path, width, height, bytes, updated_at").eq("project_id", projectId).eq("path", path).maybeSingle(),
@@ -131,7 +133,12 @@ export async function renditionForSend(db: Db, admin: Db, projectId: string, pat
   const rendition = renditionRow.data as CampaignRendition | null;
   const frame = frameRow.data as { width: number; height: number } | null;
   if (!file || !frame) throw new HttpError(400, msg("That piece isn't on the board anymore. Ask Tavo to make it again."));
-  if (!rendition || rendition.file_version !== file.version || !renditionCovers(kind, frame, rendition)) {
+  if (
+    !rendition ||
+    rendition.file_version !== file.version ||
+    rendition.storage_path !== renditionStoragePath(companyId, projectId, path, file.version) ||
+    !renditionCovers(kind, frame, rendition)
+  ) {
     throw new HttpError(409, msg("The picture of this piece isn't current. Open the campaign board so Crewtavo can draw it again, then send once more."));
   }
   const { data, error } = await admin.storage.from("files").download(rendition.storage_path);
@@ -220,7 +227,7 @@ export async function executeCampaignPost(
 ): Promise<{ post_id: string; status: string; scheduled_for: string | null; warnings: string[] }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
-  const { bytes, rendition } = await renditionForSend(db, admin, project.id, args.piece_path, "post");
+  const { bytes, rendition } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "post");
   // The attachment is the rendition itself: the posting minute copies it into the post's own image
   // files anyway, so nothing here duplicates bytes. Artwork the business owns, marked OK to share
   // by the approval this send is: it shows no client's place.
@@ -275,7 +282,7 @@ export async function executeCampaignPostcards(
 ): Promise<{ campaign_id: string; status: string; recipients: number; mode: string | null }> {
   const project = await campaignProject(db, companyId, args.project_id);
   const admin = adminClient(env);
-  const { bytes } = await renditionForSend(db, admin, project.id, args.piece_path, "postcard");
+  const { bytes } = await renditionForSend(db, admin, companyId, project.id, args.piece_path, "postcard");
   const frontPath = `${companyId}/postcards/${randomUUID()}.jpg`;
   const { error: uploadError } = await admin.storage.from("files").upload(frontPath, bytes, { contentType: "image/jpeg", upsert: false });
   if (uploadError) throw new Error(`Couldn't save the card's front: ${uploadError.message}`);
@@ -362,9 +369,9 @@ const ART_TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg
 
 /**
  * The piece's crewtavo:file pictures copied beside the campaign and the references rewritten to the
- * copies' public addresses. A picture that isn't the project's own artwork, or isn't there, keeps
- * its reference — which no mail app can read, so check_campaign flags the piece first and a broken
- * one simply doesn't draw.
+ * copies' public addresses. A picture that isn't the project's own artwork, isn't there, or whose
+ * stored copy lies outside the project's own folder keeps its reference, and the send refuses: the
+ * copy is public, so only what the project holds is ever copied.
  */
 export async function freezeEmailArt(env: Env, admin: Db, companyId: string, projectId: string, campaignId: string, html: string): Promise<string> {
   const ids = [...new Set([...html.matchAll(EMAIL_REF)].map((match) => match[1]!.toLowerCase()))];
@@ -375,6 +382,7 @@ export async function freezeEmailArt(env: Env, admin: Db, companyId: string, pro
   for (const id of ids) {
     const { data: fileRow } = await admin.from("assistant_project_files").select("id, kind, storage_path").eq("id", id).eq("project_id", projectId).eq("deleted", false).maybeSingle();
     if (!fileRow || fileRow.kind !== "picture" || !fileRow.storage_path) continue;
+    if (!inProjectFolder(fileRow.storage_path, companyId, projectId)) continue;
     const extension = (/\.([a-z0-9]{1,5})$/i.exec(fileRow.storage_path)?.[1] ?? "jpg").toLowerCase();
     if (!ART_TYPES[extension]) continue;
     const downloaded = await admin.storage.from("files").download(fileRow.storage_path);
@@ -385,6 +393,12 @@ export async function freezeEmailArt(env: Env, admin: Db, companyId: string, pro
     out = out.replace(new RegExp(`crewtavo:file/${id}`, "gi"), campaignArtUrl(base, companyId, campaignId, `${id}.${extension}`));
   }
   return out;
+}
+
+/** Whether a stored file is inside the project's own folder, with no step back out of it. */
+function inProjectFolder(storagePath: string, companyId: string, projectId: string): boolean {
+  const folder = `${companyId}/assistant-projects/${projectId}/`;
+  return storagePath.startsWith(folder) && storagePath.length > folder.length && !storagePath.split("/").some((part) => part === ".." || part === "." || part === "");
 }
 
 /** The piece's visible words, for the text part of the email: tags stripped, entities the few a piece uses. */

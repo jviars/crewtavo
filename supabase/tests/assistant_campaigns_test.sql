@@ -64,18 +64,25 @@ insert into public.assistant_projects (company_id, user_id, kind, title, persona
 values (:'co', :'owner', 'campaign', 'Spring push', false) returning id as project \gset
 commit;
 
--- Renditions: whoever may write the project writes them, whoever may read it reads them.
+-- Renditions: only the upload route writes them (it checks the picture is the piece's, at the
+-- version it names, and saves it in the piece's own place); whoever may read the project reads them.
 begin;
 set local role authenticated;
 select tw.as_user(:'office');
-select tw.check(tw.changed(format(
+select tw.check(tw.error_of(format(
   'insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes) values (%L, %L, ''pieces/post.html'', 2, %L, 1080, 1080, 40000)',
-  :'project', :'co', :'co' || '/assistant-projects/' || :'project' || '/renditions/post-2.jpg')) = 1,
-  'a marketing member writes the rendition');
+  :'project', :'co', :'co' || '/assistant-projects/' || :'project' || '/renditions/post-2.jpg')) like '42501:%',
+  'a marketing member doesn''t write a rendition row directly');
+commit;
+insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes)
+values (:'project', :'co', 'pieces/post.html', 2, :'co' || '/assistant-projects/' || :'project' || '/renditions/pieces-post.html-v2.jpg', 1080, 1080, 40000);
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
 select tw.check((select count(*) from public.assistant_campaign_renditions where project_id = :'project') = 1, 'a marketing member reads the rendition');
-select tw.check(tw.changed(format(
-  'update public.assistant_campaign_renditions set file_version = 3 where project_id = %L', :'project')) = 1,
-  'a marketing member replaces the rendition');
+select tw.check(tw.error_of(format(
+  'update public.assistant_campaign_renditions set storage_path = %L where project_id = %L', :'co' || '/clients/someone/license.jpg', :'project')) like '42501:%',
+  'nor points one at another file');
 commit;
 
 begin;
@@ -94,14 +101,17 @@ select tw.as_user(:'outsider');
 select tw.check((select count(*) from public.assistant_campaign_renditions where project_id = :'project') = 0, 'an outsider reads nothing');
 commit;
 
--- A rendition row is checked: sensible size and no path tricks.
+-- A rendition row is checked: sensible size, and only ever a picture in its own project's folder.
 begin;
+select tw.expect_error(format(
+  'insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes) values (%L, %L, ''pieces/other.html'', 1, %L, 1080, 1080, 40000)',
+  :'project', :'co', :'co' || '/clients/someone/license.jpg'), 'a rendition is never another of the business''s files');
 select tw.expect_error(format(
   'insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes) values (%L, %L, ''pieces/bad.html'', 1, ''../escape.jpg'', 1080, 1080, 40000)',
   :'project', :'co'), 'a rendition path cannot escape');
 select tw.expect_error(format(
-  'insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes) values (%L, %L, ''pieces/bad.html'', 1, ''fine.jpg'', 1080, 1080, 20)',
-  :'project', :'co'), 'a rendition is never a few bytes');
+  'insert into public.assistant_campaign_renditions (project_id, company_id, path, file_version, storage_path, width, height, bytes) values (%L, %L, ''pieces/bad.html'', 1, %L, 1080, 1080, 20)',
+  :'project', :'co', :'co' || '/assistant-projects/' || :'project' || '/renditions/pieces-bad.html-v1.jpg'), 'a rendition is never a few bytes');
 commit;
 
 -- The designed email body is bounded.
