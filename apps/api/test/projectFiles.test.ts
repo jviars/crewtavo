@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
-import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools } from "../src/assistant-tools/projectFiles";
+import { boardProjectMentioned, chatProjectFor, PROJECT_FILE_EDIT, projectFileTools } from "../src/assistant-tools/projectFiles";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb } from "./fixtures/memoryDb";
 
@@ -102,6 +102,43 @@ describe("project file tools", () => {
       ]),
     ).toBe("new-board");
     expect(boardProjectMentioned([{ role: "user", mentions: [{ kind: "client", id: "client" }] }])).toBeUndefined();
+  });
+
+  it("writes into a board only for a question about it, never because it was named earlier in the chat", async () => {
+    const history = [
+      { role: "user", mentions: [{ kind: "board", id: "shared-board" }] },
+      { role: "assistant", mentions: [] },
+      { role: "user", mentions: [] },
+    ];
+    expect(boardProjectMentioned(history)).toBeUndefined();
+
+    const world = worldWithProjectRpc();
+    world.tables.assistant_projects = [
+      { id: "shared-board", company_id: "co1", user_id: "someone-else", chat_id: "other-chat", kind: "board", personal: false },
+      { id: "my-scratch", company_id: "co1", user_id: "u1", chat_id: "c1", kind: "scratch", personal: true },
+    ];
+    const ctx = ctxFor(world);
+    ctx.chatProject = chatProjectFor(ctx, "c1", "a1", undefined, boardProjectMentioned(history));
+    await projectFileTools.write_file.run(ctx, { path: "notes.txt", content: "private\n" });
+    expect(world.tables.assistant_project_files![0]).toMatchObject({ project_id: "my-scratch", path: "notes.txt" });
+
+    // Asked about the board, or by naming it, the write goes there.
+    const asked = ctxFor(world);
+    asked.chatProject = chatProjectFor(asked, "c1", "a2", undefined, boardProjectMentioned([...history, { role: "user", mentions: [{ kind: "board", id: "shared-board" }] }]));
+    expect(await asked.chatProject.ensure()).toBe("shared-board");
+    await projectFileTools.write_file.run(ctx, { project_id: "shared-board", path: "named.txt", content: "for the team\n" });
+    expect(world.tables.assistant_project_files!.find((row) => row.path === "named.txt")).toMatchObject({ project_id: "shared-board" });
+
+    // The chat that made a board is the board's own chat: its file work goes into that board.
+    world.tables.assistant_projects!.push({ id: "own-board", company_id: "co1", user_id: "u1", chat_id: "c9", kind: "board", personal: false, updated_at: "2026-12-21" });
+    const own = ctxFor(world);
+    own.chatProject = chatProjectFor(own, "c9", "a4", undefined, boardProjectMentioned(history));
+    expect(await own.chatProject.ensure()).toBe("own-board");
+
+    // A scratch project's id passed off as a board mention isn't a board.
+    const fake = ctxFor(world);
+    fake.chatProject = chatProjectFor(fake, "c1", "a3", undefined, "my-scratch");
+    await expect(fake.chatProject.ensure()).rejects.toThrow(/isn't there anymore/);
   });
 
   it("moves and deletes as restore points rather than losing history", async () => {

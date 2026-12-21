@@ -64,7 +64,7 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
         if (boardProjectId) {
           // A board opened beside the chat is the project its file tools work in. Reading it as the
           // person proves they may see it; writing is still held to the project's own policy.
-          const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).maybeSingle();
+          const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).maybeSingle();
           if (board.error) throw new Error(friendly(board.error.message));
           if (!board.data) throw new Error("That board isn't there anymore.");
           return boardProjectId;
@@ -102,15 +102,12 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
 }
 export type ChatProject = ReturnType<typeof chatProjectFor>;
 
-/** The board the newest question naming one is about. A chat can mention more than one over time; only the latest is beside the work now. */
+/** The board the question being answered is about, if it names one; the latest named, if it names more. */
 export function boardProjectMentioned(history: ReadonlyArray<{ role: string; mentions?: ReadonlyArray<{ kind: string; id: string }> | null }>): string | undefined {
-  for (let index = history.length - 1; index >= 0; index--) {
-    const message = history[index]!;
-    if (message.role !== "user") continue;
-    const boards = (message.mentions ?? []).filter((mention) => mention.kind === "board");
-    if (boards.length) return boards.at(-1)!.id;
-  }
-  return undefined;
+  // Only the question being answered: a board named once, earlier in the chat, doesn't take every
+  // later file into it. The board's own page sends its board with every question.
+  const newest = [...history].reverse().find((message) => message.role === "user");
+  return (newest?.mentions ?? []).filter((mention) => mention.kind === "board").at(-1)?.id;
 }
 
 async function projectId(ctx: ToolContext, explicit?: string): Promise<string> {
