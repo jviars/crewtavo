@@ -52,9 +52,11 @@ function ownHosts(env: MonitoringEnv): string[] {
  * PostgREST's words for a database it can't reach (PGRST000-002) or whose every connection stayed
  * busy (PGRST003, "Timed out acquiring connection from connection pool."). Many callers keep only
  * the words ("claim_autopay_charges failed: Timed out acquiring ..."), so the words count as much
- * as the code.
+ * as the code. The words are those of the PostgREST the instances run (16.4) and, for the schema
+ * cache, of the one before it ("Could not connect with the database ...").
  */
-const UNREACHABLE = /\bPGRST00[0-3]\b|Timed out acquiring connection from connection pool|Could not connect with the database/i;
+const UNREACHABLE =
+  /\bPGRST00[0-3]\b|Timed out acquiring connection from connection pool|Could not connect with the database|Database connection error\.|Database client error\. Retrying the connection|Could not query the database for the schema cache/i;
 
 /** Whether this is the database out of reach for a while, not a fault in what was asked of it. */
 export function databaseUnreachable(error: unknown): boolean {

@@ -6,7 +6,7 @@ import type { Env } from "../src/env";
 import { NOT_ANSWERING, STILL_STARTING } from "@crewtavo/core/stillStarting";
 import { ERROR_REPORTS } from "@crewtavo/core/usageReport";
 import { dbError } from "../src/lib/http";
-import { databaseUnreachable, outageOf, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
+import { databaseUnreachable, groupOutage, outageOf, reportError, resetOutageReports, sentryOptions, setOwnersAllowErrorReports } from "../src/lib/monitoring";
 import { logUnhandledRejection, startMonitoring } from "../src/lib/monitoring-node";
 
 const env = { SUPABASE_URL: "https://example.supabase.co", ENCRYPTION_KEY: "x" } as Env;
@@ -129,6 +129,18 @@ describe("the database out of reach", () => {
     for (const other of [{ code: "23505", message: "duplicate key" }, { code: "PGRST116", message: "0 rows" }, new Error("fetch failed"), null, undefined, 3]) {
       expect(databaseUnreachable(other)).toBe(false);
     }
+  });
+
+  it("is told from the words PostgREST 16.4 uses, wherever a caller kept only them", () => {
+    // As an instance's outbox task reported it, a second after its autopay task met the gateway not answering.
+    const words = ["Database connection error.", "Database client error. Retrying the connection.", "Could not query the database for the schema cache. Retrying."];
+    for (const said of words) {
+      expect(databaseUnreachable(new Error(said)), said).toBe(true);
+      expect(databaseUnreachable(new Error(`claim_autopay_sends failed: ${said}`)), said).toBe(true);
+      const event = groupOutage({ exception: { values: [{ type: "Error", value: said }] } } as Event);
+      expect(event.fingerprint, said).toEqual(["database-unreachable"]);
+    }
+    expect(databaseUnreachable(new Error("Connection error in the Stripe client"))).toBe(false);
   });
 
   it("answers a page with a 503 to try again in a moment, not a 500", () => {
