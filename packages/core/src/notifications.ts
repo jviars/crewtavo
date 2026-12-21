@@ -54,6 +54,7 @@ export function notificationTopic(kind: string): NotificationTopic {
   if (kind === "review" || kind === "review_low" || kind === "review_access") return "reviews";
   // An automatic post scheduled, and a post that didn't all go or Facebook & Instagram needing a sign-in.
   if (kind === "social_scheduled" || kind === "social_failed") return "social";
+  // Tavo done, or waiting for someone, in a chat they aren't looking at ("tavo") comes under Other alerts too.
   return "alerts";
 }
 
@@ -76,6 +77,9 @@ export function reviewNoticesFor(who: { role: string; permissions: readonly stri
 export const REVIEW_ACCESS_HINT = msg("When Google Business Profile needs signing in again or a location picked");
 /** The Social posts topic's hint for those same owners and admins: they hear only about Facebook & Instagram's sign-in. */
 export const SOCIAL_ACCESS_HINT = msg("When Facebook & Instagram needs signing in again");
+
+/** The Other alerts topic's hint for someone who has Tavo, which also tells them how its work ended (kind "tavo"). */
+export const TAVO_ALERTS_HINT = msg("Leads handed to you, your company's automations, like a quote being approved, and Tavo when it's done or needs you");
 
 /**
  * The kinds that tell owners and admins the company's email or texts have stopped going out

@@ -230,17 +230,23 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "chat_message": string | null,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
+                    "automation_action": number | null,"automation_run_id": number | null,"chat_message": string | null,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_message"?: string | null,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"chat_message"?: string | null,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "chat_message"?: string | null,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"chat_message"?: string | null,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "assistant_chats_automation_run_id_fkey"
+      columns: ["automation_run_id"]
+isOneToOne: false
+      referencedRelation: "automation_runs"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "assistant_chats_chat_message_fkey"
       columns: ["company_id","chat_message"]
 isOneToOne: false

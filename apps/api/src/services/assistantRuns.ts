@@ -25,6 +25,7 @@ import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
+import { tellRunStopped } from "./assistantNotices";
 import { assistantSkillCatalog, businessFacts, companyOf } from "./assistantShared";
 import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
@@ -35,6 +36,8 @@ export const PRESENCE_PAUSE = msg("Open Crewtavo to carry on.");
 const LEASE_MS = 60_000;
 const LEASE_RENEW_MS = 15_000;
 const PRESENCE_QUIET_MS = 45_000;
+/** Nobody has had the chat in view for this long: they're told when its run stops (assistantNotices.ts). The page says it's in view every ten seconds. */
+const UNSEEN_MS = 25_000;
 const SERVER_ID = randomUUID();
 
 interface RunRow {
@@ -72,6 +75,8 @@ const payloadInput = z.object({
    * by a scheduled question or Team chat's @Tavo, so a run without it never saves or forgets one.
    */
   memory: z.boolean().optional(),
+  /** Started with nobody there (a scheduled prompt): its person is told how it ended unless they've opened the chat since. */
+  unattended: z.boolean().optional(),
   approved: z.array(z.string().max(200)).max(50).optional(),
   answers: z
     .record(
@@ -101,6 +106,8 @@ interface LocalRun {
   /** The person's sign-in where the server can't mint one: renewed every time their page beats. */
   actorToken: string | null;
   lastPresence: number;
+  /** When its person last had the chat in view: open in a window they can see, not one behind another or on a locked phone. */
+  lastSeen: number;
   control: RunControl | null;
   listeners: Set<(event: ChatEvent) => void>;
   events: BufferedEvent[];
@@ -227,7 +234,7 @@ export async function createRun(
     throw new Error(error.message);
   }
   const row = data as unknown as RunRow;
-  executeRun(env, row, input.actorToken);
+  executeRun(env, row, input.actorToken, !input.payload.unattended);
   return runView(row);
 }
 
@@ -266,13 +273,15 @@ export async function requestStop(env: Env, runId: string): Promise<void> {
 }
 
 /** The page is open in this chat: keep a presence-bound run going, and pick a paused one up. */
-export async function presenceInChat(env: Env, chatId: string, actorToken: string): Promise<ChatRun | null> {
+export async function presenceInChat(env: Env, chatId: string, actorToken: string, inView = true): Promise<ChatRun | null> {
   const admin = adminClient(env);
   const activeId = activeInChat.get(chatId);
   const local = activeId ? localRuns.get(activeId) : null;
   if (local && ["running", "paused"].includes(local.row.status)) {
     local.actorToken = actorToken;
     local.lastPresence = Date.now();
+    // Put away (another tab, a locked phone) is said at once, so an answer a few seconds later still reaches them.
+    local.lastSeen = inView ? Date.now() : 0;
     // This server still owns the work: nothing more to do. A paused one is finished here, so it's
     // claimed and started afresh below; one handed away belongs to the database row's new owner.
     if (local.row.status === "running" && local.row.lease_owner === SERVER_ID) return runView(local.row);
@@ -286,7 +295,7 @@ export async function presenceInChat(env: Env, chatId: string, actorToken: strin
   const expired = !row.lease_until || new Date(row.lease_until).getTime() <= Date.now();
   if (row.status !== "paused" && !expired) return runView(row);
   const claimed = await claimRun(admin, row);
-  if (claimed) executeRun(env, claimed, actorToken);
+  if (claimed) executeRun(env, claimed, actorToken, inView);
   return runView(claimed ?? row);
 }
 
@@ -361,8 +370,11 @@ export async function handoffRuns(env: Env, waitMs = HANDOFF_WAIT_MS): Promise<v
   );
 }
 
-/** Start (or continue) executing a claimed run on this server. Never awaited by the request that started it. */
-function executeRun(env: Env, row: RunRow, actorToken: string | null): void {
+/**
+ * Start (or continue) executing a claimed run on this server. Never awaited by the request that
+ * started it. `inView`: its person has the chat in front of them now, as far as this server knows.
+ */
+function executeRun(env: Env, row: RunRow, actorToken: string | null, inView = false): void {
   if (localRuns.has(row.id)) return;
   let payload: RunPayload;
   try {
@@ -382,6 +394,7 @@ function executeRun(env: Env, row: RunRow, actorToken: string | null): void {
     presence: env.JWT_SECRET ? null : new AbortController(),
     actorToken,
     lastPresence: Date.now(),
+    lastSeen: inView ? Date.now() : 0,
     control: null,
     listeners: new Set(),
     events: [],
@@ -684,6 +697,9 @@ async function finishRun(env: Env, local: LocalRun, status: ChatRun["status"], p
     reportError(new Error(`Couldn't finish an assistant run: ${error.message}`), { run_id: local.row.id, status });
   } else if (data?.[0]) {
     local.row = data[0] as unknown as RunRow;
+    if (Date.now() - local.lastSeen > UNSEEN_MS) {
+      await tellRunStopped(adminClient(env), local.row, status).catch((problem) => reportError(problem, { feature: "assistant_run", run: local.row.id }));
+    }
   } else {
     Object.assign(local.row, { status, pause_reason: pauseReason, lease_owner: null, lease_until: null, updated_at: now });
   }

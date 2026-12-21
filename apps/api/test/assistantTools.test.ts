@@ -767,6 +767,21 @@ describe("automations about subs' offers", () => {
   });
 });
 
+describe("a rule that asks Tavo", () => {
+  const RULE = "5a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const plain = { name: "Tell me", trigger: "request.created", actions: [{ type: "notify", roles: ["owner"], title: "New request" }] };
+
+  it("isn't an assistant's to write or change: it would run an AI by itself from then on", async () => {
+    const { db, sent } = supabase("owner");
+    db.automation_rules = [{ id: RULE, company_id: "company-1", actions: [{ type: "ask_tavo", prompt: "Draft a quote", user_id: "someone" }] }];
+    const options = await call("full", "automation_options", {});
+    expect(options.actions.map((a: { type: string }) => a.type)).not.toContain("ask_tavo");
+    expect((await call("full", "save_automation", { ...plain, actions: [{ type: "ask_tavo", prompt: "Draft a quote" }] })).error).toBeTruthy();
+    expect((await call("full", "save_automation", { ...plain, rule_id: RULE })).error).toMatch(/changed by a person/);
+    expect(sent.filter((s) => s.table === "automation_rules" && s.method !== "GET")).toEqual([]);
+  });
+});
+
 describe("estimate templates", () => {
   const SECTION = "0b8f6a52-3c1e-4d7a-9f2b-6e5d4c3b2a19";
   const TEMPLATE = "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f";

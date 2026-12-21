@@ -7,7 +7,7 @@ import { languageChoice, msg, translator } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AppEnv } from "../env";
+import { tavoBeta, type AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { firstName } from "../lib/email";
 import { appUrl, dbError, HttpError, must, readJson } from "../lib/http";
@@ -133,6 +133,10 @@ automations.post("/automations/preview", requireUser, requireCompany(OFFICE, "au
         // The set-up invite as it goes (a client with a card from Stripe is asked to confirm it instead).
         return { type: a.type, to, body: autopayInviteText(ctx.company, firstName(ctx.client?.display_name), reader(msg("[autopay link]")))[a.channel === "sms" ? "sms" : "email"] };
       }
+      case "ask_tavo":
+        // Its record goes to Tavo with it, not in its words.
+        if (!tavoBeta(c.env)) warnings.push(msg("Ask Tavo is skipped: Tavo's beta is off on this server."));
+        return { type: a.type, body: a.prompt.trim() };
       default:
         return { type: a.type };
     }

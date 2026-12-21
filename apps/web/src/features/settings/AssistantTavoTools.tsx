@@ -20,7 +20,7 @@ import { EmptyState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { mergeSettings } from "@/lib/companySettings";
-import { hasRole, useSession } from "@/lib/session";
+import { can, hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { t } from "@/lib/i18n";
 import { SwitchRow } from "./SettingsKit";
@@ -634,6 +634,9 @@ export function AssistantPromptsSettings() {
     <Section level={3} title={t("Scheduled prompts")} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New scheduled prompt")}</Button>}>
       <div className="set-stack">
         <p className="set-note">{t("A scheduled prompt asks Tavo on its own, in a chat of its own. It runs unattended, so everything it would change waits for your OK.")}</p>
+        {can(session, "automations") && hasRole(session, "admin", "office") && (
+          <p className="set-note">{t("To have Tavo start when something happens, like a request coming in, add Ask Tavo to a rule.")} <Link to="/automations/new">{t("New rule")}</Link></p>
+        )}
         {rows.isSuccess && rows.data.length === 0 && <EmptyState inline title={t("No scheduled prompts")} action={<Button onClick={() => setEditing("new")}>{t("Schedule your first prompt")}</Button>} />}
         {(rows.data ?? []).map((row) => {
           const canChange = row.user_id === session.userId || admin;
@@ -644,7 +647,7 @@ export function AssistantPromptsSettings() {
                 <span className="set-row-label">{row.prompt.length > 90 ? `${row.prompt.slice(0, 90)}…` : row.prompt}</span>
                 <span className="set-row-hint">
                   {promptSchedule(row)}
-                  {row.last_chat_id && <> · <Link to={`/assistant/chats/${row.last_chat_id}`}>{t("Last chat")}</Link></>}
+                  {row.last_chat_id && <> · <Link to={`/assistant/${row.last_chat_id}`}>{t("Last chat")}</Link></>}
                 </span>
               </div>
               <input

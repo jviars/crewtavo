@@ -445,7 +445,9 @@ export type Action =
   | { type: "request_review"; channel: "email" | "sms" | "both" }
   | { type: "request_referral" }
   | { type: "update_status"; status: string }
-  | { type: "invite_autopay"; channel: "email" | "sms" };
+  | { type: "invite_autopay"; channel: "email" | "sms" }
+  // Tavo's beta. `user_id` is who it works as: always whoever wrote the action (the database holds it to them).
+  | { type: "ask_tavo"; prompt: string; user_id: string };
 
 export type ActionType = Action["type"];
 
@@ -461,7 +463,12 @@ export const ACTIONS: Array<{ type: ActionType; label: string; description: stri
   { type: "request_referral", label: msg("Ask for referrals"), description: msg("Emails the client their referral link (set it up in Marketing)."), subjects: "all" },
   { type: "update_status", label: msg("Change the status"), description: msg("Archive a quote or request automatically."), subjects: ["quote", "request"] },
   { type: "invite_autopay", label: msg("Invite to autopay"), description: msg("Sends a link to save a card and agree to automatic charges."), subjects: "all" },
+  // Offered only with Tavo's beta on (the rule screen, and the server when it runs).
+  { type: "ask_tavo", label: msg("Ask Tavo"), description: msg("Tavo does what you write, in a chat of its own. Anything it would change waits for your OK."), subjects: "all" },
 ];
+
+/** How long what a rule asks Tavo may be, as a scheduled prompt's. */
+export const ASK_TAVO_MOST = 4000;
 
 export const STATUS_ACTION_CHOICES: Partial<Record<SubjectKind, Array<{ value: string; label: string }>>> = {
   quote: [{ value: "lost", label: msg("Mark lost") }, { value: "archived", label: msg("Archive") }],
@@ -660,6 +667,8 @@ export function validateRule(rule: RuleShape): string[] {
     if (a.type === "create_task" && !(a.days_from_now >= 0 && a.days_from_now <= 365)) errors.push(t("Action {number}: the task must be due within a year.", { number }));
     if (a.type === "update_status" && trigger && !STATUS_ACTION_CHOICES[trigger.subject]?.some((s) => s.value === a.status)) errors.push(t("Action {number}: choose a status.", { number }));
     if (a.type === "invite_autopay" && a.channel !== "email" && a.channel !== "sms") errors.push(t("Action {number}: choose email or text.", { number }));
+    if (a.type === "ask_tavo" && !a.prompt?.trim()) errors.push(t("Action {number}: write what Tavo should do.", { number }));
+    if (a.type === "ask_tavo" && (a.prompt?.length ?? 0) > ASK_TAVO_MOST) errors.push(t("Action {number}: keep what you ask Tavo under {count} characters.", { number, count: ASK_TAVO_MOST }));
     if (trigger && a.type !== "update_status" && !actionsForTrigger(trigger.verb).some((at) => at.type === a.type)) {
       errors.push(t("Action {number}: “{action}” doesn't fit what starts this rule.", { number, action: t(ACTIONS.find((at) => at.type === a.type)?.label ?? a.type) }));
     }
@@ -711,6 +720,8 @@ export function describeAction(action: Action, t: Translate = translator("en")):
       return action.status === "lost" ? t("Mark it lost") : t("Archive it");
     case "invite_autopay":
       return action.channel === "sms" ? t("Invite to autopay by text") : t("Invite to autopay by email");
+    case "ask_tavo":
+      return t("Ask Tavo");
   }
 }
 

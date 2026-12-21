@@ -19,6 +19,8 @@ export interface MemoryDb {
   files: Record<string, Uint8Array<ArrayBuffer>>;
   /** Every storage path a signed address was made for, in order. */
   signed?: string[];
+  /** Columns a table keeps unique once they're all given: one row inserted alone that breaks it is refused as Postgres does. */
+  unique?: Record<string, string[]>;
 }
 
 export const memoryDb = (tables: Record<string, Row[]> = {}, keys: Record<string, string[]> = {}, defaults: Record<string, Row> = {}): MemoryDb => ({ tables, keys, defaults, rpc: {}, rpcs: [], files: {} });
@@ -114,6 +116,10 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         delete: () => ((op = "delete"), builder),
         maybeSingle: async () => ({ data: run()[0] ?? null, error: null }),
         single: async () => {
+          const unique = op === "insert" && !Array.isArray(payload) ? world().unique?.[table] : undefined;
+          if (unique?.every((k) => (payload as Row)[k] != null) && rows().some((r) => unique.every((k) => r[k] === (payload as Row)[k]))) {
+            return { data: null, error: { code: "23505", message: "duplicate key value violates unique constraint" } };
+          }
           const found = run();
           return found.length === 1 ? { data: found[0], error: null } : { data: null, error: { message: "not one row" } };
         },

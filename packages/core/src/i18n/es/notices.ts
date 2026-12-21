@@ -713,6 +713,25 @@ const SENDING_WARNINGS_ES: readonly NoticeGroup[] = [
  * shape against the database function named in `from`.
  */
 export const SERVER_NOTICES: readonly NoticeGroup[] = [
+  // Tavo's work in someone's own chat stopped while they weren't looking (services/assistantNotices.ts): the chat's name passes through,
+  // and what Tavo said stays as it wrote it (it answers in the person's language already).
+  {
+    kind: "tavo",
+    from: [],
+    titles: [
+      ["Tavo finished: {chat}", "Tavo terminó: {chat}"],
+      ["Tavo needs your OK: {chat}", "Tavo necesita tu visto bueno: {chat}"],
+      ["Tavo has a question: {chat}", "Tavo tiene una pregunta: {chat}"],
+      ["Tavo couldn't finish: {chat}", "Tavo no pudo terminar: {chat}"],
+      ["Tavo is waiting for you: {chat}", "Tavo te está esperando: {chat}"],
+    ],
+    bodies: [
+      ["Open the chat to see how far it got.", "Abre el chat para ver hasta dónde llegó."],
+      ["Open the chat and it carries on.", "Abre el chat y sigue."],
+    ],
+    freeBody: true,
+  },
+
   // Admin-level access given by a person (routes/account.ts noteAdminGrant, the bell side): the same
   // sentences as the activity feed's team.admin_access lines, with what to do if it wasn't you.
   {

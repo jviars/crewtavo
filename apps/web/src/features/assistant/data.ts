@@ -687,10 +687,15 @@ export function useDurableRun(chatId: string | null, enabled: boolean) {
   const openId = run && (run.status === "running" || run.status === "paused") ? run.id : null;
   useEffect(() => {
     if (!chatId || !enabled || !openId) return;
-    const beat = () => void api.post<{ run: ChatRun | null }>(`/assistant/chats/${chatId}/presence`).then(() => queryClient.invalidateQueries({ queryKey: [...assistantKeys.messages(company.id, chatId), "run"] })).catch(() => undefined);
+    const beat = () => void api.post<{ run: ChatRun | null }>(`/assistant/chats/${chatId}/presence`, { in_view: document.visibilityState === "visible" }).then(() => queryClient.invalidateQueries({ queryKey: [...assistantKeys.messages(company.id, chatId), "run"] })).catch(() => undefined);
     beat();
     const timer = setInterval(beat, 10_000);
-    return () => clearInterval(timer);
+    // Said at once when the page is put away or looked at again: whoever isn't looking is told how it ended.
+    document.addEventListener("visibilitychange", beat);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", beat);
+    };
   }, [chatId, enabled, openId, company.id, queryClient]);
   useEffect(() => {
     if (!chatId || !enabled || !openId || locallyAnswering) return;

@@ -218,6 +218,7 @@ export default {
   "Update your Stripe key on the Apps page to turn on autopay": "Actualiza tu clave de Stripe en la página de Aplicaciones para activar el pago automático",
   "Autopay works with recurring jobs billed per visit or at a fixed price monthly, or one-off jobs billed when the work is done": "El pago automático funciona con trabajos recurrentes que se facturan por visita o a precio fijo mensual, o con trabajos únicos que se facturan cuando el trabajo termina",
   "An agreement that was turned off stays off": "Un acuerdo que se desactivó se queda desactivado",
+  "Tavo can only work as you in a rule you write.": "Tavo solo puede trabajar en tu nombre en una regla que tú escribas.",
   "A rule about autopay can't add a client note (crews can read them)": "Una regla sobre el pago automático no puede agregar una nota de cliente (las cuadrillas pueden leerlas)",
   "Only the office hears about autopay, never the crew": "Solo la oficina se entera del pago automático, nunca la cuadrilla",
   "A task can't carry card or autopay details": "Una tarea no puede llevar datos de la tarjeta ni del pago automático",

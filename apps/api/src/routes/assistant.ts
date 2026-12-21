@@ -1382,7 +1382,10 @@ assistant.post("/assistant/chats/:id/presence", requireUser, requireCompany(), a
   const { data: chat, error } = await adminClient(c.env).from("assistant_chats").select("user_id, company_id").eq("id", chatId).maybeSingle();
   if (error) throw dbError(error);
   if (!chat || chat.user_id !== c.var.userId || chat.company_id !== c.var.companyId) throw new HttpError(404, NOT_FOUND);
-  const run = await presenceInChat(c.env, chatId, c.var.token);
+  // Open in a window behind another, or on a phone that's locked, it still keeps the run going, but
+  // its person isn't looking: they're told when it stops. An older page sends nothing, and counts as looking.
+  const body = z.object({ in_view: z.boolean().default(true) }).safeParse(await c.req.json().catch(() => ({})));
+  const run = await presenceInChat(c.env, chatId, c.var.token, body.data?.in_view ?? true);
   return c.json({ run });
 });
 

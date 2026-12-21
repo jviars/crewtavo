@@ -112,6 +112,7 @@ export default {
   "Job offers, and what you're owed and paid": "Ofertas de trabajo, y lo que te deben y te pagan",
   "Other alerts": "Otros avisos",
   "Leads handed to you, and your company's automations, like a quote being approved": "Prospectos que te asignan, y las automatizaciones de tu empresa, como una cotización aprobada",
+  "Leads handed to you, your company's automations, like a quote being approved, and Tavo when it's done or needs you": "Prospectos que te asignan, las automatizaciones de tu empresa, como una cotización aprobada, y Tavo cuando termina o te necesita",
   "Direct messages, @mentions of you or your role, replies to you and threads you follow. Each channel's bell can change it": "Mensajes directos, @menciones a ti o a tu rol, respuestas a ti e hilos que sigues. La campana de cada canal lo puede cambiar",
   "Railway": "Railway",
   "Before the trial runs out, or when the bill goes over the plan, storage fills up or the nightly backup stops working": "Antes de que termine la prueba, o cuando la cuenta pasa del plan, el almacenamiento se llena o el respaldo de cada noche deja de funcionar",

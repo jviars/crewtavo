@@ -9,6 +9,29 @@
 import type { Catalog } from "../index";
 
 export default {
+  // Ask Tavo in a rule: packages/core/src/automations.ts, features/automations/RulePage.tsx, routes/automations.ts, services/assistantPrompts.ts
+  "To have Tavo start when something happens, like a request coming in, add Ask Tavo to a rule.": "Para que Tavo empiece cuando pase algo, como que llegue una solicitud, agrega Pregúntale a Tavo a una regla.",
+  "Tavo does what you write, in a chat of its own. Anything it would change waits for your OK.": "Tavo hace lo que escribas, en un chat aparte. Todo lo que cambiaría espera tu visto bueno.",
+  "Action {number}: write what Tavo should do.": "Acción {number}: escribe qué debe hacer Tavo.",
+  "Action {number}: keep what you ask Tavo under {count} characters.": "Acción {number}: lo que le pides a Tavo debe tener menos de {count} caracteres.",
+  "Tavo looks up the record that started the rule. You get an alert when it's done or needs your OK, and nothing changes or goes out before you say so.": "Tavo busca el registro que inició la regla. Recibes una alerta cuando termina o necesita tu visto bueno, y nada cambia ni se envía antes de que lo apruebes.",
+  "Tavo does this as {name}, who gets the alert and the chat. Change what it says and it works as you.": "Tavo hace esto en nombre de {name}, que recibe la alerta y el chat. Si cambias lo que dice, trabaja en tu nombre.",
+  "Tavo does this as whoever wrote it, who gets the alert and the chat. Change what it says and it works as you.": "Tavo hace esto en nombre de quien lo escribió, que recibe la alerta y el chat. Si cambias lo que dice, trabaja en tu nombre.",
+  "Each run uses your company's AI, up to 20 times an hour, and doesn't search the web.": "Cada ejecución usa la IA de tu empresa, hasta 20 veces por hora, y no busca en la web.",
+  "e.g. Read the request, work out what the job needs from our price list, and draft a quote.": "p. ej. Lee la solicitud, calcula qué necesita el trabajo con nuestra lista de precios y prepara una cotización.",
+  "e.g. Look at what this client asked for before, and write me a short follow-up to send them.": "p. ej. Mira qué ha pedido antes este cliente y escríbeme un seguimiento corto para enviarle.",
+  "e.g. Check what they've paid late before, and draft a polite reminder that fits.": "p. ej. Revisa qué ha pagado tarde antes y prepara un recordatorio amable que venga al caso.",
+  "e.g. Sum up our history with this client and suggest what to offer them next.": "p. ej. Resume nuestro historial con este cliente y sugiere qué ofrecerle ahora.",
+  "e.g. Read its notes, and write a short summary I can send the client.": "p. ej. Lee sus notas y escribe un resumen corto que pueda enviarle al cliente.",
+  "Ask Tavo is skipped: Tavo's beta is off on this server.": "Pregúntale a Tavo se omite: la beta de Tavo está apagada en este servidor.",
+  "Tavo wasn't asked: the person it works as isn't on the team anymore. Open the rule, write what it should do again, and save it as yourself.": "No se le preguntó a Tavo: la persona en cuyo nombre trabaja ya no está en el equipo. Abre la regla, vuelve a escribir qué debe hacer y guárdala en tu nombre.",
+  "Tavo wasn't asked: AI is off for the company, or for the role of the person it works as (Settings → AI assistants).": "No se le preguntó a Tavo: la IA está apagada para la empresa, o para el rol de la persona en cuyo nombre trabaja (Configuración → Asistentes de IA).",
+  "Tavo wasn't asked: no AI is connected. Add one in Apps.": "No se le preguntó a Tavo: no hay ninguna IA conectada. Agrega una en Aplicaciones.",
+  "Tavo's beta is off on this server": "La beta de Tavo está apagada en este servidor",
+  "Already asked Tavo": "Ya se le preguntó a Tavo",
+  "Asked Tavo": "Se le preguntó a Tavo",
+  "Not asked: a company's rules may ask Tavo 20 times an hour and 100 times a day": "No se le preguntó: las reglas de una empresa pueden preguntarle a Tavo 20 veces por hora y 100 veces al día",
+
   // apps/web/src/features/assistant/AssistantPage.tsx: the page, its history and the greeting
   "Earlier chats": "Chats anteriores",
   "Show earlier chats": "Mostrar chats anteriores",

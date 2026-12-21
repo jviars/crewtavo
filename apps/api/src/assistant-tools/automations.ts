@@ -68,7 +68,8 @@ export const automationTools = {
         ...(notifyRoles ? { only_notify_roles: notifyRoles } : {}),
       })),
       conditions: CONDITION_FIELDS.map(({ field, label, ops, subjects, choices }) => ({ field, label, ops, records: subjects, choices })),
-      actions: ACTIONS.map(({ type, label, description, subjects }) => ({ type, label, description, records: subjects })),
+      // Ask Tavo is a person's to add, on the rule's own screen: it runs an AI by itself, on the company's key, from then on.
+      actions: ACTIONS.filter((x) => x.type !== "ask_tavo").map(({ type, label, description, subjects }) => ({ type, label, description, records: subjects })),
       status_choices: STATUS_ACTION_CHOICES,
       notify_roles: ROLE_GROUP_LABELS,
       message_tokens: TEMPLATE_VARIABLES.map(({ token, label, subjects }) => ({ token: `{{${token}}}`, label, records: subjects })),
@@ -123,6 +124,8 @@ export const automationTools = {
         ...(a.enabled !== undefined || !a.rule_id ? { enabled: a.enabled ?? false } : {}),
       };
       if (a.rule_id) {
+        const now = await one(ctx.db.from("automation_rules").select("actions").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule");
+        if ((now.actions as unknown as Action[] | null)?.some((x) => x.type === "ask_tavo")) throw new Error("This rule asks Tavo to do something, so it's changed by a person, on its own page in Automations.");
         await changed(ctx.db.from("automation_rules").update(row).eq("id", a.rule_id).eq("company_id", ctx.companyId).select("id"), "That rule");
         return { rule_id: a.rule_id, does: describeRuleSentence(rule) };
       }

@@ -653,6 +653,7 @@ describe("every place the API writes a notification is held here", () => {
       "routes/chatTavo.ts": 1, // chat: Tavo's reply
       "routes/recovery.ts": 1, // security: a reset link made
       "services/address.ts": 1, // info: the new address
+      "services/assistantNotices.ts": 1, // tavo: its work in someone's chat stopped (assistantNotices.test.ts holds its Spanish)
       "services/assistantWebsites.ts": 2, // hosting: a publish ended, and a refresh that didn't go out
       "services/automations.ts": 1, // the notify action: a rule's own words
       "services/backups.ts": 1, // hosting: a failed backup

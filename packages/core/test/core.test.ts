@@ -17,6 +17,7 @@ import {
   FORMULA_VARIABLES,
   FormulaError,
   ACTIONS,
+  ASK_TAVO_MOST,
   actionsForTrigger,
   variablesForTrigger,
   checkCondition,
@@ -939,6 +940,15 @@ describe("automations", () => {
       .toBe("When a quote is sent, wait 3 days, if its status is Awaiting response: email the client.");
     expect(describeRuleSentence({ trigger: "visit.completed", delay_minutes: 0, conditions: [{ field: "client.tags", op: "includes", value: ["HOA"] }], actions: [{ type: "add_tag", tag: "Serviced 2026" }] }))
       .toBe("When a visit is completed, if client tags include HOA: tag the client “Serviced 2026”.");
+  });
+
+  it("asks Tavo about any record, never a sub's offer or a client's card, and only with something to do", () => {
+    expect(actionsForTrigger("request.created").map((a) => a.type)).toContain("ask_tavo");
+    for (const verb of ["sub_offer.declined", "autopay.failed"]) expect(actionsForTrigger(verb).map((a) => a.type), verb).not.toContain("ask_tavo");
+    const rule = (prompt: string) => validateRule({ name: "Quote it", trigger: "request.created", delay_minutes: 0, conditions: [], actions: [{ type: "ask_tavo", prompt, user_id: "u1" }] });
+    expect(rule("Draft a quote.")).toEqual([]);
+    expect(rule("  ").join()).toMatch(/what Tavo should do/);
+    expect(rule("x".repeat(ASK_TAVO_MOST + 1)).join()).toMatch(/under 4000 characters/);
   });
 
   it("asks for referrals by email, and thanks a client who earned a referral credit", () => {

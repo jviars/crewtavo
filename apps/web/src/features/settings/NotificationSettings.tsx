@@ -5,7 +5,7 @@
  */
 import { isPlaceholderEmail } from "@crewtavo/core/email";
 import { marketingOn } from "@crewtavo/core/marketing";
-import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_TOPICS, REVIEW_ACCESS_HINT, reviewNoticesFor, SOCIAL_ACCESS_HINT, type NotificationChannel, type NotificationTopic } from "@crewtavo/core/notifications";
+import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_TOPICS, REVIEW_ACCESS_HINT, reviewNoticesFor, SOCIAL_ACCESS_HINT, TAVO_ALERTS_HINT, type NotificationChannel, type NotificationTopic } from "@crewtavo/core/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { featureOn } from "@/components/shell/nav";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +19,7 @@ import { errorMessage } from "@/lib/errors";
 import { useInstallHint } from "@/lib/install";
 import { disablePush, enablePush, pushState } from "@/lib/push";
 import { hasRole, isSub, keepsTime, useSession, type Session } from "@/lib/session";
+import { useAssistantOffered } from "../assistant/data";
 import { homeScreenSignInNote, subSignsInOnHomeScreen } from "../auth/textCode";
 import { toast } from "@/lib/toast";
 import { InstallAppButton } from "../field/InstallAppCard";
@@ -52,7 +53,7 @@ const withSnow = (session: Session) => <T extends { key: string; hint: string }>
  * their own paperwork, and their clock only if the office keeps their hours. The team never gets a
  * sub's job offers.
  */
-function topicsFor(session: Session) {
+function topicsFor(session: Session, tavo: boolean) {
   if (isSub(session)) {
     // (Each topic's words are shown with t() in the table: here they're only picked.)
     return NOTIFICATION_TOPICS.filter((t) => t.key === "schedule" || t.key === "jobs" || t.key === "subs" || (t.key === "time" && keepsTime(session))).map((t) =>
@@ -61,7 +62,7 @@ function topicsFor(session: Session) {
   }
   const reviews = reviewNotices(session);
   return NOTIFICATION_TOPICS.filter((t) => t.key !== "jobs" && (t.key !== "chat" || chatOn(session)) && (t.key !== "hosting" || hostingWarnings(session)) && (t.key !== "subs" || managesSubs(session)) && (t.key !== "reviews" || reviews) && (t.key !== "social" || reviews)).map((t) =>
-    t.key === "hosting" && session.config.platform !== "railway" ? { ...t, ...OFF_RAILWAY_HOSTING } : t.key === "reviews" && reviews === "access" ? { ...t, hint: REVIEW_ACCESS_HINT } : t.key === "social" && reviews === "access" ? { ...t, hint: SOCIAL_ACCESS_HINT } : t,
+    t.key === "hosting" && session.config.platform !== "railway" ? { ...t, ...OFF_RAILWAY_HOSTING } : t.key === "reviews" && reviews === "access" ? { ...t, hint: REVIEW_ACCESS_HINT } : t.key === "social" && reviews === "access" ? { ...t, hint: SOCIAL_ACCESS_HINT } : t.key === "alerts" && tavo ? { ...t, hint: TAVO_ALERTS_HINT } : t,
   ).map(withSnow(session));
 }
 
@@ -82,6 +83,9 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
       return (row ?? DEFAULT_NOTIFICATION_PREFS) as Prefs;
     },
   });
+  // Tavo's beta tells people how its work ended (apps/api/src/services/assistantNotices.ts).
+  const beta = session.config?.features?.tavoBeta === true;
+  const tavo = useAssistantOffered(beta) && beta;
   const push = useQuery({ queryKey: ["push-state"], queryFn: pushState, staleTime: 0 });
   // On an iPhone, adding Crewtavo to the Home Screen is explained where notifications are turned on (PushRow).
   const canInstall = useInstallHint() === "prompt";
@@ -157,7 +161,7 @@ export function NotificationSettings({ phone }: { phone: string | null }) {
                 </tr>
               </thead>
               <tbody>
-                {topicsFor(session).map((topic) => (
+                {topicsFor(session, tavo).map((topic) => (
                   <tr key={topic.key}>
                     <th scope="row">
                       {t(topic.label)}

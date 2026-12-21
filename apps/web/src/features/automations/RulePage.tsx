@@ -5,6 +5,7 @@
  * hairline block. The test and the rule's recent runs sit in the side column.
  */
 import {
+  ASK_TAVO_MOST,
   actionsFor,
   actionsForTrigger,
   describeRuleSentence,
@@ -34,6 +35,7 @@ import { marketingOn, ordinal, RECURRING_TRIGGER, reviewSettings, RULE_EMAIL_HIN
 import { STAFF } from "@crewtavo/core/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { Button, useJustDone } from "@/components/ui/Button";
 import { TokenButtons } from "@/components/ui/TokenButtons";
@@ -53,7 +55,9 @@ import { TagInput } from "@/components/ui/TagInput";
 import { api, supabase, unwrap, unwrapOne } from "@/lib/api";
 import { currencySymbol } from "@/lib/format";
 import { can, hasRole, useSession } from "@/lib/session";
+import { useAssistantOffered } from "../assistant/data";
 import { useClientTags } from "../clients/ClientForm";
+import { useTeam } from "../kb/kbData";
 import styles from "./Automations.module.css";
 import { RunHistory, type RuleRow } from "./AutomationsPage";
 import { Select } from "@/components/ui/Select";
@@ -81,9 +85,9 @@ const BLANK: Draft = {
 
 // Who a rule can notify: the team's levels (automations never notify subs).
 const ROLE_OPTIONS: Array<[string, string]> = STAFF.map((r) => [r, ROLE_GROUP_LABELS[r] ?? r]);
-const ACTION_ICON: Record<ActionType, IconName> = { notify: "bell", send_email: "mail", send_sms: "messages", add_tag: "tag", remove_tag: "tag", add_note: "note", create_task: "calendarCheck", request_review: "star", request_referral: "gift", update_status: "archive", invite_autopay: "card" };
+const ACTION_ICON: Record<ActionType, IconName> = { notify: "bell", send_email: "mail", send_sms: "messages", add_tag: "tag", remove_tag: "tag", add_note: "note", create_task: "calendarCheck", request_review: "star", request_referral: "gift", update_status: "archive", invite_autopay: "card", ask_tavo: "sparkle" };
 
-function blankAction(type: ActionType, subject: SubjectKind): Action {
+function blankAction(type: ActionType, subject: SubjectKind, userId: string): Action {
   switch (type) {
     case "notify": return { type, roles: ["owner", "admin", "office"], title: "", body: "" };
     case "send_email": return { type, subject: "", body: "Hi {{client.first_name}},\n\n\n\nThanks,\n{{company.name}}" }; // i18n-ignore
@@ -95,6 +99,7 @@ function blankAction(type: ActionType, subject: SubjectKind): Action {
     case "request_referral": return { type };
     case "update_status": return { type, status: STATUS_ACTION_CHOICES[subject]?.[0]?.value ?? "archived" };
     case "invite_autopay": return { type, channel: "email" };
+    case "ask_tavo": return { type, prompt: "", user_id: userId };
   }
 }
 
@@ -128,6 +133,9 @@ function RulePageScreen() {
   const session = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Ask Tavo is offered with Tavo's beta on, to someone who has Tavo: it works as them.
+  const beta = session.config?.features?.tavoBeta === true;
+  const tavo = useAssistantOffered(beta) && beta;
   const [draft, setDraft] = useState<Draft>(BLANK);
   const [saved, setSaved] = useState<string>(JSON.stringify(BLANK));
   const [touched, setTouched] = useState(false);
@@ -190,7 +198,8 @@ function RulePageScreen() {
       return id;
     },
     onSuccess: (ruleId) => {
-      setSaved(JSON.stringify(draft));
+      // Drawn before the page moves on, or it asks about leaving changes it has just saved.
+      flushSync(() => setSaved(JSON.stringify(draft)));
       queryClient.invalidateQueries({ queryKey: ["automation-rules", session.company.id] });
       queryClient.invalidateQueries({ queryKey: ["automation-rule", ruleId] });
       if (isNew) setTimeout(() => navigate(`/automations/${ruleId}`, { replace: true }), 0);
@@ -200,7 +209,7 @@ function RulePageScreen() {
     meta: { success: t("Rule deleted") },
     mutationFn: async () => unwrap(await supabase().from("automation_rules").delete().eq("id", id)),
     onSuccess: () => {
-      setSaved(JSON.stringify(draft));
+      flushSync(() => setSaved(JSON.stringify(draft)));
       queryClient.invalidateQueries({ queryKey: ["automation-rules", session.company.id] });
       setTimeout(() => navigate("/automations", { replace: true }), 0);
     },
@@ -420,7 +429,7 @@ function RulePageScreen() {
                     align="start"
                     triggerClassName="btn btn-sm btn-ghost"
                     trigger={<><Icon name="plus" size={14} />{t("Add action")}</>}
-                    items={actionsForTrigger(draft.trigger).map((a) => ({ label: t(a.label), icon: ACTION_ICON[a.type], onSelect: () => set({ actions: [...draft.actions, blankAction(a.type, subject)] }) }))}
+                    items={actionsForTrigger(draft.trigger).filter((a) => a.type !== "ask_tavo" || tavo).map((a) => ({ label: t(a.label), icon: ACTION_ICON[a.type], onSelect: () => set({ actions: [...draft.actions, blankAction(a.type, subject, session.userId)] }) }))}
                   />
                 </div>
               )}
@@ -447,6 +456,33 @@ function Step({ icon, title, optional, children }: { icon: IconName; title: stri
       <div className="rule-step-body">{children}</div>
     </section>
   );
+}
+
+/** What a rule asks Tavo. It works as whoever wrote it (the database holds it to them), so changing someone else's words makes it yours. */
+function AskTavoFields({ value, subject, onChange }: { value: Extract<Action, { type: "ask_tavo" }>; subject: SubjectKind; onChange: (a: Action) => void }) {
+  const session = useSession();
+  const mine = value.user_id === session.userId;
+  const team = useTeam(!mine);
+  const name = team.data?.find((m) => m.user_id === value.user_id)?.profile?.full_name;
+  const who = mine
+    ? t("Tavo looks up the record that started the rule. You get an alert when it's done or needs your OK, and nothing changes or goes out before you say so.")
+    : name
+      ? t("Tavo does this as {name}, who gets the alert and the chat. Change what it says and it works as you.", { name })
+      : t("Tavo does this as whoever wrote it, who gets the alert and the chat. Change what it says and it works as you.");
+  return (
+    <Field label={t("What should Tavo do?")} hint={`${who} ${t("Each run uses your company's AI, up to 20 times an hour, and doesn't search the web.")}`}>
+      <textarea className="textarea" rows={4} maxLength={ASK_TAVO_MOST} value={value.prompt} onChange={(e) => onChange({ ...value, prompt: e.target.value, user_id: session.userId })} placeholder={askExample(subject)} />
+    </Field>
+  );
+}
+
+/** What someone might ask about the kind of record that starts the rule. */
+function askExample(subject: SubjectKind): string {
+  if (subject === "request") return t("e.g. Read the request, work out what the job needs from our price list, and draft a quote.");
+  if (subject === "quote") return t("e.g. Look at what this client asked for before, and write me a short follow-up to send them.");
+  if (subject === "invoice") return t("e.g. Check what they've paid late before, and draft a polite reminder that fits.");
+  if (subject === "client") return t("e.g. Sum up our history with this client and suggest what to offer them next.");
+  return t("e.g. Read its notes, and write a short summary I can send the client.");
 }
 
 function ConditionRow({ subject, value, invalid, onChange, onRemove }: { subject: SubjectKind; value: Condition; invalid: boolean; onChange: (c: Condition) => void; onRemove: () => void }) {
@@ -667,6 +703,8 @@ function ActionEditor({ index, count, subject, verb, campaign = false, lang, onL
           <p className={styles.note}><T text="Skipped for clients already on autopay or invited in the last week. Uses your <link>autopay settings</link>." link={(s) => <Link to="/settings?tab=payments">{s}</Link>} /></p>
         </>
       )}
+
+      {value.type === "ask_tavo" && <AskTavoFields value={value} subject={subject} onChange={onChange} />}
 
       {value.type === "update_status" && (
         <Field label={t("Change it to")}>
