@@ -36,12 +36,16 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         },
       }),
     },
-    rpc: async (fn: string, args: Row = {}) => {
+    rpc: (fn: string, args: Row = {}) => {
       const db = world();
       db.rpcs.push({ fn, args });
-      // Rate limits have room unless the test says otherwise.
+      // Rate limits have room unless the test says otherwise. Some readers page a function's
+      // answer with .is().range() as PostgREST allows; those chain as no-ops over the whole answer.
       const run = db.rpc[fn] ?? (fn === "rate_limit_hit" ? () => true : null);
-      return run ? { data: await run(args, db), error: null } : { data: null, error: { message: `no function ${fn}` } };
+      const answer: any = Promise.resolve().then(async () => (run ? { data: await run(args, db), error: null } : { data: null, error: { message: `no function ${fn}` } }));
+      answer.is = () => answer;
+      answer.range = () => answer;
+      return answer;
     },
     from: (table: string) => {
       const filters: Array<(row: Row) => boolean> = [];

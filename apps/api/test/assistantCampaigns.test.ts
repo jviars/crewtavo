@@ -17,6 +17,15 @@ vi.mock("../src/lib/supabase", async (original) => ({
   adminClient: () => current.db,
   userClient: () => current.db,
 }));
+// Lob and Meta sign-ins are the sandbox keys the tests say they are; the front's picture bytes
+// stand in for the stored file and its JPEG copy, as the postcards tests fake them.
+vi.mock("../src/integrations/tokens", async (original) => ({
+  ...(await original<typeof import("../src/integrations/tokens")>()),
+  loadSecret: async (_env: unknown, _admin: unknown, _company: unknown, provider: string) =>
+    provider === "lob" ? { api_key: "test_0123456789abcdef0123" } : provider === "meta" ? { extra: { page_token: "page-token", page_id: "pg1" } } : null,
+}));
+vi.mock("../src/lib/storedFile", () => ({ storedFile: async () => new Uint8Array([0xff, 0xd8, 0xff]) }));
+vi.mock("../src/lib/shareImage", async (original) => ({ ...(await original<typeof import("../src/lib/shareImage")>()), shareJpeg: async () => ({ body: new Uint8Array([0xff, 0xd8, 0xff]), width: 1875, height: 1275 }) }));
 import {
   audienceFacts,
   checkCampaignPieces,
@@ -210,5 +219,136 @@ describe("loading pieces", () => {
     expect(pieces).toHaveLength(2);
     expect(pieces[0]!.rendition).toBeTruthy();
     expect(pieces[1]!.rendition).toBeNull();
+  });
+});
+
+// The sends themselves, positive: impossible on a localhost stack (Meta and Lob fetch their
+// pictures from the server, which a private address can't serve), so only here — the address is
+// public, Lob and Meta are connected, and what each send builds is read back out of the world.
+describe("executing the sends", () => {
+  const POST_PATH = "pieces/post.html";
+  const CARD_PATH = "pieces/postcard.html";
+
+  function sendWorld(over: { tables?: Record<string, Row[]>; files?: Record<string, Uint8Array> } = {}) {
+    const renditionBytes = new Uint8Array([0xff, 0xd8, 0xff, 0x01]);
+    const storagePath = `${COMPANY}/assistant-projects/${PROJECT}/renditions/pieces-post.html-v1.jpg`;
+    const cardStoragePath = `${COMPANY}/assistant-projects/${PROJECT}/renditions/pieces-postcard.html-v1.jpg`;
+    const db = memoryDb({
+      companies: [{ id: COMPANY, name: "Riverbend", slug: "riverbend", website: "https://riverbend.example.com", phone: null, country: "US", address: { line1: "123 Main St", city: "Round Rock", region: "TX", postal_code: "78664", country: "US" }, settings: { marketing: { enabled: true } } }],
+      assistant_projects: [{ id: PROJECT, company_id: COMPANY, user_id: USER, kind: "campaign", title: "Spring push" }],
+      assistant_board_frames: [
+        { id: "f-post", project_id: PROJECT, path: POST_PATH, title: "Post", kind: "post", width: 1080, height: 1080, x: 0, y: 0, page: "Campaign", picked: false },
+        { id: "f-card", project_id: PROJECT, path: CARD_PATH, title: "Postcard", kind: "postcard", width: 625, height: 425, x: 0, y: 0, page: "Campaign", picked: false },
+      ],
+      assistant_project_files: [
+        { project_id: PROJECT, path: POST_PATH, kind: "file", content: "<html><body>post</body></html>", version: 1, deleted: false },
+        { project_id: PROJECT, path: CARD_PATH, kind: "file", content: "<html><body>card</body></html>", version: 1, deleted: false },
+      ],
+      assistant_campaign_renditions: [
+        { project_id: PROJECT, path: POST_PATH, file_version: 1, storage_path: storagePath, width: 2160, height: 2160, bytes: renditionBytes.length, updated_at: "" },
+        { project_id: PROJECT, path: CARD_PATH, file_version: 1, storage_path: cardStoragePath, width: 1875, height: 1275, bytes: renditionBytes.length, updated_at: "" },
+      ],
+      integrations: [
+        { company_id: COMPANY, provider: "lob", status: "connected", settings: { mode: "test" } },
+        { company_id: COMPANY, provider: "meta", status: "connected", settings: { page_id: "pg1", granted: ["pages_show_list", "pages_read_engagement", "pages_manage_posts"] } },
+      ],
+      clients: [],
+      properties: [],
+      social_posts: [],
+      attachments: [],
+      postcard_campaigns: [],
+      ...over.tables,
+    }, {}, { postcard_campaigns: { status: "draft" }, social_posts: {} });
+    db.files[storagePath] = renditionBytes as Uint8Array<ArrayBuffer>;
+    db.files[cardStoragePath] = renditionBytes as Uint8Array<ArrayBuffer>;
+    db.rpc.social_photo_facts = ({ p_ids }: Row) =>
+      (p_ids as string[]).map((id) => ({ id, path: storagePath, content_type: "image/jpeg", shareable: true, client_id: null, job_id: null, problem: null }));
+    db.rpc.postcard_audience_summary = () => ({ count: 3 });
+    db.rpc.postcard_audience = () => [
+      { client_id: "c1", display_name: "Dana", address: { line1: "1 Oak St" }, left_out: null },
+      { client_id: "c2", display_name: "Lee", address: { line1: "2 Oak St" }, left_out: null },
+      { client_id: "c3", display_name: "Sam", address: { line1: "3 Oak St" }, left_out: null },
+    ];
+    db.rpc.start_postcard_campaign = () => 3;
+    Object.assign(db.files, over.files ?? {});
+    current.db = memoryClient(db, { sub: USER, role: "authenticated" });
+    return db;
+  }
+
+  it("the postcard send copies the rendition, writes the draft as the page would and starts it", async () => {
+    const { executeCampaignPostcards } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    const result = await executeCampaignPostcards(env, dbOf(db), COMPANY, USER, {
+      project_id: PROJECT,
+      piece_path: CARD_PATH,
+      size: "4x6",
+      name: "Spring cards",
+      message: "Hi {{client.first_name}}, book at {{link}}",
+      audience: {},
+      expected_count: 3,
+    });
+    expect(result.status).toBe("sending");
+    expect(result.recipients).toBe(3);
+    expect(result.mode).toBe("test");
+    const campaigns = db.tables.postcard_campaigns!;
+    expect(campaigns).toHaveLength(1);
+    expect(campaigns[0]!.front_path).toMatch(new RegExp(`^${COMPANY}/postcards/`));
+    // The front is the piece's own picture, copied byte for byte into the cards' folder.
+    expect(db.files[campaigns[0]!.front_path]).toBeDefined();
+    expect(campaigns[0]!.audience).toEqual(expect.anything());
+    expect(campaigns[0]!.size).toBe("4x6");
+  });
+
+  it("the postcard send refuses when the piece changed since its picture was drawn", async () => {
+    const { executeCampaignPostcards } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    db.tables.assistant_project_files!.find((f) => f.path === CARD_PATH)!.version = 2;
+    await expect(
+      executeCampaignPostcards(env, dbOf(db), COMPANY, USER, {
+        project_id: PROJECT,
+        piece_path: CARD_PATH,
+        size: "4x6",
+        name: "Spring cards",
+        message: "Hi {{client.first_name}}",
+        audience: {},
+        expected_count: 3,
+      }),
+    ).rejects.toThrow(/isn't current/);
+    expect(db.tables.postcard_campaigns ?? []).toHaveLength(0);
+  });
+
+  it("the post send makes the piece's picture a shareable attachment and the post as Social checks it", async () => {
+    const { executeCampaignPost } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    const result = await executeCampaignPost(env, dbOf(db), COMPANY, USER, {
+      project_id: PROJECT,
+      piece_path: POST_PATH,
+      caption: "Spring aeration is booking now.",
+      networks: ["facebook"],
+    });
+    expect(result.status).toBe("scheduled");
+    const attachments = db.tables.attachments!;
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]).toMatchObject({ owner_type: "assistant_project", owner_id: PROJECT, shareable: true, content_type: "image/jpeg" });
+    const posts = db.tables.social_posts!;
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ caption: "Spring aeration is booking now.", networks: ["facebook"], company_id: COMPANY });
+    expect(posts[0]!.attachment_ids).toEqual([attachments[0]!.id]);
+    expect(posts[0]!.scheduled_for).toBeTruthy();
+  });
+
+  it("the post send says honestly when Facebook isn't connected", async () => {
+    const { executeCampaignPost } = await import("../src/services/assistantCampaigns");
+    const db = sendWorld();
+    db.tables.integrations = db.tables.integrations!.filter((r) => r.provider !== "meta");
+    await expect(
+      executeCampaignPost(env, dbOf(db), COMPANY, USER, {
+        project_id: PROJECT,
+        piece_path: POST_PATH,
+        caption: "Spring aeration is booking now.",
+        networks: ["facebook"],
+      }),
+    ).rejects.toThrow(/Facebook isn't connected/);
+    expect(db.tables.social_posts ?? []).toHaveLength(0);
   });
 });
