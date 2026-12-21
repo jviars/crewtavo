@@ -50,5 +50,37 @@ select tw.check(tw.error_of(format(
   :'co', :'owner')) = 'none', 'another person''s prompts don''t count against yours');
 rollback;
 
+-- A prompt's time zone is one the time zone database knows, as a company's is: written that way,
+-- the scheduler can always work out its next time.
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+select tw.check(tw.error_of(format(
+  'insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit) values (%L, %L, ''x'', ''Mars/Olympus_Mons'', now(), ''day'')',
+  :'co', :'office')) like '22023: Unknown time zone "Mars/Olympus_Mons"%', 'a prompt in an unknown time zone isn''t saved');
+select tw.check(tw.error_of(format(
+  'insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit) values (%L, %L, ''x'', ''Factory'', now(), ''day'')',
+  :'co', :'office')) like '22023:%', 'nor in Factory, which no browser reads');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit)
+values (:'co', :'office', 'fine', 'America/Chicago', now() + interval '1 day', 'day') returning id as fine \gset
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set timezone = ''+05:00'' where id = %L', :'fine')) like '22023:%', 'nor changed to one');
+rollback;
+
+-- One prompt whose time zone this server can't read (written before the check) never stops the
+-- others: it's turned off instead of fired, and every other due prompt fires.
+begin;
+set local session_replication_role = replica;
+insert into public.assistant_scheduled_prompts (id, company_id, user_id, prompt, timezone, fire_at, every_unit)
+values ('7d000000-0000-0000-0000-0000000000b1', :'co', :'owner', 'broken', 'Not/AZone', now() - interval '5 minutes', 'day');
+set local session_replication_role = origin;
+insert into public.assistant_scheduled_prompts (id, company_id, user_id, prompt, timezone, fire_at, every_unit)
+values ('7d000000-0000-0000-0000-0000000000b2', :'co', :'owner', 'good', 'America/New_York', now() - interval '1 minute', 'day');
+create temporary table claimed on commit drop as select * from public.assistant_prompts_claim(20);
+select tw.check((select array_agg(prompt) from claimed) = array['good'], 'the good prompt fires, the broken one doesn''t');
+select tw.check((select not active from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'the broken one is turned off');
+select tw.check((select last_fired_at is null from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b1'), 'and isn''t written down as fired');
+select tw.check((select active and fire_at > now() from public.assistant_scheduled_prompts where id = '7d000000-0000-0000-0000-0000000000b2'), 'the good one moves to its next time');
+rollback;
+
 drop schema tw cascade;
 \echo 'assistant prompt rules tests passed'
