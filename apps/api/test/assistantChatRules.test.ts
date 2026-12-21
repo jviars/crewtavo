@@ -8,6 +8,7 @@ import { webTools } from "../src/assistant-tools/web";
 import { boardTools } from "../src/assistant-tools/boards";
 import { websiteTools } from "../src/assistant-tools/websites";
 import { campaignTools } from "../src/assistant-tools/campaigns";
+import { sheetTools } from "../src/assistant-tools/sheets";
 import { storedFileTools } from "../src/assistant-tools/storedFiles";
 import { memoryTools } from "../src/assistant-tools/memory";
 import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, offeredInTeamChat, questionNote, resultTools, systemFor, toolsFor, withoutFormatPatterns } from "../src/services/assistantChat";
@@ -92,7 +93,7 @@ describe("what the AI chat may do without asking", () => {
 });
 
 // The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools };
 
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
@@ -107,7 +108,7 @@ describe("the tools the chat offers", () => {
     expect(beta).toContain("put_board_frame");
     expect(owner.map((d) => d.name)).not.toContain("create_board");
     // In Team chat a reply shows its words, steps, changes and files: what opens on Tavo's own screens isn't there.
-    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget"]));
+    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget", "read_spreadsheet", "edit_spreadsheet"]));
     expect(["export_to_spreadsheet", "export_to_document", "export_to_pdf", "read_web_page", "search_clients", "ask_helper", "use_skill"].every(offeredInTeamChat)).toBe(true);
     // File search is Tavo's beta too: with the switch off, neither tool is offered to anyone.
     expect(beta).toEqual(expect.arrayContaining(["search_files", "read_stored_file"]));

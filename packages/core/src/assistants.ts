@@ -189,6 +189,7 @@ export function describeAssistantAccess(access: AssistantAccess): string {
  */
 export const ASSISTANT_TOOL_DOING: Record<string, string> = {
   export_to_spreadsheet: msg("Making a spreadsheet"),
+  edit_spreadsheet: msg("Changing the spreadsheet"),
   export_to_document: msg("Writing a Word document"),
   export_to_pdf: msg("Writing a PDF"),
   write_file: msg("Writing a project file"),
@@ -356,6 +357,8 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   remember: msg("Saved to memory"),
   forget: msg("Forgot a memory"),
   export_to_spreadsheet: msg("Made a spreadsheet"),
+  read_spreadsheet: msg("Read a spreadsheet"),
+  edit_spreadsheet: msg("Changed a spreadsheet"),
   export_to_document: msg("Made a Word document"),
   export_to_pdf: msg("Made a PDF"),
   web_search: msg("Searched the web"),

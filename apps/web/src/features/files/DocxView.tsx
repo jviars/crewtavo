@@ -16,11 +16,25 @@ import { t } from "@/lib/i18n";
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 3;
 
+/**
+ * Word's own fonts are on few phones and few Macs without Office, and a page set in one that's
+ * missing falls to the browser's Times. A plain sans takes its place, with the real one first.
+ */
+const WORD_FONTS = ["Calibri", "Calibri Light", "Aptos"] // i18n-ignore: font names
+  .flatMap((family) =>
+    [["", 400, "normal"], [" Bold", 700, "normal"], [" Italic", 400, "italic"], [" Bold Italic", 700, "italic"]].map(([face, weight, style]) => { // i18n-ignore: font names
+      const local = [family, "Carlito", "Arial", "Helvetica Neue", "Roboto"].map((name) => `local("${name}${face}")`); // i18n-ignore: font names
+      return `@font-face { font-family: "${family}"; font-weight: ${weight}; font-style: ${style}; src: ${local.join(", ")}; }`;
+    }),
+  )
+  .join("\n  ");
+
 // No scripts (the sandbox) and nothing fetched (the policy): only the pictures and fonts inside the
 // document itself, which docx-preview hands over as data: links.
 const FRAME = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">
 <style>
+  ${WORD_FONTS}
   :root { color-scheme: light; --zoom: 1; }
   html, body { margin: 0; background: var(--backdrop, #e9e8e3); }
   body { -webkit-text-size-adjust: 100%; }

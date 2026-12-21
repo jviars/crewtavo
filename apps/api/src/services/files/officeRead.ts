@@ -7,14 +7,14 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { docxWords, xlsxWords } from "./officeReader";
+import { docxWords, xlsxCells, xlsxWords, type CellsPart } from "./officeReader";
 import { pdfWords } from "./pdfReader";
 
-/** What a file is read as: a spreadsheet, a Word document or a PDF. */
-export type ReadKind = "sheet" | "doc" | "pdf";
+/** What a file is read as: a spreadsheet (its words, or its cells by row and column), a Word document or a PDF. */
+export type ReadKind = "sheet" | "cells" | "doc" | "pdf";
 
 /** The reader for each kind, on whichever thread reads it. */
-export const readAs = (kind: ReadKind, bytes: Uint8Array): Promise<string> => (kind === "sheet" ? xlsxWords(bytes) : kind === "pdf" ? pdfWords(bytes) : docxWords(bytes));
+export const readAs = (kind: ReadKind, bytes: Uint8Array, part?: CellsPart): Promise<string> => (kind === "sheet" ? xlsxWords(bytes) : kind === "cells" ? xlsxCells(bytes, part) : kind === "pdf" ? pdfWords(bytes) : docxWords(bytes));
 
 /** How long one file's reading may take before the thread is stopped. */
 const OFFICE_READ_MS = 20_000;
@@ -52,15 +52,15 @@ async function turn(): Promise<() => void> {
 }
 
 /** The file's words, read on a thread of its own within the time allowed, or inline when there's no worker. */
-export async function readOfficeFile(kind: ReadKind, bytes: Uint8Array): Promise<string> {
+export async function readOfficeFile(kind: ReadKind, bytes: Uint8Array, part?: CellsPart): Promise<string> {
   const file = officeWorker();
-  if (!file) return readAs(kind, bytes);
+  if (!file) return readAs(kind, bytes, part);
   const done = await turn();
   try {
     // The bytes cross as a copy: the buffer stays the caller's.
     const copy = bytes.slice().buffer;
     return await new Promise<string>((resolve, reject) => {
-      const thread = new Worker(file, { workerData: { kind, bytes: copy }, resourceLimits: { maxOldGenerationSizeMb: 256 } });
+      const thread = new Worker(file, { workerData: { kind, bytes: copy, part }, resourceLimits: { maxOldGenerationSizeMb: 256 } });
       let settled = false;
       const finish = (error: Error | null, words?: string) => {
         if (settled) return;

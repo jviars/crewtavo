@@ -6,7 +6,7 @@
  * The AI's own words for a change (its summary) are already in the person's language, and what the
  * person's business typed (a name, a note) is never touched.
  */
-import { CHANGE_CARD_WORDS } from "@crewtavo/core/assistants";
+import { ASSISTANT_TOOL_LABELS, CHANGE_CARD_WORDS } from "@crewtavo/core/assistants";
 import type { ChatChange, ChatStep } from "@crewtavo/core/assistantChat";
 import { english } from "@crewtavo/core/i18n";
 import { clockText, formatDate } from "@/lib/format";
@@ -17,6 +17,9 @@ export const stepWords = (step: Pick<ChatStep, "label">): string => t(step.label
 
 /** What kind of change it is, as something to do ("Schedule a visit"). */
 export const changeWords = (change: Pick<ChatChange, "label">): string => t(change.label);
+
+/** The same change once it has been made ("Scheduled a visit"). */
+export const doneWords = (change: Pick<ChatChange, "label" | "tool">): string => t(ASSISTANT_TOOL_LABELS[change.tool] ?? change.label);
 
 /**
  * Whether the change came with words of its own. With none the server writes the change's name in

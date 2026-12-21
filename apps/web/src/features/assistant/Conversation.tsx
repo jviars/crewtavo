@@ -26,6 +26,7 @@ export function Conversation({
   context,
   onDropContext,
   sheet,
+  beforeAsk,
   selectionTag,
   placeholder,
   variant = "page",
@@ -45,6 +46,8 @@ export function Conversation({
   onDropContext?: () => void;
   /** The spreadsheet open beside the chat and what's picked in it: it goes with each question (the Sheet screen). */
   sheet?: { path: string; name: string; selection: string | null } | null;
+  /** Waited for before a question goes: what it's asked about has to be saved first (the Sheet screen's typing). */
+  beforeAsk?: () => Promise<void>;
   /** The pick as the composer's chip ("F4 selected"), with dropping it meaning "don't send it". */
   selectionTag?: { label: string; onDrop: () => void } | null;
   placeholder?: string;
@@ -112,6 +115,7 @@ export function Conversation({
     }
     const mentions = [...(mention ? [mention] : []), ...(meta?.mentions ?? [])].filter((row, index, all) => all.findIndex((other) => other.kind === row.kind && other.id === row.id) === index);
     let turnedAway = false;
+    await beforeAsk?.();
     await ask(queryClient, company.id, "/assistant/ask", { chat_id: chatId ?? undefined, text, files, ...(mentions.length ? { mentions } : {}), ...(meta?.command ? { command: meta.command } : {}), context: context ?? null, ...(sheet ? { sheet: { path: sheet.path, name: sheet.name, ...(sheet.selection ? { selection: sheet.selection } : {}) } } : {}), ...settings() }, {
       chatId,
       onChat: (id) => {

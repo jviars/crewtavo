@@ -30,6 +30,8 @@ export interface ToolContext {
   assistants: { enabled: boolean; read_only: boolean; no_money?: boolean };
   /** In Tavo, the chat inside Crewtavo: the files the person attached in this chat, oldest first. None for an assistant from outside. */
   chatFiles?: ReadonlyArray<{ path: string; name: string; type: string; size: number }>;
+  /** In the person's own Tavo chat: the spreadsheets this chat has, oldest first: the ones Tavo made in it (`made`), and the ones that came with a message. */
+  chatSheets?: () => Array<{ path: string; name: string; made: boolean }>;
   /** In a resumable Tavo run: read another slice of a journaled tool result that was cut short. */
   chatResult?: (callId: string, start: number, length: number) => Promise<unknown>;
   /** In Tavo: replace the run's to-dos, shown folded above the message box. */

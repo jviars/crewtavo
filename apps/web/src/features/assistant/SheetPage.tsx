@@ -30,6 +30,9 @@ const SheetGrid = lazy(() => import("./SheetGrid"));
 /** How long after the last keystroke the grid is put away to its file. */
 const SAVE_AFTER_MS = 2_500;
 
+/** Said when Tavo's change opened over typing that hadn't been saved: it's gone, and they should know to type it again. */
+const editsLost = () => toast.error(t("Tavo changed this spreadsheet while you were typing, so your last edits weren't kept."));
+
 export function SheetPage() {
   const [params] = useSearchParams();
   const path = params.get("path") ?? "";
@@ -69,6 +72,8 @@ export function SheetPage() {
     const before = !primed.current && chatId === chatParam;
     primed.current = true;
     if (writtenOver(messages, path, seenAnswers.current, before)) {
+      if (dirty.current) editsLost();
+      dirty.current = false;
       setChangedAt(Date.now());
       setRevision((r) => r + 1);
     }
@@ -102,6 +107,7 @@ export function SheetPage() {
         if ((e as { status?: number }).status === 409) {
           // Tavo wrote the file meanwhile: his version opens afresh, and these edits are gone with the old grid.
           dirty.current = false;
+          editsLost();
           setChangedAt(Date.now());
           setRevision((r) => r + 1);
           return;
@@ -132,6 +138,17 @@ export function SheetPage() {
     dirty.current = true;
     edited.current?.();
   }, []);
+
+  /** What's typed and not yet saved is, before a question goes: Tavo reads the sheet as it's shown, and changes that one. */
+  const beforeAsk = async () => {
+    try {
+      await putAway();
+      await saving.current;
+    } catch {
+      // The question goes all the same, and what's typed stays to be saved with the next edit.
+      dirty.current = true;
+    }
+  };
 
   /** Edits waiting are written before the bytes leave for a download or Drive. */
   const flush = async () => {
@@ -208,6 +225,7 @@ export function SheetPage() {
             onGone={() => setChatId(null)}
             variant="panel"
             sheet={{ path, name, selection: sendSelection }}
+            beforeAsk={beforeAsk}
             selectionTag={sendSelection ? { label: t("{cell} selected", { cell: sendSelection }), onDrop: () => setDropped(sendSelection) } : null}
             placeholder={t("Ask about this sheet")}
             hello={(composer) => <div className={styles.sheetHello}>{composer}</div>}

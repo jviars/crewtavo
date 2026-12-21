@@ -36,6 +36,40 @@ const html = (message: ChatMessage, chatRun: ChatRun | null = null) =>
   renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(StaticRouter, { location: "/" }, createElement(Thread, { messages: [question, message], models: [claude], busy: message.state === "working", actions, chatId: "c1", run: chatRun }))));
 const lines = (out: string) => (out.match(/role="status"/g) ?? []).length;
 
+describe("what the chat says of a try that didn't work, and of what's done", () => {
+  beforeEach(() => {
+    session.config = { features: { tavoBeta: true } };
+  });
+  const refused = { tool: "put_website_page", label: "Wrote a website page", ok: false };
+
+  it("says it's trying another way, where the line read as if nothing had happened", () => {
+    expect(html(answer({ steps: [refused] }), run({}))).toContain(">Trying another way<");
+    // Before anything is done, and after a try that worked, it reads as before.
+    expect(html(answer({}), run({}))).toContain(">Thinking<");
+    expect(html(answer({ steps: [refused, { ...refused, ok: true }] }), run({}))).toContain(">Wrote a website page<");
+  });
+
+  it("doesn't repeat a change that has its own line under the answer, and says that one was made", () => {
+    const change = { id: "t1", tool: "remember", label: "Save to memory", summary: "Save to memory", details: [], state: "done" as const };
+    const out = html(answer({ steps: [{ tool: "remember", call_id: "t1", label: "Saved to memory", ok: true, changed: true }], changes: [change] }), run({}));
+    expect(out.match(/Saved to memory/g)).toHaveLength(1);
+    expect(out).not.toContain("Save to memory");
+    expect(out).toContain(">Thinking<");
+    session.config = { features: { tavoBeta: false } };
+    expect(html(answer({ changes: [change], state: "done" }))).toContain("Save to memory");
+  });
+
+  it("folds a long message to its start, and leaves a short one whole", () => {
+    const list = Array.from({ length: 25 }, (_, i) => `Person ${i}\t555-01${i}`).join("\n");
+    const asked = (text: string) => renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(StaticRouter, { location: "/" }, createElement(Thread, { messages: [{ ...question, text }], models: [claude], busy: false, actions, chatId: "c1", run: null }))));
+    expect(asked(list)).toContain("Show more");
+    expect(asked(list)).toContain("Person 24");
+    expect(asked("Who owes us?")).not.toContain("Show more");
+    session.config = { features: { tavoBeta: false } };
+    expect(asked(list)).not.toContain("Show more");
+  });
+});
+
 describe("Tavo's working line, with the beta switch on", () => {
   beforeEach(() => {
     session.config = { features: { tavoBeta: true } };

@@ -14,11 +14,12 @@ import type { ChatPartFile } from "@crewtavo/core/assistantChat";
 import { z } from "zod";
 import { adminClient } from "../lib/supabase";
 import { chatFolder } from "../services/chatFolder";
-import { cellName, colLetter, sheetBookToXlsx, type SheetBook } from "../services/sheets/sheetIO";
+import { dateSerial, isDatePattern } from "../services/sheets/editBook";
+import { sheetBookToXlsx, type SheetBook } from "../services/sheets/sheetIO";
 import { reportPdf } from "../services/documentPdf";
 import { companyArg, rows as fetchRows, tool, type ToolContext } from "./tool";
 import type { ICellData, IStyleData } from "@univerjs/core";
-import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
+import { AlignmentType, BorderStyle, Document, HeadingLevel, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType, type IStylesOptions } from "docx";
 
 /** The mark a made file travels on: a symbol, so the model's copy of the result never carries it (runTool picks it up). */
 export const MADE_FILE = Symbol.for("crewtavo.madeFile");
@@ -31,7 +32,7 @@ interface MadeMeta {
 }
 
 /** The number formats a column may ask for. Money follows the business's currency. */
-const FORMATS: Record<string, (currency: string) => string> = {
+export const FORMATS: Record<string, (currency: string) => string> = {
   money: (currency) => `"${currency.replace(/"/g, "")}"#,##0.00`,
   money_whole: (currency) => `"${currency.replace(/"/g, "")}"#,##0`,
   number: () => "#,##0.##",
@@ -39,20 +40,6 @@ const FORMATS: Record<string, (currency: string) => string> = {
   percent: () => "0.0%",
   date: () => "m/d/yyyy",
   text: () => "@",
-};
-
-/** The xlsx serial for a date-only or ISO timestamp string, or null when it isn't one. */
-function dateSerial(text: string): number | null {
-  if (!/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(text)) return null;
-  const ms = Date.parse(text.length === 10 ? `${text}T00:00:00Z` : text);
-  if (Number.isNaN(ms)) return null;
-  return (ms - Date.UTC(1899, 11, 30)) / 86_400_000;
-}
-
-/** Whether a raw Excel format shows a date ("mmm d, yyyy"): it has a day or a year outside its quoted words, and no digits' places. */
-const isDatePattern = (pattern: string): boolean => {
-  const bare = pattern.replace(/"[^"]*"|\[[^\]]*\]|\\./g, "");
-  return /[dy]/i.test(bare) && !/[0#?]/.test(bare);
 };
 
 /** A row's field, dotted into nested objects ("client.display_name"); nothing for missing or shaped values. */
@@ -90,7 +77,7 @@ function rowsIn(result: unknown, pick: string | undefined): Array<Record<string,
  * only they read, and which the answer names so the nightly upkeep keeps it. Throws when the
  * store refuses it.
  */
-async function storeMade(ctx: ToolContext, bytes: Uint8Array, extension: string, update?: string): Promise<string> {
+export async function storeMade(ctx: ToolContext, bytes: Uint8Array, extension: string, update?: string): Promise<string> {
   const folder = chatFolder(ctx.companyId, ctx.userId);
   // Updating writes over the file it made before, so the sheet open beside the chat is the new one. The
   // store lets people add files, never write over one, so that is the server's to do, as the grid's own
@@ -134,9 +121,18 @@ const sheetInput = z.object({
 });
 
 /** The currency symbol the business uses, for money formats. */
-async function currencyOf(ctx: ToolContext): Promise<string> {
+export async function currencyOf(ctx: ToolContext): Promise<string> {
   const found = await fetchRows(ctx.db.from("companies").select("currency").eq("id", ctx.companyId).limit(1));
-  return typeof found[0]?.currency === "string" ? found[0].currency : "$";
+  return symbolOf(typeof found[0]?.currency === "string" ? found[0].currency : "USD");
+}
+
+/** "$" for USD: the company keeps its currency's code, and a price in a sheet is written with its symbol, as everywhere else. */
+export function symbolOf(code: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: code, currencyDisplay: "narrowSymbol" }).formatToParts(0).find((part) => part.type === "currency")?.value ?? code;
+  } catch {
+    return code;
+  }
 }
 
 /** The workbook snapshot one export spec describes, rows filled in, for sheetBookToXlsx. */
@@ -301,10 +297,24 @@ async function resolveRows(ctx: ToolContext, spec: z.infer<typeof sheetInput>, a
   return rowList(spec.rows ?? []);
 }
 
+/** How a Word document Tavo makes looks: Calibri, headings in the green its spreadsheets' headers have, and room between the parts. */
+const DOCUMENT_STYLES: IStylesOptions = {
+  default: {
+    document: { run: { font: "Calibri", size: 22 }, paragraph: { spacing: { line: 276 } } },
+    title: { run: { font: "Calibri", size: 44, bold: true, color: "1D4A34" }, paragraph: { spacing: { after: 200 } } },
+    heading2: { run: { font: "Calibri", size: 28, bold: true, color: "1D4A34" }, paragraph: { spacing: { before: 320, after: 100 }, keepNext: true } },
+  },
+};
+const CELL_MARGINS = { top: 70, bottom: 70, left: 110, right: 110 };
+const TABLE_LINE = { style: BorderStyle.SINGLE, size: 4, color: "D5DBD7" };
+const NO_LINE = { style: BorderStyle.NONE, size: 0, color: "auto" };
+/** A column of nothing but numbers, money and percents, which sits to the right. */
+const numbersOnly = (rows: string[][], c: number) => rows.some((row) => row[c]?.trim()) && rows.every((row) => !row[c]?.trim() || /^[^\w\s]?\s*-?[\d.,]+\s*%?$/.test(row[c]!.trim()));
+
 export const fileTools = {
   export_to_spreadsheet: tool({
     description:
-      "Make a real spreadsheet (.xlsx) the person can open in Excel or Google Sheets, with live formulas. NEVER type rows you can look up: give `from` the lookup tool and its arguments, and the rows go in straight from the database. Write `rows` yourself only for small tables you assembled (a summary). Columns are a key in each row (dotted for nested fields) or a formula pattern with {r} for the row number. To change a spreadsheet you made before, pass its `path` as `update` and write the whole sheet again as it should now be — never a new copy. Shade rows you picked out with the sheet's `highlight` (the key field and the values to match), and say what the marks mean. The file appears in the chat; say what it holds in a sentence.",
+      "Make a real spreadsheet (.xlsx) the person can open in Excel or Google Sheets, with live formulas. NEVER type rows you can look up: give `from` the lookup tool and its arguments, and the rows go in straight from the database. Write `rows` yourself only for small tables you assembled (a summary). Columns are a key in each row (dotted for nested fields) or a formula pattern with {r} for the row number. To change a spreadsheet you made before, use edit_spreadsheet where you have it: it changes only the cells you name and keeps what the person typed. Only to sort it, or to put rows or columns in the middle or take them out, pass its `path` as `update` here and write every sheet again as it should now be (never a new copy), and tell the person that anything they typed in it themselves was written over. Shade rows you picked out with the sheet's `highlight` (the key field and the values to match), and say what the marks mean. The file appears in the chat; say what it holds in a sentence.",
     input: z.object({
       title: z.string().min(1).max(80),
       sheets: z.array(sheetInput).min(1).max(5),
@@ -345,21 +355,26 @@ export const fileTools = {
       const children: Array<Paragraph | Table> = [];
       children.push(new Paragraph({ text: a.title, heading: HeadingLevel.TITLE }));
       for (const section of a.sections) {
-        if (section.heading) children.push(new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_2, spacing: { before: 240 } }));
+        if (section.heading) children.push(new Paragraph({ text: section.heading, heading: HeadingLevel.HEADING_2 }));
         for (const text of section.paragraphs ?? []) children.push(new Paragraph({ children: [new TextRun(text)], spacing: { after: 120 } }));
         for (const bullet of section.bullets ?? []) children.push(new Paragraph({ children: [new TextRun(bullet)], bullet: { level: 0 } }));
         if (section.table) {
+          const right = section.table.columns.map((_, i) => numbersOnly(section.table!.rows, i));
+          const align = (i: number) => (right[i] ? { alignment: AlignmentType.RIGHT } : {});
           children.push(
             new Table({
               width: { size: 100, type: WidthType.PERCENTAGE },
+              borders: { top: TABLE_LINE, bottom: TABLE_LINE, left: NO_LINE, right: NO_LINE, insideHorizontal: TABLE_LINE, insideVertical: NO_LINE },
+              margins: CELL_MARGINS,
               rows: [
                 new TableRow({
-                  children: section.table.columns.map((c) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: c, bold: true })] })] })),
+                  tableHeader: true,
+                  children: section.table.columns.map((c, i) => new TableCell({ shading: { type: ShadingType.CLEAR, color: "auto", fill: "1D4A34" }, children: [new Paragraph({ ...align(i), children: [new TextRun({ text: c, bold: true, color: "FFFFFF" })] })] })),
                 }),
                 ...section.table.rows.map(
                   (row) =>
                     new TableRow({
-                      children: section.table!.columns.map((_, i) => new TableCell({ children: [new Paragraph(String(row[i] ?? ""))] })),
+                      children: section.table!.columns.map((_, i) => new TableCell({ children: [new Paragraph({ ...align(i), children: [new TextRun(String(row[i] ?? ""))] })] })),
                     }),
                 ),
               ],
@@ -367,7 +382,7 @@ export const fileTools = {
           );
         }
       }
-      const doc = new Document({ sections: [{ children }], title: a.title });
+      const doc = new Document({ styles: DOCUMENT_STYLES, sections: [{ children }], title: a.title });
       const bytes = new Uint8Array(await Packer.toBuffer(doc));
       const path = await storeMade(ctx, bytes, "docx");
       const file: ChatPartFile = { path, name: `${a.title.replace(/\.docx$/i, "")}.docx`, kind: "document", meta: { bytes: bytes.byteLength } };

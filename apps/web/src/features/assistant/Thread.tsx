@@ -18,7 +18,7 @@ import { useSession } from "@/lib/session";
 import { useAppLinks } from "./appLinks";
 import RichAnswer, { citationOrder } from "./RichAnswer";
 import { useDoing, useFailure, useFileLinks, useWorked, useWriting, type Worked } from "./data";
-import { changeWords, detailLine, detailName, detailValue, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
+import { changeWords, detailLine, detailName, detailValue, doneWords, hasOwnSummary, stepWords, summaryWords } from "./changeWords";
 import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
@@ -79,7 +79,28 @@ function Question({ message }: { message: ChatMessage }) {
   return (
     <div className={styles.question}>
       <SentFiles files={message.files ?? []} />
-      {message.text && <div className={styles.bubble}>{message.text}</div>}
+      {message.text && <Said text={message.text} />}
+    </div>
+  );
+}
+
+/** Past this many characters or lines, a message is folded to its start. */
+const LONG_CHARS = 700;
+const LONG_LINES = 10;
+
+/** What the person typed. With the Tavo beta a long one (a pasted list, say) shows its start, so the answer to it isn't a screen away. */
+function Said({ text }: { text: string }) {
+  const rich = useSession().config?.features?.tavoBeta === true;
+  const [all, setAll] = useState(false);
+  const long = rich && (text.length > LONG_CHARS || text.split("\n").length > LONG_LINES);
+  if (!long) return <div className={styles.bubble}>{text}</div>;
+  return (
+    <div className={styles.bubble}>
+      <div className={all ? undefined : styles.folded}>{text}</div>
+      <button type="button" className={styles.unfold} aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? t("Show less") : t("Show more")}
+        <Icon name="chevronDown" size={14} />
+      </button>
     </div>
   );
 }
@@ -114,7 +135,7 @@ export function Asking({ text, files = [] }: { text: string; files?: ChatFile[] 
     <>
       <div className={styles.question}>
         <SentFiles files={files} />
-        {text && <div className={styles.bubble}>{text}</div>}
+        {text && <Said text={text} />}
       </div>
       <div className={styles.answer}>
         <span className={styles.who}><BrandMark size={19} /></span>
@@ -197,7 +218,7 @@ function Answer({ answer, whole, ends, question, tries, last, busy, models, acti
         {settled.length > 0 && (
           <ul className={styles.settled}>
             {settled.map((change) => (
-              <Settled key={change.id} change={change} />
+              <Settled key={change.id} change={change} rich={rich} />
             ))}
           </ul>
         )}
@@ -218,7 +239,7 @@ function Answer({ answer, whole, ends, question, tries, last, busy, models, acti
           <div className={styles.planCard}>
             <div>
               <strong>{t("Plan ready")}</strong>
-              <span>{t("Nothing was changed.")}</span>
+              <span>{t("Nothing changes until you build it.")}</span>
             </div>
             <button type="button" className="btn btn-primary" onClick={() => actions.build(question)} disabled={busy}>{t("Build this")}</button>
           </div>
@@ -336,16 +357,34 @@ function Steps({ answer, working }: { answer: ChatMessage; working: boolean }) {
   );
 }
 
+type StepNotes = Array<{ before: number; text: string }>;
+
+/** Whether a try that didn't work was tried again right after, with nothing said between: the tries are one line, on the last of them. */
+const triedAgain = (steps: ChatMessage["steps"], notes: StepNotes, i: number): boolean => {
+  const step = steps[i]!;
+  const next = steps[i + 1];
+  return Boolean(next) && !step.ok && !step.uncertain && !next!.ok && !next!.uncertain && next!.tool === step.tool && !notes.some((note) => note.before === i + 1);
+};
+
+/** "Made a spreadsheet: didn't work (3 tries)". A step's name says what it did, which one that didn't work never did. */
+function refusedWords(step: ChatMessage["steps"][number], steps: ChatMessage["steps"], notes: StepNotes, i: number): string {
+  let first = i;
+  while (first > 0 && triedAgain(steps, notes, first - 1)) first--;
+  const label = stepWords(step);
+  return first === i ? t("{label}: didn't work", { label }) : t("{label}: didn't work ({count} tries)", { label, count: i - first + 1 });
+}
+
 /** Every step a run took, with what its helpers did and what it said on the way: under an opened Steps or Activity line. */
-function StepList({ steps, notes = [] }: { steps: ChatMessage["steps"]; notes?: Array<{ before: number; text: string }> }) {
+function StepList({ steps, notes = [] }: { steps: ChatMessage["steps"]; notes?: StepNotes }) {
+  const rich = useSession().config?.features?.tavoBeta === true;
   return (
     <ul className={styles.steps}>
       {steps.flatMap((step, i) => [
         ...notes.filter((note) => note.before === i).map((note) => <StepNote key={`note-${i}`} text={note.text} />),
-        <li key={i}>
+        !(rich && triedAgain(steps, notes, i)) && <li key={i} data-failed={(rich && (!step.ok || step.uncertain)) || undefined}>
           <Icon name={step.tool === "ask_helper" ? "user" : step.ok && !step.uncertain ? "check" : "alert"} size={14} />
           <div>
-            {step.uncertain ? t("{label} — may or may not have happened", { label: stepWords(step) }) : stepWords(step)}
+            {step.uncertain ? t("{label} — may or may not have happened", { label: stepWords(step) }) : rich && !step.ok ? refusedWords(step, steps, notes, i) : stepWords(step)}
             {step.helper_steps?.length ? (
               <ul className={styles.helperSteps}>
                 {step.helper_steps.map((helperStep, j) => (
@@ -380,7 +419,10 @@ function useDoingNow(answer: ChatMessage): string {
   // A sheet's rows or a page's markup take a while to write, and a helper to come back: that's said, not "Thinking".
   const doing = useDoing(answer.id);
   const last = answer.steps.at(-1);
-  return doing ? t(doing) : last?.ok ? stepWords(last) : t("Thinking");
+  if (doing) return t(doing);
+  // A change they just OK'd has its own line under the answer: said here too, it read twice.
+  if (!last || answer.changes.some((change) => change.id === last.call_id)) return t("Thinking");
+  return last.ok ? stepWords(last) : t("Trying another way");
 }
 
 /** Under the words of an answer that has more to do: what that is, until its words come again. */
@@ -504,9 +546,11 @@ function Long({ text }: { text: string }) {
   );
 }
 
-function Settled({ change }: { change: ChatChange }) {
-  // What it was (Crewtavo's name for it), then its own words for it.
-  const what = hasOwnSummary(change) ? `${changeWords(change)}: “${summaryWords(change)}”` : changeWords(change);
+function Settled({ change, rich }: { change: ChatChange; rich: boolean }) {
+  // What it was (Crewtavo's name for it), then its own words for it. With the Tavo beta one that was made
+  // says so ("Saved to memory"), where its card's name for it read as something still to do.
+  const name = rich && change.state === "done" ? doneWords(change) : changeWords(change);
+  const what = hasOwnSummary(change) ? `${name}: “${summaryWords(change)}”` : name;
   if (change.state === "done")
     return (
       <li data-state="done">

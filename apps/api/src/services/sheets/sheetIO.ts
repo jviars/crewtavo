@@ -386,3 +386,9 @@ export async function sheetBookToXlsx(book: SheetBook): Promise<Uint8Array> {
   const out = await wb.xlsx.writeBuffer();
   return new Uint8Array(out as ArrayBuffer);
 }
+
+/** A short fingerprint of a spreadsheet's bytes: what a save is checked against, so one never writes over another it didn't see. */
+export async function sheetFingerprint(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  return Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+}

@@ -5,7 +5,7 @@
  */
 import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";
-import { fileTools, MADE_FILE } from "../src/assistant-tools/files";
+import { fileTools, MADE_FILE, symbolOf } from "../src/assistant-tools/files";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb, type MemoryDb } from "./fixtures/memoryDb";
 
@@ -19,7 +19,7 @@ const USER = "22222222-2222-2222-2222-222222222222";
 
 function worldWith(rows: Record<string, unknown[]>): MemoryDb {
   return memoryDb({
-    companies: [{ id: COMPANY, name: "Green Acres", currency: "$", country: "US" }],
+    companies: [{ id: COMPANY, name: "Green Acres", currency: "USD", country: "US" }],
     ...rows,
   });
 }
@@ -244,6 +244,10 @@ describe("export_to_spreadsheet", () => {
     const thirdPath = (third[MADE_FILE] as { path: string }).path;
     expect(thirdPath).not.toBe("someone-else/ai-chat/u9/11111111-1111-4111-8111-111111111111.xlsx");
     expect(thirdPath).toMatch(new RegExp(`^${COMPANY}/ai-chat/${USER}/`));
+  });
+
+  it("writes prices with the currency's symbol, not its code", () => {
+    expect(["USD", "CAD", "GBP", "EUR", "CHF"].map(symbolOf)).toEqual(["$", "$", "£", "€", "CHF"]);
   });
 
   it("counts totals of money columns for the answer's words", async () => {

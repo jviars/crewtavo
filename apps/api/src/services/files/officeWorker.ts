@@ -11,7 +11,7 @@ import { readAs } from "./officeRead";
 void (async () => {
   const bytes = new Uint8Array(workerData.bytes as ArrayBuffer);
   try {
-    const words = await readAs(workerData.kind, bytes);
+    const words = await readAs(workerData.kind, bytes, workerData.part);
     parentPort!.postMessage({ words });
   } catch (error) {
     parentPort!.postMessage({ error: error instanceof Error ? error.message : "That file couldn't be read." });

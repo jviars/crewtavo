@@ -63,6 +63,7 @@ import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import { MADE_FILE } from "../assistant-tools/files";
+import { sheetTools } from "../assistant-tools/sheets";
 import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
 import { websiteTools } from "../assistant-tools/websites";
@@ -199,7 +200,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -466,7 +467,8 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
  * cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece"]);
+// A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again).
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 
 /**
@@ -477,7 +479,7 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
@@ -704,6 +706,13 @@ async function loadChatSkill(turn: Turn, key: string): Promise<{ name: string; b
   return { name: data.name, body: data.body };
 }
 
+/** The spreadsheets of this chat, oldest first, from the server's own record: what came with the person's messages, and what Tavo's answers made. */
+const sheetsIn = (turn: Turn) =>
+  [...turn.history, turn.answer].flatMap((row) => [
+    ...(row.role === "user" ? (row.files ?? []).map((f) => ({ path: f.path, name: f.name, made: false })) : []),
+    ...(row.parts ?? []).flatMap((p) => (p.type === "file" && p.file.kind === "spreadsheet" ? [{ path: p.file.path, name: p.file.name, made: true }] : [])),
+  ]);
+
 async function runTool(turn: Turn, name: string, input: unknown, access: AssistantAccess, callId?: string): Promise<ToolRun> {
   const t = Object.hasOwn(TOOLS(), name) ? TOOLS()[name] : undefined;
   if (!t) return { ok: false, text: `There's no tool called ${name}.` };
@@ -730,6 +739,7 @@ async function runTool(turn: Turn, name: string, input: unknown, access: Assista
         ...(turn.web ? { chatWeb: turn.web } : {}),
         ...(turn.run ? { chatResult: (callId: string, start: number, length: number) => pagedResult(turn, callId, start, length) } : {}),
         ...(chatTodos ? { chatTodos } : {}),
+        ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn) }),
         ...(turn.ctx.chatProject ? { chatProject: { ...turn.ctx.chatProject, ...(callId ? { callId } : {}) } } : {}),
         ...(turn.helper ? {} : { chatHelper: (task: string) => runHelper(turn, task) }),
         chatSkill: (key: string) => loadChatSkill(turn, key),
@@ -1268,6 +1278,8 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
       if (p.type === "sent") after = p.id;
       return p.type === "file" ? [{ file: p.file, after }] : [];
     })
+    // Made and then changed in one answer, it's still one file: one card, as it was left.
+    .filter((p, i, all) => !all.slice(i + 1).some((later) => later.file.path === p.file.path))
     .slice(0, 6)
     .map((p) => ({
       path: p.file.path,
@@ -1844,10 +1856,30 @@ export function noteDoing(turn: Turn, tool: string): void {
   turn.emit({ type: "doing", tool, label: ASSISTANT_TOOL_DOING[tool]! });
 }
 
+/** This many tries of one tool refused, with none that worked between them, and the AI is told to stop guessing. */
+const TRIES_BEFORE_STOPPING = 3;
+
+/**
+ * A refusal with a word added once the same tool has kept refusing in this answer (the Tavo beta):
+ * fix what it says or stop, and say what couldn't be done as the person would see it. Without it a
+ * model goes on guessing, try after try, while the person watches.
+ */
+function toldToStop(turn: Turn, name: string, run: ToolRun): ToolRun {
+  if (run.ok || !tavoBeta(turn.env)) return run;
+  let refused = 1;
+  for (const step of [...turn.answer.steps].reverse()) {
+    if (step.tool !== name) continue;
+    if (step.ok) break;
+    refused++;
+  }
+  if (refused < TRIES_BEFORE_STOPPING) return run;
+  return { ...run, text: `${run.text}\n\n(Crewtavo: that's ${refused} refused tries in a row. Try again only if the words above say exactly what to change. Otherwise stop here: tell the person plainly which part you couldn't do and what they can do instead, without mentioning tools or tries.)` };
+}
+
 async function step(turn: Turn, call: Call, access: AssistantAccess): Promise<ToolRun> {
   if (offered(turn, call.name)) noteDoing(turn, call.name);
   // Checked again as it runs: an OK given after the person's role changed runs what the role offers now.
-  const run = offered(turn, call.name) ? await runTool(turn, call.name, call.input, access, call.id) : { ok: false, text: NOT_OFFERED };
+  const run = offered(turn, call.name) ? toldToStop(turn, call.name, await runTool(turn, call.name, call.input, access, call.id)) : { ok: false, text: NOT_OFFERED };
   noteStep(turn, call, run);
   return run;
 }
@@ -1920,7 +1952,7 @@ async function journaledStep(turn: Turn, call: Call, access: AssistantAccess): P
   }
   // The tool's own result is only what the answer shows when this server won the journal write. If a
   // server taking the lease settled the row first, its decision is what both the model and thread get.
-  const run = offered(turn, call.name) ? await runTool(turn, call.name, call.input, access, call.id) : { ok: false, text: NOT_OFFERED };
+  const run = offered(turn, call.name) ? toldToStop(turn, call.name, await runTool(turn, call.name, call.input, access, call.id)) : { ok: false, text: NOT_OFFERED };
   await journalFinished(turn, call, run);
   const settled = row ? (journaledResult(row) ?? run) : run;
   noteStep(turn, call, settled);
@@ -2291,7 +2323,8 @@ async function filesFor(turn: Turn): Promise<Map<string, Sent>> {
       if (kind === "text") words = new TextDecoder().decode(body);
       if (kind === "sheet" || kind === "doc") {
         try {
-          words = await readOfficeFile(kind, body);
+          // A spreadsheet with its row numbers and column letters: what's said of it, and changed in it, is by cell.
+          words = await readOfficeFile(kind === "sheet" ? "cells" : kind, body);
         } catch {
           sent.left.push(`${file.name} (it couldn't be read)`);
           continue;

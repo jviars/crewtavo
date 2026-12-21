@@ -494,6 +494,39 @@ describe("the AI chat answering", () => {
   });
 });
 
+describe("a tool that keeps refusing", () => {
+  const refusals = (n: number) => [
+    ...Array.from({ length: n }, (_, i) => ({ content: [toolUse(`t${i}`, "list_jobs", { status: i })], stop_reason: "tool_use" })),
+    { content: [{ type: "text", text: "I couldn't look those up." }], stop_reason: "end_turn" },
+  ];
+  const told = () => state.requests.slice(1).map((r) => String(((r.messages as Array<{ content: unknown }>).at(-1)!.content as Array<Record<string, unknown>>).find((b) => b.type === "tool_result")!.content));
+
+  it("is told to fix what's said or stop, from the third refused try on, with the beta on", async () => {
+    state.replies = refusals(4);
+    const t = turn("full", []);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    expect(told().map((text) => /\d refused tries in a row/.exec(text)?.[0] ?? null)).toEqual([null, null, "3 refused tries in a row", "4 refused tries in a row"]);
+    // What was wrong still comes first.
+    expect(told()[2]).toMatch(/^Invalid arguments\. status/);
+  });
+
+  it("starts counting again once it has worked, and says nothing more with the beta off", async () => {
+    state.replies = refusals(4);
+    (state.replies[1]!.content as Array<{ input: unknown }>)[0]!.input = {};
+    const t = turn("full", []);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    expect(told().join()).not.toContain("refused tries");
+    state.requests = [];
+    state.replies = refusals(4);
+    await carryOn(turn("full", []));
+    expect(told().join()).not.toContain("refused tries");
+  });
+});
+
 describe("saying what's under way", () => {
   // The model writes a sheet's rows into the call before the tool runs, and nothing else comes while
   // it does. The page is told what's begun as the call starts, so its line doesn't sit on "Thinking".
@@ -515,6 +548,15 @@ describe("saying what's under way", () => {
     expect(kinds.indexOf("doing")).toBeLessThan(kinds.indexOf("step"));
     // Nothing of it is kept with the answer: it's only said.
     expect(JSON.stringify(t.answer)).not.toContain("Making a spreadsheet");
+  });
+
+  it("shows a file made and then changed in one answer as one card", async () => {
+    state.replies = [...sheet().slice(0, 1), { content: [toolUse("t2", "export_to_spreadsheet", { title: "Clients again", sheets: [] })], stop_reason: "tool_use" }, sheet()[1]!];
+    const t = turn("full", []);
+    t.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx = { ...t.ctx, env: t.env };
+    await carryOn(t);
+    expect(t.answer.files.map((f) => f.name)).toEqual(["Clients again.xlsx"]);
   });
 
   it("tells the page of the files an answer made with its last word, not on the next read", async () => {

@@ -67,6 +67,61 @@ export async function xlsxWords(bytes: Uint8Array): Promise<string> {
   return out.join("\n\n");
 }
 
+/** Which part of a spreadsheet to read: one sheet of it by name, and the row to start at. */
+export interface CellsPart {
+  sheet?: string;
+  from?: number;
+}
+
+/**
+ * A spreadsheet's bytes as rows that can be pointed at: each row by its number, its cells under their
+ * columns' letters with the empty ones kept, so "F4" is F4. What Tavo reads of a sheet in its chat;
+ * xlsxWords is for finding words in one. Throws when it isn't a spreadsheet, or has no such sheet.
+ */
+export async function xlsxCells(bytes: Uint8Array, part: CellsPart = {}): Promise<string> {
+  checkZipBudget(bytes);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+  const all = wb.worksheets.slice(0, 20);
+  const wanted = part.sheet?.trim().toLowerCase();
+  const sheets = wanted ? all.filter((ws) => ws.name.toLowerCase() === wanted) : all;
+  if (!all.length) throw new Error("That spreadsheet is empty.");
+  if (!sheets.length) throw new Error(`There's no sheet called "${part.sheet}". It has: ${all.map((ws) => ws.name).join(", ")}.`);
+  const from = part.from ?? 1;
+  const out: string[] = [];
+  let chars = 0;
+  for (const ws of sheets) {
+    const rows: Array<{ number: number; cells: string[] }> = [];
+    let last = 0;
+    let more = 0;
+    ws.eachRow({ includeEmpty: false }, (row, number) => {
+      const cells: string[] = [];
+      row.eachCell({ includeEmpty: false }, (cell, col) => {
+        if (col <= MOST_COLS) cells[col - 1] = cellText(cell).replace(/[|\n]/g, " ").slice(0, 200);
+      });
+      if (!cells.some(Boolean)) return;
+      last = number;
+      if (number < from) return;
+      if (rows.length < MOST_ROWS) rows.push({ number, cells: Array.from(cells, (text) => text ?? "") });
+      else more ||= number;
+    });
+    const width = Math.max(0, ...rows.map((row) => row.cells.reduce((n, text, i) => (text ? i + 1 : n), 0)));
+    const lines = rows.map((row) => `${row.number} | ${row.cells.slice(0, width).join(" | ")}`.trimEnd());
+    const head = `Sheet: ${ws.name} (${last ? `filled to row ${last}` : "empty"})`;
+    const letters = width ? `row | ${Array.from({ length: width }, (_, i) => ws.getColumn(i + 1).letter).join(" | ")}` : "";
+    const text = [head, letters, ...lines, more ? `… rows ${more} to ${last} not shown` : ""].filter(Boolean).join("\n");
+    if (chars + text.length > MOST_OFFICE_CHARS) {
+      // Cut at a row's end: half a row would read as a row with empty cells.
+      const room = text.slice(0, Math.max(0, MOST_OFFICE_CHARS - chars));
+      out.push(`${room.slice(0, room.lastIndexOf("\n") + 1)}… (cut short here)`);
+      break;
+    }
+    out.push(text);
+    chars += text.length;
+  }
+  return out.join("\n\n");
+}
+
 /** A Word document's bytes as its plain text. Throws when it isn't one. */
 export async function docxWords(bytes: Uint8Array): Promise<string> {
   checkZipBudget(bytes);
