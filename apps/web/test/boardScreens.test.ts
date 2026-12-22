@@ -22,6 +22,8 @@ vi.mock("../src/features/assistant/boardData", async (original) => ({
   useBoard: () => ({ data: state.data, error: null, isFetchedAfterMount: true }),
   useBoardPictureUrls: () => ({ data: {} }),
 }));
+// Whether a screen is opening is the app's own router's to say, which a page drawn to text here has none of.
+vi.mock("../src/features/assistant/motion", async (original) => ({ ...(await original<typeof import("../src/features/assistant/motion")>()), useOpening: () => undefined }));
 const { BoardPage } = await import("../src/features/assistant/BoardPage");
 
 const MEMORY = { colors: [{ role: "primary", hex: "#2f6b3c" }], typography: { heading: { family: "Georgia" }, body: { family: "Helvetica" } }, source: { frame_id: "f-pick", path: "directions/fresh.html", title: "Fresh Cut" } };

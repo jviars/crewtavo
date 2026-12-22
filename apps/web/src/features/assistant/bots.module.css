@@ -98,3 +98,16 @@
   .thread { padding: 66px 14px 12px; }
   .dock { padding: 0 10px 10px; }
 }
+
+/* A board, a website or a spreadsheet opening from here (base.css). On a phone a conversation comes over the list of bots, and goes back the same way. */
+@media (prefers-reduced-motion: no-preference) { .layout[data-moving] .conversation { view-transition-name: tavo-chat; } }
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) { .layout[data-from-list] .conversation { view-transition-name: tavo-pane; } }
+
+/* What's said while someone's looking rises into its place; opening a conversation only fades it in (the cards: assistant.module.css). */
+.thread { transition: opacity var(--dur) var(--ease-out); }
+.thread[data-reading] { opacity: 0; }
+.thread[data-live] :is(.says, .typing, .when) { transition: opacity 240ms var(--ease-out), translate 340ms var(--ease-enter); }
+@starting-style { .thread[data-live] :is(.says, .typing, .when) { opacity: 0; translate: 0 10px; } }
+@media (prefers-reduced-motion: reduce) {
+  @starting-style { .thread[data-live] :is(.says, .typing, .when) { translate: none; } }
+}

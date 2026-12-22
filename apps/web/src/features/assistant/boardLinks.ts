@@ -35,5 +35,5 @@ export function closesTo(state: unknown, chatId: string | null, list = "/assista
 export function useOpenScreen() {
   const navigate = useNavigate();
   const location = useLocation();
-  return useCallback((to: string) => navigate(to, { state: openedFrom(location) }), [navigate, location]);
+  return useCallback((to: string) => navigate(to, { state: openedFrom(location), viewTransition: true }), [navigate, location]);
 }

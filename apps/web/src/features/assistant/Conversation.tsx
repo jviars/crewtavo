@@ -11,12 +11,23 @@ import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
 import { Composer, type ComposerMeta } from "./Composer";
+import { useLive } from "./motion";
 import { AgentDocks } from "./AgentDocks";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useDurableRun, useMessages, type AssistantOptions } from "./data";
 import { stepWords } from "./changeWords";
 import { Asking, Thread, type ThreadActions } from "./Thread";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
+
+/** The boards opened by themselves since the app was: closing one goes back to its chat, not into the board again. */
+const opened = new Set<string>();
+
+/** The board the answer being written now has begun drawing on, when it's for a /design. */
+export function designStarted(messages: ChatMessage[]): string | null {
+  const answer = messages.at(-1);
+  if (answer?.role !== "assistant" || !/^\s*\/design(\s|$)/i.test(messages.find((m) => m.id === answer.reply_to)?.text ?? "")) return null;
+  return answer.steps.find((step) => step.ok && step.file_edit?.action === "create" && step.file_edit.frame)?.file_edit?.frame?.project_id ?? null;
+}
 
 export function Conversation({
   chatId,
@@ -162,6 +173,7 @@ export function Conversation({
     build: (question: ChatMessage) => void send(question.text.replace(/^\/plan\s*/i, ""), []),
   };
 
+  const live = useLive(isSuccess && config?.features?.tavoBeta === true);
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -184,6 +196,17 @@ export function Conversation({
     const el = scroller.current!;
     stuck.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
   };
+
+  // A /design asked in a chat opens its board as soon as the first design is on it, the chat beside it
+  // (Claude Code does the same). On a phone there's no room for both: its cards open it from there.
+  const drawing = variant === "page" && answering ? designStarted(messages) : null;
+  useEffect(() => {
+    if (!drawing || opened.has(drawing) || !window.matchMedia("(min-width: 901px)").matches) return;
+    // Not from under someone typing their next message.
+    if (box.current?.querySelector("textarea")?.value) return;
+    opened.add(drawing);
+    openScreen(`/assistant/boards/${drawing}`);
+  }, [drawing, openScreen]);
 
   const questionAnswer = messages.filter((m) => m.role === "assistant" && m.state === "waiting" && m.questions?.some((q) => q.state === "waiting")).at(-1) ?? null;
 
@@ -215,7 +238,7 @@ export function Conversation({
   return (
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
-        <div className={styles.thread}>
+        <div className={styles.thread} data-live={live}>
           {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true}>{threadTail}</Thread>}
         </div>
       </div>

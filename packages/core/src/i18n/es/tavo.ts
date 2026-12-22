@@ -36,6 +36,7 @@ export default {
   "Checked the forecast": "Revisó el pronóstico",
   "Saved an alert": "Guardó un aviso",
   "Save an alert": "Guardar un aviso",
+  "Design anything on a board: a few directions, side by side, to pick from": "Diseña lo que quieras en un tablero: varias propuestas, lado a lado, para elegir",
   "Answered a card": "Respondió a una tarjeta",
   "Saved a bot": "Guardó un bot",
   "Remove ongoing work": "Quitar un encargo",
@@ -510,7 +511,6 @@ export default {
   // BoardOverlays.tsx: the board, its directions, comments, photos, export and saved design memory.
   "Tavo is waiting on the board": "Tavo está esperando en el tablero",
   "Open the board to carry on": "Abre el tablero para continuar",
-  "Boards": "Tableros",
   "Selected": "Seleccionado",
   "Picked": "Elegido",
   "This frame's HTML isn't here yet.": "El HTML de este marco aún no está aquí.",

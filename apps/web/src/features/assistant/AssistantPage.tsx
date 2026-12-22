@@ -17,6 +17,7 @@ import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useChatActions, useChats, useWorkingChats, type AssistantOptions, type ChatRow } from "./data";
+import { useOpening } from "./motion";
 import styles from "./assistant.module.css";
 import { intlLocale, msg, t } from "@/lib/i18n";
 
@@ -36,9 +37,10 @@ export function AssistantPage() {
   useKeyboardFit(layout);
   const title = chatId ? chats.data?.find((c) => c.id === chatId)?.title ?? null : null;
   useDocumentTitle(title ?? t("Assistant"));
+  const opening = useOpening();
 
   return (
-    <div ref={layout} className={styles.layout} data-history={historyOpen || undefined} data-shut={shut || undefined}>
+    <div ref={layout} className={styles.layout} data-history={historyOpen || undefined} data-shut={shut || undefined} data-moving={opening}>
       <History chats={chats.data ?? []} current={chatId} onPicked={() => setHistoryOpen(false)} onClose={() => putAway(true)} />
       <section className={styles.conversation}>
         <header className={styles.top}>

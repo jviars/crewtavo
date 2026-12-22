@@ -25,6 +25,7 @@ import type { BoardWords } from "./boardWords";
 import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
 import { CodeFrame } from "./CodeFrame";
 import { Conversation } from "./Conversation";
+import { useLive, useOpening } from "./motion";
 import { PublishWebsiteDialog } from "./PublishWebsiteDialog";
 import { WebsitePreviewPane } from "./WebsitePreview";
 import { useWebsiteState } from "./websiteData";
@@ -98,6 +99,8 @@ function Board() {
   }, [data?.comments, holdsDesigns, frames]);
   const pictureUrls = useBoardPictureUrls(data?.files ?? []);
   useDocumentTitle(data?.project.title ?? t("Board"));
+  const opening = useOpening();
+  const live = useLive(board.isSuccess);
   useRailwayReturn();
 
   const [chatId, setChatId] = useState<string | null>(null);
@@ -138,7 +141,6 @@ function Board() {
     if (!page || !pages.includes(page)) setPage(pages[0] ?? "Main");
   }, [pages, page]);
   const visibleFrames = useMemo(() => framesOnPage(frames, page), [frames, page]);
-  const hasFrames = visibleFrames.length > 0;
   const selected = visibleFrames.find((frame) => frame.id === selectedId) ?? null;
   const fileFor = useMemo(() => {
     const byPath = new Map((data?.files ?? []).map((file) => [file.path, file]));
@@ -167,15 +169,34 @@ function Board() {
   const built = websiteProject && websitePageNames.length > 0;
   const viewTouched = useRef(false);
   const previewStarted = useRef(false);
-  const fitted = useRef("");
+  /** What the board was last fitted to: a page and its designs. */
+  const fitted = useRef<{ page: string; frames: string[] } | null>(null);
+  /** The person has moved around the board or is working on it: it stays where they put it. */
+  const moved = useRef(false);
+  /** The board is in its place, so it can be shown: until then it would be seen jumping there. */
+  const [placed, setPlaced] = useState(false);
   useEffect(() => {
+    if (view !== "board") {
+      fitted.current = null;
+      setPlaced(false);
+    }
     if (!data || view !== "board") return;
-    const key = `${projectId}:${page}:${hasFrames}`;
-    if (fitted.current === key) return;
-    fitted.current = key;
+    const now = { page: `${projectId}:${page}`, frames: visibleFrames.map((frame) => frame.id) };
+    const was = fitted.current?.page === now.page ? fitted.current : null;
+    const first = !was || (!was.frames.length && now.frames.length > 0);
+    // Designs that Tavo or a teammate adds come into view, unless the person is looking at something.
+    const added = !first && now.frames.some((id) => !was.frames.includes(id));
+    if (!was) moved.current = false;
+    if (!first && (!added || moved.current || window.innerWidth <= 700)) {
+      fitted.current = now;
+      return;
+    }
     const timer = setTimeout(() => {
       const board = transform.current;
       if (!board) return;
+      fitted.current = now;
+      setPlaced(true);
+      if (!first) return void board.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 420, animationType: "easeOutCubic" }).catch(() => undefined);
       if (firstFrameId && window.innerWidth <= 700) {
         const first = visibleFrames[0]!;
         const scale = Math.min(0.6, (window.innerWidth - 28) / first.width, (window.innerHeight - 210) / first.height);
@@ -183,7 +204,7 @@ function Board() {
       } else void board.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 0 }).catch(() => undefined);
     }, 60);
     return () => clearTimeout(timer);
-  }, [data, view, projectId, page, hasFrames, firstFrameId, visibleFrames]);
+  }, [data, view, projectId, page, firstFrameId, visibleFrames]);
 
   // A design's card in the chat opens the board at that design: its page, picked out and filling the view.
   const wanted = params.get("frame");
@@ -204,6 +225,7 @@ function Board() {
     setSelectedId(frame.id);
     setSelectedPoint(null);
     setChatOpen(false);
+    moved.current = true;
     // After the page's own first fit, which would undo it.
     const timer = setTimeout(() => {
       const board = transform.current;
@@ -225,7 +247,7 @@ function Board() {
   }, [websiteProject, built]);
 
   /** The other half of the work: a board's website, or the board a website was designed on. */
-  const open = useCallback((to: string) => navigate(to, { state: location.state }), [navigate, location.state]);
+  const open = useCallback((to: string) => navigate(to, { state: location.state, viewTransition: true }), [navigate, location.state]);
   const websiteAt = websiteProject ? null : holdsDesigns ? `/assistant/boards/${projectId}` : data?.website ? `/assistant/boards/${data.website.id}` : null;
   const designAt = !websiteProject ? null : holdsDesigns ? `/assistant/boards/${projectId}?view=design` : data?.project.design_project_id ? `/assistant/boards/${data.project.design_project_id}` : null;
 
@@ -454,7 +476,7 @@ function Board() {
   const playFrame = visibleFrames.find((frame) => frame.id === playId) ?? null;
 
   return (
-    <div className={styles.page} data-chat-open={chatOpen || undefined}>
+    <div className={styles.page} data-chat-open={chatOpen || undefined} data-moving={opening}>
       <header className={styles.top}>
         <button type="button" className={`${styles.iconButton} ${styles.chatToggle}`} onClick={() => setChatOpen((open) => !open)} aria-label={chatOpen ? t("Hide Tavo") : t("Show Tavo")} title={chatOpen ? t("Hide Tavo") : t("Show Tavo")}>
           <Icon name="sparkle" size={18} />
@@ -492,7 +514,7 @@ function Board() {
             <Icon name="download" size={15} />
             <span>{t("Export")}</span>
           </button>
-          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId))} aria-label={websiteProject ? t("Close the website") : t("Close the board")} title={t("Close")}>
+          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId), { viewTransition: true })} aria-label={websiteProject ? t("Close the website") : t("Close the board")} title={t("Close")}>
             <Icon name="x" size={18} />
           </button>
         </div>
@@ -580,7 +602,7 @@ function Board() {
           </div>
 
           {view === "board" ? (
-            <div className={styles.canvasArea}>
+            <div className={styles.canvasArea} data-live={live} data-placed={placed || undefined} onPointerDownCapture={() => void (moved.current = true)} onWheelCapture={() => void (moved.current = true)}>
               <TransformWrapper
                 ref={transform}
                 minScale={0.05}
@@ -663,7 +685,7 @@ function Board() {
                 </TransformComponent>
               </TransformWrapper>
 
-              {!visibleFrames.length && (
+              {data && !visibleFrames.length && (
                 <div className={styles.emptyCanvas}>
                   {websiteProject ? (
                     <div>
@@ -689,7 +711,7 @@ function Board() {
                 <button type="button" className={styles.tool} data-current={mode === "sticky" || undefined} onClick={() => setMode("sticky")} aria-label={t("Sticky note")} title={t("Sticky note")}><Icon name="note" size={16} /></button>
                 <span className={styles.toolSep} />
                 <button type="button" className={styles.tool} onClick={() => void transform.current?.zoomOut()} aria-label={t("Zoom out")} title={t("Zoom out")}><Icon name="zoomOut" size={16} /></button>
-                <button type="button" className={styles.zoomReadout} onClick={() => void transform.current?.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 160 })} aria-label={t("Fit the board")} title={t("Fit the board")}>{Math.round(zoom * 100)}%</button>
+                <button type="button" className={styles.zoomReadout} onClick={() => { moved.current = false; void transform.current?.fitToView({ minScale: 0.08, maxScale: 0.9, animationTime: 160 }); }} aria-label={t("Fit the board")} title={t("Fit the board")}>{Math.round(zoom * 100)}%</button>
                 <button type="button" className={styles.tool} onClick={() => void transform.current?.zoomIn()} aria-label={t("Zoom in")} title={t("Zoom in")}><Icon name="zoomIn" size={16} /></button>
                 <span className={styles.toolSep} />
                 <button type="button" className={styles.tool} onClick={() => (selected ?? visibleFrames[0]) && setPlayId((selected ?? visibleFrames[0]!).id)} disabled={!visibleFrames.length} aria-label={t("Play")} title={t("Play")}><Icon name="play" size={16} /></button>

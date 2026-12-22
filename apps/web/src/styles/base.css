@@ -261,6 +261,29 @@ select.business-name:hover { background: var(--fill-2); }
 .content[data-crossfade] { animation: none; }
 
 /*
+ * A board, a website or a spreadsheet opening beside a Tavo chat, and closing back to it (the screens
+ * name their parts only then: features/assistant/motion.ts). The chat keeps its size and narrows to
+ * its column, its old words fading into the new; the pane slides in from the right and out the same
+ * way, on a phone from below. Each keeps to the panel's rounded corner it sits in.
+ */
+::view-transition-group(tavo-chat), ::view-transition-group(tavo-pane) { animation-duration: 340ms; animation-timing-function: var(--ease-enter); overflow: clip; }
+::view-transition-old(tavo-chat), ::view-transition-new(tavo-chat) { inline-size: auto; block-size: auto; animation-timing-function: ease-out; }
+::view-transition-old(tavo-chat) { animation-duration: 140ms; }
+::view-transition-new(tavo-chat) { animation-duration: 260ms; animation-delay: 60ms; animation-fill-mode: both; }
+::view-transition-new(tavo-pane):only-child { animation: pane-in 340ms var(--ease-enter) both; }
+::view-transition-old(tavo-pane):only-child { animation: pane-out 200ms var(--ease-exit) both; }
+@keyframes pane-in { from { opacity: 0; transform: translateX(48px); } }
+@keyframes pane-out { to { opacity: 0; transform: translateX(48px); } }
+@media (min-width: 901px) {
+  ::view-transition-group(tavo-chat) { border-radius: 0 0 0 14px; }
+  ::view-transition-group(tavo-pane) { border-radius: 0 0 14px 0; }
+}
+@media (max-width: 900px) {
+  @keyframes pane-in { from { opacity: 0; transform: translateY(32px); } }
+  @keyframes pane-out { to { opacity: 0; transform: translateY(32px); } }
+}
+
+/*
  * A computer: the page sits in a rounded panel set in from the window on the sidebar's grey, and the
  * sidebar loses its line. The window still does the scrolling (AppShell keeps each screen's place by
  * it, and pages read window.scrollY), so the panel's edge is drawn over the page rather than being a

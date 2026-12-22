@@ -45,7 +45,7 @@ function Boards() {
       void queryClient.invalidateQueries({ queryKey: ["assistant-boards", session.company.id] });
       setMaking(false);
       setTitle("");
-      navigate(`/assistant/boards/${row.id}`, { state: { from: "/assistant/boards" } });
+      navigate(`/assistant/boards/${row.id}`, { state: { from: "/assistant/boards" }, viewTransition: true });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -104,7 +104,7 @@ function BoardCard({ board }: { board: BoardProject }) {
   const colors = memoryColors(board.design_memory);
   const location = useLocation();
   return (
-    <Link to={`/assistant/boards/${board.id}`} state={openedFrom(location)} className={styles.boardCard}>
+    <Link to={`/assistant/boards/${board.id}`} state={openedFrom(location)} viewTransition className={styles.boardCard}>
       <span className={styles.boardPreview} aria-hidden="true">
         {colors.length ? (
           colors.map((color) => <span key={color} style={{ background: color }} />)
@@ -120,8 +120,7 @@ function BoardCard({ board }: { board: BoardProject }) {
         <strong>{board.title}</strong>
         <span className={styles.boardMeta}>
           {board.kind === "website" ? t("Website") : board.kind === "campaign" ? t("Campaign") : t("Design board")}
-          {" · "}
-          {board.personal ? t("Private") : t("Shared")}
+          {board.personal ? <> · {t("Private")}</> : null}
           {memory && board.kind === "board" ? <> · {t("Design picked")}</> : null}
           {" · "}
           {timeAgo(board.updated_at)}

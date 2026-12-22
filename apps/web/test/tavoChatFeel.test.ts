@@ -25,6 +25,7 @@ const { Thread } = await import("../src/features/assistant/Thread");
 const { wireEvents } = await import("../src/features/assistant/data");
 const { commandForSend, commandMenuChoices } = await import("../src/features/assistant/Composer");
 const { finishedAway } = await import("../src/features/assistant/AssistantPage");
+const { designStarted } = await import("../src/features/assistant/Conversation");
 
 const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "Quick and capable, for most asks" };
 const base = { files: [], context: null, model: claude.id, created_at: new Date().toISOString(), changes: [], current: true };
@@ -191,6 +192,32 @@ describe("/research", () => {
     expect(sent.command!.template).toContain("$ARGUMENTS");
     expect(commandForSend("/research mulch", [], false)).toEqual({});
     expect(commandForSend("/walk", [], true).web).toBeUndefined();
+  });
+});
+
+describe("/design", () => {
+  const message = (fields: Record<string, unknown>) => ({ steps: [], changes: [], files: [], state: "done", ...fields }) as never;
+  const drew = (action: string, frame: unknown = { id: "f1", project_id: "b1" }) => ({ tool: "put_board_frame", ok: true, file_edit: { file_id: "x", path: "directions/a.html", action, frame } });
+
+  it("is for anything, and is design work only", () => {
+    const sent = commandForSend("/design a yard sign for spring", [], true);
+    expect(sent.command).toMatchObject({ name: "design", arguments: "a yard sign for spring", plan: false });
+    expect(sent.command!.template).toContain("don't start a website");
+    expect(sent.web).toBeUndefined();
+    expect(commandMenuChoices([], "design", false).map((choice) => choice.name)[0]).toBe("design");
+  });
+
+  it("opens its board once the first design is drawn, and only for a /design", () => {
+    const asked = (text: string, steps: unknown[]) => designStarted([message({ id: "q1", role: "user", text }), message({ id: "a1", role: "assistant", reply_to: "q1", state: "working", steps })]);
+    expect(asked("/design a flyer", [])).toBeNull();
+    expect(asked("/design a flyer", [{ tool: "create_board", ok: true }, drew("create")])).toBe("b1");
+    expect(asked("/design", [drew("create")])).toBe("b1");
+    // A change to a design that's there, a file that isn't one, and any other ask stay in the chat.
+    expect(asked("/design make it bigger", [drew("edit")])).toBeNull();
+    expect(asked("/design a flyer", [drew("create", null)])).toBeNull();
+    expect(asked("Make me a flyer", [drew("create")])).toBeNull();
+    expect(asked("/designs please", [drew("create")])).toBeNull();
+    expect(designStarted([])).toBeNull();
   });
 });
 

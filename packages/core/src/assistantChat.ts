@@ -186,7 +186,7 @@ const CHAT_TITLE_CHARS = 80;
  * "/plan" or "/research" it was sent with. A long line is named by its first sentence, or ends at a whole word.
  */
 export function chatTitle(text: string): string {
-  const line = text.replace(/^\s*\/(?:plan|research|walk)(?=\s)/i, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? text.trim();
+  const line = text.replace(/^\s*\/(?:plan|research|walk|design)(?=\s)/i, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? text.trim();
   const named = line.replace(/\s*:$/, "");
   const name = named.charAt(0).toUpperCase() + named.slice(1);
   const sentence = name.length > CHAT_TITLE_CHARS / 2 ? /^.{12,80}?[.?!](?= [A-ZÁÉÍÓÚÑ¿¡])/u.exec(name)?.[0].replace(/\.$/, "") : null;

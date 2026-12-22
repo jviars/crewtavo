@@ -24,6 +24,7 @@ import { closesTo } from "./boardLinks";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useChats, useMessages } from "./data";
 import { copyIntoDrive, downloadMade, savesToDrive, writtenOver, type MadeFile } from "./madeFile";
+import { useOpening } from "./motion";
 import type { GridHandle } from "./SheetGrid";
 import styles from "./assistant.module.css";
 
@@ -48,6 +49,7 @@ export function SheetPage() {
   const options = useAssistantOptions();
   const [chatId, setChatId] = useState<string | null>(chatParam);
   useDocumentTitle(name);
+  const opening = useOpening();
 
   // The workbook as the server reads the file: once per opening, and again when Tavo writes it over. It
   // isn't kept once the screen closes, so opening the file again reads what was saved, not the copy it
@@ -211,11 +213,11 @@ export function SheetPage() {
   }
 
   return (
-    <div className={styles.sheetScreen}>
+    <div className={styles.sheetScreen} data-moving={opening}>
       <aside className={styles.sheetChat}>
         <header className={styles.sheetChatHead}>
           <h2 className={styles.title}>{chatId ? title : t("New chat")}</h2>
-          <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} aria-label={t("Open the full chat")} title={t("Open the full chat")}>
+          <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} viewTransition className={styles.iconButton} aria-label={t("Open the full chat")} title={t("Open the full chat")}>
             <Icon name="maximize" size={16} />
           </Link>
         </header>
@@ -251,7 +253,7 @@ export function SheetPage() {
               <Icon name="folderMove" size={15} /> {t("Save to Drive")}
             </button>
           )}
-          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId, "/assistant"))} aria-label={t("Close")} title={t("Close")}>
+          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId, "/assistant"), { viewTransition: true })} aria-label={t("Close")} title={t("Close")}>
             <Icon name="x" size={18} />
           </button>
         </header>

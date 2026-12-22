@@ -8,7 +8,7 @@ import { autoLevel, type ChatFile, type ChatMessage, type ChatQuestionReply, typ
 import { NEW_BOT_NAME, type BotRow } from "@crewtavo/core/ongoing";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useNavigate, useParams, useSearchParams, useViewTransitionState } from "react-router-dom";
 import { navVisible, type NavItem } from "@/components/shell/nav";
 import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -30,6 +30,7 @@ import { allCampaignSends, CampaignApproval } from "./CampaignApproval";
 import { Composer, type ComposerMeta } from "./Composer";
 import { ask, modelFor, useAnswering, useAssistantOptions, useChatActions, useChatPrefs, useDurableRun, useFailure, useMessages, useWriting, type AssistantOptions } from "./data";
 import { MadeFiles } from "./MadeFiles";
+import { useGlide, useLive, useOpening } from "./motion";
 import { DesignCards, ProjectAnswerFooter, ProjectEdits } from "./ProjectEdits";
 import RichAnswer from "./RichAnswer";
 import { TavoBetaOnly } from "./TavoBetaOnly";
@@ -58,8 +59,12 @@ function Bots() {
   const [making, setMaking] = useState(false);
   const layout = useRef<HTMLDivElement>(null);
   useKeyboardFit(layout);
+  const opening = useOpening();
+  const fromList = useViewTransitionState("/bots");
+  const list = useRef<HTMLElement>(null);
   const bot = bots.data?.find((b) => b.id === botId) ?? null;
   useDocumentTitle(bot ? botName(bot) : t("Tavo Bot"));
+  useGlide(list, (bots.data ?? []).map((b) => b.id).join());
 
   // The one everyone starts with is there the first time the page is opened.
   const none = bots.data?.length === 0;
@@ -94,7 +99,7 @@ function Bots() {
   if (options.error && !options.data) return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
   if (options.data?.off_reason) return <div className={styles.off}><Off options={options.data} /></div>;
   return (
-    <div ref={layout} className={styles.layout} data-view={botId ? "channel" : "list"}>
+    <div ref={layout} className={styles.layout} data-view={botId ? "channel" : "list"} data-moving={opening} data-from-list={fromList || undefined}>
       <aside className={styles.side} aria-label={t("Your bots")}>
         <header className={styles.sideTop}>
           <h1 className={styles.sideTitle}>{t("Tavo Bot")}</h1>
@@ -102,7 +107,7 @@ function Bots() {
             <Icon name="plus" size={20} />
           </button>
         </header>
-        <nav className={styles.list}>
+        <nav className={styles.list} ref={list}>
           {bots.error && !bots.data ? <p className={styles.listNote}>{errorMessage(bots.error)}</p> : bots.data?.map((row) => <Row key={row.id} bot={row} />)}
         </nav>
       </aside>
@@ -117,7 +122,7 @@ const botName = (bot: Pick<BotRow, "name">) => (bot.name === NEW_BOT_NAME ? t("N
 function Row({ bot }: { bot: BotRow }) {
   const { company } = useSession();
   return (
-    <NavLink to={`/bots/${bot.id}`} className={styles.row} data-unread={bot.unread || bot.waiting || undefined}>
+    <NavLink to={`/bots/${bot.id}`} viewTransition data-row={bot.id} className={styles.row} data-unread={bot.unread || bot.waiting || undefined}>
       <BotFace look={bot.look} size={36} working={bot.working} />
       <span className={styles.rowName}>{botName(bot)}</span>
       {bot.last && <time className={styles.rowTime} dateTime={bot.last_at} title={formatDateTime(bot.last_at, company.timezone)}>{whenShort(bot.last_at, company.timezone)}</time>}
@@ -179,6 +184,8 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
     return botItems(exchanges, (checks.data ?? []).filter((check) => checkShows(check.answer) && check.created_at >= from));
   }, [exchanges, checks.data, messages, most]);
   const ready = !isLoading && checks.data !== undefined;
+  // Not while earlier messages are put back above.
+  const live = useLive(ready, isFetching && messages.length < most && most > NEWEST);
 
   // Kept at the newest words as they come in, and as a card or picture takes its room, unless the person scrolled up to read.
   const scroller = useRef<HTMLDivElement>(null);
@@ -234,7 +241,7 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
   return (
     <section className={styles.conversation} style={{ "--bot": BOT_COLORS[bot.look] } as CSSProperties} aria-label={botName(bot)}>
       <header className={styles.top}>
-        <Link to="/bots" className={styles.back} aria-label={t("Your bots")}>
+        <Link to="/bots" viewTransition className={styles.back} aria-label={t("Your bots")}>
           <Icon name="chevronLeft" size={20} />
         </Link>
         <Menu
@@ -259,7 +266,7 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
         />
       </header>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
-        <div className={styles.thread} ref={thread}>
+        <div className={styles.thread} ref={thread} data-reading={!ready || undefined} data-live={live}>
           {ready && messages.length >= most && (
             <button type="button" className={styles.earlier} disabled={isFetching} onClick={() => { stuck.current = false; setMost(most + NEWEST); requestAnimationFrame(() => void refetch()); }}>{t("Show earlier messages")}</button>
           )}

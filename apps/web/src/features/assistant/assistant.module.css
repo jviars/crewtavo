@@ -713,3 +713,28 @@ button.questionChoice:focus-visible { outline: 2px solid var(--green); outline-o
 .mapStop :global(.address-link), .mapStop small { color: var(--text-2); font-size: var(--fs-13); text-align: left; }
 .prose a.visualAction { color: var(--text-2); text-decoration: none; }
 .prose a.visualAction:hover { color: var(--ink); }
+
+/* A board, a website or a spreadsheet opening beside this chat, or closing back to it: the two parts that move (base.css). With reduced motion the whole screen only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .layout[data-moving] .conversation, .sheetScreen[data-moving] .sheetChat { view-transition-name: tavo-chat; }
+  .sheetScreen[data-moving] .sheetMain { view-transition-name: tavo-pane; }
+}
+
+/*
+ * What arrives in a chat while someone's looking rises into its place (motion.ts useLive): a message,
+ * a card, something made. Starting styles only count for what's newly put there, so a word streaming
+ * in, or a chat being opened, moves nothing.
+ */
+[data-live] :is(.question, .answer, .ask, .settled li, .madeFile, .fileEdits, .asked, .planCard, .sources) { transition: opacity 260ms var(--ease-out), translate 340ms var(--ease-enter); }
+.questionDock, .todoDock, .questionChoices, .typeMenu, .sheetChanged { transition: opacity var(--dur) var(--ease-out), translate var(--dur-enter) var(--ease-enter); }
+@starting-style {
+  [data-live] :is(.question, .answer, .ask, .settled li, .madeFile, .fileEdits, .asked, .planCard, .sources) { opacity: 0; translate: 0 10px; }
+  .questionDock, .todoDock { opacity: 0; translate: 0 12px; }
+  .typeMenu { opacity: 0; translate: 0 6px; }
+  .questionChoices, .sheetChanged { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    [data-live] :is(.question, .answer, .ask, .settled li, .madeFile, .fileEdits, .asked, .planCard, .sources), .questionDock, .todoDock, .typeMenu { translate: none; }
+  }
+}
