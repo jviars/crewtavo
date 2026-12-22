@@ -17,7 +17,7 @@ import { appUrl, asJson, dbError, HttpError, readJson, uuid } from "../lib/http"
 import { adminClient } from "../lib/supabase";
 import { addCustomDomain, certificateOf, checkWebsiteService, customDomainStatus, railwayIds, railwayRecords } from "../integrations/railway";
 import { findZone, publicLookup } from "../lib/dns";
-import { checkWebsiteFiles } from "../services/assistantWebsiteCheck";
+import { checkWebsiteFiles, pickedDesignHtml } from "../services/assistantWebsiteCheck";
 import { loadWebsiteLiveData, type WebsiteLiveData } from "../services/assistantWebsiteData";
 import { renderWebsitePage, websiteFileAllowed, type WebsiteFileOwner, type WebsiteSnapshotFile } from "../services/assistantWebsiteRender";
 import {
@@ -50,7 +50,7 @@ async function betaOnly(c: Ctx, next: () => Promise<void>) {
 const marketing = [requireUser, requireCompany(OFFICE, "marketing"), betaOnly] as const;
 
 async function websiteProject(c: Ctx, projectId: string) {
-  const { data, error } = await c.var.db.from("assistant_projects").select("id, company_id, user_id, title, kind, personal, design_memory").eq("id", projectId).eq("company_id", c.var.companyId).eq("kind", "website").maybeSingle();
+  const { data, error } = await c.var.db.from("assistant_projects").select("id, company_id, user_id, title, kind, personal, design_memory, design_project_id").eq("id", projectId).eq("company_id", c.var.companyId).eq("kind", "website").maybeSingle();
   if (error) throw dbError(error);
   if (!data) throw new HttpError(404, c.var.t(NOT_FOUND));
   return data;
@@ -146,7 +146,7 @@ assistantWebsites.get("/assistant/websites/:projectId", ...marketing, async (c) 
   ]);
   for (const result of [site, versions, publishes, files, frames]) if (result.error) throw dbError(result.error);
   const memory = hasDesignMemory(project.design_memory) ? designMemoryFrom(project.design_memory) : null;
-  const check = memory ? checkWebsiteFiles({ memory, files: files.data ?? [], frames: frames.data ?? [] }) : null;
+  const check = memory ? checkWebsiteFiles({ memory, files: files.data ?? [], frames: frames.data ?? [], pick: await pickedDesignHtml(c.var.db, project, memory) }) : null;
   const onRailway = platformOf(c.env) === "railway" && Boolean(railwayIds(c.env));
   // Connecting Railway is Settings → Hosting's (routes/railway.ts): an owner or admin with Settings, on a
   // one-business Crewtavo. Anyone else who can publish is told to ask one rather than shown a button that refuses.

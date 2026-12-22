@@ -16,7 +16,7 @@ import { checkCampaignPieces, emailFacts, executeCampaignEmail, executeCampaignP
 import { sanitizeBoardHtml } from "../services/boardHtml";
 import { companyLob } from "../services/postcards";
 import { emailReady } from "../lib/notify";
-import { boardPathInput, boardProject, frameEdit, writeFrameFile } from "./boards";
+import { boardPathInput, boardProject, designBoard, frameEdit, writeFrameFile } from "./boards";
 import { PROJECT_FILE_EDIT } from "./projectFiles";
 import { friendly, requireRole, rows, tool, type ToolContext } from "./tool";
 
@@ -93,12 +93,13 @@ export const campaignTools = {
     beta: true,
     run: async (ctx, a) => {
       requireRole(ctx, OFFICE, "marketing");
-      const project = await boardProject(ctx, a.project_id);
+      const project = await designBoard(ctx, a.project_id);
       if (!hasDesignMemory(project.design_memory)) throw new Error("Pick one design direction first, then build the campaign from it.");
       if (project.kind === "board") {
         const { error } = await ctx.db.from("assistant_projects").update({ kind: "campaign" } as never).eq("id", project.id).eq("kind", "board");
         if (error) throw new Error(friendly(error.message));
       } else if (project.kind !== "campaign") throw new Error("That project isn't a design board.");
+      ctx.chatProject?.workIn?.(project.id);
       return { project: { ...project, kind: "campaign" }, url: `/assistant/boards/${project.id}` };
     },
   }),

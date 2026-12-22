@@ -1,11 +1,11 @@
 /**
- * The Boards list: shared design projects Tavo and the team work through together. One card for
- * each board, then the canvas itself at /assistant/boards/<id>.
+ * The Projects list: the design boards, campaigns and websites Tavo and the team work on together.
+ * One card for each, then the canvas or the website itself at /assistant/boards/<id>.
  */
 import { hasDesignMemory } from "@crewtavo/core/assistantBoard";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
@@ -17,6 +17,7 @@ import { timeAgo } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { useBoards, type BoardProject } from "./boardData";
+import { openedFrom } from "./boardLinks";
 import { TavoBetaOnly } from "./TavoBetaOnly";
 import styles from "./board.module.css";
 import { t } from "@/lib/i18n";
@@ -44,7 +45,7 @@ function Boards() {
       void queryClient.invalidateQueries({ queryKey: ["assistant-boards", session.company.id] });
       setMaking(false);
       setTitle("");
-      navigate(`/assistant/boards/${row.id}`);
+      navigate(`/assistant/boards/${row.id}`, { state: { from: "/assistant/boards" } });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -58,8 +59,8 @@ function Boards() {
   return (
     <div className="page-narrow">
       <PageHeader
-        title={t("Boards")}
-        lede={t("Design work Tavo and the team can look at, comment on, and build from.")}
+        title={t("Projects")}
+        lede={t("Design boards, campaigns and websites you and the team make with Tavo.")}
         actions={
           <Button variant="primary" icon="plus" onClick={() => setMaking(true)}>
             {t("New board")}
@@ -86,7 +87,7 @@ function Boards() {
       <Dialog open={making} onClose={() => setMaking(false)} title={t("New board")} description={t("Give the work a name the team will know it by.")}>
         <form className="dialog-body" onSubmit={submit}>
           <Field label={t("Board name")}>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Riverbend website")} />
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Spring look")} />
           </Field>
           <div className="form-actions">
             <Button type="button" onClick={() => setMaking(false)}>{t("Cancel")}</Button>
@@ -101,8 +102,9 @@ function Boards() {
 function BoardCard({ board }: { board: BoardProject }) {
   const memory = hasDesignMemory(board.design_memory);
   const colors = memoryColors(board.design_memory);
+  const location = useLocation();
   return (
-    <Link to={`/assistant/boards/${board.id}`} className={styles.boardCard}>
+    <Link to={`/assistant/boards/${board.id}`} state={openedFrom(location)} className={styles.boardCard}>
       <span className={styles.boardPreview} aria-hidden="true">
         {colors.length ? (
           colors.map((color) => <span key={color} style={{ background: color }} />)
@@ -117,8 +119,10 @@ function BoardCard({ board }: { board: BoardProject }) {
       <span className={styles.boardCardBody}>
         <strong>{board.title}</strong>
         <span className={styles.boardMeta}>
+          {board.kind === "website" ? t("Website") : board.kind === "campaign" ? t("Campaign") : t("Design board")}
+          {" · "}
           {board.personal ? t("Private") : t("Shared")}
-          {memory ? <> · {t("Design picked")}</> : null}
+          {memory && board.kind === "board" ? <> · {t("Design picked")}</> : null}
           {" · "}
           {timeAgo(board.updated_at)}
         </span>

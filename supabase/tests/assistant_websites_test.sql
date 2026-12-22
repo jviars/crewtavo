@@ -296,5 +296,27 @@ select tw.check((select count(*)
     and tgname like 'assistant_websites_%') = 11,
   'every live-slot record family debounces the same way');
 
+-- A website remembers the board it was designed on: only one of its own business's, and deleting the
+-- board leaves the website and its pages where they are.
+begin;
+set local role authenticated;
+select tw.as_user(:'owner');
+insert into public.assistant_projects (id, company_id, user_id, kind, personal, title) values
+  ('8a000000-0000-0000-0000-000000000020', :'co', :'owner', 'board', false, 'Spring look');
+insert into public.assistant_projects (id, company_id, user_id, kind, personal, title, design_project_id) values
+  ('8a000000-0000-0000-0000-000000000021', :'co', :'owner', 'website', false, 'Spring look website', '8a000000-0000-0000-0000-000000000020');
+select tw.expect_error(format('update public.assistant_projects set design_project_id = %L where id = %L', :'other_project', '8a000000-0000-0000-0000-000000000021'),
+  'a website can''t be linked to another business''s board');
+commit;
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+select tw.check((select design_project_id from public.assistant_projects where id = '8a000000-0000-0000-0000-000000000021') = '8a000000-0000-0000-0000-000000000020',
+  'a teammate sees which board a shared website came from');
+commit;
+delete from public.assistant_projects where id = '8a000000-0000-0000-0000-000000000020';
+select tw.check((select design_project_id is null and company_id = :'co' and title = 'Spring look website' from public.assistant_projects where id = '8a000000-0000-0000-0000-000000000021'),
+  'deleting the board leaves its website, without the link');
+
 drop schema tw cascade;
 \echo 'All assistant website tests passed.'

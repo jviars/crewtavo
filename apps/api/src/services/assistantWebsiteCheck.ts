@@ -6,6 +6,7 @@
  */
 import type { DesignMemory } from "@crewtavo/core/assistantBoard";
 import { WEBSITE_SLOT_TAGS, WEBSITE_SLOT_TAG_LIST, websiteLinkTarget } from "@crewtavo/core/assistantWebsite";
+import type { Db } from "../lib/supabase";
 
 export interface WebsiteCheckFile {
   path: string;
@@ -77,8 +78,20 @@ function finishComparison(memory: DesignMemory, pickHtml: string | null, pageHtm
   };
 }
 
-/** Every problem the finish check can see, plus the deterministic design comparison itself. */
-export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteCheckFile[]; frames: WebsiteCheckFrame[] }) {
+/**
+ * The picked design's HTML, for a website that is a project of its own: the pick is on the board it
+ * was designed on. Null when the website holds its own designs, or that board or design is gone (or
+ * isn't the reader's to see): the pages are then compared with the saved design alone.
+ */
+export async function pickedDesignHtml(db: Db, project: { design_project_id?: string | null }, memory: DesignMemory): Promise<string | null> {
+  const path = memory.source?.path;
+  if (!project.design_project_id || !path) return null;
+  const { data } = await db.from("assistant_project_files").select("content").eq("project_id", project.design_project_id).eq("path", path).eq("deleted", false).limit(1).maybeSingle();
+  return data?.content ?? null;
+}
+
+/** Every problem the finish check can see, plus the deterministic design comparison itself. `pick`: the picked design's HTML when it's on another project (pickedDesignHtml). */
+export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteCheckFile[]; frames: WebsiteCheckFrame[]; pick?: string | null }) {
   const memory = input.memory;
   const files = input.files.filter((file) => !file.deleted);
   const frames = input.frames;
@@ -128,7 +141,7 @@ export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteC
     const beside = first.x >= pickFrame.x + pickFrame.width - 1 && Math.abs(first.y - pickFrame.y) < 120;
     if (!beside) notes.push("The first built page is not beside the pick on the board, so the visual comparison is harder to see.");
   }
-  const pickHtml = pickFrame ? (byPath.get(pickFrame.path)?.content ?? null) : null;
+  const pickHtml = input.pick ?? (pickFrame ? (byPath.get(pickFrame.path)?.content ?? null) : null);
   const comparison = first ? finishComparison(memory, pickHtml, byPath.get(first.path)?.content ?? "", css) : null;
   if (comparison && !comparison.close) problems.push("The first page doesn't yet read as the picked design: its colors, type or section shape are too far away.");
   const slots = [...new Set(pages.flatMap((frame) => slotKindsIn(byPath.get(frame.path)?.content ?? "")))];

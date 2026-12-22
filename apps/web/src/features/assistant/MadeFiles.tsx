@@ -9,7 +9,7 @@
  * Drive fetch its bytes with a signed URL of their own.
  */
 import { lazy, Suspense, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useOpenScreen } from "./boardLinks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
@@ -53,7 +53,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
   const session = useSession();
   const { company } = session;
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const openScreen = useOpenScreen();
   const [viewing, setViewing] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
 
   const open = () => {
     if (file.kind === "spreadsheet") {
-      navigate(`/assistant/sheet?path=${encodeURIComponent(file.path)}&name=${encodeURIComponent(name)}${chatId ? `&chat=${chatId}` : ""}`);
+      openScreen(`/assistant/sheet?path=${encodeURIComponent(file.path)}&name=${encodeURIComponent(name)}${chatId ? `&chat=${chatId}` : ""}`);
       return;
     }
     setViewing(true);

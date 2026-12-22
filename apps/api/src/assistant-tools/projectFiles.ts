@@ -54,17 +54,32 @@ interface ChangeResult {
   unchanged?: boolean;
 }
 
-/** The scratch project of the chat, made the first time a file tool needs it. */
-export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string, boardProjectId?: string) {
+/** Whether an answer has moved on from the board it was asked beside to the website it started from it: an answer that carries on after a restart or an OK picks up there. */
+export function buildingWebsite(steps: ReadonlyArray<{ tool: string; ok: boolean }> | null | undefined): boolean {
+  return (steps ?? []).filter((step) => step.ok && (step.tool === "start_website" || step.tool === "start_campaign")).at(-1)?.tool === "start_website";
+}
+
+/** The website built from a board's design, when there is one: a project of its own. */
+export async function websiteFrom(ctx: ToolContext, boardId: string): Promise<string | null> {
+  const { data, error } = await ctx.db.from("assistant_projects").select("id").eq("company_id", ctx.companyId).eq("kind", "website").eq("design_project_id", boardId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  return data?.id ?? null;
+}
+
+/** The scratch project of the chat, made the first time a file tool needs it. `building`: this answer already started the board's website (buildingWebsite). */
+export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string, boardProjectId?: string, building = false) {
   let promised: Promise<string> | null = null;
+  let movedTo: string | null = null;
   /** The design project this chat works in, if it has one: the board opened beside it, or the one it made. */
   const designProject = async (): Promise<string | null> => {
+    if (movedTo) return movedTo;
     if (boardProjectId) {
       // A board opened beside the chat is the project its file tools work in. Reading it as the
       // person proves they may see it; writing is still held to the project's own policy.
       const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).maybeSingle();
       if (board.error) throw new Error(friendly(board.error.message));
       if (!board.data) throw new Error("That board isn't there anymore.");
+      if (building) return (await websiteFrom(ctx, boardProjectId)) ?? boardProjectId;
       return boardProjectId;
     }
     // The board or website this chat made is its design project; ordinary file work still falls
@@ -86,6 +101,10 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
     answerId,
     runId,
     existing: designProject,
+    workIn(projectId: string) {
+      movedTo = projectId;
+      promised = Promise.resolve(projectId);
+    },
     async ensure() {
       promised ??= (async () => {
         const design = await designProject();

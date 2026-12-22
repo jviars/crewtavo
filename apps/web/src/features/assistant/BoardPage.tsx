@@ -1,10 +1,13 @@
 /**
- * One Tavo board: the Assistant on the left and the canvas on the right. Frames are locked HTML,
- * comments and sticky notes pin to real places, and small edits go through the API as new versions.
+ * One Tavo project: the Assistant on the left, and on the right the canvas of a design board (or a
+ * campaign's), or a website: its live preview, its pages side by side and its code. Frames are locked
+ * HTML, comments and sticky notes pin to real places, and small edits go through the API as new
+ * versions. A website is a project apart from the board it was designed on, and each links to the
+ * other; one built before that keeps both, and its designs open as a board at ?view=design.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
 import { POSTCARD_SIZE_INFO } from "@crewtavo/core/postcards";
@@ -17,6 +20,7 @@ import { base64Of, packagePicture } from "@/lib/files";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
+import { closesTo } from "./boardLinks";
 import type { BoardWords } from "./boardWords";
 import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
 import { CodeFrame } from "./CodeFrame";
@@ -28,7 +32,7 @@ import { useAssistantOptions } from "./data";
 import { TavoBetaOnly } from "./TavoBetaOnly";
 import { useRailwayReturn } from "../settings/WebAddressSettings";
 import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
-import { boardPages, framesOnPage, frameDocument, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
+import { boardPages, framesOnPage, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
 import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
 import { useCampaignRenditions } from "./campaignRenditions";
 import styles from "./board.module.css";
@@ -60,9 +64,12 @@ const LOCAL_CHAT = (projectId: string, userId: string) => `crewtavo.board.chat.$
 const HighlightedCode = lazy(() => import("./HighlightedCode"));
 
 export function BoardPage() {
+  const { projectId } = useParams();
+  const [params] = useSearchParams();
   return (
     <TavoBetaOnly>
-      <Board />
+      {/* A board and its website are the same screen for the router: each starts afresh. */}
+      <Board key={`${projectId}.${params.get("view") ?? ""}`} />
     </TavoBetaOnly>
   );
 }
@@ -74,6 +81,21 @@ function Board() {
   const options = useAssistantOptions();
   const board = useBoard(projectId);
   const data = board.data ?? null;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  // A website that holds its own designs, from before a website was a project of its own.
+  const holdsDesigns = data?.project.kind === "website" && !data.project.design_project_id && data.frames.some((frame) => frame.kind !== "website");
+  const websiteProject = data?.project.kind === "website" && !(holdsDesigns && params.get("view") === "design");
+  const campaignProject = data?.project.kind === "campaign";
+  const frames = useMemo(() => {
+    const all = data?.frames ?? [];
+    return holdsDesigns ? all.filter((frame) => (frame.kind === "website") === websiteProject) : all;
+  }, [data?.frames, holdsDesigns, websiteProject]);
+  const comments = useMemo(() => {
+    const all = data?.comments ?? [];
+    return holdsDesigns ? all.filter((comment) => !comment.frame_id || frames.some((frame) => frame.id === comment.frame_id)) : all;
+  }, [data?.comments, holdsDesigns, frames]);
   const pictureUrls = useBoardPictureUrls(data?.files ?? []);
   useDocumentTitle(data?.project.title ?? t("Board"));
   useRailwayReturn();
@@ -111,18 +133,21 @@ function Board() {
     }
   }, [projectId, data?.project.chat_id, data?.project.user_id, session.userId]);
 
-  const pages = useMemo(() => boardPages(data?.frames ?? []), [data?.frames]);
+  const pages = useMemo(() => boardPages(frames), [frames]);
   useEffect(() => {
     if (!page || !pages.includes(page)) setPage(pages[0] ?? "Main");
   }, [pages, page]);
-  const visibleFrames = useMemo(() => framesOnPage(data?.frames ?? [], page), [data?.frames, page]);
+  const visibleFrames = useMemo(() => framesOnPage(frames, page), [frames, page]);
   const hasFrames = visibleFrames.length > 0;
   const selected = visibleFrames.find((frame) => frame.id === selectedId) ?? null;
   const fileFor = useMemo(() => {
     const byPath = new Map((data?.files ?? []).map((file) => [file.path, file]));
     return (frame: BoardFrame) => byPath.get(frame.path);
   }, [data?.files]);
-  const codeFiles = useMemo(() => (data?.files ?? []).filter((file) => typeof file.content === "string"), [data?.files]);
+  const codeFiles = useMemo(() => {
+    const elsewhere = new Set((data?.frames ?? []).filter((frame) => !frames.includes(frame)).map((frame) => frame.path));
+    return (data?.files ?? []).filter((file) => typeof file.content === "string" && !elsewhere.has(file.path));
+  }, [data?.files, data?.frames, frames]);
   const codeFile = codeFiles.find((file) => file.path === codePath) ?? null;
   useEffect(() => {
     if (!codeFiles.length || codeFile) return;
@@ -130,16 +155,16 @@ function Board() {
     setCodePath(codeFiles.some((file) => file.path === framePath) ? framePath! : codeFiles[0]!.path);
   }, [codeFiles, codeFile, selected, visibleFrames]);
 
-  const bounds = useMemo(() => boundsFor(visibleFrames, data?.comments ?? []), [visibleFrames, data?.comments]);
+  const bounds = useMemo(() => boundsFor(visibleFrames, comments), [visibleFrames, comments]);
   const firstFrameId = visibleFrames[0]?.id ?? null;
-  const websiteProject = data?.project.kind === "website";
-  const campaignProject = data?.project.kind === "campaign";
   const websiteFilesStamp = useMemo(() => (data?.files ?? []).map((file) => [file.id, file.path, file.kind, file.version, file.size_bytes, file.storage_path ?? "", file.deleted ? 1 : 0].join(":")).join("|"), [data?.files]);
-  const websiteState = useWebsiteState(projectId ?? undefined, websiteProject === true, websiteFilesStamp);
+  const websiteState = useWebsiteState(projectId ?? undefined, websiteProject, websiteFilesStamp);
   const websitePageNames = useMemo(
     () => [...new Set((data?.frames ?? []).filter((frame) => frame.kind === "website").sort((a, b) => a.x - b.x || a.y - b.y).map((frame) => frame.title.trim()).filter(Boolean))],
     [data?.frames],
   );
+  /** There's a website to look at, and so one to publish. */
+  const built = websiteProject && websitePageNames.length > 0;
   const viewTouched = useRef(false);
   const previewStarted = useRef(false);
   const fitted = useRef("");
@@ -161,13 +186,16 @@ function Board() {
   }, [data, view, projectId, page, hasFrames, firstFrameId, visibleFrames]);
 
   // A design's card in the chat opens the board at that design: its page, picked out and filling the view.
-  const [params, setParams] = useSearchParams();
   const wanted = params.get("frame");
   const [openedPage, setOpenedPage] = useState<{ path: string } | null>(null);
   useEffect(() => {
     if (!wanted || !data) return;
     const frame = data.frames.find((row) => row.id === wanted);
     if (!frame) return;
+    if (holdsDesigns && (frame.kind === "website") !== websiteProject) {
+      setParams((now) => (websiteProject ? now.set("view", "design") : now.delete("view"), now), { replace: true, state: location.state });
+      return;
+    }
     viewTouched.current = true;
     // A website page is best seen as its visitors will: in the live preview.
     setView(frame.kind === "website" ? "preview" : "board");
@@ -181,20 +209,37 @@ function Board() {
       const board = transform.current;
       const area = board?.instance.wrapperComponent;
       if (board && area) void board.zoomToElement(`board-frame-${frame.id}`, Math.min(1, (area.clientWidth - 48) / frame.width, (area.clientHeight - 250) / frame.height), 200).catch(() => undefined);
-      setParams((now) => (now.delete("frame"), now), { replace: true });
+      setParams((now) => (now.delete("frame"), now), { replace: true, state: location.state });
     }, 160);
     return () => clearTimeout(timer);
-  }, [wanted, data, setParams]);
+  }, [wanted, data, setParams, holdsDesigns, websiteProject, location.state]);
 
   // A website project's working view is its live preview once Tavo has made a real page. Until then
   // the board is still where directions and the first page land, so nobody is dropped into an error.
   useEffect(() => {
     if (!websiteProject || previewStarted.current || viewTouched.current) return;
-    if ((data?.frames ?? []).some((frame) => frame.kind === "website")) {
+    if (built) {
       previewStarted.current = true;
       setView("preview");
     }
-  }, [websiteProject, data?.frames]);
+  }, [websiteProject, built]);
+
+  /** The other half of the work: a board's website, or the board a website was designed on. */
+  const open = useCallback((to: string) => navigate(to, { state: location.state }), [navigate, location.state]);
+  const websiteAt = websiteProject ? null : holdsDesigns ? `/assistant/boards/${projectId}` : data?.website ? `/assistant/boards/${data.website.id}` : null;
+  const designAt = !websiteProject ? null : holdsDesigns ? `/assistant/boards/${projectId}?view=design` : data?.project.design_project_id ? `/assistant/boards/${data.project.design_project_id}` : null;
+
+  // When the chat beside this board starts its website, the screen follows it there, the same chat
+  // still beside it. Only for the person whose chat it is: a teammate looking at the board stays.
+  const websiteHere = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!data || !board.isFetchedAfterMount) return;
+    const site = data.website;
+    const before = websiteHere.current;
+    websiteHere.current = site?.id ?? null;
+    if (before === undefined || !site || site.id === before) return;
+    if (site.user_id === session.userId && site.chat_id && site.chat_id === chatId) open(`/assistant/boards/${site.id}`);
+  }, [data, board.isFetchedAfterMount, chatId, session.userId, open]);
 
   const rememberChat = (id: string) => {
     if (!projectId) return;
@@ -374,7 +419,7 @@ function Board() {
   };
   // While a campaign board is open its post and postcard pieces' pictures are drawn and kept
   // current: a send reads only a picture stamped with the piece's own version.
-  useCampaignRenditions(projectId ?? null, campaignProject === true, data?.frames ?? [], data?.files ?? [], hydratedFor);
+  useCampaignRenditions(projectId ?? null, campaignProject, data?.frames ?? [], data?.files ?? [], hydratedFor);
 
   const doExport = async (format: "png" | "pdf" | "html", all: boolean) => {
     const targetFrames = all ? visibleFrames : [selected ?? visibleFrames[0]].filter((frame): frame is BoardFrame => Boolean(frame));
@@ -405,7 +450,7 @@ function Board() {
 
   const project = data?.project;
   const designMemory = hasDesignMemory(project?.design_memory) ? designMemoryFrom(project?.design_memory) : null;
-  const openComments = (data?.comments ?? []).filter((comment) => comment.state === "open").length;
+  const openComments = comments.filter((comment) => comment.state === "open").length;
   const playFrame = visibleFrames.find((frame) => frame.id === playId) ?? null;
 
   return (
@@ -420,28 +465,41 @@ function Board() {
           <Link to="/assistant/boards">{t("Projects")}</Link>
           <span>›</span>
           <strong>{project?.title ?? "…"}</strong>
-          {designMemory?.source?.title && <span className={styles.designCrumb}><i />{t("Design: {title}", { title: designMemory.source.title })}</span>}
+          {designMemory?.source?.title && (designAt
+            ? <button type="button" className={styles.designCrumb} onClick={() => open(designAt)} title={t("Open the design")}><i />{t("Design: {title}", { title: designMemory.source.title })}</button>
+            : <span className={styles.designCrumb}><i />{t("Design: {title}", { title: designMemory.source.title })}</span>)}
         </nav>
         <div className={styles.topActions}>
-          {websiteProject && (
+          {built && (
             <button type="button" className={`${styles.topButton} ${styles.publishButton}`} aria-label={t("Publish…")} onClick={() => setPublishOpen(true)}>
               <Icon name="globe" size={15} />
               <span>{t("Publish…")}</span>
             </button>
           )}
-          <button type="button" className={styles.topButton} aria-label={t("Play")} onClick={() => visibleFrames[0] && setPlayId((selected ?? visibleFrames[0]).id)} disabled={!visibleFrames.length}>
-            <Icon name="play" size={15} />
-            <span>{t("Play")}</span>
-          </button>
+          {websiteAt && (
+            <button type="button" className={styles.topButton} aria-label={t("Open the website")} onClick={() => open(websiteAt)}>
+              <Icon name="globe" size={15} />
+              <span>{t("Website")}</span>
+            </button>
+          )}
+          {!websiteProject && (
+            <button type="button" className={styles.topButton} aria-label={t("Play")} onClick={() => visibleFrames[0] && setPlayId((selected ?? visibleFrames[0]).id)} disabled={!visibleFrames.length}>
+              <Icon name="play" size={15} />
+              <span>{t("Play")}</span>
+            </button>
+          )}
           <button type="button" className={styles.topButton} data-primary aria-label={t("Export")} onClick={() => setExportOpen(true)} disabled={!visibleFrames.length}>
             <Icon name="download" size={15} />
             <span>{t("Export")}</span>
+          </button>
+          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId))} aria-label={websiteProject ? t("Close the website") : t("Close the board")} title={t("Close")}>
+            <Icon name="x" size={18} />
           </button>
         </div>
       </header>
 
       <div className={styles.body}>
-        <aside className={styles.chat} aria-label={t("Tavo beside the board")}>
+        <aside className={styles.chat} aria-label={websiteProject ? t("Tavo beside the website") : t("Tavo beside the board")}>
           {options.data ? (
             <Conversation
               key={chatId ?? `new-${projectId}`}
@@ -456,7 +514,7 @@ function Board() {
                   // Nothing to forget.
                 }
               }}
-              mention={project ? { kind: "board", id: project.id, label: project.title, detail: t("The board beside this chat") } : null}
+              mention={project ? { kind: "board", id: project.id, label: project.title, detail: websiteProject ? t("The website beside this chat") : t("The board beside this chat") } : null}
               draftKey={`board-${projectId}`}
               onSendReady={(send) => {
                 sendToAssistant.current = send;
@@ -464,23 +522,27 @@ function Board() {
               threadTail={designMemory ? (
                 <DesignMemoryCard
                   memory={designMemory}
-                  campaign={campaignProject === true}
+                  about={websiteProject ? "website" : campaignProject ? "campaign" : "board"}
+                  forScreens={madeForScreens(data?.frames.find((frame) => frame.picked))}
                   onEdit={() => void ask(t("I want to change the design memory saved for this board. Ask me what should change, then update it."))}
-                  built={websiteProject === true && websitePageNames.length > 0}
+                  built={built}
+                  onWebsite={websiteAt ? () => open(websiteAt) : null}
+                  onDesign={designAt ? () => open(designAt) : null}
                   onBuild={() => void ask(campaignProject
                     ? t("Build the campaign on this board from its picked design: the post picture and its caption, the postcard front and the words for its back, the email, and the flyer — then show me what would go out.")
                     : t("Build the website from this board's picked design."))}
                   onPost={() => void ask(t("Make a matching social post from this board's picked design."))}
+                  onMore={() => void ask(t("What else could we make in this board's picked design? Offer me a few pieces to choose from."))}
                 />
               ) : null}
               onOpenBoard={() => setChatOpen(false)}
               variant="board"
-              placeholder={t("Ask about the board, or select something first")}
+              placeholder={websiteProject ? t("Ask for a change to the website") : t("Ask about the board, or select something first")}
               hello={(composer) => (
                 <div className={styles.boardHello}>
                   <div className={styles.boardHelloWords}>
-                    <h2>{t("Design it with Tavo")}</h2>
-                    <p>{t("Ask for a few directions, then click the one you like. Tavo draws on the board to the right.")}</p>
+                    <h2>{websiteProject ? t("Build it with Tavo") : t("Design it with Tavo")}</h2>
+                    <p>{websiteProject ? t("Ask for a page, new words or a different photo. The preview shows each change.") : t("Ask for a few directions, then click the one you like. Tavo draws on the board to the right.")}</p>
                   </div>
                   {composer}
                 </div>
@@ -491,19 +553,28 @@ function Board() {
 
         <main className={styles.workspace}>
           <div className={styles.tabs}>
-            <div className={styles.viewTabs} role="tablist" aria-label={t("Board views")}>
-              {websiteProject && <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => { viewTouched.current = true; setView("preview"); }}>{t("Preview")}</button>}
-              <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => { viewTouched.current = true; setView("board"); }}>{t("Board")}</button>
+            <div className={styles.viewTabs} role="tablist" aria-label={websiteProject ? t("Website views") : t("Board views")}>
+              {built && <button type="button" className={styles.tab} data-current={view === "preview" || undefined} onClick={() => { viewTouched.current = true; setView("preview"); }}>{t("Preview")}</button>}
+              <button type="button" className={styles.tab} data-current={view === "board" || undefined} onClick={() => { viewTouched.current = true; setView("board"); }}>{websiteProject ? t("Pages") : t("Board")}</button>
               <button type="button" className={styles.tab} data-current={view === "code" || undefined} onClick={() => { viewTouched.current = true; setCodePath((selected ?? visibleFrames[0])?.path ?? null); setView("code"); }}>{t("Code")}</button>
             </div>
-            {campaignProject && <span className={styles.pieceCount}>{pieceCountLabel(data?.frames ?? [])}</span>}
-            <div className={styles.pageTabs} aria-label={t("Board pages")}>
-              {pages.map((name) => (
-                <button key={name} type="button" className={styles.tab} data-current={name === page || undefined} onClick={() => setPage(name)}>{name}</button>
-              ))}
-            </div>
+            {campaignProject && <span className={styles.pieceCount}>{pieceCountLabel(frames)}</span>}
+            {pages.length > 1 && view === "board" && (
+              <div className={styles.pageTabs} aria-label={t("Board pages")}>
+                {pages.map((name) => (
+                  <button key={name} type="button" className={styles.tab} data-current={name === page || undefined} onClick={() => setPage(name)}>{name}</button>
+                ))}
+              </div>
+            )}
             {campaignProject && <AddSize onPick={(label) => void ask(t("Add a {size} version of the campaign's pieces to this board, in the same design.", { size: label }))} />}
-            <button type="button" className={styles.commentCount} onClick={() => setCommentsOpen((open) => !open)}>
+            <button type="button" className={styles.commentCount} onClick={() => {
+                // The list opens over the canvas, where the comments are pinned.
+                setCommentsOpen(view !== "board" || !commentsOpen);
+                if (view !== "board") {
+                  viewTouched.current = true;
+                  setView("board");
+                }
+              }}>
               {t.plural(openComments, { one: "{count} comment", other: "{count} comments" }, { count: openComments })}
             </button>
           </div>
@@ -534,7 +605,7 @@ function Board() {
                           file={fileFor(frame)}
                           files={data?.files ?? []}
                           pictureUrls={pictureUrls.data ?? {}}
-                          comments={data?.comments ?? []}
+                          comments={comments}
                           selected={selectedId === frame.id}
                           selectedPoint={selectedId === frame.id ? selectedPoint : null}
                           zoom={zoom}
@@ -552,7 +623,7 @@ function Board() {
                         </Fragment>
                       );
                     })}
-                    {(data?.comments ?? [])
+                    {comments
                       .filter((comment) => comment.kind === "comment" && !comment.frame_id && comment.x !== null && comment.y !== null)
                       .map((comment, index) => (
                         <button
@@ -570,7 +641,7 @@ function Board() {
                           {index + 1}
                         </button>
                       ))}
-                    {(data?.comments ?? [])
+                    {comments
                       .filter((comment) => comment.kind === "sticky" && comment.x !== null && comment.y !== null)
                       .map((comment) => (
                         <button
@@ -594,13 +665,21 @@ function Board() {
 
               {!visibleFrames.length && (
                 <div className={styles.emptyCanvas}>
-                  <div>
+                  {websiteProject ? (
+                    <div>
+                      <h2>{t("No pages yet")}</h2>
+                      <p>{t("Tavo builds them from the picked design, and each one shows here as soon as it's written.")}</p>
+                      <p style={{ marginTop: 12, pointerEvents: "auto" }}>
+                        <Button variant="primary" onClick={() => void ask(t("Build this website's pages from its design."))}>{t("Build the pages")}</Button>
+                      </p>
+                    </div>
+                  ) : <div>
                     <h2>{t("A blank board")}</h2>
                     <p>{t("Ask Tavo for a few directions. They'll draw here side by side, ready for comments.")}</p>
                     <p style={{ marginTop: 12, pointerEvents: "auto" }}>
                       <Button variant="primary" onClick={() => void ask(t("Show me three different design directions for this board. Put each on its own frame here, side by side, with a phone-sized version of the one you think works best."))}>{t("Ask for directions")}</Button>
                     </p>
-                  </div>
+                  </div>}
                 </div>
               )}
 
@@ -618,8 +697,8 @@ function Board() {
 
               {commentsOpen && (
                 <CommentsPanel
-                  comments={data?.comments ?? []}
-                  frames={data?.frames ?? []}
+                  comments={comments}
+                  frames={frames}
                   authors={data?.authors ?? {}}
                   onClose={() => setCommentsOpen(false)}
                   onDone={(comment, done) => doneMutation.mutate({ comment, done })}
@@ -628,29 +707,8 @@ function Board() {
                 />
               )}
             </div>
-          ) : view === "preview" && websiteProject && projectId ? (
+          ) : view === "preview" && projectId ? (
             <WebsitePreviewPane projectId={projectId} state={websiteState.data} designName={designMemory?.source?.title ?? null} filesStamp={websiteFilesStamp} opened={openedPage} />
-          ) : view === "preview" ? (
-            <div className={styles.previewPane}>
-              <div className={styles.previewStack}>
-                {visibleFrames.map((frame) => {
-                  const scale = Math.min(1, 880 / frame.width);
-                  const html = hydratedFor(frame);
-                  return (
-                    <section key={frame.id} className={styles.previewItem}>
-                      <h2>{frame.title}</h2>
-                      <div style={{ width: frame.width * scale, height: frame.height * scale }}>
-                        <div className={styles.previewScale} style={{ width: frame.width, height: frame.height, transform: `scale(${scale})` }}>
-                          <div className={styles.previewBox}>
-                            <iframe title={frame.title} width={frame.width} height={frame.height} sandbox="allow-same-origin" srcDoc={frameDocument(html)} />
-                          </div>
-                        </div>
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            </div>
           ) : (
             <div className={styles.codePane}>
               <aside className={styles.codeFiles} aria-label={t("Project files")}>
@@ -722,9 +780,30 @@ function Board() {
   );
 }
 
+/** Whether a picked design is a page for a screen, which a website is built from; a flyer, a sign or a post isn't. */
+function madeForScreens(frame: BoardFrame | undefined): boolean {
+  if (!frame) return true;
+  if (!["design", "phone", "website", "other"].includes(frame.kind)) return false;
+  return frame.width >= 1200 ? frame.height >= 700 && frame.width !== frame.height : frame.width <= 480 && frame.height >= 600 && frame.height < frame.width * 2.5;
+}
+
 /** The picked direction as typed memory in the chat, with the work it is meant to start. */
-function DesignMemoryCard({ memory, campaign, built, onEdit, onBuild, onPost }: { memory: DesignMemory; campaign?: boolean; /** Its website has been built, so there is nothing to start. */ built?: boolean; onEdit: () => void; onBuild: () => void; onPost: () => void }) {
-  const buildLabel = campaign ? t("Build the campaign") : t("Build the website");
+function DesignMemoryCard({ memory, about, forScreens, built, onEdit, onBuild, onPost, onMore, onWebsite, onDesign }: {
+  memory: DesignMemory;
+  about: "board" | "campaign" | "website";
+  /** The design is a page for a screen, so a website is what to build next. */
+  forScreens: boolean;
+  /** This website has its pages, so there is nothing to start. */
+  built: boolean;
+  onEdit: () => void;
+  onBuild: () => void;
+  onPost: () => void;
+  onMore: () => void;
+  /** Opens the website built from this board, when there is one. */
+  onWebsite: (() => void) | null;
+  /** Opens the board this website was designed on. */
+  onDesign: (() => void) | null;
+}) {
   const type = new Intl.ListFormat(intlLocaleOf(t.locale), { type: "conjunction" }).format(new Set([memory.typography.heading?.family, memory.typography.body?.family].filter((family): family is string => Boolean(family))));
   const shape = [memory.shape.radius, memory.shape.spacing, memory.shape.shadow, memory.shape.layout].filter(Boolean).join(", ");
   const voice = memory.tone.voice?.toLowerCase() ?? "";
@@ -748,8 +827,19 @@ function DesignMemoryCard({ memory, campaign, built, onEdit, onBuild, onPost }: 
       {shape && <div className={styles.designRow}><span>{t("Shapes")}</span><p>{shape}</p></div>}
       {tone && <div className={styles.designRow}><span>{t("Tone")}</span><p>{tone}</p></div>}
       <div className={styles.designActions}>
-        {!built && <Button variant="dark" size="sm" onClick={onBuild}>{buildLabel}</Button>}
-        <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button>
+        {about === "website" ? (
+          <>
+            {!built && <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button>}
+            {onDesign && <Button size="sm" onClick={onDesign}>{t("Open the design")}</Button>}
+          </>
+        ) : (
+          <>
+            {about === "campaign" ? <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the campaign")}</Button>
+              : onWebsite ? <Button size="sm" icon="globe" onClick={onWebsite}>{t("Open the website")}</Button>
+              : forScreens ? <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button> : null}
+            {forScreens || about === "campaign" ? <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button> : <Button size="sm" onClick={onMore}>{t("Make matching pieces")}</Button>}
+          </>
+        )}
       </div>
     </section>
   );

@@ -1,28 +1,56 @@
 /**
- * Tavo's website-project tools. A website is a board with publishing, so these tools build on the
- * frame/file machinery rather than making a second kind of file: start_website turns the board with
- * the picked direction into the website project, put_website_page writes a real page beside that
- * pick, and check_website is the deterministic finish check (colors, layout shape, shared chrome,
+ * Tavo's website-project tools. A website is a project of its own, made from a board's picked design
+ * and linked back to it, so the board stays a place to design anything. Its pages are frames and
+ * files as a board's are, rather than a second kind of file: start_website makes the project (or
+ * finds the one this board already has), put_website_page writes a real page, and check_website is the deterministic finish check (colors, layout shape, shared chrome,
  * links and slots; a seeing model can judge pictures itself before calling it done).
  */
 import { designMemoryFrom, hasDesignMemory } from "@crewtavo/core/assistantBoard";
 import { z } from "zod";
 import { adminClient } from "../lib/supabase";
 import { loadWebsiteLiveData } from "../services/assistantWebsiteData";
-import { checkWebsiteFiles } from "../services/assistantWebsiteCheck";
+import { checkWebsiteFiles, pickedDesignHtml } from "../services/assistantWebsiteCheck";
 import { sanitizeBoardHtml } from "../services/boardHtml";
-import { boardPathInput, boardProject, frameEdit, writeFrameFile } from "./boards";
-import { PROJECT_FILE_EDIT } from "./projectFiles";
+import { bringPictures } from "../services/projectPictures";
+import { boardPathInput, boardProject, frameEdit, writeFrameFile, type DesignProject } from "./boards";
+import { PROJECT_FILE_EDIT, websiteFrom } from "./projectFiles";
 import { friendly, requireRole, rows, tool, type ToolContext } from "./tool";
 
-const projectInput = z.uuid().optional().describe("The website project. Leave it out when this chat is already beside its board.");
+const projectInput = z.uuid().optional().describe("The website project. Leave it out when this chat is beside the website or its board.");
 const pageInput = z.string().trim().min(1).max(160);
 const htmlInput = z.string().min(20).max(200_000);
 
-async function websiteProject(ctx: ToolContext, explicit?: string) {
+/** The website named or beside the chat; beside its board, the website built from it. */
+async function websiteProject(ctx: ToolContext, explicit?: string): Promise<DesignProject> {
   const project = await boardProject(ctx, explicit);
-  if (project.kind !== "website") throw new Error("This board isn't a website project yet. Call start_website after the design is picked.");
-  return project;
+  if (project.kind === "website") return project;
+  const site = await websiteFrom(ctx, project.id);
+  if (!site) throw new Error("This board has no website yet. Call start_website after the design is picked.");
+  return boardProject(ctx, site);
+}
+
+/** A website project made from the board, linked to this chat when the chat has no other website. */
+async function makeWebsite(ctx: ToolContext, board: DesignProject, title: string): Promise<string> {
+  const insert = (linked: boolean) =>
+    ctx.db
+      .from("assistant_projects")
+      .insert({
+        company_id: ctx.companyId,
+        user_id: ctx.userId,
+        ...(linked && ctx.chatProject ? { chat_id: ctx.chatProject.chatId } : {}),
+        kind: "website",
+        personal: board.personal,
+        title,
+        design_memory: board.design_memory as never,
+        design_project_id: board.id,
+      } as never)
+      .select("id")
+      .single();
+  let { data, error } = await insert(true);
+  if (error && /duplicate key/i.test(error.message) && ctx.chatProject) ({ data, error } = await insert(false));
+  if (error) throw new Error(friendly(error.message));
+  if (!data) throw new Error("The website couldn't be made.");
+  return data.id;
 }
 
 /** The deterministic part of the finish check, written for Tavo to act on. */
@@ -34,23 +62,39 @@ export async function checkWebsiteProject(ctx: ToolContext, projectId: string) {
     rows(ctx.db.from("assistant_project_files").select("path, kind, content, version, deleted").eq("project_id", project.id).eq("deleted", false).order("path").limit(300)),
     rows(ctx.db.from("assistant_board_frames").select("id, path, title, kind, x, y, width, height, picked").eq("project_id", project.id).limit(300)),
   ]);
-  return checkWebsiteFiles({ memory, files, frames });
+  return checkWebsiteFiles({ memory, files, frames, pick: await pickedDesignHtml(ctx.db, project, memory) });
 }
 
 export const websiteTools = {
   start_website: tool({
     description:
-      "Turn the board with a picked design into its website project. Use this when the person asks to build the website. The same board keeps the directions and gains publishing; the first real page is then placed beside the pick.",
-    input: z.object({ project_id: projectInput }),
+      "Start the website from a board's picked design, when the person asks to build one. The website is a project of its own with its own screen, where it's previewed and published; the board stays as it is, for anything else. Returns the website's id and address, the design to follow, and the design's pictures as this website's own references. Every page and file you write after it goes to the website.",
+    input: z.object({
+      project_id: z.uuid().optional().describe("The board with the picked design. Leave it out when this chat is beside it."),
+      title: z.string().trim().min(1).max(160).optional().describe("The website's name, such as Riverbend Lawn website. Left out, it's named after the board."),
+    }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await boardProject(ctx, a.project_id);
-      if (!hasDesignMemory(project.design_memory)) throw new Error("Pick one design direction first, then build the website from it.");
-      if (project.kind === "board") {
-        const { error } = await ctx.db.from("assistant_projects").update({ kind: "website" } as never).eq("id", project.id).eq("kind", "board");
+      const asked = await boardProject(ctx, a.project_id);
+      if (!hasDesignMemory(asked.design_memory)) throw new Error("Pick one design direction first, then build the website from it.");
+      if (asked.kind === "website") return { project: { id: asked.id, title: asked.title, kind: "website" }, url: `/assistant/boards/${asked.id}`, design_memory: asked.design_memory };
+      const memory = designMemoryFrom(asked.design_memory)!;
+      let id = await websiteFrom(ctx, asked.id);
+      if (id) {
+        // Built from this board before: it follows the design picked there now.
+        const { error } = await ctx.db.from("assistant_projects").update({ design_memory: asked.design_memory as never } as never).eq("id", id);
         if (error) throw new Error(friendly(error.message));
-      } else if (project.kind !== "website") throw new Error("That project isn't a design board.");
-      return { project: { ...project, kind: "website" }, url: `/assistant/boards/${project.id}` };
+      } else id = await makeWebsite(ctx, asked, (a.title ?? (/web\s?site|sitio web/i.test(asked.title) ? asked.title : `${asked.title} website`)).slice(0, 160));
+      ctx.chatProject?.workIn?.(id);
+      const site = await boardProject(ctx, id);
+      const pictures = await bringPictures(ctx, asked.id, id, { html: await pickedDesignHtml(ctx.db, site, memory), paths: [memory.assets?.logo, ...(memory.assets?.photos ?? []), ...(memory.assets?.fonts ?? [])].filter((path): path is string => Boolean(path)) });
+      return {
+        project: { id, title: site.title, kind: "website" },
+        url: `/assistant/boards/${id}`,
+        design_memory: memory,
+        design: { project_id: asked.id, path: memory.source?.path, title: memory.source?.title },
+        ...(pictures.length ? { pictures } : {}),
+      };
     },
   }),
 
@@ -76,7 +120,7 @@ export const websiteTools = {
 
   put_website_page: tool({
     description:
-      "Create or replace one real website page from the picked design memory. Write complete plain HTML with a shared header/footer and fixed live slots such as <crewtavo-services> where records belong. Link the shared stylesheet project file with <link rel=\"stylesheet\" href=\"site.css\">; publishing folds it in. Pictures and fonts use crewtavo:file/<file id>, never signed or outside addresses. The first page is placed beside the picked direction automatically when x and y are left out.",
+      "Create or replace one real website page from the picked design memory. Write complete plain HTML with a shared header/footer and fixed live slots such as <crewtavo-services> where records belong. Link the shared stylesheet project file with <link rel=\"stylesheet\" href=\"site.css\">; publishing folds it in. Pictures and fonts use crewtavo:file/<file id>, never signed or outside addresses. Pages sit side by side; leave x and y out.",
     input: z.object({
       project_id: projectInput,
       path: boardPathInput.regex(/\.html?$/i, "Website pages end in .html."),

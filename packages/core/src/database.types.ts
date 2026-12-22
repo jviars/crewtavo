@@ -436,14 +436,14 @@ isOneToOne: false
                   ]
                 },"assistant_projects": {
                   Row: {
-                    "chat_id": string | null,"company_id": string,"created_at": string,"design_memory": NonNullable<Json>,"id": string,"kind": string,"notes": string,"personal": boolean,"title": string,"updated_at": string,"user_id": string
+                    "chat_id": string | null,"company_id": string,"created_at": string,"design_memory": NonNullable<Json>,"design_project_id": string | null,"id": string,"kind": string,"notes": string,"personal": boolean,"title": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "chat_id"?: string | null,"company_id": string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
+                    "chat_id"?: string | null,"company_id": string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"design_project_id"?: string | null,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "chat_id"?: string | null,"company_id"?: string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
+                    "chat_id"?: string | null,"company_id"?: string,"created_at"?: string,"design_memory"?: NonNullable<Json>,"design_project_id"?: string | null,"id"?: string,"kind"?: string,"notes"?: string,"personal"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -458,6 +458,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "companies"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_projects_design_project_id_fkey"
+      columns: ["company_id","design_project_id"]
+isOneToOne: false
+      referencedRelation: "assistant_projects"
+      referencedColumns: ["company_id","id"]
     }
                   ]
                 },"assistant_runs": {

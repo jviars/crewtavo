@@ -106,14 +106,7 @@
 .commentsFoot { padding: 10px; border-top: 1px solid var(--row-divider); }
 .commentsEmpty { padding: 28px 18px; color: var(--text-3); font-size: var(--fs-13); line-height: 1.5; text-align: center; }
 
-/* Preview and code tabs. */
-.previewPane { flex: 1; min-height: 0; padding: 26px; overflow: auto; background-color: var(--fill-2); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 15%, transparent) 1px, transparent 1.2px); background-size: 18px 18px; }
-.previewStack { display: grid; justify-items: center; gap: 36px; }
-.previewItem { display: grid; gap: 8px; }
-.previewItem h2 { margin: 0; color: var(--text-2); font-size: var(--fs-13); }
-.previewScale { transform-origin: top left; }
-.previewBox { overflow: hidden; background: #fff; box-shadow: 0 10px 22px rgb(15 42 53 / 0.14); }
-.previewBox iframe { display: block; border: 0; pointer-events: none; }
+/* The code tab. */
 .codePane { display: flex; flex: 1; min-height: 0; overflow: hidden; background: #081f2a; }
 .codeFiles { display: flex; flex: none; flex-direction: column; width: 224px; min-height: 0; padding: 12px 8px; overflow-y: auto; border-right: 1px solid rgb(255 255 255 / 0.11); color: #a9c0c7; }
 .codeFiles > strong { padding: 0 10px 8px; font-size: var(--fs-11); letter-spacing: 0.04em; text-transform: uppercase; }
@@ -183,6 +176,8 @@
 
 /* Website projects: the picked design in the path, and Publish as the primary way out. */
 .designCrumb { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; margin-left: 8px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--fill-2); color: var(--text-2); font-size: var(--fs-12); font-weight: 650; white-space: nowrap; }
+button.designCrumb { border: 0; font-family: inherit; cursor: pointer; }
+button.designCrumb:hover { background: var(--fill-3); color: var(--ink); }
 .designCrumb i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .publishButton { background: var(--green-solid); color: #fff; }
 .publishButton:hover { background: var(--green-solid-hover); color: #fff; }

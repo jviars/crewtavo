@@ -20,7 +20,7 @@ import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { personToken } from "../lib/stack";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
-import { boardProjectMentioned, chatProjectFor } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, buildingWebsite, chatProjectFor } from "../assistant-tools/projectFiles";
 import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
@@ -591,7 +591,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
     webRead: alreadyRead,
   };
   const boardProjectId = boardProjectMentioned(history);
-  turn.ctx.chatProject = chatProjectFor(turn.ctx, row.chat_id, answer.id, row.id, boardProjectId);
+  turn.ctx.chatProject = chatProjectFor(turn.ctx, row.chat_id, answer.id, row.id, boardProjectId, buildingWebsite(answer.steps));
 
   const control: RunControl = {
     id: row.id,

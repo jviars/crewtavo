@@ -10,7 +10,7 @@
  * writing stay on the server, which keeps the spreadsheet writer's weight out of the app.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IWorkbookData } from "@univerjs/core";
 import { Icon } from "@/components/ui/Icon";
@@ -20,6 +20,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { closesTo } from "./boardLinks";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useChats, useMessages } from "./data";
 import { copyIntoDrive, downloadMade, savesToDrive, writtenOver, type MadeFile } from "./madeFile";
@@ -40,6 +41,7 @@ export function SheetPage() {
   const name = params.get("name") ?? t("spreadsheet.xlsx");
   const chatParam = params.get("chat");
   const navigate = useNavigate();
+  const location = useLocation();
   const session = useSession();
   const { company } = session;
   const queryClient = useQueryClient();
@@ -216,9 +218,6 @@ export function SheetPage() {
           <Link to={chatId ? `/assistant/${chatId}` : "/assistant"} className={styles.iconButton} aria-label={t("Open the full chat")} title={t("Open the full chat")}>
             <Icon name="maximize" size={16} />
           </Link>
-          <button type="button" className={styles.iconButton} onClick={() => navigate(-1)} aria-label={t("Back")} title={t("Back")}>
-            <Icon name="x" size={18} />
-          </button>
         </header>
         {options.data && !options.data.off_reason && (
           <Conversation
@@ -252,6 +251,9 @@ export function SheetPage() {
               <Icon name="folderMove" size={15} /> {t("Save to Drive")}
             </button>
           )}
+          <button type="button" className={styles.iconButton} onClick={() => navigate(closesTo(location.state, chatId, "/assistant"))} aria-label={t("Close")} title={t("Close")}>
+            <Icon name="x" size={18} />
+          </button>
         </header>
         <div className={styles.sheetGrid}>
           {book.data ? (

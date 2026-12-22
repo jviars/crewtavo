@@ -30,6 +30,8 @@ export interface BoardData {
   files: BoardFile[];
   /** Who pinned each comment, by user id (the name a shared board shows on it). */
   authors: Record<string, string>;
+  /** The website built from this board's design, the newest if there are more. */
+  website: { id: string; title: string; user_id: string; chat_id: string | null } | null;
 }
 
 export function useBoards() {
@@ -58,17 +60,18 @@ export function useBoard(projectId: string | null) {
     refetchInterval: 4000,
     queryFn: async (): Promise<BoardData> => {
       const db = supabase();
-      const [project, frames, comments, fileRows] = await Promise.all([
+      const [project, frames, comments, fileRows, websites] = await Promise.all([
         unwrapOne(
           await db
             .from("assistant_projects")
-            .select("id, company_id, user_id, chat_id, kind, personal, title, notes, design_memory, created_at, updated_at")
+            .select("id, company_id, user_id, chat_id, kind, personal, title, notes, design_memory, design_project_id, created_at, updated_at")
             .eq("id", projectId!)
             .single(),
         ),
         unwrap(await db.from("assistant_board_frames").select("*").eq("project_id", projectId!).order("created_at")),
         unwrap(await db.from("assistant_board_comments").select("*").eq("project_id", projectId!).order("created_at")),
         unwrap(await db.from("assistant_project_files").select("id, project_id, path, kind, storage_path, size_bytes, version, deleted, updated_at").eq("project_id", projectId!).eq("deleted", false).order("path")),
+        unwrap(await db.from("assistant_projects").select("id, title, user_id, chat_id").eq("design_project_id", projectId!).eq("kind", "website").order("created_at", { ascending: false }).limit(1)),
       ]);
       const before = new Map((queryClient.getQueryData<BoardData>(key)?.files ?? []).filter((file) => typeof file.content === "string").map((file) => [fileStamp(file), file.content]));
       const rows = (fileRows ?? []) as unknown as Array<Omit<BoardFile, "content">>;
@@ -86,7 +89,7 @@ export function useBoard(projectId: string | null) {
         const profiles = unwrap(await db.from("profiles").select("user_id, full_name, email").in("user_id", people)) as unknown as Array<{ user_id: string; full_name: string | null; email: string | null }>;
         for (const profile of profiles) authors[profile.user_id] = profile.full_name || profile.email || "";
       }
-      return { project, frames, comments, files, authors } as unknown as BoardData;
+      return { project, frames, comments, files, authors, website: websites?.[0] ?? null } as unknown as BoardData;
     },
     staleTime: 1000,
   });

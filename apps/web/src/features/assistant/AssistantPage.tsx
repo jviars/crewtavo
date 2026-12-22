@@ -252,7 +252,7 @@ function History({ chats, current, onPicked, onClose }: { chats: ChatRow[]; curr
         {beta && (
           <Link to="/assistant/boards" className={styles.historyRow} onClick={onPicked}>
             <Icon name="palette" size={16} />
-            <span>{t("Boards")}</span>
+            <span>{t("Projects")}</span>
           </Link>
         )}
         <Link to="/settings?tab=assistants" className={styles.historyRow}>

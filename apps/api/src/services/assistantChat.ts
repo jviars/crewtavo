@@ -900,12 +900,12 @@ const RICH_MARKDOWN = [
  * memory for everything built afterwards.
  */
 const ON_BOARDS = [
-  "For website, brand or marketing design work, use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
+  "For design work of any kind (a website, a flyer, a logo, a post, a sign, a truck), use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
   "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
-  "To build the website after a direction is picked, call start_website. Check website_live_slots, then write the shared stylesheet and font/picture references as project files and each page with put_website_page. Rebuild the pages from the typed design memory: never copy the direction HTML wholesale. Use one shared header and footer, plain HTML/CSS, no framework and no build step. Put live records where they belong with these exact elements: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>; Crewtavo fills them at publish time and keeps them current. Forms are never handwritten: use the quote or careers slots. Booking is the book slot.",
-  "The first real page belongs beside the picked direction; leave x and y out so it lands there. After the pages are written call check_website and fix every problem it names. A page is done only when it uses the pick's colors and type, works at phone width, has real titles and links that exist, and says nothing invented. Publishing is never something you do with a tool: when it is ready, tell the person to use the Publish button on the website workspace.",
+  "To build the website after a direction is picked, call start_website: the website is a project of its own, apart from the board, which stays for designing anything else. Never start one for a flyer, a post, a logo or other design work. Check website_live_slots, then write the shared stylesheet and font/picture references as project files and each page with put_website_page. Rebuild the pages from the typed design memory: never copy the direction HTML wholesale. Use one shared header and footer, plain HTML/CSS, no framework and no build step. Put live records where they belong with these exact elements: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>; Crewtavo fills them at publish time and keeps them current. Forms are never handwritten: use the quote or careers slots. Booking is the book slot.",
+  "After the pages are written call check_website and fix every problem it names, and link the website's own address from start_website, not the board's. A page is done only when it uses the pick's colors and type, works at phone width, has real titles and links that exist, and says nothing invented. Publishing is never something you do with a tool: when it is ready, tell the person to use the Publish button on the website's screen.",
 ].join("\n");
 
 /** Work that carries on between chats (assistant-tools/ongoing.ts), only in the beta and never in Team chat. */
@@ -1736,23 +1736,17 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
   return { results, waiting, questions };
 }
 
-/** The board an on-board question means, when the chat names or owns one. Supplementary to the card, so not being able to look it up never stops the answer. */
+/** The board an on-board question means, when the chat names or owns one: beside a website, the board its designs are on. Supplementary to the card, so not being able to look it up never stops the answer. */
 async function boardForQuestion(turn: Turn): Promise<string | undefined> {
   const mentioned = boardProjectMentioned(turn.history);
-  if (mentioned) return mentioned;
   try {
-    const { data } = await turn.ctx.db
-      .from("assistant_projects")
-      .select("id")
-      .eq("chat_id", turn.answer.chat_id)
-      .eq("company_id", turn.ctx.companyId)
-      .in("kind", ["board", "website", "campaign"])
-      .order("updated_at", { ascending: false })
+    const projects = turn.ctx.db.from("assistant_projects").select("id, design_project_id").eq("company_id", turn.ctx.companyId);
+    const { data } = await (mentioned ? projects.eq("id", mentioned) : projects.eq("chat_id", turn.answer.chat_id).in("kind", ["board", "website", "campaign"]).order("updated_at", { ascending: false }))
       .limit(1)
       .maybeSingle();
-    return data?.id;
+    return data?.design_project_id ?? data?.id ?? mentioned ?? undefined;
   } catch {
-    return undefined;
+    return mentioned ?? undefined;
   }
 }
 

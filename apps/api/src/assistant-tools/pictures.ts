@@ -12,10 +12,9 @@ import { OpenAiProblem, pictureWithKey, type PictureAsk } from "../integrations/
 import { loadSecret } from "../integrations/tokens";
 import { markAiMade } from "../lib/aiMade";
 import { allowStrict } from "../lib/limit";
-import { reserveStorage, snapshotsFrom } from "../lib/storageLimits";
 import { adminClient } from "../lib/supabase";
 import { holdToBudget, recordAiUse } from "../services/aiSpend";
-import { removeStored } from "../services/planFiles";
+import { storeProjectPicture } from "../services/projectPictures";
 import { boardProject } from "./boards";
 import { MADE_FILE, storeMade } from "./files";
 import { friendly, tool, type ToolContext } from "./tool";
@@ -55,35 +54,8 @@ async function pictureToChange(ctx: ToolContext, name: string): Promise<Uint8Arr
 
 /** The picture among a board's files, where a design's picture slot can use it. */
 async function putOnBoard(ctx: ToolContext, projectId: string, name: string, bytes: Uint8Array): Promise<string> {
-  const admin = adminClient(ctx.env);
-  const store = admin.storage.from("files");
-  const id = randomUUID();
-  const storagePath = `${ctx.companyId}/assistant-projects/${projectId}/${id}.jpg`;
   const slug = name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "picture";
-  const held = await reserveStorage(snapshotsFrom(() => admin), { company: ctx.companyId, user: ctx.userId, folder: "assistant-projects", bytes: bytes.byteLength, contentType: "image/jpeg", name });
-  if (!held.ok) throw new Error(held.message);
-  const stored = await store.upload(storagePath, bytes, { contentType: "image/jpeg", upsert: false });
-  if (stored.error) {
-    held.release();
-    throw new Error("The picture couldn't be put on the board. Try again.");
-  }
-  const { data, error } = await ctx.db.rpc("assistant_project_picture_change", {
-    p_project_id: projectId,
-    p_path: `pictures/${slug}-ai-${id.slice(0, 4)}.jpg`,
-    p_storage_path: storagePath,
-    p_size_bytes: bytes.byteLength,
-    ...(ctx.chatProject?.answerId ? { p_answer_id: ctx.chatProject.answerId } : {}),
-    ...(ctx.chatProject?.runId ? { p_run_id: ctx.chatProject.runId } : {}),
-    ...(ctx.chatProject?.callId ? { p_call_id: ctx.chatProject.callId } : {}),
-    p_actor_kind: "assistant",
-  });
-  if (error) {
-    held.release();
-    await removeStored(store, [storagePath]);
-    throw new Error(friendly(error.message));
-  }
-  held.stored();
-  return (data as unknown as { file_id: string }).file_id;
+  return storeProjectPicture(ctx, projectId, { path: `pictures/${slug}-ai-${randomUUID().slice(0, 4)}.jpg`, name, extension: "jpg", bytes });
 }
 
 export const pictureTools = {

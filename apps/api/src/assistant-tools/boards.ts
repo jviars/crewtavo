@@ -47,14 +47,30 @@ const designMemoryInput = z.object({
   decisions: z.array(z.string()).optional().describe("What was settled about it that a later piece should keep."),
 });
 
-export async function boardProject(ctx: ToolContext, explicit?: string): Promise<{ id: string; title: string; kind: string; design_memory?: unknown }> {
+export interface DesignProject {
+  id: string;
+  title: string;
+  kind: string;
+  personal: boolean;
+  design_memory?: unknown;
+  /** The board a website was designed on, when the website is a project of its own. */
+  design_project_id: string | null;
+}
+
+export async function boardProject(ctx: ToolContext, explicit?: string): Promise<DesignProject> {
   const id = explicit ?? (ctx.chatProject ? await ctx.chatProject.ensure() : null);
   if (!id) throw new Error("Boards are only in Crewtavo's own chat.");
-  const { data, error } = await ctx.db.from("assistant_projects").select("id, title, kind, design_memory").eq("id", id).eq("company_id", ctx.companyId).maybeSingle();
+  const { data, error } = await ctx.db.from("assistant_projects").select("id, title, kind, personal, design_memory, design_project_id").eq("id", id).eq("company_id", ctx.companyId).maybeSingle();
   if (error) throw new Error(friendly(error.message));
   if (!data) throw new Error("That board isn't there anymore.");
   if (!["board", "website", "campaign"].includes(data.kind)) throw new Error("That project isn't a board.");
-  return data as { id: string; title: string; kind: string; design_memory?: unknown };
+  return data as DesignProject;
+}
+
+/** The board to design on: the one named or beside the chat, and beside a website the board it came from, so a post or a new direction asked for there never lands among the site's pages. */
+export async function designBoard(ctx: ToolContext, explicit?: string): Promise<DesignProject> {
+  const project = await boardProject(ctx, explicit);
+  return project.kind === "website" && project.design_project_id ? boardProject(ctx, project.design_project_id) : project;
 }
 
 export async function writeFrameFile(
@@ -151,16 +167,21 @@ export const boardTools = {
   }),
 
   list_boards: tool({
-    description: "List the boards you can see, newest first, with how many frames each has.",
+    description: "List the boards you can see, and the campaigns and websites built from them, newest first, with how many frames each has.",
     input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
     beta: true,
     run: async (ctx, a) => {
-      const projects = await rows(ctx.db.from("assistant_projects").select("id, title, kind, personal, updated_at, design_memory").eq("company_id", ctx.companyId).eq("kind", "board").order("updated_at", { ascending: false }).limit(a.limit));
+      const projects = await rows(ctx.db.from("assistant_projects").select("id, title, kind, personal, updated_at, design_memory, design_project_id").eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).order("updated_at", { ascending: false }).limit(a.limit));
       if (!projects.length) return { boards: [] };
       const counts = await rows(ctx.db.from("assistant_board_frames").select("project_id").in("project_id", projects.map((p) => p.id)).limit(2000));
       return {
         boards: projects.map((p) => ({
-          ...p,
+          id: p.id,
+          title: p.title,
+          kind: p.kind,
+          personal: p.personal,
+          updated_at: p.updated_at,
+          ...(p.design_project_id ? { designed_on: p.design_project_id } : {}),
           frames: counts.filter((f) => f.project_id === p.id).length,
           has_design: hasDesignMemory(p.design_memory),
           url: `/assistant/boards/${p.id}`,
@@ -206,7 +227,13 @@ export const boardTools = {
     }),
     beta: true,
     run: async (ctx, a) => {
-      const project = await boardProject(ctx, a.project_id);
+      let project = await boardProject(ctx, a.project_id);
+      if (project.kind === "website" && project.design_project_id) {
+        // Beside a website, only one of its own pages is rewritten there; anything else drawn is design work, on its board.
+        const page = await ctx.db.from("assistant_board_frames").select("id").eq("project_id", project.id).eq("path", a.path).maybeSingle();
+        if (page.error) throw new Error(friendly(page.error.message));
+        if (!page.data) project = await boardProject(ctx, project.design_project_id);
+      }
       if (a.size && (a.width != null || a.height != null)) throw new Error("Choose the named size or a width and height, not both.");
       const size = a.size ? BOARD_SIZES[a.size] : null;
       const width = a.width ?? size?.width;
@@ -227,7 +254,7 @@ export const boardTools = {
         expectedVersion: a.expected_version,
         versionRequired: true,
       });
-      return { frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
+      return { project_id: project.id, frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 
@@ -306,10 +333,16 @@ export const boardTools = {
       const typed = Boolean(memory?.typography.heading || memory?.typography.body);
       const toned = Boolean(memory?.tone.voice || memory?.tone.keywords.length);
       if (!memory || !memory.colors.length || !typed || !shaped || !toned) throw new Error("Write real typed design memory: colors, type, shape and tone.");
-      const frame = await ctx.db.from("assistant_board_frames").select("id, path, title").eq("id", a.frame_id).eq("project_id", project.id).maybeSingle();
+      const frame = await ctx.db.from("assistant_board_frames").select("id, project_id, path, title").eq("id", a.frame_id).in("project_id", [project.id, ...(project.design_project_id ? [project.design_project_id] : [])]).maybeSingle();
       if (frame.error) throw new Error(friendly(frame.error.message));
       if (!frame.data) throw new Error("That frame isn't on this board.");
       memory.source = { ...memory.source, path: frame.data.path, title: frame.data.title };
+      if (frame.data.project_id !== project.id) {
+        // Changed beside the website: only what the website follows changes, and its board keeps its own pick.
+        const kept = await ctx.db.from("assistant_projects").update({ design_memory: memory as never } as never).eq("id", project.id).select("id").single();
+        if (kept.error) throw new Error(friendly(kept.error.message));
+        return { picked: { id: frame.data.id, title: frame.data.title }, design_memory: memory, summary: designMemoryWords(memory) };
+      }
       const unpicked = await ctx.db.from("assistant_board_frames").update({ picked: false } as never).eq("project_id", project.id).neq("id", a.frame_id);
       if (unpicked.error) throw new Error(friendly(unpicked.error.message));
       const picked = await ctx.db.from("assistant_board_frames").update({ picked: true } as never).eq("id", a.frame_id).select("id, title, picked").single();

@@ -6,7 +6,7 @@
 import type { ChatContext, ChatFile, ChatMention, ChatMessage } from "@crewtavo/core/assistantChat";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useOpenScreen } from "./boardLinks";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
@@ -65,7 +65,7 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const openScreen = useOpenScreen();
   const { company, userId, config } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
@@ -232,7 +232,7 @@ export function Conversation({
             variant === "board" || questionAnswer?.questions?.some((q) => q.state === "waiting" && q.on_board && q.board_id)
               ? (question) => {
                   if (variant === "board") onOpenBoard?.();
-                  else if (question.board_id) navigate(`/assistant/boards/${question.board_id}`);
+                  else if (question.board_id) openScreen(`/assistant/boards/${question.board_id}`);
                 }
               : undefined
           }

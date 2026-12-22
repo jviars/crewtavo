@@ -12,12 +12,15 @@ CREATE TABLE public.assistant_projects (
     design_memory jsonb DEFAULT '{}'::jsonb NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    design_project_id uuid,
     CONSTRAINT assistant_projects_kind_check CHECK ((kind = ANY (ARRAY['scratch'::text, 'board'::text, 'website'::text, 'campaign'::text, 'file'::text]))),
     CONSTRAINT assistant_projects_notes_check CHECK ((length(notes) <= 20000)),
     CONSTRAINT assistant_projects_title_check CHECK ((length(title) <= 160))
 );
 
 COMMENT ON TABLE public.assistant_projects IS 'Tavo projects: files, notes and design memory for work in a chat. Scratch projects are personal to the person whose chat they belong to.';
+
+COMMENT ON COLUMN public.assistant_projects.design_project_id IS 'The board a website was designed on, when the website is a project of its own.';
 
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_pkey PRIMARY KEY (id);
@@ -26,6 +29,8 @@ CREATE UNIQUE INDEX assistant_projects_chat_kind_idx ON public.assistant_project
 
 CREATE UNIQUE INDEX assistant_projects_company_id_id_idx ON public.assistant_projects USING btree (company_id, id);
 
+CREATE INDEX assistant_projects_design_idx ON public.assistant_projects USING btree (design_project_id) WHERE (design_project_id IS NOT NULL);
+
 CREATE INDEX assistant_projects_owner_idx ON public.assistant_projects USING btree (user_id, company_id, updated_at DESC);
 
 ALTER TABLE ONLY public.assistant_projects
@@ -33,6 +38,9 @@ ALTER TABLE ONLY public.assistant_projects
 
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.assistant_projects
+    ADD CONSTRAINT assistant_projects_design_project_id_fkey FOREIGN KEY (company_id, design_project_id) REFERENCES public.assistant_projects(company_id, id) ON DELETE SET NULL (design_project_id);
 
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;

@@ -50,6 +50,8 @@ export interface ToolContext {
     ensure: () => Promise<string>;
     /** The board, website or campaign project this chat works in, or null: never makes one. */
     existing?: () => Promise<string | null>;
+    /** From here on in this answer, files and pages go to this project: the website just started from the board, say. */
+    workIn?: (projectId: string) => void;
   };
   /** In Tavo: run a read-only helper on a piece of the work. */
   chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[]; pages: Array<{ url: string; title: string | null }> }>;

@@ -55,6 +55,8 @@ export interface BoardProject {
   title: string;
   notes: string;
   design_memory: unknown;
+  /** The board a website was designed on, when the website is a project of its own. */
+  design_project_id?: string | null;
   created_at: string;
   updated_at: string;
 }

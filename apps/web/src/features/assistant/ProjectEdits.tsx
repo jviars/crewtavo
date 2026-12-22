@@ -8,7 +8,7 @@
 import { diffLines } from "diff";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useOpenScreen } from "./boardLinks";
 import type { ChatFileEdit, ChatMessage, ChatRun } from "@crewtavo/core/assistantChat";
 import { confirm } from "@/components/ui/Confirm";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -73,7 +73,7 @@ function frameKind(kind: string): string {
 
 /** The designs an answer drew or changed, as cards under its words like the files it makes: each once, as it left it. */
 export function DesignCards({ answer }: { answer: ChatMessage }) {
-  const navigate = useNavigate();
+  const openScreen = useOpenScreen();
   const byFile = new Map<string, { edit: ChatFileEdit; made: boolean }>();
   for (const edit of projectEdits(answer)) byFile.set(edit.file_id, { edit, made: edit.action === "create" || Boolean(byFile.get(edit.file_id)?.made) });
   const designs = [...byFile.values()].filter(({ edit }) => edit.frame && edit.action !== "delete");
@@ -82,7 +82,7 @@ export function DesignCards({ answer }: { answer: ChatMessage }) {
     <ul className={styles.madeFiles}>
       {designs.map(({ edit, made }) => {
         const frame = edit.frame!;
-        const open = () => navigate(`/assistant/boards/${frame.project_id}?frame=${frame.id}`);
+        const open = () => openScreen(`/assistant/boards/${frame.project_id}?frame=${frame.id}`);
         return (
           <li key={edit.file_id} className={styles.madeFile} data-kind="design">
             <button type="button" className={styles.madeFileMain} onClick={open} aria-label={t("Open {name}", { name: frame.title })}>
