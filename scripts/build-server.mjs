@@ -5,6 +5,7 @@
  *   dist/server/pdf-worker.mjs          the thread an estimate's or invoice's PDF is made on (apps/api/src/pdf/worker.ts)
  *   dist/server/office-worker.mjs       the thread a spreadsheet, a Word document or a PDF is read on
  *   dist/server/picture-worker.mjs      the thread a logo or picture going into a design is drawn on
+ *   dist/server/page-worker.mjs         the process a page on the web is made text in, or searched for a logo
  *   dist/server/public/                 the built web app
  *   dist/server/scripts/migrate.mjs     applies database migrations (node scripts/migrate.mjs)
  *   dist/server/scripts/restore.mjs     puts a database backup into an instance (node scripts/restore.mjs)
@@ -92,6 +93,8 @@ await bundle(join(root, "apps/api/src/pdf/worker.ts"), join(out, "pdf-worker.mjs
 await bundle(join(root, "apps/api/src/services/files/officeWorker.ts"), join(out, "office-worker.mjs"));
 // The thread a logo or picture going into a design is drawn on (services/files/pictureThread.ts).
 await bundle(join(root, "apps/api/src/services/files/pictureWorker.ts"), join(out, "picture-worker.mjs"));
+// The process a page on the web is made text in, or searched for a logo (services/files/pageProcess.ts).
+await bundle(join(root, "apps/api/src/services/files/pageWorker.ts"), join(out, "page-worker.mjs"));
 await bundle(join(root, "scripts/migrate.mjs"), join(out, "scripts/migrate.mjs"));
 await bundle(join(root, "apps/api/src/scripts/renderCard.ts"), join(out, "scripts/render-card.mjs"));
 const intro = `Open-source software in Crewtavo's server

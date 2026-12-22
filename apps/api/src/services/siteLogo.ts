@@ -9,7 +9,7 @@ import type { FoundIn, LogoGuess } from "../lib/pageLogos";
 import { NotAPicture } from "../lib/pictureDraw";
 import { readLimitedBytes, TooLargeError } from "../lib/publicHttp";
 import { designPicture, saysSvg, type DesignPicture } from "./designPicture";
-import { logosSafely } from "./files/pictureThread";
+import { logosSafely, UnreadablePage } from "./files/pageProcess";
 import { openLink, PageProblem } from "./webReader";
 
 export interface SiteLogo {
@@ -67,10 +67,10 @@ export async function siteLogo(link: string, signal: AbortSignal): Promise<SiteL
   }
   let guesses: LogoGuess[];
   try {
-    guesses = await logosSafely(new TextDecoder().decode(bytes), url.href);
+    guesses = await logosSafely(new TextDecoder().decode(bytes), url.href, signal);
   } catch (error) {
-    // Written so that it can't be read, or can't be in the time there is. A fault of the server's own isn't that.
-    throw error instanceof NotAPicture ? new NoLogo("none") : error;
+    // A fault of the server's own isn't the page's.
+    throw error instanceof UnreadablePage ? new NoLogo("none") : error;
   }
   let written = false;
   /** The site has one it calls its logo, and it wasn't to be had: that's not the same as having none. */

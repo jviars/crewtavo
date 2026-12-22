@@ -1,7 +1,7 @@
 /**
  * The pictures on a page that could be its business's logo, best guess first (services/siteLogo.ts
- * fetches them). A page can be five megabytes written to be slow to read, so this runs on the thread
- * that can be stopped (services/files/pictureThread.ts), looks at everything once, and writes out
+ * fetches them). A page can be five megabytes written to be slow to read, so this runs in a process
+ * that can be stopped (services/files/pageProcess.ts), looks at everything once, and writes out
  * only the few it would take.
  */
 import { parseHTML } from "linkedom";

@@ -80,6 +80,7 @@ export const pageProblemWords = (error: unknown): string => {
     if (error.kind === "missing") return "There's no page at that link (it answered that it's missing).";
     if (error.kind === "not_text") return `That link isn't a text page${error.message && error.message !== error.kind ? ` (${error.message})` : ""}, so it can't be read here.`;
     if (error.kind === "too_big") return "That page is too big to read (over 5 MB before it's made text).";
+    if (error.kind === "unreadable") return "That page can't be read here: it takes too much time or memory, or it's written in a way the reader can't follow. Asking for it again won't help: use another page.";
     if (error.kind === "redirects") return "That link redirects too many times to follow.";
     if (error.kind === "cut_off") return "The page was cut off while it was being read.";
     return "The page couldn't be reached just now.";

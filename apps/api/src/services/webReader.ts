@@ -2,26 +2,22 @@
  * A page on the web, read for the assistant (Phase 2): the main text as Markdown, through
  * lib/publicHttp.ts so the server's own network is never asked. The limits are OpenCode's
  * (the handoff, Appendix C): https only, at most 5 MB, each redirect checked again, nothing with
- * a password in the link, text pages only, and an honest user agent. Readability picks the page's
- * own text out of its chrome, and turndown makes it Markdown with its links kept, so the model
- * can cite them.
+ * a password in the link, text pages only, and an honest user agent. The page is made text
+ * (lib/pageText.ts) in a process of its own, so one written to be slow never holds the server up.
  */
 import type { IncomingMessage } from "node:http";
-import { Readability } from "@mozilla/readability";
-import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
+import { fitted, type PageText } from "../lib/pageText";
 import { privateHost, publicGet, readLimited, PrivateAddressError, TooLargeError } from "../lib/publicHttp";
+import { readSafely, UnreadablePage } from "./files/pageProcess";
 
 /** The most of a page read, before it is made text: 5 MB, the handoff's cap. */
 const MOST_BYTES = 5 * 1024 * 1024;
-/** The most text one page puts in the conversation: past it the rest is said to be cut off. */
-export const MOST_PAGE_CHARS = 20_000;
 /** The redirects followed before the page is given up on. */
 const MOST_HOPS = 5;
 /** How reading a page introduces itself. OpenCode's words: an honest user agent. */
 export const READER_AGENT = "Crewtavo-Assistant/1.0 (+https://crewtavo.com)";
 
-export type Unreadable = "private" | "password" | "missing" | "not_text" | "too_big" | "cut_off" | "redirects" | "unreachable";
+export type Unreadable = "private" | "password" | "missing" | "not_text" | "too_big" | "cut_off" | "unreadable" | "redirects" | "unreachable";
 
 /** The page couldn't be read, why in one word. The tool puts it in words for the model. */
 export class PageProblem extends Error {
@@ -31,14 +27,9 @@ export class PageProblem extends Error {
   }
 }
 
-export interface ReadPage {
+export interface ReadPage extends PageText {
   /** Where it ended up, after the redirects. */
   url: string;
-  title: string | null;
-  /** The page's text as Markdown, its links kept. */
-  text: string;
-  /** There was more than fits in the conversation. */
-  cut: boolean;
 }
 
 const TEXT_TYPES = /^\s*(text\/html|application\/xhtml\+xml|text\/plain)/i;
@@ -109,50 +100,11 @@ export async function readWebPage(link: string, signal: AbortSignal): Promise<Re
     if (error instanceof TooLargeError) throw new PageProblem("too_big");
     throw new PageProblem("cut_off");
   }
-  return { url: url.toString(), ...pageText(url.toString(), body, type) };
-}
-
-/** The page's main text as Markdown: Readability's picking of it, or the whole page where it can't say. */
-function pageText(url: string, html: string, type: string): { title: string | null; text: string; cut: boolean } {
-  if (/text\/plain/i.test(type)) {
-    const text = html.replace(/\r\n?/g, "\n").trim();
-    return { title: null, text: text.slice(0, MOST_PAGE_CHARS), cut: text.length > MOST_PAGE_CHARS };
-  }
-  const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
-  turndown.remove(["script", "style", "noscript", "iframe", "svg", "form", "button", "input", "select", "textarea"] as never[]);
-  // A picture is its alt words only: the model can't see it here, and the bytes would cost a fortune.
-  turndown.addRule("imagesToAlt", {
-    filter: "img",
-    replacement: (_content, node) => {
-      const alt = (node as { alt?: string }).alt?.trim();
-      return alt ? ` ${alt} ` : "";
-    },
-  });
-  let title: string | null = null;
-  let content = html;
+  if (/text\/plain/i.test(type)) return { url: url.toString(), ...fitted(null, body.replace(/\r\n?/g, "\n").trim()) };
   try {
-    const { document } = parseHTML(html);
-    const base = document.createElement("base");
-    base.setAttribute("href", url);
-    document.head?.appendChild(base);
-    const parsed = new Readability(document as never).parse();
-    if (parsed?.content) {
-      title = typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim().slice(0, 200) : null;
-      content = String(parsed.content);
-    } else {
-      title = document.querySelector("title")?.textContent?.trim().slice(0, 200) || null;
-    }
-  } catch {
-    // Readability gives up on some pages: the whole page, as it is, is better than nothing.
+    return { url: url.toString(), ...(await readSafely(body, url.toString(), signal)) };
+  } catch (error) {
+    // A fault of the server's own isn't the page's.
+    throw error instanceof UnreadablePage ? new PageProblem("unreadable") : error;
   }
-  let text = turndown.turndown(content).replace(/\n{3,}/g, "\n\n").trim();
-  if (!text) {
-    try {
-      const { document } = parseHTML(html);
-      text = (document.documentElement?.textContent ?? "").replace(/\s+/g, " ").trim();
-    } catch {
-      text = "";
-    }
-  }
-  return { title, text: text.slice(0, MOST_PAGE_CHARS), cut: text.length > MOST_PAGE_CHARS };
 }

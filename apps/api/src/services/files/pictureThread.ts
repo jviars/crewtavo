@@ -1,14 +1,12 @@
 /**
- * What's done with a stranger's picture or page on a thread of its own, one at a time, stopped when it
- * takes too long or too much memory: drawing or looking at a picture (lib/pictureDraw.ts), since an SVG
- * can ask for more shapes than there's room or time to draw, and finding a page's logos
- * (lib/pageLogos.ts), since a page can be made slow to read. Without the worker's file (running from
- * the source, as the tests do) it's done on this thread.
+ * Drawing or looking at a stranger's picture (lib/pictureDraw.ts) on a thread of its own, one at a time,
+ * stopped when it takes too long or too much memory, since an SVG can ask for more shapes than there's
+ * room or time to draw. Without the worker's file (running from the source, as the tests do) it's done
+ * on this thread.
  */
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { logosOn, type LogoGuess } from "../../lib/pageLogos";
 import { drawPicture, NotAPicture, type DrawJob, type Drawn } from "../../lib/pictureDraw";
 
 const DRAW_MS = 6_000;
@@ -31,38 +29,20 @@ export function setPictureWorker(file: URL | null) {
   worker = file;
 }
 
-/** A picture to draw or look at, or a page to find the logos on. */
-export type ThreadJob = DrawJob | { page: string; at: string };
-export type ThreadReply = { done: unknown } | { not: string } | { error: string };
+export type ThreadReply = { done: Drawn } | { not: string } | { error: string };
 
 let last: Promise<unknown> = Promise.resolve();
 
-/** The job's own work, on whichever thread this is. */
-export async function doJob(job: ThreadJob): Promise<unknown> {
-  if (!("page" in job)) return drawPicture(job);
-  try {
-    return logosOn(job.page, job.at);
-  } catch {
-    // Written so that it can't be read.
-    throw new NotAPicture("broken");
-  }
-}
-
-function safely<T>(job: ThreadJob): Promise<T> {
+/** The picture drawn or looked at. Throws NotAPicture when it isn't one, or can't be finished in time. */
+export async function drawSafely(job: DrawJob): Promise<Drawn> {
   const file = pictureWorker();
-  if (!file) return doJob(job) as Promise<T>;
-  const next = last.then(() => onThread(file, job) as Promise<T>);
+  if (!file) return drawPicture(job);
+  const next = last.then(() => onThread(file, job));
   last = next.catch(() => undefined);
   return next;
 }
 
-/** The picture drawn or looked at. Throws NotAPicture when it isn't one, or can't be finished in time. */
-export const drawSafely = (job: DrawJob): Promise<Drawn> => safely<Drawn>(job);
-
-/** The logos on a page (lib/pageLogos.ts), best guess first. Throws NotAPicture when it can't be read, or not in time. */
-export const logosSafely = (page: string, at: string): Promise<LogoGuess[]> => safely<LogoGuess[]>({ page, at });
-
-function onThread(file: URL, job: ThreadJob): Promise<unknown> {
+function onThread(file: URL, job: DrawJob): Promise<Drawn> {
   return new Promise((resolve, reject) => {
     const thread = new Worker(file, { workerData: job, resourceLimits: { maxOldGenerationSizeMb: 256 } });
     let settled = false;

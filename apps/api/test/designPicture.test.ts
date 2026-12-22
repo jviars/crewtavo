@@ -8,7 +8,8 @@ import { deflateSync, crc32 } from "node:zlib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pictureHeader, withoutNotes } from "../src/lib/pictureSize";
 import { designPicture, saysSvg } from "../src/services/designPicture";
-import { drawSafely, logosSafely, setPictureWorker } from "../src/services/files/pictureThread";
+import { logosSafely, setPageWorker } from "../src/services/files/pageProcess";
+import { drawSafely, setPictureWorker } from "../src/services/files/pictureThread";
 import { NoLogo, siteLogo } from "../src/services/siteLogo";
 
 const net = vi.hoisted(() => ({ pages: {} as Record<string, { type?: string; body?: string | Uint8Array; status?: number; to?: string }>, asked: [] as string[] }));
@@ -211,7 +212,7 @@ describe("a website's logo", () => {
   it("is quick about a page made to be slow", async () => {
     const quick = async (html: string) => {
       const at = performance.now();
-      const logos = await logosSafely(html, "https://greenlawn.example/");
+      const logos = await logosSafely(html, "https://greenlawn.example/", AbortSignal.timeout(20_000));
       expect(performance.now() - at).toBeLessThan(4000);
       return logos;
     };
@@ -289,5 +290,15 @@ describe("a website's logo", () => {
     } finally {
       setPictureWorker(null);
     }
-  });
+    // The same where the page is read, but one that can't be read in the time there is has none to give.
+    try {
+      setPageWorker(new URL("./fixtures/page-process.mjs", import.meta.url));
+      await expect(find()).rejects.toThrow("exit code 3");
+      site("<p>slow</p>");
+      setPageWorker(new URL("./fixtures/page-process.mjs", import.meta.url), 1000);
+      await expect(find()).rejects.toMatchObject({ why: "none" });
+    } finally {
+      setPageWorker(null);
+    }
+  }, 30_000);
 });

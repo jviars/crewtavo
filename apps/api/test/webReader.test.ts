@@ -4,12 +4,19 @@
  * page's own text as Markdown with its links kept. The internet is faked as in chatLinks.test.ts.
  */
 import dns from "node:dns";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { gzipSync } from "node:zlib";
 import { isIP, type AddressInfo, type LookupFunction } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MOST_PAGE_CHARS, PageProblem, readWebPage } from "../src/services/webReader";
+import { MOST_PAGE_CHARS } from "../src/lib/pageText";
+import { pageProblemWords } from "../src/assistant-tools/web";
+import { logosSafely, setPageWorker } from "../src/services/files/pageProcess";
+import { PageProblem, readWebPage } from "../src/services/webReader";
 
 const internet = vi.hoisted(() => ({
   requests: [] as string[],
@@ -65,7 +72,7 @@ const agents: string[] = [];
 const serve = (req: IncomingMessage, res: ServerResponse) => {
   internet.requests.push(`${req.headers.host?.replace(/:\d+$/, "")}${req.url}`);
   agents.push(String(req.headers["user-agent"] ?? ""));
-  const page = pages[req.url ?? ""] ?? { status: 404, body: "Not found" };
+  const page = pages[req.url ?? ""] ?? pages[req.url?.split("?")[0] ?? ""] ?? { status: 404, body: "Not found" };
   res.writeHead(page.status ?? 200, { "Content-Type": "text/html; charset=utf-8", ...page.headers }).end(page.body ?? "");
 };
 const plain = createServer(serve);
@@ -185,9 +192,121 @@ describe("the limits", () => {
     expect(page.text.length).toBeLessThanOrEqual(MOST_PAGE_CHARS);
   });
 
+  it("reads the bare words of a page that can't be made Markdown, one made of frames", async () => {
+    pages["/frames"] = { body: '<html><head><title>Hillside Lawn Supply</title></head><frameset cols="20%,80%"><frame src="menu.html"><noframes>Call us for a price on mulch.</noframes></frameset></html>' };
+    const page = await readWebPage("https://news.example.com/frames", signal());
+    expect(page.title).toBe("Hillside Lawn Supply");
+    expect(page.text).toContain("Call us for a price on mulch.");
+  });
+
   it("introduces itself honestly", async () => {
     pages["/guide"] = { body: PAGE };
     await readWebPage("https://news.example.com/guide", signal());
     expect(agents[0]).toContain("Crewtavo-Assistant");
+  });
+});
+
+describe("the process a page is read in", () => {
+  const STAND_IN = new URL("./fixtures/page-process.mjs", import.meta.url);
+  let folder: string;
+  /** The pages it has begun on. */
+  const begun = () => (existsSync(join(folder, "begun")) ? readFileSync(join(folder, "begun"), "utf8").trim().split("\n") : []);
+  /** Waits until no slow page is being read any more: a process that's still going leaves marks. */
+  const quiet = () =>
+    vi.waitFor(
+      async () => {
+        const size = () => (existsSync(join(folder, "going")) ? statSync(join(folder, "going")).size : 0);
+        const before = size();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(size()).toBe(before);
+      },
+      { timeout: 5000 },
+    );
+  const read = (what: string, when = AbortSignal.timeout(25_000)) => {
+    pages[`/${what}`] = { body: `${what}|${folder}` };
+    return readWebPage(`https://news.example.com/${what}`, when);
+  };
+  const failed = (page: Promise<unknown>) => page.then(() => "read", (error: unknown) => error);
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "slow-page-"));
+  });
+  afterEach(() => {
+    setPageWorker(null);
+    rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("is stopped when its time is up, and the server goes on meanwhile", async () => {
+    setPageWorker(STAND_IN, 1000);
+    let ticks = 0;
+    const clock = setInterval(() => ticks++, 20);
+    const problem = await failed(read("slow"));
+    clearInterval(clock);
+    expect(problem).toMatchObject({ name: "PageProblem", kind: "unreadable" });
+    expect(pageProblemWords(problem)).toMatch(/too much time or memory.*won't help/);
+    expect(ticks).toBeGreaterThan(5);
+    await quiet();
+  }, 30_000);
+
+  it("isn't begun on once nobody's waiting for the page, and one under way is stopped", async () => {
+    setPageWorker(STAND_IN, 25_000);
+    const [first, second, third] = [new AbortController(), new AbortController(), new AbortController()];
+    const slow = [failed(read("slow1", first.signal)), failed(read("slow2", second.signal))];
+    await vi.waitFor(() => expect(begun()).toHaveLength(2), { timeout: 20_000 });
+    // Both places are taken, so these two wait their turn.
+    const waiting = failed(read("slow3", third.signal));
+    const fine = read("fine");
+    await vi.waitFor(() => expect(internet.requests).toHaveLength(4));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    third.abort(new Error("given up"));
+    expect(await waiting).toMatchObject({ message: "given up" });
+    first.abort(new Error("stopped"));
+    expect((await fine).text).toBe("the fine page");
+    second.abort(new Error("stopped too"));
+    expect(await Promise.all(slow)).toMatchObject([{ message: "stopped" }, { message: "stopped too" }]);
+    await quiet();
+    expect(begun().sort()).toEqual(["fine", "slow1", "slow2"]);
+  }, 40_000);
+
+  it("isn't blamed on the page when the fault is the server's own", async () => {
+    setPageWorker(STAND_IN);
+    const problem = await failed(read("exit"));
+    expect(problem).toBeInstanceOf(Error);
+    expect(problem).not.toBeInstanceOf(PageProblem);
+  }, 30_000);
+
+  describe("built as the server has it", () => {
+    const out = mkdtempSync(join(tmpdir(), "page-worker-"));
+    beforeAll(async () => {
+      const { build } = await import("esbuild");
+      await build({
+        entryPoints: [fileURLToPath(new URL("../src/services/files/pageWorker.ts", import.meta.url))],
+        outfile: join(out, "page-worker.mjs"),
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        target: "node22",
+        logLevel: "warning",
+        banner: { js: "import { createRequire as __testCreateRequire } from 'node:module'; const require = __testCreateRequire(import.meta.url);" },
+      });
+    }, 60_000);
+    beforeEach(() => setPageWorker(pathToFileURL(join(out, "page-worker.mjs"))));
+    afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+    it("reads a page as it's read here", async () => {
+      pages["/guide"] = { body: PAGE };
+      const there = await readWebPage("https://news.example.com/guide", AbortSignal.timeout(25_000));
+      setPageWorker(null);
+      expect(there).toEqual(await readWebPage("https://news.example.com/guide", signal()));
+      expect(there.text).toContain("$4,000 to $15,000");
+    }, 30_000);
+
+    it("is all that ends when a page takes more memory than there is", async () => {
+      // On a thread, this one took the whole server with it.
+      const page = "<p>a".repeat(1_200_000);
+      pages["/greedy"] = { body: page };
+      expect(await failed(readWebPage("https://news.example.com/greedy", AbortSignal.timeout(25_000)))).toMatchObject({ kind: "unreadable" });
+      await expect(logosSafely(page, "https://news.example.com/", AbortSignal.timeout(25_000))).rejects.toMatchObject({ name: "UnreadablePage" });
+    }, 60_000);
   });
 });
