@@ -53,10 +53,13 @@ function fieldOf(row: unknown, key: string): unknown {
   return at;
 }
 
-/** One sheet's rows, however they came: a list of plain objects, capped so a file can't eat memory. */
-const SHEET_ROWS = 5_000;
+/** The most rows one sheet takes, so a file can't eat memory. A lookup with more is cut there, and the file and the answer say so. */
+export const SHEET_ROWS = 5_000;
+/** How many rows each page after a lookup's first asks for: the most of these it gives at once. */
+const PAGE_ROWS = [200, 100, 80, 50];
+/** One sheet's rows, however they came: a list of plain objects. */
 const rowList = (value: unknown): Array<Record<string, unknown>> =>
-  (Array.isArray(value) ? value : []).filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r)).slice(0, SHEET_ROWS);
+  (Array.isArray(value) ? value : []).filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r));
 
 /**
  * Where a lookup's rows are in what it came back with: the array itself, the named place, or the
@@ -114,7 +117,7 @@ const columnInput = z.object({
 
 const sheetInput = z.object({
   name: z.string().min(1).max(31),
-  /** The lookup tool whose result holds the rows, and its arguments. Run again here: the rows never pass through the model. */
+  /** The lookup tool whose result holds the rows, and its arguments. Run again here, every page of it: the rows never pass through the model. */
   from: z.object({ tool: z.string().max(60), args: z.record(z.string(), z.unknown()).optional(), pick: z.string().max(80).optional() }).optional(),
   /** Rows written out, for a table the model assembled itself (a summary). Small only: use from for anything looked up. */
   rows: z.array(z.record(z.string(), z.unknown())).max(200).optional(),
@@ -138,8 +141,11 @@ export function symbolOf(code: string): string {
   }
 }
 
+/** A sheet with its rows filled in. `cut`: said beside the headers, where rows had to be left out. `note`: more for the model to know about them. */
+type FilledSheet = z.infer<typeof sheetInput> & { rows: Array<Record<string, unknown>>; cut?: string; note?: string };
+
 /** The workbook snapshot one export spec describes, rows filled in, for sheetBookToXlsx. */
-export function bookFromSpec(sheets: Array<z.infer<typeof sheetInput> & { rows: Array<Record<string, unknown>> }>, title: string, currency: string): SheetBook {
+export function bookFromSpec(sheets: FilledSheet[], title: string, currency: string): SheetBook {
   const styles: Record<string, IStyleData> = {};
   const styleIds = new Map<string, string>();
   const styleId = (style: IStyleData): string => {
@@ -172,6 +178,8 @@ export function bookFromSpec(sheets: Array<z.infer<typeof sheetInput> & { rows: 
       heads[c] = { v: column.header, t: 1, s: headerStyle };
       columnData[c] = { w: Math.round((column.width ?? 14) * 7 + 5) };
     });
+    // At the top, a column clear of the table: nobody scrolls past thousands of rows to learn some are missing.
+    if (spec.cut) heads[spec.columns.length + 1] = { v: spec.cut, t: 1 };
     cellData[0] = heads;
     // Rows Tavo shaded: the row's key field is one of the values it named. The fill goes on every
     // cell of the row, so it shows wherever the row is looked at, here or in Excel.
@@ -248,7 +256,7 @@ interface BuiltFile {
  * One spreadsheet built and stored. The summary counts rows and totals numeric columns — enough
  * for "about $7,480 if everyone books again" without a row passing through the model.
  */
-export async function buildSpreadsheet(ctx: ToolContext, title: string, sheets: Array<z.infer<typeof sheetInput> & { rows: Array<Record<string, unknown>> }>, update?: string): Promise<BuiltFile> {
+export async function buildSpreadsheet(ctx: ToolContext, title: string, sheets: FilledSheet[], update?: string): Promise<BuiltFile> {
   const currency = await currencyOf(ctx);
   const book = bookFromSpec(sheets, title, currency);
   const bytes = await sheetBookToXlsx(book);
@@ -277,33 +285,68 @@ export async function buildSpreadsheet(ctx: ToolContext, title: string, sheets: 
     summary: {
       file: file.name,
       path,
-      sheets: sheets.map((s, i) => ({ name: s.name, rows: sheets[i]!.rows.length })),
+      sheets: sheets.map((s) => ({ name: s.name, rows: s.rows.length, ...(s.cut && { cut: s.cut }), ...(s.note && { note: s.note }) })),
       rows_written: rowsWritten,
       ...(Object.keys(totals).length ? { column_totals: totals } : {}),
     },
   };
 }
 
-/** Resolve one sheet input's rows: its lookup run again here, or what was written out. */
-async function resolveRows(ctx: ToolContext, spec: z.infer<typeof sheetInput>, all: Record<string, { area?: string; destructive?: boolean; input: z.ZodType; run: (ctx: ToolContext, args: unknown) => Promise<unknown> }>): Promise<Array<Record<string, unknown>>> {
-  if (spec.from) {
-    const t = all[spec.from.tool];
-    if (!t) throw new Error(`There's no tool called ${spec.from.tool}.`);
-    if (t.area || t.destructive) throw new Error(`${spec.from.tool} changes things; only lookups can fill a sheet.`);
-    const parsed = t.input.safeParse(spec.from.args ?? {});
-    if (!parsed.success) throw new Error(`The arguments for ${spec.from.tool} aren't valid: ${parsed.error.issues.slice(0, 3).map((i) => i.message).join("; ")}`);
-    const result = await t.run(ctx, parsed.data);
-    const found = rowsIn(result, spec.from.pick);
-    if (!found.length) throw new Error(`${spec.from.tool} came back with no rows.`);
-    return found;
+type Lookups = Record<string, { area?: string; destructive?: boolean; input: z.ZodType; run: (ctx: ToolContext, args: unknown) => Promise<unknown> }>;
+
+/**
+ * One sheet input's rows: what was written out, or its lookup run again here, page after page
+ * (next_offset) to the last one or SHEET_ROWS. A `limit` in the lookup's arguments is how many rows
+ * were asked for, unless it's the most the lookup gives at once: that's asking for all it has.
+ */
+async function resolveRows(ctx: ToolContext, spec: z.infer<typeof sheetInput>, all: Lookups): Promise<Pick<FilledSheet, "rows" | "cut" | "note">> {
+  if (!spec.from) return { rows: rowList(spec.rows) };
+  const { tool: name, args: given = {}, pick } = spec.from;
+  const t = all[name];
+  if (!t) throw new Error(`There's no tool called ${name}.`);
+  if (t.area || t.destructive) throw new Error(`${name} changes things; only lookups can fill a sheet.`);
+  const parsed = t.input.safeParse(given);
+  if (!parsed.success) throw new Error(`The arguments for ${name} aren't valid: ${parsed.error.issues.slice(0, 3).map((i) => i.message).join("; ")}`);
+  const accepts = (args: Record<string, unknown>) => t.input.safeParse({ ...given, ...args }).success;
+  const some = typeof given.limit === "number" && accepts({ limit: given.limit + 1 });
+  const size = PAGE_ROWS.find((limit) => accepts({ limit }));
+  const found: Array<Record<string, unknown>> = [];
+  let at = typeof given.offset === "number" ? given.offset : 0;
+  let next: number | null = null;
+  let total: number | null = null;
+  let note: string | undefined;
+  for (let args = parsed.data; ; args = t.input.parse({ ...given, offset: at, ...(size && { limit: size }) })) {
+    const result = (await t.run(ctx, args)) as { next_offset?: unknown; total?: unknown; note?: unknown } | null;
+    const page = rowsIn(result, pick);
+    found.push(...page);
+    if (typeof result?.total === "number") total = result.total;
+    if (typeof result?.note === "string") note = result.note;
+    // Only ever on: a lookup that answered the same place again would never end.
+    next = page.length && typeof result?.next_offset === "number" && result.next_offset > at ? result.next_offset : null;
+    if (next === null || some || found.length >= SHEET_ROWS) break;
+    at = next;
   }
-  return rowList(spec.rows ?? []);
+  if (!found.length) throw new Error(`${name} came back with no rows.`);
+  const rows = found.slice(0, SHEET_ROWS);
+  const over = found.length - rows.length;
+  if (next === null && !over) return { rows, note };
+  // How many didn't go in, where the lookup says how many it has.
+  const left = next === null ? over : total === null ? null : total - next + over;
+  const more = left === null ? "more rows" : `${left.toLocaleString("en-US")} more`;
+  const say = (words: string) => [words, note].filter(Boolean).join(" ");
+  if (some) return { rows, note: say(`${name} has ${more} past the limit in args. For every row, leave limit out.`) };
+  const rest = next === null ? "" : `, or add a sheet whose args have offset ${(typeof given.offset === "number" ? given.offset : 0) + SHEET_ROWS}`;
+  return {
+    rows,
+    cut: `Cut short at ${SHEET_ROWS.toLocaleString("en-US")} rows: ${more} aren't here, so any total is of these rows only.`,
+    note: say(`Tell the person it's cut short. For the rest, narrow the lookup on each sheet (by status or date, say)${rest}.`),
+  };
 }
 
 export const fileTools = {
   export_to_spreadsheet: tool({
     description:
-      "Make a real spreadsheet (.xlsx) the person can open in Excel or Google Sheets, with live formulas. NEVER type rows you can look up: give `from` the lookup tool and its arguments, and the rows go in straight from the database. Write `rows` yourself only for small tables you assembled (a summary). Columns are a key in each row (dotted for nested fields) or a formula pattern with {r} for the row number. To change a spreadsheet you made before, use edit_spreadsheet where you have it: it changes only the cells you name and keeps what the person typed. Only to sort it, or to put rows or columns in the middle or take them out, pass its `path` as `update` here and write every sheet again as it should now be (never a new copy), and tell the person that anything they typed in it themselves was written over. Shade rows you picked out with the sheet's `highlight` (the key field and the values to match), and say what the marks mean. The file appears in the chat; say what it holds in a sentence.",
+      "Make a real spreadsheet (.xlsx) the person can open in Excel or Google Sheets, with live formulas. NEVER type rows you can look up: give `from` the lookup tool and its arguments, and every row it has goes in straight from the database, up to 5,000 a sheet (the answer says if any were left out; put a limit in args only when they want just the first few). Write `rows` yourself only for small tables you assembled (a summary). Columns are a key in each row (dotted for nested fields) or a formula pattern with {r} for the row number. To change a spreadsheet you made before, use edit_spreadsheet where you have it: it changes only the cells you name and keeps what the person typed. Only to sort it, or to put rows or columns in the middle or take them out, pass its `path` as `update` here and write every sheet again as it should now be (never a new copy), and tell the person that anything they typed in it themselves was written over. Shade rows you picked out with the sheet's `highlight` (the key field and the values to match), and say what the marks mean. The file appears in the chat; say what it holds in a sentence.",
     input: z.object({
       title: z.string().min(1).max(80),
       sheets: z.array(sheetInput).min(1).max(5),
@@ -315,7 +358,7 @@ export const fileTools = {
     run: async (ctx, a) => {
       const { TOOLS } = await import("./index");
       const sheets = [];
-      for (const spec of a.sheets) sheets.push({ ...spec, rows: await resolveRows(ctx, spec, TOOLS as never) });
+      for (const spec of a.sheets) sheets.push({ ...spec, ...(await resolveRows(ctx, spec, TOOLS as never)) });
       if (!sheets.some((s) => s.rows.length)) throw new Error("Every sheet came out empty.");
       const built = await buildSpreadsheet(ctx, a.title, sheets, a.update);
       return { ...built.summary, [MADE_FILE]: built.file };

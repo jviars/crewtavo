@@ -12,8 +12,8 @@ declare
 begin
   if (tg_op = 'INSERT' and new.status <> 'draft') or (tg_op = 'UPDATE' and new.status is distinct from old.status) then
     case new.status
-      when 'sent' then
-        if tg_op = 'INSERT' or old.status = 'draft' then
+      when 'sent', 'partially_paid' then
+        if (tg_op = 'INSERT' and new.status = 'sent') or (tg_op = 'UPDATE' and old.status = 'draft') then
           perform private.emit(new.company_id, 'invoice.sent', 'invoice', new.id, format('Invoice #%s sent to %s (%s)', new.number, v_client, private.money_in(new.total, private.company_currency(new.company_id))), v_data);
         end if;
       when 'paid' then

@@ -1,4 +1,5 @@
 /** Clients, requests, notes, the schedule, guides and equipment: looking things up, logging requests and notes. */
+import { STAFF } from "@crewtavo/core";
 import { fieldLabel } from "@crewtavo/core/websiteForms";
 import { z } from "zod";
 import { fieldValues } from "./customFields";
@@ -94,6 +95,7 @@ export const recordTools = {
     description: "Add an internal note to a client's record.",
     input: z.object({ client_id: z.uuid(), text: z.string().min(1).max(4000), ...companyArg }),
     area: "records",
+    offeredTo: STAFF,
     run: async (ctx, a) => {
       const { data, error } = await ctx.db
         .from("messages")

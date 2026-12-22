@@ -18,11 +18,11 @@ async function companySlug(ctx: ToolContext) {
 
 export const bookingTools = {
   list_booking_forms: tool({
-    description: "The company's online booking forms: name, kind, questions, service-area ZIP or postal codes, whether it's live, and its public link.",
+    description: "The company's online booking forms: name, kind, whether clients pick a time on it (pick_time, set in Settings → Online booking; without it they only ask), questions, service-area ZIP or postal codes, whether it's live, and its public link.",
     input: z.object({ ...companyArg }),
     run: async (ctx) => {
       const [forms, slug] = await Promise.all([
-        rows(ctx.db.from("intake_forms").select("id, slug, name, kind, active, questions, service_area_zips").eq("company_id", ctx.companyId).order("name")),
+        rows(ctx.db.from("intake_forms").select("id, slug, name, kind, active, pick_time, questions, service_area_zips").eq("company_id", ctx.companyId).order("name")),
         companySlug(ctx),
       ]);
       return forms.map((f) => ({ ...f, link: `${ctx.origin}/book/${slug}/${f.slug}` }));
@@ -54,13 +54,13 @@ export const bookingTools = {
   }),
   save_booking_form: tool({
     description:
-      "Make a booking form (no form_id), or change one (with form_id; send its whole question list, from list_booking_forms). Name, email, phone and address are always asked, so don't add them as questions. Kinds: request (ask for a quote), assessment (book an estimate), booking (book a service).",
+      "Make a booking form (no form_id), or change one (with form_id; send its whole question list, from list_booking_forms; its kind, service area and whether it's live stay as they are when left out). Name, email, phone and address are always asked, so don't add them as questions. Kinds: request (ask for a quote), assessment (book an estimate), booking (book a service).",
     input: z.object({
       form_id: z.uuid().optional(),
       name: z.string().max(120),
       slug: z.string().max(50).optional().describe("The end of its link; made from the name when left out."),
-      kind: z.enum(INTAKE_FORM_KINDS).default("request"),
-      service_area_zips: z.array(z.string().max(10)).max(500).default([]).describe("ZIP or postal codes it takes requests from (a code also takes the longer ones it starts, like M5V for M5V 2T6, though a UK district is whole: SW1 takes SW1A 1AA, not SW10 1AA); empty takes any."),
+      kind: z.enum(INTAKE_FORM_KINDS).optional().describe("A new form is request when left out. Making one request turns off picking a time on it."),
+      service_area_zips: z.array(z.string().max(10)).max(500).optional().describe("ZIP or postal codes it takes requests from (a code also takes the longer ones it starts, like M5V for M5V 2T6, though a UK district is whole: SW1 takes SW1A 1AA, not SW10 1AA); empty takes any."),
       questions: z.array(question).max(30),
       active: z.boolean().optional().describe("A form that's turned off stops taking requests."),
       ...companyArg,
@@ -70,14 +70,24 @@ export const bookingTools = {
       const others = await rows(ctx.db.from("intake_forms").select("id, slug").eq("company_id", ctx.companyId));
       const existing = a.form_id ? others.find((f) => f.id === a.form_id) : undefined;
       if (a.form_id && !existing) throw new Error("That booking form not found (or you can't see it).");
-      const clean = normalizeIntakeForm(
-        { name: a.name, slug: a.slug ?? existing?.slug, zips: a.service_area_zips, questions: a.questions },
+      const { service_area_zips, ...clean } = normalizeIntakeForm(
+        { name: a.name, slug: a.slug ?? existing?.slug, zips: a.service_area_zips ?? [], questions: a.questions },
         others.filter((f) => f.id !== a.form_id).map((f) => f.slug),
       );
-      const row = { ...clean, questions: clean.questions as never, kind: a.kind, ...(a.active !== undefined && { active: a.active }) };
+      const row = {
+        ...clean,
+        questions: clean.questions as never,
+        // Only what was given: a form that's just renamed keeps its kind and the area it takes requests from.
+        ...(a.kind !== undefined && { kind: a.kind }),
+        ...(a.service_area_zips !== undefined && { service_area_zips }),
+        // As the form's page saves another kind: a request form never offers times, and only a booking form sells priced services.
+        ...(a.kind === "request" && { pick_time: false }),
+        ...(a.kind === "assessment" && { offers_services: false }),
+        ...(a.active !== undefined && { active: a.active }),
+      };
       const id = a.form_id
         ? (await changed(ctx.db.from("intake_forms").update(row).eq("id", a.form_id).eq("company_id", ctx.companyId).select("id"), "That booking form"))[0].id
-        : (await one(ctx.db.from("intake_forms").insert({ ...row, company_id: ctx.companyId }).select("id").single(), "The booking form")).id;
+        : (await one(ctx.db.from("intake_forms").insert({ kind: "request", service_area_zips, ...row, company_id: ctx.companyId }).select("id").single(), "The booking form")).id;
       return { form_id: id, link: `${ctx.origin}/book/${await companySlug(ctx)}/${clean.slug}` };
     },
   }),

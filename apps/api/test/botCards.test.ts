@@ -53,7 +53,9 @@ vi.mock("../src/assistant-tools", async (original) => {
   const real = await original<typeof import("../src/assistant-tools")>();
   const { z } = await import("zod");
   const send_reminders = { description: "Send payment reminders", area: "invoices", input: z.object({ invoice_ids: z.array(z.string()) }), run: async (_ctx: unknown, input: unknown) => (state.sent.push(input), { sent: 1 }) };
-  return { ...real, TOOLS: { ...real.TOOLS, send_reminders } };
+  const rain_day = { ...real.TOOLS.rain_day!, run: async (_ctx: unknown, input: unknown) => (state.sent.push(input), { moved: 3 }) };
+  const update_visit = { ...real.TOOLS.update_visit!, run: async (_ctx: unknown, input: unknown) => (state.sent.push(input), { saved: true }) };
+  return { ...real, TOOLS: { ...real.TOOLS, send_reminders, rain_day, update_visit } };
 });
 
 const { carryOn, closeCards, expireCards, makeCard, openCards, setAside, takesPlaceOf, toolsOffered, whyNotYes } = await import("../src/services/assistantChat");
@@ -566,6 +568,45 @@ describe("the buttons on a card further up", () => {
     expect((await decide(uuid(2), ["k1"])).status).toBe(200);
     expect(state.sent).toHaveLength(1);
     expect(state.requests).toEqual([]);
+  });
+});
+
+describe("a change to the schedule that Crewtavo tells clients about", () => {
+  const changes = { access: { level: "changes", areas: [] } } as unknown as Partial<Turn>;
+  const rainy = uses("t1", "rain_day", { from_date: "2026-12-22", to_date: "2026-12-23", change_summary: "Move Tuesday to Wednesday" });
+  const visit = (input: Row) => uses("t1", "update_visit", { visit_id: BIRCH, ...input, change_summary: "Change the visit" });
+  const rule = (trigger: string, type = "send_email", enabled = true) => ({ automation_rules: [{ id: MAPLE, company_id: CO, enabled, trigger, actions: [{ type }] }] });
+
+  it("waits for an OK below Full access when a rule messages them, and says so on the card", async () => {
+    make([], rule("visit.rescheduled"));
+    const turn = await write("It's going to rain Tuesday", [rainy, says("Moved.")], changes);
+    expect(state.sent).toEqual([]);
+    expect(turn.answer.changes).toMatchObject([{ tool: "rain_day", state: "waiting" }]);
+    expect(turn.answer.changes[0]!.details).toContainEqual(["Tells the client", "Yes"]);
+  });
+
+  it("is made as before when no rule messages them, the rule is off or only tells the team, or it's Full access", async () => {
+    const cases: Array<[string, Record<string, Row[]>, Partial<Turn>]> = [
+      ["no rule", {}, changes],
+      ["off", rule("visit.rescheduled", "send_sms", false), changes],
+      ["the team only", rule("visit.rescheduled", "notify_team"), changes],
+      ["another event", rule("invoice.sent"), changes],
+      ["full", rule("visit.rescheduled"), { access: { level: "full", areas: [] } } as unknown as Partial<Turn>],
+    ];
+    for (const [name, rows, over] of cases) {
+      make([], rows);
+      await write("It's going to rain Tuesday", [rainy, says("Moved.")], over);
+      expect(state.sent, name).toHaveLength(1);
+    }
+  });
+
+  it("asks before saying a crew is on its way or a visit is off, and not to move one visit to the day they said", async () => {
+    make([], rule("visit.en_route", "send_sms"));
+    await write("I'm heading there", [visit({ status: "en_route" })], changes);
+    expect(state.sent).toEqual([]);
+    make([], rule("visit.rescheduled"));
+    await write("Move it to Friday", [visit({ date: "2026-12-25" }), says("Moved.")], changes);
+    expect(state.sent).toHaveLength(1);
   });
 });
 

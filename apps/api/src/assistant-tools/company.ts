@@ -32,7 +32,7 @@ const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frid
 export const companyTools = {
   get_company_settings: tool({
     description:
-      "The company's details (name, contact, shop address, time zone) and its settings: payment terms, sales tax, how long quotes are valid, the workday (hours, and workdays: the days the business works) and the brand color. minimum_charge: invoices under it get a Minimum charge line making up the difference (null: off). late_fee: added once to an invoice still unpaid grace_days after its due date, flat dollars or a percent of what's owed, untaxed (null: off). client_tips: whether clients can add a tip for the crew when they pay an invoice online in the Client Hub, or from an autopay receipt.",
+      "The company's details (name, contact, shop address, time zone) and its settings: payment terms, sales tax, how long quotes are valid, the workday (hours, and workdays: the days the business works) and the brand color. minimum_charge: invoices under it get a Minimum charge line making up the difference (null: off). late_fee: added once to an invoice still unpaid grace_days after its due date, flat dollars or a percent of what's owed, untaxed (null: off). client_tips: whether clients can add a tip for the crew when they pay an invoice online in the Client Hub, or from an autopay receipt. Crewtavo has many more settings than these: look in read_crewtavo_docs before saying one doesn't exist.",
     input: z.object({ ...companyArg }),
     run: async (ctx) => {
       const c = await current(ctx);

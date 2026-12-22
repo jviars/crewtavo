@@ -11,6 +11,7 @@
  * work and price changes need the Prices area ("Full access, no money" leaves them out), whatever
  * else the assistant may change about jobs. Lines and extra work feed invoices and autopay charges.
  */
+import { assistantRefusal, mayChange } from "@crewtavo/core/assistants";
 import {
   billingText, buildSimpleRule, describeRule, extraState, extraStateText, localDate, normalizeKey, occurrenceDates, parseRule, priceChangeGroups, priceChangeTotals, ruleDay, sameStreet,
   VISIT_HORIZON_DAYS, zonedTimeToUtc, type PriceChange, type PriceChangePreview,
@@ -61,6 +62,17 @@ const lineInput = z.object({
   description: z.string().trim().max(2000).nullable().optional(),
   quantity: z.number().min(0).max(1e6).default(1),
   unit_price: z.number().min(0).max(1e7).optional().describe("Overrides the price list's price."),
+  unit: z.string().trim().min(1).max(20).optional(),
+  taxable: z.boolean().optional(),
+});
+
+/** One line changed where it is: only what's given changes, so nothing here has a default. */
+const lineChange = z.object({
+  line_id: z.uuid().describe("The line's id, from get_job."),
+  name: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  quantity: z.number().min(0).max(1e6).optional(),
+  unit_price: z.number().min(0).max(1e7).optional(),
   unit: z.string().trim().min(1).max(20).optional(),
   taxable: z.boolean().optional(),
 });
@@ -120,10 +132,10 @@ async function extraWork(ctx: ToolContext, filter: { job_id?: string; visit_id?:
   }));
 }
 
-/** Price lines for a job, from the price list where they name an item. */
-async function jobLines(ctx: ToolContext, jobId: string, lines: ReadonlyArray<z.infer<typeof lineInput>>) {
+/** Price lines for a job, from the price list where they name an item, numbered on from the line numbered `after`. */
+async function jobLines(ctx: ToolContext, jobId: string, lines: ReadonlyArray<z.infer<typeof lineInput>>, after = 0) {
   const ids = [...new Set(lines.flatMap((l) => (l.service_id ? [l.service_id] : [])))];
-  const services = ids.length ? await rows(ctx.db.from("services").select("id, name, description, unit, unit_price, taxable").in("id", ids).eq("company_id", ctx.companyId)) : [];
+  const services = ids.length ? await rows(ctx.db.from("services").select("id, name, description, unit, unit_price, unit_cost, taxable").in("id", ids).eq("company_id", ctx.companyId)) : [];
   const byId = new Map(services.map((s) => [s.id, s]));
   return lines.map((l, i) => {
     const s = l.service_id ? byId.get(l.service_id) : undefined;
@@ -138,10 +150,83 @@ async function jobLines(ctx: ToolContext, jobId: string, lines: ReadonlyArray<z.
       quantity: l.quantity,
       unit: l.unit ?? s?.unit ?? "ea",
       unit_price: l.unit_price ?? Number(s!.unit_price),
+      // What the item costs goes on with it, as when it's added on the job's page, or the job's profit would read too high.
+      unit_cost: s?.unit_cost ?? null,
       taxable: l.taxable ?? s?.taxable ?? true,
-      sort: i + 1,
+      sort: after + i + 1,
     };
   });
+}
+
+type JobLine = Awaited<ReturnType<typeof jobLines>>[number];
+interface LineArgs {
+  lines?: ReadonlyArray<z.infer<typeof lineInput>>;
+  add_lines?: ReadonlyArray<z.infer<typeof lineInput>>;
+  change_lines?: ReadonlyArray<z.infer<typeof lineChange>>;
+  remove_line_ids?: readonly string[];
+}
+type LineFields = Partial<Pick<JobLine, "name" | "description" | "quantity" | "unit" | "unit_price" | "taxable"> & { list_price: number | null; member_priced: boolean }>;
+interface LinePlan {
+  add: JobLine[];
+  /** Each line changed: what it becomes, and what those fields were, to put back. */
+  change: Array<{ id: string; to: LineFields; was: LineFields }>;
+  /** The lines that come off: these, or every one that isn't new (a promo code's discount stays). */
+  remove: string[] | "the rest";
+}
+
+/** What update_job is asked to do to a job's lines, worked out and checked against the price list and the lines it has. Nothing is written yet. */
+async function planLines(ctx: ToolContext, jobId: string, a: LineArgs): Promise<LinePlan | null> {
+  const edits = Boolean(a.add_lines?.length || a.change_lines?.length || a.remove_line_ids?.length);
+  if (a.lines && edits) throw new Error("Give lines (the whole list, replacing what's there) or add_lines, change_lines and remove_line_ids (only those lines), not both.");
+  if (a.lines) return { add: await jobLines(ctx, jobId, a.lines), change: [], remove: "the rest" };
+  if (!edits) return null;
+  const have = await rows(ctx.db.from("job_line_items").select("id, name, description, quantity, unit, unit_price, taxable, sort, list_price, member_priced, discount_key").eq("job_id", jobId).eq("company_id", ctx.companyId));
+  const byId = new Map(have.map((l) => [l.id, l]));
+  const named = [...(a.change_lines ?? []).map((l) => l.line_id), ...(a.remove_line_ids ?? [])];
+  if (new Set(named).size < named.length) throw new Error("Name each line once: a line is changed or removed, not both, and all its changes go together.");
+  const missing = named.filter((id) => !byId.has(id));
+  if (missing.length) throw new Error(`${missing.join(", ")}: not a line on this job (or your role doesn't see prices). get_job gives its lines with their ids.`);
+  const change = (a.change_lines ?? []).map(({ line_id, ...given }) => {
+    const line = byId.get(line_id)!;
+    // Its amount is the code's, and the database keeps it money off.
+    if (line.discount_key) throw new Error(`"${line.name}" is a promo code's discount, so it can't be changed. To drop the discount, remove the line.`);
+    const to: LineFields = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+    if (!Object.keys(to).length) throw new Error(`Say what to change on "${line.name}".`);
+    // Back at its regular price or over it, a line sold for less (a member's price) isn't anymore, as on the job's page.
+    if (to.unit_price !== undefined && line.list_price !== null && to.unit_price >= Number(line.list_price)) Object.assign(to, { list_price: null, member_priced: false });
+    return { id: line_id, to, was: Object.fromEntries(Object.keys(to).map((key) => [key, line[key as keyof typeof line]])) as LineFields };
+  });
+  const last = have.reduce((top, l) => Math.max(top, Number(l.sort)), 0);
+  return { add: await jobLines(ctx, jobId, a.add_lines ?? [], last), change, remove: [...(a.remove_line_ids ?? [])] };
+}
+
+/**
+ * Writes what planLines worked out: the changes, then the new lines in one write, and what comes off
+ * last, in one more. A step that fails puts back the ones before it, so a job is never left without
+ * its lines, or billing some of them twice.
+ */
+async function saveLines(ctx: ToolContext, jobId: string, plan: LinePlan) {
+  const table = () => ctx.db.from("job_line_items");
+  const back: Array<() => PromiseLike<{ error: { message: string } | null }>> = [];
+  try {
+    for (const { id, to, was } of plan.change) {
+      await changed(table().update(to).eq("id", id).eq("job_id", jobId).select("id"), "That line");
+      back.push(() => table().update(was).eq("id", id).eq("job_id", jobId));
+    }
+    const added = plan.add.length ? (await changed(table().insert(plan.add).select("id"), "The new lines")).map((l) => l.id) : [];
+    if (added.length) back.push(() => table().delete().eq("job_id", jobId).in("id", added));
+    if (plan.remove === "the rest") {
+      // A promo code's discount stays as it is: put back as a plain line, it would come off every visit again.
+      const old = table().delete().eq("job_id", jobId).is("discount_key", null);
+      await rows((added.length ? old.not("id", "in", `(${added.join(",")})`) : old).select("id"));
+    } else if (plan.remove.length) await rows(table().delete().eq("job_id", jobId).in("id", plan.remove).select("id"));
+  } catch (error) {
+    let stuck = false;
+    for (const undo of back) if ((await undo()).error) stuck = true;
+    throw new Error(
+      `${error instanceof Error ? error.message : "That didn't work."} ${stuck ? "Part of the change to the job's lines was saved and couldn't be taken back: check them with get_job and put them right before the job is invoiced." : "The job's lines are as they were."}`,
+    );
+  }
 }
 
 /** The client's property: the one given, or their only one. */
@@ -208,7 +293,8 @@ export const jobTools = {
       else if (a.status !== "all") q = q.eq("job_state", a.status);
       if (a.kind !== "all") q = q.eq("kind", a.kind);
       if (a.client_id) q = q.eq("client_id", a.client_id);
-      const { data, error, count } = await q.order("created_at", { ascending: false }).range(a.offset, a.offset + a.limit - 1);
+      // The id settles ties (jobs imported together were made at one moment), so no page repeats a job or skips one.
+      const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const jobs = (data ?? []).map((j) => ({ ...j, repeats: j.recurrence_rule ? describeRule(j.recurrence_rule) : null, billing: billingText(j) }));
       const next = a.offset + jobs.length;
@@ -216,7 +302,7 @@ export const jobTools = {
     },
   }),
   get_job: tool({
-    description: "A job in full: client, property, how it repeats, job_state (as in list_jobs) and when a paused one resumes (resume_on), its custom_fields (by key, list_custom_fields), its lines and prices (if your role sees them), and its next visits.",
+    description: "A job in full: client, property, how it repeats, job_state (as in list_jobs) and when a paused one resumes (resume_on), its custom_fields (by key, list_custom_fields), its lines with their ids and prices (if your role sees them), and its next visits.",
     input: z.object({ job_id: z.uuid(), ...companyArg }),
     run: async (ctx, a) => {
       const job = await one(
@@ -278,13 +364,13 @@ export const jobTools = {
       const visit = await one(ctx.db.from("visits").select("id, job_id").eq("id", a.visit_id).eq("company_id", ctx.companyId).maybeSingle(), "That visit");
       if (!visit.job_id) throw new Error("Extra work goes on a visit for a job.");
       const [line] = await jobLines(ctx, visit.job_id, [a]);
-      const { sort: _sort, ...row } = line!;
+      const { sort: _sort, unit_cost: _cost, ...row } = line!;
       const added = await one(ctx.db.from("visit_extras").insert({ ...row, visit_id: a.visit_id }).select("id").single(), "That visit");
       return { added: true, id: added.id, extra_work: await extraWork(ctx, { visit_id: a.visit_id }) };
     },
   }),
   delete_extra_work: tool({
-    description: "Remove extra work from a visit. Not once it's on an invoice: change the invoice instead (edit_invoice), or void it.",
+    description: "Remove extra work from a visit. Not once it's on an invoice: change the invoice instead (edit_invoice_lines), or void it.",
     input: z.object({ extra_id: z.uuid(), ...companyArg }),
     area: "prices",
     destructive: true,
@@ -363,11 +449,15 @@ export const jobTools = {
   }),
   update_job: tool({
     description:
-      "Change a job: its title, instructions, crew, visit time and length, billing (a recurring job's pricing and invoice_schedule), how it repeats, first or last date, season, custom fields, or its lines (lines replaces them all, apart from a promo code's discount, which stays). Set ends_on (or repeat.times) to stop a recurring job, status archived to put it away: archiving or closing (completed) a recurring job takes the upcoming visits its schedule made off the schedule, unless work is logged on them, and setting it active again makes them again. A one-off job moves to requires_invoicing by itself when its last visit is finished. paused pauses a recurring job (a vacation, the off season) until resume_on, or until paused is set false: its upcoming visits that haven't started come off, and no new visits, monthly invoices or plan charges are made while it's paused; resuming makes its visits again from today. Work you mark done (requires_invoicing) on a job charged automatically (autopay) waits for the office to approve its charge. A recurring job's new visits follow the change; the ones already on the schedule change too (title, crew, time) only with upcoming_visits, so ask the person whether they want that. Lines and billing are prices: they need the Prices area too.",
+      "Change a job: its title, instructions, crew, visit time and length, billing (a recurring job's pricing and invoice_schedule), how it repeats, first or last date, season, custom fields, or its lines (add_lines, change_lines and remove_line_ids touch only those lines; lines replaces them all, apart from a promo code's discount, and loses a typed line's cost). Set ends_on (or repeat.times) to stop a recurring job, status archived to put it away: archiving or closing (completed) a recurring job takes the upcoming visits its schedule made off the schedule, unless work is logged on them, and setting it active again makes them again. A one-off job moves to requires_invoicing by itself when its last visit is finished. paused pauses a recurring job (a vacation, the off season) until resume_on, or until paused is set false: its upcoming visits that haven't started come off, and no new visits, monthly invoices or plan charges are made while it's paused; resuming makes its visits again from today. Work you mark done (requires_invoicing) on a job charged automatically (autopay) waits for the office to approve its charge. A recurring job's new visits follow the change; the ones already on the schedule change too (title, crew, time) only with upcoming_visits, so ask the person whether they want that. Lines and billing are prices: they need the Prices area too.",
     input: z.object({
       job_id: z.uuid(),
       ...jobFields,
       title: z.string().trim().min(1).max(200).optional(),
+      add_to_instructions: z.string().trim().min(1).max(5000).optional().describe("Notes to add under the instructions already there, which stay. instructions replaces them all."),
+      add_lines: z.array(lineInput).max(50).optional().describe("Lines to add after the ones it has."),
+      change_lines: z.array(lineChange).max(50).optional().describe("Lines to change, by line_id: only what's given changes."),
+      remove_line_ids: z.array(z.uuid()).max(50).optional().describe("Lines to take off."),
       status: z.enum(["active", "requires_invoicing", "completed", "archived"]).optional(),
       upcoming_visits: z.boolean().optional().describe("A recurring job: also give the visits already on the schedule the new title, crew and time. Done or started visits stay as they were."),
       paused: z.boolean().optional().describe("A recurring job: true pauses it, false resumes it."),
@@ -376,14 +466,24 @@ export const jobTools = {
     }),
     area: "jobs",
     run: async (ctx, a) => {
-      requirePrices(ctx, a, true);
-      const job = await one(ctx.db.from("jobs").select("id, kind, starts_on, recurrence_rule").eq("id", a.job_id).eq("company_id", ctx.companyId).maybeSingle(), "That job");
+      requirePrices(ctx, { ...a, lines: a.lines ?? [a.add_lines, a.change_lines, a.remove_line_ids].find((l) => l?.length) }, true);
+      // From outside, only an assistant with full access takes lines off: the database refuses the rest
+      // (hooks.before_request), which has to be known before the new lines go on.
+      if ((a.lines || a.remove_line_ids?.length) && !ctx.chatFiles && ctx.access && !mayChange(ctx.access, "prices", true)) {
+        throw new Error(`${assistantRefusal("prices", true, ctx.access)} That includes taking lines off a job, so nothing was saved. add_lines and change_lines still work.`);
+      }
+      if (a.instructions !== undefined && a.add_to_instructions) throw new Error("Give instructions (the whole text) or add_to_instructions (only what's added), not both.");
+      const job = await one(ctx.db.from("jobs").select("id, kind, starts_on, recurrence_rule, instructions, updated_at").eq("id", a.job_id).eq("company_id", ctx.companyId).maybeSingle(), "That job");
       const recurring = a.repeat ? true : job.kind === "recurring";
       if ((a.paused || a.resume_on) && !recurring) throw new Error("Only a recurring job can be paused.");
       const first = a.first_date ?? job.starts_on ?? localDate(new Date(), ctx.timezone);
+      const instructions = a.add_to_instructions ? [job.instructions?.trimEnd(), a.add_to_instructions].filter(Boolean).join("\n") : a.instructions;
+      if (a.add_to_instructions && instructions!.length > 5000) throw new Error("With that added, the instructions would be over 5,000 characters. Shorten them: send the whole text as instructions.");
+      // The lines are worked out and checked before anything is saved.
+      const plan = await planLines(ctx, a.job_id, a);
       const patch = {
         ...(a.title !== undefined && { title: a.title }),
-        ...(a.instructions !== undefined && { instructions: a.instructions || null }),
+        ...(instructions !== undefined && { instructions: instructions || null }),
         ...(a.repeat && { kind: "recurring" as const, recurrence_rule: repeatRule(a.repeat, first), starts_on: first }),
         ...(a.first_date !== undefined && recurring && { starts_on: a.first_date }),
         ...(a.ends_on !== undefined && { ends_on: a.ends_on }),
@@ -402,19 +502,26 @@ export const jobTools = {
         ...(a.resume_on !== undefined && { resume_on: a.resume_on }),
         ...(await customFieldsPatch(ctx, "job", { id: a.job_id }, a.custom_fields)),
       };
-      if (Object.keys(patch).length) await changed(ctx.db.from("jobs").update(patch).eq("id", a.job_id).eq("company_id", ctx.companyId).select("id"), "That job");
-      if (a.lines) {
-        // A promo code's discount stays as it is: put back as a plain line, it would come off every visit again.
-        const { error } = await ctx.db.from("job_line_items").delete().eq("job_id", a.job_id).is("discount_key", null);
-        if (error) throw new Error(friendly(error.message));
-        const lines = await jobLines(ctx, a.job_id, a.lines);
-        if (lines.length) {
-          const { error: insertError } = await ctx.db.from("job_line_items").insert(lines);
-          if (insertError) throw new Error(friendly(insertError.message));
-        }
+      if (Object.keys(patch).length) {
+        const save = ctx.db.from("jobs").update(patch).eq("id", a.job_id).eq("company_id", ctx.companyId);
+        // Added under what was read, so not over what someone wrote there since.
+        const saved = await rows((a.add_to_instructions ? save.eq("updated_at", job.updated_at) : save).select("id"));
+        if (!saved.length) throw new Error(a.add_to_instructions ? "Someone changed this job just now (or you can't change it), so nothing was saved. Try again." : "That job not found (or you can't change it).");
       }
       const reschedules = recurring && ["recurrence_rule", "starts_on", "ends_on", "active_months", "visit_start_time", "visit_duration_min", "default_crew_id", "status", "paused_at", "resume_on"].some((k) => k in patch);
-      return { saved: true, ...(reschedules || (recurring && a.upcoming_visits) ? await scheduleJob(ctx, a.job_id, a.upcoming_visits) : {}) };
+      const scheduled = reschedules || (recurring && a.upcoming_visits) ? await scheduleJob(ctx, a.job_id, a.upcoming_visits) : {};
+      if (plan) {
+        try {
+          await saveLines(ctx, a.job_id, plan);
+        } catch (error) {
+          throw new Error(`${(error as Error).message}${Object.keys(patch).length ? " The rest of what you changed on the job was saved." : ""}`);
+        }
+      }
+      return {
+        saved: true,
+        ...scheduled,
+        ...(plan && !a.lines && { lines: await rows(ctx.db.from("job_line_items").select("id, name, quantity, unit, unit_price, taxable").eq("job_id", a.job_id).order("sort")) }),
+      };
     },
   }),
   delete_job: tool({

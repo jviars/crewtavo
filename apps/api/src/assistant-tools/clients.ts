@@ -87,6 +87,17 @@ async function existingClients(ctx: ToolContext): Promise<Array<ExistingClient &
   }
 }
 
+/** The client page's rule for deleting: a client with any quote, job or invoice is archived, since those would be deleted with them. */
+async function requireNoWork(ctx: ToolContext, clientId: string) {
+  const [quotes, jobs, invoices] = await Promise.all([
+    rows(ctx.db.from("quotes").select("id").eq("company_id", ctx.companyId).eq("client_id", clientId).limit(1)),
+    rows(ctx.db.from("jobs").select("id").eq("company_id", ctx.companyId).eq("client_id", clientId).limit(1)),
+    rows(ctx.db.from("invoices").select("id").eq("company_id", ctx.companyId).eq("client_id", clientId).limit(1)),
+  ]);
+  const has = [quotes.length && "quotes", jobs.length && "jobs", invoices.length && "invoices"].filter(Boolean);
+  if (has.length) throw new Error(`This client has ${has.join(" and ")}, and deleting them would erase that history. Archive them instead (set_client_status with archived), which hides them from lists and keeps the records.`);
+}
+
 async function streetsOf(ctx: ToolContext, ids: readonly string[]) {
   const streets = new Map<string, string[]>();
   for (let i = 0; i < ids.length; i += 200) {
@@ -142,7 +153,7 @@ export const clientTools = {
         const term = a.text.replace(/[%,()*]/g, " ").trim();
         q = q.or(["display_name", "company_name", "email", "phone"].map((col) => `${col}.ilike.%${term}%`).join(","));
       }
-      const { data, error, count } = await q.order("display_name").range(a.offset, a.offset + a.limit - 1);
+      const { data, error, count } = await q.order("display_name").order("id").range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const clients = (data ?? []).map(({ custom_fields, ...c }) => ({ ...c, source_id: ((custom_fields ?? {}) as { source_id?: string }).source_id ?? null, custom_fields: fieldValues(custom_fields) }));
       const next = a.offset + clients.length;
@@ -202,11 +213,17 @@ export const clientTools = {
     },
   }),
   delete_client: tool({
-    description: "Delete a client with their properties and contacts. A client with invoices or payments can't be deleted: archive them with set_client_status instead.",
+    description: "Delete a client who has no quotes, jobs or invoices, for good, with their properties, contacts, requests and notes. One who has any can't be deleted: archive them with set_client_status instead.",
     input: z.object({ client_id: z.uuid(), ...companyArg }),
     area: "clients",
     destructive: true,
+    // Looked up before the card too, so nobody's asked to OK a delete that would be refused.
+    pin: async (ctx, a) => {
+      await requireNoWork(ctx, a.client_id);
+      return {};
+    },
     run: async (ctx, a) => {
+      await requireNoWork(ctx, a.client_id);
       await changed(ctx.db.from("clients").delete().eq("id", a.client_id).eq("company_id", ctx.companyId).select("id"), "That client");
       return { deleted: true };
     },
@@ -359,13 +376,25 @@ export const clientTools = {
   }),
   list_duplicate_clients: tool({
     description:
-      "Clients who may be on file twice: pairs who share an email, a phone, or a property street with the same postal code, newest first, each with why they matched. Pairs the office marked as not duplicates are left out. Owners, admins and the office with invoices only.",
-    input: z.object({ limit: z.number().int().min(1).max(200).default(50), ...companyArg }),
-    run: async (ctx, a) => ({ pairs: (await rows(ctx.db.rpc("client_duplicates", { p_company: ctx.companyId, p_limit: a.limit }))).map((p) => ({ clients: p.clients, reasons: p.reasons })) }),
+      "Clients who may be on file twice: pairs who share an email, a phone, or a property street with the same postal code, newest first, each with why they matched. Pairs the office marked as not duplicates are left out. With keep_id and merge_id, instead: what merging those two would do, changing nothing (how many of each record moves, which blanks and custom fields it fills and tags it adds on keep_id, and autopay_off when both are on autopay and merge_id's ends). Owners, admins and the office with invoices only.",
+    input: z.object({
+      limit: z.number().int().min(1).max(200).default(50),
+      keep_id: z.uuid().optional().describe("The client who would be kept."),
+      merge_id: z.uuid().optional().describe("The client who would be merged into it."),
+      ...companyArg,
+    }),
+    run: async (ctx, a) => {
+      if (a.keep_id || a.merge_id) {
+        if (!a.keep_id || !a.merge_id) throw new Error("To see what a merge would do, give both keep_id and merge_id.");
+        // What the merge screen shows before its button. Asked with GET, as search_sops is, so an assistant that only reads gets it too.
+        return one(ctx.db.rpc("client_merge_preview", { p_company: ctx.companyId, p_keep: a.keep_id, p_merge: a.merge_id }, { get: true }), "That client");
+      }
+      return { pairs: (await rows(ctx.db.rpc("client_duplicates", { p_company: ctx.companyId, p_limit: a.limit }))).map((p) => ({ clients: p.clients, reasons: p.reasons })) };
+    },
   }),
   merge_clients: tool({
     description:
-      "Merge two clients who are the same person. Everything on merge_id (properties, requests, quotes, jobs, invoices, payments, notes, files, cards, reviews, referrals and the rest) moves to keep_id; keep_id gets the email, phone, company and custom field values it lacks and both clients' tags; merge_id is then deleted. Invoice totals and payments don't change. It can't be undone: first tell the person which client is kept, which one goes, and what moves, and only merge once they confirm.",
+      "Merge two clients who are the same person. Everything on merge_id (properties, requests, quotes, jobs, invoices, payments, notes, files, cards, reviews, referrals and the rest) moves to keep_id; keep_id gets the email, phone, company and custom field values it lacks and both clients' tags; merge_id is then deleted. Invoice totals and payments don't change. It can't be undone: first tell the person which client is kept, which one goes, and what moves (list_duplicate_clients with both ids says), and only merge once they confirm.",
     input: z.object({ keep_id: z.uuid().describe("The client to keep."), merge_id: z.uuid().describe("The client merged into it, then deleted."), ...companyArg }),
     area: "invoices",
     destructive: true,

@@ -16,11 +16,11 @@ async function team(ctx: ToolContext) {
 
 export const crewTools = {
   list_crews: tool({
-    description: "The company's crews, with their color, whether they're in use, and who's on each.",
+    description: "The company's crews, with their color, whether they're in use, how much a full day holds (capacity_hours and capacity_visits; null: no limit), and who's on each.",
     input: z.object({ ...companyArg }),
     run: async (ctx) => {
       const [crews, people] = await Promise.all([
-        rows(ctx.db.from("crews").select("id, name, color, active, crew_members(user_id)").eq("company_id", ctx.companyId).order("name")),
+        rows(ctx.db.from("crews").select("id, name, color, active, capacity_hours, capacity_visits, crew_members(user_id)").eq("company_id", ctx.companyId).order("name")),
         team(ctx),
       ]);
       const names = new Map(people.map((p) => [p.user_id, p.name]));
@@ -28,12 +28,15 @@ export const crewTools = {
     },
   }),
   save_crew: tool({
-    description: "Add a crew (no crew_id), or rename one, change its color, or turn it off (with crew_id). Put people on it with set_crew_members.",
+    description: "Add a crew (no crew_id), or rename one, change its color, set how much a full day holds, or turn it off (with crew_id). Send only what changes. Put people on it with set_crew_members.",
     input: z.object({
       crew_id: z.uuid().optional(),
       name: z.string().trim().min(1).max(80).optional(),
       color: z.string().regex(/^#[0-9a-f]{6}$/i, "Use a hex color like #3b7d23.").optional(),
       active: z.boolean().optional().describe("A crew that's turned off isn't offered on the schedule."),
+      // The crew screen's limits. Never a default: a crew that's only renamed keeps its own.
+      capacity_hours: z.number().min(0.5).max(24).nullable().optional().describe("Hours in a full day; the schedule warns when a day goes over. Null: no limit."),
+      capacity_visits: z.number().int().min(1).max(200).nullable().optional().describe("Visits in a full day, the same way. Null: no limit."),
       ...companyArg,
     }),
     area: "crews",
@@ -47,7 +50,7 @@ export const crewTools = {
       const crew = await one(
         ctx.db
           .from("crews")
-          .insert({ company_id: ctx.companyId, name: patch.name, color: patch.color ?? PALETTE[(count ?? 0) % PALETTE.length], active: patch.active ?? true })
+          .insert({ ...patch, company_id: ctx.companyId, name: patch.name, color: patch.color ?? PALETTE[(count ?? 0) % PALETTE.length], active: patch.active ?? true })
           .select("id")
           .single(),
         "The crew",

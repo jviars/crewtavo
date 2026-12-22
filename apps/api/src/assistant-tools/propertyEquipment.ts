@@ -3,7 +3,7 @@
  * with the visits that serviced it. Not the business's fleet. Saved the way the property cards save
  * it (apps/web/src/features/clients/PropertyEquipment.tsx), in the clients and properties area.
  */
-import { localDate } from "@crewtavo/core";
+import { localDate, STAFF } from "@crewtavo/core";
 import { z } from "zod";
 import { changed, companyArg, one, rows, tool } from "./tool";
 
@@ -46,6 +46,7 @@ export const propertyEquipmentTools = {
     description: "Add equipment at a property (property_id and name), or change an item (equipment_id). Send only what changes; retire an item with status retired rather than deleting it.",
     input: z.object({ equipment_id: z.uuid().optional(), property_id: z.uuid().optional(), ...fields, ...companyArg }),
     area: "clients",
+    offeredTo: STAFF,
     run: async (ctx, { equipment_id, property_id, company_id: _, ...a }) => {
       const row = {
         ...(a.name !== undefined && { name: a.name }),

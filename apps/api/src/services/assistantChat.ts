@@ -23,6 +23,7 @@ import {
   OLLAMA_MODEL,
   PLAN_MODEL,
   chatAlwaysAsks,
+  scheduleTells,
   chatFileKind,
   chatFileKindFor,
   ALIAS_MODEL,
@@ -47,6 +48,7 @@ import {
   type ChatEvent,
   type ChatFile,
   type ChatFileKind,
+  type ChatLevel,
   type ChatMessage,
   type ChatModel,
   type ChatPart,
@@ -470,13 +472,14 @@ const byAreas = new Map<string, ToolDef[]>();
 export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions" | "env">): ToolDef[] {
   const areas = areasForRole(ctx.role, ctx.permissions);
   const beta = tavoBeta(ctx.env);
-  const key = `${beta ? "beta" : "main"}:${areas.join(",")}`;
+  const key = `${beta ? "beta" : "main"}:${ctx.role}:${areas.join(",")}`;
   let defs = byAreas.get(key);
   // The chat's own photo tool is everyone's: a photo goes where the person may file one, which a crew lead may
   // anywhere and field crew on the visits and jobs they see (private.may_file_under), whatever their areas.
   // So are its memory and its ongoing work: every role keeps its own (toolsOffered keeps them to the person's own chat).
   const allowed = (area: AnyTool["area"]) => !area || area === MEMORY_AREA || area === ONGOING_AREA || areas.includes(area);
-  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS()[d.name]!.beta) && (allowed(TOOLS()[d.name]!.area) || Object.hasOwn(chatFileTools, d.name)))));
+  const theirs = (d: ToolDef) => allowed(TOOLS()[d.name]!.area) || TOOLS()[d.name]!.offeredTo?.includes(ctx.role) || Object.hasOwn(chatFileTools, d.name);
+  if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS()[d.name]!.beta) && theirs(d))));
   return defs;
 }
 
@@ -659,6 +662,7 @@ export function changeDetails(args: Record<string, unknown>, names: ReadonlyMap<
 const NAMED: Array<{ field: RegExp; table: string; columns: string; key?: string; name: (row: Record<string, unknown>) => string }> = [
   { field: /^(client|keep|merge|into|from_client|to_client)_ids?$/, table: "clients", columns: "id, display_name", name: (r) => String(r.display_name ?? "") },
   { field: /^job_ids?$/, table: "jobs", columns: "id, number, title", name: (r) => `Job #${r.number}${r.title ? ` · ${r.title}` : ""}` },
+  { field: /^(remove_)?line_ids?$/, table: "job_line_items", columns: "id, name", name: (r) => String(r.name ?? "") },
   { field: /^quote_ids?$/, table: "quotes", columns: "id, number, title", name: (r) => `Quote #${r.number}${r.title ? ` · ${r.title}` : ""}` },
   { field: /^invoice_ids?$/, table: "invoices", columns: "id, number, subject", name: (r) => `Invoice #${r.number}${r.subject ? ` · ${r.subject}` : ""}` },
   { field: /^request_ids?$/, table: "requests", columns: "id, number, title", name: (r) => `Request #${r.number}${r.title ? ` · ${r.title}` : ""}` },
@@ -1715,7 +1719,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       // months. Its own work only looks and writes back here, so what was read before this question
       // doesn't make it ask; something read for this one does.
       const outsideIn = ownWork && inBot ? readJustNow(turn) : turn.web?.read === true || turn.webRead === true;
-      const mustAsk = outsideIn || chatAlwaysAsks(turn.access.level, call.name, input) || !(freely || runsWithoutAsking(turn.access, t.area, t.destructive === true));
+      const mustAsk = outsideIn || chatAlwaysAsks(turn.access.level, call.name, input) || !(freely || runsWithoutAsking(turn.access, t.area, t.destructive === true)) || (await tellsClients(turn, turn.access.level, call));
       if (mustAsk || repeated) {
         // Pinned into the call itself before its card is made: the saved call is what runs after
         // the OK. One that can't be pinned as it would run (its piece gone, its board not found)
@@ -1732,7 +1736,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
           call.input = pinned.input;
           const change = await changeOf(turn, call);
           const level = !repeated && inBot && !readJustNow(turn) ? autoLevel(turn.limit ?? "ask") : null;
-          if (autoCouldMake(level, { tool: call.name, area: t.area, deleting: t.destructive === true, input: call.input }) && (await isWhatTheyAsked(turn, call, change, t.description))) {
+          if (autoCouldMake(level, { tool: call.name, area: t.area, deleting: t.destructive === true, input: call.input }) && !(await tellsClients(turn, level!, call)) && (await isWhatTheyAsked(turn, call, change, t.description))) {
             if (runHalt(turn) === "handoff") break;
             results[call.id] = await journaledStep(turn, call, autoAccess({ level: level!, areas: [] }));
             if (results[call.id]!.ok) turn.answer.changes = [...turn.answer.changes, { ...change, state: "done", auto: true }];
@@ -2216,6 +2220,7 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
     : call.name === WATCH_TOOL
     ? await watchDetails(turn.ctx, asked, turn.locale)
     : changeDetails(args, await namesFor(turn.ctx.db, args));
+  if (await messagesOn(turn, scheduleTells(call.name, asked).verbs)) details.push(["Tells the client", "Yes"]);
   // Its words and audience were saved in an earlier step, unasked: the card shows what goes out, not only the campaign's name.
   if (call.name === "send_campaign" && typeof given.campaign_id === "string") details.push(...(await campaignWords(turn.ctx.db, turn.ctx.companyId, given.campaign_id)));
   // A campaign send's exact arguments ride with the change: the review walks the person through
@@ -2256,6 +2261,21 @@ async function memoryScopeOf(turn: Turn, call: Call): Promise<MemoryScope | Tool
   }
   if (!personal && turn.ctx.role !== "owner" && turn.ctx.role !== "admin") return { ok: false, text: COMPANY_NEEDS_ADMIN };
   return personal ? "personal" : "company";
+}
+
+/** Whether the business has a rule turned on that emails or texts the client when one of these happens. Read with the server's key: a crew lead can't see the rules, and still needs to know. */
+async function messagesOn(turn: Pick<Turn, "admin" | "ctx">, verbs: readonly string[]): Promise<boolean> {
+  if (!verbs.length) return false;
+  const { data, error } = await turn.admin.from("automation_rules").select("actions").eq("company_id", turn.ctx.companyId).eq("enabled", true).in("trigger", [...verbs]);
+  // Not known: taken as on, so it's asked about rather than sent unseen.
+  if (error) return true;
+  return (data ?? []).some((rule) => Array.isArray(rule.actions) && (rule.actions as Array<{ type?: unknown }>).some((action) => action.type === "send_email" || action.type === "send_sms"));
+}
+
+/** Below Full access, whether this change to the schedule waits for an OK because clients would hear of it (core scheduleTells). */
+async function tellsClients(turn: Pick<Turn, "admin" | "ctx">, level: ChatLevel, call: Pick<Call, "name" | "input">): Promise<boolean> {
+  const { verbs, asks } = scheduleTells(call.name, call.input);
+  return level !== "full" && asks && (await messagesOn(turn, verbs));
 }
 
 /** A campaign's subject, words and how many clients it reaches, read as the person, for the card asking to send it. */

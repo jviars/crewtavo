@@ -1,15 +1,20 @@
 /**
- * Invoices and payments: made from jobs by the database (create_invoice_for_job, which handles
- * deposits, progress billing and completed visits), sent and reminded through services/sales.ts,
- * and payments recorded the way the invoice screen records them. A sent invoice's lines change
+ * Invoices and payments: made from jobs, sent and reminded through services/sales.ts, as the
+ * screens do (the database's create_invoice_for_job handles deposits, progress billing and completed
+ * visits), and payments held to the invoice screen's rules. A sent invoice's lines change
  * through the database's edit_invoice, as the invoice screen's Edit invoice does, so the same rules
- * hold (20261113000440_edit_sent_invoices.sql). An assistant never refunds or
- * deletes a payment (the database refuses it too) and doesn't touch Stripe: card payments come in
- * through Stripe itself. Invoices are money: "Full access, no money" doesn't change them.
+ * hold (20261113000440_edit_sent_invoices.sql). No tool here refunds or deletes a payment, or touches
+ * Stripe: card payments come in through Stripe itself. The database refuses those only to an
+ * assistant connected from outside (private.assistant_payment_guard); in Tavo's own chat nothing but
+ * the lack of a tool does, so one added for either must always ask first. Invoices are money: "Full
+ * access, no money" doesn't change them.
  */
+import { createHash } from "node:crypto";
 import { entryHours, localDate, paymentProblem, workLines, zonedTimeToUtc } from "@crewtavo/core";
+import { formatter } from "@crewtavo/core/format";
 import { z } from "zod";
-import { assistantSendSchema, BATCH_JOBS, invoiceJobs, loggedWork as jobWork, remindInvoices, sendInvoice, TOO_MANY_JOBS } from "../services/sales";
+import { noteFailedWrite } from "../lib/dbWrite";
+import { assistantSendSchema, BATCH_JOBS, invoiceJob, invoiceJobs, lastContacted, loggedWork as jobWork, REMINDER_GAP_DAYS, remindInvoices, sendInvoice, TOO_MANY_JOBS } from "../services/sales";
 import { customFieldsArg, customFieldsPatch } from "./customFields";
 import { changed, companyArg, friendly, one, rows, tool, type ToolContext } from "./tool";
 
@@ -19,10 +24,74 @@ const salesScope = (ctx: ToolContext) => ({ db: ctx.db, env: ctx.env, companyId:
 /** A job's logged work waiting to be billed (services/sales.ts loggedWork), as the person's client reads it. */
 const loggedWork = (ctx: ToolContext, jobId: string) => jobWork(ctx.db, ctx.companyId, jobId);
 
+const paymentInput = z.object({
+  invoice_id: z.uuid(),
+  amount: z.number().positive().max(1e8),
+  method: z.enum(["cash", "check", "ach", "other"]),
+  received_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Default today; never a day to come."),
+  tip: z.number().min(0).max(1e6).optional(),
+  notes: z.string().trim().max(500).optional(),
+  record_anyway: z.boolean().optional().describe("Only after this tool refused it as maybe paid already, and the person wants it recorded all the same."),
+  ...companyArg,
+});
+type PaymentArgs = z.infer<typeof paymentInput>;
+
+const cents = (amount: number) => Math.round(amount * 100) / 100;
+
+/** Past this, a bank payment in a Stripe account Crewtavo has left has cleared or bounced (as on the invoice screen, stripeInvoices.ts). */
+const CLEARING_DAYS = 30;
+/** An assistant from outside that lost the answer tries again within minutes. */
+const SAME_AGAIN_MINUTES = 10;
+
+/**
+ * The payment's id, made from the call itself where Tavo knows it: the same call run again is the
+ * same payment, which the database's own key keeps to one. The call's answer and details are in it
+ * because some AI services number their calls from the start in every answer. None for an assistant
+ * from outside, whose calls have no id that lasts.
+ */
+function paymentId(ctx: ToolContext, a: PaymentArgs): string | null {
+  const call = ctx.chatProject;
+  if (!call?.callId) return null;
+  const from = [ctx.companyId, call.answerId, call.callId, a.invoice_id, a.amount, a.method, a.received_on ?? "", a.tip ?? 0, a.notes ?? ""];
+  const hash = createHash("sha256").update(JSON.stringify(from)).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+/** Whether this same call got through before: its answer was lost, so what it recorded is the answer. */
+const recorded = async (ctx: ToolContext, id: string | null) => id !== null && (await rows(ctx.db.from("payments").select("id").eq("company_id", ctx.companyId).eq("id", id))).length > 0;
+
+/**
+ * Everything that can turn a payment down, read before anything is written: what the invoice screen
+ * checks, and what it asks about first (a bank payment on its way, or, with no id to tell by, the
+ * same payment just recorded), which record_anyway goes past. Returns the invoice it's for.
+ */
+async function payable(ctx: ToolContext, a: PaymentArgs) {
+  const invoice = await one(ctx.db.from("invoices").select("id, client_id, status, balance_due, company:companies(currency)").eq("id", a.invoice_id).eq("company_id", ctx.companyId).maybeSingle(), "That invoice");
+  if (invoice.status === "void") throw new Error("This invoice is void.");
+  if (a.received_on && a.received_on > localDate(new Date(), ctx.timezone)) throw new Error("That day hasn't come yet. Give the day the payment was received: today or earlier.");
+  const problem = paymentProblem(a.amount, Number(invoice.balance_due), invoice.company?.currency);
+  if (problem) throw new Error(problem);
+  if (a.record_anyway) return invoice;
+  const money = (amount: number) => formatter("en", { currency: invoice.company?.currency }).moneyCents(amount);
+  const paying = await rows(ctx.db.from("stripe_invoices").select("amount_due, detached_at").eq("company_id", ctx.companyId).eq("invoice_id", invoice.id).eq("status", "processing"));
+  const bank = paying.find((s) => !s.detached_at || Date.now() - Date.parse(s.detached_at) < CLEARING_DAYS * 86_400_000);
+  if (bank) {
+    throw new Error(
+      `Nothing was recorded: a bank payment of ${money(Number(bank.amount_due))} for this invoice is already on its way through Stripe, and ${bank.detached_at ? "it's in a Stripe account Crewtavo no longer uses, so check it there" : "it shows up by itself once it clears, usually in a few business days"}. Another payment could have the client pay twice. Ask the person first, and record it only if they still want that (record_anyway).`,
+    );
+  }
+  if (!paymentId(ctx, a)) {
+    const since = new Date(Date.now() - SAME_AGAIN_MINUTES * 60_000).toISOString();
+    const [same] = await rows(ctx.db.from("payments").select("id").eq("company_id", ctx.companyId).eq("invoice_id", invoice.id).eq("amount", cents(a.amount)).eq("method", a.method).gte("created_at", since).limit(1));
+    if (same) throw new Error(`Nothing more was recorded: a ${money(a.amount)} ${a.method} payment was recorded on this invoice in the last few minutes, which is likely this one. Record another only if the client really paid that twice (record_anyway).`);
+  }
+  return invoice;
+}
+
 export const invoiceTools = {
   list_invoices: tool({
     description:
-      "Invoices, newest first, with client, total, balance due and due date. Filter by status (draft, sent, partially_paid, paid, overdue, void, written_off, or unpaid: sent, partly paid and overdue) and client. Written off: the business took the loss on what's left, so it isn't counted as owed.",
+      "Invoices, newest first, with client, total, balance due, due date and last_contacted (when the client was last emailed or texted about it). Filter by status (draft, sent, partially_paid, paid, overdue, void, written_off, or unpaid: sent, partly paid and overdue) and client. Written off: the business took the loss on what's left, so it isn't counted as owed.",
     input: z.object({
       status: z.enum(["all", "unpaid", "draft", "sent", "partially_paid", "paid", "overdue", "void", "written_off"]).default("all"),
       client_id: z.uuid().optional(),
@@ -35,10 +104,12 @@ export const invoiceTools = {
       if (a.status === "unpaid") q = q.in("status", ["sent", "partially_paid", "overdue"]);
       else if (a.status !== "all") q = q.eq("status", a.status);
       if (a.client_id) q = q.eq("client_id", a.client_id);
-      const { data, error, count } = await q.order("created_at", { ascending: false }).range(a.offset, a.offset + a.limit - 1);
+      const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const next = a.offset + (data?.length ?? 0);
-      return { total: count ?? data?.length ?? 0, invoices: data ?? [], next_offset: count !== null && next < count ? next : null };
+      const contacted = await lastContacted(ctx.db, ctx.companyId, (data ?? []).map((i) => i.id));
+      const invoices = (data ?? []).map((i) => ({ ...i, last_contacted: contacted.get(i.id) ?? null }));
+      return { total: count ?? invoices.length, invoices, next_offset: count !== null && next < count ? next : null };
     },
   }),
   get_invoice: tool({
@@ -62,11 +133,12 @@ export const invoiceTools = {
     input: z.object({ job_id: z.uuid(), kind: z.enum(["standard", "visits", "deposit", "progress", "retainage"]).default("standard"), amount: z.number().positive().max(1e8).optional(), ...customFieldsArg, ...companyArg }),
     area: "invoices",
     run: async (ctx, a) => {
-      const { data, error } = await ctx.db.rpc("create_invoice_for_job", { p_job: a.job_id, p_kind: a.kind, ...(a.amount ? { p_amount: a.amount } : {}) });
-      if (error) throw new Error(friendly(error.message));
-      const fields = await customFieldsPatch(ctx, "invoice", { id: data as string }, a.custom_fields);
-      if (fields.custom_fields) await changed(ctx.db.from("invoices").update(fields).eq("id", data as string).eq("company_id", ctx.companyId).select("id"), "The invoice");
-      return one(ctx.db.from("invoices").select("id, number, status, total, balance_due, custom_fields").eq("id", data as string).maybeSingle(), "The invoice");
+      // A field that can't be set is said before there's an invoice, or trying again would make a second one.
+      await customFieldsPatch(ctx, "invoice", { values: {} }, a.custom_fields);
+      const id = await invoiceJob(ctx, a.job_id, { kind: a.kind, amount: a.amount });
+      const fields = await customFieldsPatch(ctx, "invoice", { id }, a.custom_fields);
+      if (fields.custom_fields) await changed(ctx.db.from("invoices").update(fields).eq("id", id).eq("company_id", ctx.companyId).select("id"), "The invoice");
+      return one(ctx.db.from("invoices").select("id, number, status, total, balance_due, custom_fields").eq("id", id).maybeSingle(), "The invoice");
     },
   }),
   logged_work: tool({
@@ -198,52 +270,70 @@ export const invoiceTools = {
     },
   }),
   send_reminders: tool({
-    description: "Email a friendly payment reminder for these unpaid invoices (up to 100). Invoices with a bank payment on its way are skipped.",
-    input: z.object({ invoice_ids: z.array(z.uuid()).min(1).max(100), ...companyArg }),
-    area: "invoices",
-    run: (ctx, a) => remindInvoices(salesScope(ctx), a.invoice_ids),
-  }),
-  record_payment: tool({
-    description: "Record a payment the client made outside Crewtavo's online pay page: cash, check, ACH or other, up to the balance due, with an optional tip and a note (a check number). A draft invoice becomes sent. Card payments come in through Stripe. Card refunds are made from the invoice page (Refund) or in Stripe.",
+    description: `Email a friendly payment reminder for these unpaid invoices (up to 100). Skipped, and listed with why: ones with a bank payment on its way, and ones the client was emailed or texted about in the last ${REMINDER_GAP_DAYS} days (list_invoices last_contacted).`,
     input: z.object({
-      invoice_id: z.uuid(),
-      amount: z.number().positive().max(1e8),
-      method: z.enum(["cash", "check", "ach", "other"]),
-      received_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("Default today."),
-      tip: z.number().min(0).max(1e6).optional(),
-      notes: z.string().trim().max(500).optional(),
+      invoice_ids: z.array(z.uuid()).min(1).max(100),
+      remind_again: z.boolean().optional().describe(`Also the ones contacted in the last ${REMINDER_GAP_DAYS} days, when the person asks for that.`),
       ...companyArg,
     }),
     area: "invoices",
-    run: async (ctx, a) => {
-      const invoice = await one(ctx.db.from("invoices").select("id, client_id, status, balance_due, company:companies(currency)").eq("id", a.invoice_id).eq("company_id", ctx.companyId).maybeSingle(), "That invoice");
-      if (invoice.status === "void") throw new Error("This invoice is void.");
-      const problem = paymentProblem(a.amount, Number(invoice.balance_due), invoice.company?.currency);
-      if (problem) throw new Error(problem);
-      if (invoice.status === "draft") {
-        const { error } = await ctx.db.from("invoices").update({ status: "sent" }).eq("id", invoice.id);
-        if (error) throw new Error(friendly(error.message));
+    // No card for reminders that would all be skipped: a bot that looks every day would propose the same one every day.
+    pin: async (ctx, a) => {
+      if (!a.remind_again) {
+        const contacted = await lastContacted(ctx.db, ctx.companyId, a.invoice_ids, REMINDER_GAP_DAYS);
+        if (a.invoice_ids.every((id) => contacted.has(id))) {
+          throw new Error(`The client was already emailed or texted about ${a.invoice_ids.length === 1 ? "this invoice" : "each of these invoices"} in the last ${REMINDER_GAP_DAYS} days, so none is due another reminder yet. Send one now only if the person asks for that (remind_again).`);
+        }
       }
-      const day = a.received_on ?? localDate(new Date(), ctx.timezone);
-      const payment = await one(
-        ctx.db
+      return {};
+    },
+    run: (ctx, a) => remindInvoices(salesScope(ctx), a.invoice_ids, a.remind_again ? {} : { skipContactedDays: REMINDER_GAP_DAYS }),
+  }),
+  record_payment: tool({
+    description: "Record a payment the client made outside Crewtavo's online pay page: cash, check, ACH or other, up to the balance due, with an optional tip and a note (a check number). A draft invoice becomes sent. Card payments come in through Stripe. Card refunds are made from the invoice page (Refund) or in Stripe.",
+    input: paymentInput,
+    area: "invoices",
+    // Said before there's a card to OK, so the person is asked about it rather than told after.
+    pin: async (ctx, a) => {
+      if (!(await recorded(ctx, paymentId(ctx, a)))) await payable(ctx, a);
+      return {};
+    },
+    run: async (ctx, a) => {
+      let id = paymentId(ctx, a);
+      // Looked for first: when it's there, the balance has it by now and would turn it down.
+      if (!(await recorded(ctx, id))) {
+        const invoice = await payable(ctx, a);
+        // The payment first, and only then a draft marked sent: one the database turns down (the
+        // client's card is being charged, say) leaves the draft as it was. A payment on a draft counts
+        // toward its balance and leaves it a draft (private.invoice_totals).
+        const { data: payment, error } = await ctx.db
           .from("payments")
           .insert({
+            ...(id && { id }),
             company_id: ctx.companyId,
             invoice_id: invoice.id,
             client_id: invoice.client_id,
-            amount: Math.round(a.amount * 100) / 100,
-            tip_amount: a.tip ? Math.round(a.tip * 100) / 100 : 0,
+            amount: cents(a.amount),
+            tip_amount: a.tip ? cents(a.tip) : 0,
             method: a.method,
-            received_at: zonedTimeToUtc(day, "12:00", ctx.timezone).toISOString(),
+            received_at: zonedTimeToUtc(a.received_on ?? localDate(new Date(), ctx.timezone), "12:00", ctx.timezone).toISOString(),
             notes: a.notes || null,
           })
           .select("id")
-          .single(),
-        "The payment",
-      );
-      const after = await one(ctx.db.from("invoices").select("status, balance_due").eq("id", invoice.id).maybeSingle(), "That invoice");
-      return { payment_id: payment.id, invoice_status: after.status, balance_due: after.balance_due };
+          .single();
+        // Refused, unless it's there after all: the same call running twice at the same moment, or an answer lost on the way.
+        if (error && !(await recorded(ctx, id))) throw new Error(friendly(error.message));
+        id = payment?.id ?? id;
+      }
+      // The money is recorded either way from here on: an error would only have it recorded again.
+      await noteFailedWrite(ctx.db.from("invoices").update({ status: "sent" }).eq("id", a.invoice_id).eq("company_id", ctx.companyId).eq("status", "draft"), "mark an invoice sent after its payment", { company_id: ctx.companyId, invoice_id: a.invoice_id });
+      const { data: after } = await ctx.db.from("invoices").select("status, balance_due").eq("id", a.invoice_id).eq("company_id", ctx.companyId).maybeSingle();
+      return {
+        payment_id: id,
+        invoice_status: after?.status ?? null,
+        balance_due: after?.balance_due ?? null,
+        ...(after?.status === "draft" && { note: "The payment is recorded, but the invoice couldn't be marked sent and is still a draft. Don't record it again: mark the invoice sent from its page in Crewtavo." }),
+      };
     },
   }),
   void_invoice: tool({

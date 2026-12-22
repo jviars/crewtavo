@@ -4,8 +4,9 @@
  * no money). Office and up with job costs; pay rates and paid marks are money, so "Full access, no
  * money" doesn't change them.
  */
-import { ADMINS, addDays, localDate, mondayOf } from "@crewtavo/core";
+import { ADMINS, addDays, BREAK_PAY_LABELS, breakPay, localDate, mondayOf } from "@crewtavo/core";
 import { z } from "zod";
+import { settingsAs } from "../lib/companySettings";
 import { markPaid, PAY_METHODS, payHistory, payPeriodSummary, unmarkPaid, type PayScope } from "../services/pay";
 import { companyArg, friendly, requireRole, tool, type ToolContext } from "./tool";
 
@@ -22,11 +23,12 @@ function period(ctx: ToolContext, a: { from?: string; to?: string }) {
 export const payTools = {
   pay_summary: tool({
     description:
-      "A pay period's pay for each person (default last week, Monday to Sunday): approved hours at their rates (breaks aren't paid) plus piece pay (job pay whose work was done in the period) plus commission (on sold or paid work, earned in the period, minus what refunds and write-offs took back); amount is all of it together. Also hours over 40 in a week (overtime, for your payroll service; amounts are at straight time), time not approved yet or clocks still running, and who's been marked paid. Periods can overlap: hours on days someone was already paid for with another period aren't owed again (already_paid_hours), and someone marked paid for these dates shows what that payment recorded.",
+      "A pay period's pay for each person (default last week, Monday to Sunday): approved hours at their rates (breaks count by the company's own rule, given as breaks; break_hours are the unpaid ones) plus piece pay (job pay whose work was done in the period) plus commission (on sold or paid work, earned in the period, minus what refunds and write-offs took back); amount is all of it together. Mileage paid back for business trips in their own cars is apart (mileage_amount), and total is amount with it. Also hours over 40 in a week (overtime, for your payroll service; amounts are at straight time), time not approved yet or clocks still running, and who's been marked paid. Periods can overlap: hours on days someone was already paid for with another period aren't owed again (already_paid_hours), and someone marked paid for these dates shows what that payment recorded.",
     input: z.object({ from: date.optional(), to: date.optional(), ...companyArg }),
     run: async (ctx, a) => {
       const p = period(ctx, a);
-      return payPeriodSummary(scope(ctx), p.from, p.to);
+      const summary = await payPeriodSummary(scope(ctx), p.from, p.to);
+      return { breaks: BREAK_PAY_LABELS[breakPay(await settingsAs(ctx.db, ctx.companyId))], ...summary };
     },
   }),
   set_pay_rate: tool({
@@ -43,7 +45,7 @@ export const payTools = {
   }),
   mark_paid: tool({
     description:
-      "Record that people were paid for a pay period (everyone with approved hours, piece pay or commission, or these user_ids): how (direct_deposit, check, cash, payroll_service, other), a reference (check number, payroll run), the date, and amounts if they differ from their hours, piece pay and commission together. Their time, piece pay and commission in it are then locked. Only what's still owed is recorded: hours already paid with another period are left out, and someone already marked paid for the period isn't marked again. Everyone's time has to be approved first. Only an owner marks their own pay: anyone else's own is left out. Confirm with the person before marking.",
+      "Record that people were paid for a pay period (everyone with approved hours, piece pay, commission or mileage to pay back, or these user_ids): how (direct_deposit, check, cash, payroll_service, other), a reference (check number, payroll run), the date, and amounts if they differ from their hours, piece pay, commission and mileage together (total in pay_summary). Their time, piece pay, commission and the trips paid back in it are then locked. Only what's still owed is recorded: hours already paid with another period are left out, and someone already marked paid for the period isn't marked again. Everyone's time has to be approved first. Only an owner marks their own pay: anyone else's own is left out. Confirm with the person before marking.",
     input: z.object({
       from: date,
       to: date,
@@ -51,7 +53,7 @@ export const payTools = {
       method: z.enum(PAY_METHODS),
       reference: z.string().trim().max(200).optional(),
       paid_on: date.optional(),
-      amounts: z.record(z.uuid(), z.number().min(0).max(1e7)).optional().describe("Paid amount by user_id, where it isn't hours × rate plus piece pay."),
+      amounts: z.record(z.uuid(), z.number().min(0).max(1e7)).optional().describe("Paid amount by user_id, where it isn't their total in pay_summary."),
       notes: z.string().trim().max(2000).optional(),
       ...companyArg,
     }),
@@ -59,7 +61,7 @@ export const payTools = {
     run: (ctx, a) => markPaid(scope(ctx), a),
   }),
   unmark_paid: tool({
-    description: "Take back a paid mark for a pay period (everyone, or these user_ids), so their time in it can be changed again and their piece pay and commission are owed again. Where a later period overlaps it, that one's mark has to be taken back first. Only an owner takes back their own.",
+    description: "Take back a paid mark for a pay period (everyone, or these user_ids), so their time in it can be changed again and their piece pay, commission and mileage are owed again. Where a later period overlaps it, that one's mark has to be taken back first. Only an owner takes back their own.",
     input: z.object({ from: date, to: date, user_ids: z.array(z.uuid()).min(1).max(500).optional(), ...companyArg }),
     area: "pay",
     run: (ctx, a) => unmarkPaid(scope(ctx), a),

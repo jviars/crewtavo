@@ -77,9 +77,8 @@ async function quoteLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArra
   });
 }
 
-/** Lines are replaced whole; a quote that offers options keeps its lines on them, so it's edited in Crewtavo. */
-async function replaceLines(ctx: ToolContext, quoteId: string, lines: ReadonlyArray<z.infer<typeof quoteLine>>) {
-  const made = await quoteLines(ctx, quoteId, lines);
+/** Lines (quoteLines) are replaced whole; a quote that offers options keeps its lines on them, so it's edited in Crewtavo. */
+async function replaceLines(ctx: ToolContext, quoteId: string, made: Awaited<ReturnType<typeof quoteLines>>) {
   const { error } = await ctx.db.from("quote_line_items").delete().eq("quote_id", quoteId);
   if (error) throw new Error(friendly(error.message));
   if (made.length) {
@@ -94,6 +93,45 @@ const salesScope = (ctx: ToolContext) => ({ db: ctx.db, env: ctx.env, companyId:
 const OFFERS_OPTIONS = "This quote offers options; edit its lines in Crewtavo.";
 /** Approving a quote that's signed (or a job) already: its approval stays the client's. */
 const ALREADY_ANSWERED = "The client has already answered this quote";
+
+/** The quotes still open: the only ones the quote page lets the office change, mark approved or mark lost (its EDITABLE). */
+const OPEN = ["draft", "sent", "changes_requested"];
+
+/** A quote that was read a moment ago and isn't as it was: the client answered it meanwhile, or the person may look at it but not change it. */
+const MOVED_ON = "Nothing was changed: this quote changed meanwhile (the client may have just answered it), or you can't change it. Read it again with get_quote.";
+
+/** Why a quote that isn't open can't be changed, and what to do instead. */
+const notOpen = (status: string) =>
+  status === "approved" || status === "converted"
+    ? "This quote is approved, so its price, lines and words stay as the client agreed to them; only its custom fields can change. For different work or another price, copy it as a new draft on its page in Crewtavo, or make a change order from its job."
+    : `This quote is ${status === "lost" ? "marked lost" : "archived"}, so it isn't open to change. Mark it back to draft first (mark_quote with status draft).`;
+
+/** Whether the client signed it themselves, online or in person; the office's or an assistant's "Mark approved" is manual. */
+function clientSigned(approval: unknown) {
+  const a = (approval && typeof approval === "object" ? approval : {}) as { method?: unknown; name?: unknown; signature?: unknown };
+  return a.method !== "manual" && Boolean(a.signature || a.name);
+}
+
+/** The quote, when it can be marked this way as its page offers it (apps/web/src/features/quotes/QuotePage.tsx); otherwise why not, and what to do instead. */
+async function markable(ctx: ToolContext, quoteId: string, to: "lost" | "archived" | "draft") {
+  const quote = await one(ctx.db.from("quotes").select("id, status, approved_at, approval").eq("id", quoteId).eq("company_id", ctx.companyId).maybeSingle(), "That quote");
+  if (quote.status === "converted") throw new Error("This quote is a job already, so it stays as it is. If the work isn't going ahead, change the job instead.");
+  if (quote.status === to) throw new Error(`This quote is ${to === "lost" ? "marked lost" : to === "archived" ? "archived" : "a draft"} already.`);
+  if (to === "lost" && !OPEN.includes(quote.status)) {
+    throw new Error(quote.status === "approved" ? "This quote is approved, so it can't be marked lost. If the work isn't going ahead, archive it (mark_quote with status archived)." : "This quote is archived already. To mark it lost, mark it back to draft first (mark_quote with status draft).");
+  }
+  if (to === "draft") {
+    if (OPEN.includes(quote.status)) throw new Error("This quote is still open, so it can be changed as it is (update_quote) and sent again (send_quote).");
+    // What they signed is the record of what was agreed.
+    if (clientSigned(quote.approval)) throw new Error("The client signed this quote, so it stays as they signed it. Copy it as a new draft on its page in Crewtavo, or make a new one (create_quote), to send and have signed again.");
+    if (quote.status === "approved") throw new Error("This quote is approved. If that's not right anymore, archive it first (mark_quote with status archived), then mark it back to draft.");
+  }
+  return quote;
+}
+
+/** The day it was approved, when marking it draft or archived puts that aside; the page asks about it first. */
+const setsAside = (ctx: ToolContext, quote: { status: string; approved_at: string | null }, to: string) =>
+  quote.approved_at && (to === "draft" || quote.status === "approved") ? localDate(new Date(quote.approved_at), ctx.timezone) : null;
 
 /** The quote's options, in order (none for a quote without them), with the lines and amounts that price them. */
 async function optionsOf(ctx: ToolContext, quoteId: string) {
@@ -126,7 +164,7 @@ export const quoteTools = {
       if (a.status === "open") q = q.in("status", ["sent", "changes_requested"]);
       else if (a.status !== "all") q = q.eq("status", a.status);
       if (a.client_id) q = q.eq("client_id", a.client_id);
-      const { data, error, count } = await q.order("created_at", { ascending: false }).range(a.offset, a.offset + a.limit - 1);
+      const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
       const next = a.offset + (data?.length ?? 0);
       return { total: count ?? data?.length ?? 0, quotes: data ?? [], next_offset: count !== null && next < count ? next : null };
@@ -216,14 +254,14 @@ export const quoteTools = {
           "The quote",
         );
       }
-      if (a.lines.length) await replaceLines(ctx, quote.id, a.lines);
+      if (a.lines.length) await replaceLines(ctx, quote.id, await quoteLines(ctx, quote.id, a.lines));
       const totals = await one(ctx.db.from("quotes").select("subtotal, tax_amount, total").eq("id", quote.id).maybeSingle(), "The quote");
       return { quote_id: quote.id, number: quote.number, ...totals };
     },
   }),
   update_quote: tool({
     description:
-      "Change a quote or a quote template: title, message, how long it's valid, sales tax, discount, the deposit asked for (an amount, or a percent of the total that follows it as the total changes, and as the client picks an option and add-ons), custom fields, or its lines (lines replaces them all; not on a quote that offers options, whose lines are edited in Crewtavo). Send only what changes. An amount for the deposit is never more than the quote's total (with options, its cheapest option's price): a larger one is lowered to it, and the answer says so.",
+      "Change a quote or a quote template: title, message, how long it's valid, sales tax, discount, the deposit asked for (an amount, or a percent of the total that follows it as the total changes, and as the client picks an option and add-ons), custom fields, or its lines (lines replaces them all; not on a quote that offers options, whose lines are edited in Crewtavo). Send only what changes. Once a quote is approved, only its custom fields change; a lost or archived one is marked back to draft first (mark_quote). An amount for the deposit is never more than the quote's total (with options, its cheapest option's price): a larger one is lowered to it, and the answer says so.",
     input: z.object({
       quote_id: z.uuid(),
       title: z.string().trim().min(1).max(200).optional(),
@@ -240,7 +278,6 @@ export const quoteTools = {
     area: "quotes",
     run: async (ctx, a) => {
       if (a.deposit_amount !== undefined && a.deposit_percent !== undefined) throw new Error("Give the deposit as an amount or as a percent, not both.");
-      if (a.lines && (await optionsOf(ctx, a.quote_id)).options.length) throw new Error(OFFERS_OPTIONS);
       const fields = await customFieldsPatch(ctx, "quote", { id: a.quote_id }, a.custom_fields);
       const patch = {
         ...(a.title !== undefined && { title: a.title }),
@@ -251,10 +288,23 @@ export const quoteTools = {
         ...(a.deposit_amount !== undefined && { deposit_amount: a.deposit_amount, deposit_percent: null }),
         ...(a.deposit_percent !== undefined && { deposit_percent: a.deposit_percent }),
       };
-      if (Object.keys(patch).length || fields.custom_fields) await changed(ctx.db.from("quotes").update({ ...patch, ...fields }).eq("id", a.quote_id).eq("company_id", ctx.companyId).select("id"), "That quote");
-      if (a.lines) await replaceLines(ctx, a.quote_id, a.lines);
+      // Everything's checked before anything is saved, so a refusal never leaves half of it: what the
+      // client agreed to stays, and custom fields alone change at any time, as on the quote's page.
+      const editing = Object.keys(patch).length > 0 || a.lines !== undefined;
+      if (editing) {
+        const quote = await optionsOf(ctx, a.quote_id);
+        if (!OPEN.includes(quote.status)) throw new Error(notOpen(quote.status));
+        if (a.lines && quote.options.length) throw new Error(OFFERS_OPTIONS);
+      }
+      const lines = a.lines && (await quoteLines(ctx, a.quote_id, a.lines));
+      if (Object.keys(patch).length || fields.custom_fields) {
+        const update = ctx.db.from("quotes").update({ ...patch, ...fields }).eq("id", a.quote_id).eq("company_id", ctx.companyId);
+        // Only while it's still open, so an approval that came in meanwhile keeps the price it was for.
+        if (!(await rows((editing ? update.in("status", OPEN) : update).select("id"))).length) throw new Error(MOVED_ON);
+      }
+      if (lines) await replaceLines(ctx, a.quote_id, lines);
       // The deposit, the discount, the tax or the lines can leave the deposit more than the price.
-      const lowered = Object.keys(patch).length || a.lines ? await keepDepositInCap(ctx.db, ctx.companyId, a.quote_id) : null;
+      const lowered = editing ? await keepDepositInCap(ctx.db, ctx.companyId, a.quote_id) : null;
       const quote = await one(ctx.db.from("quotes").select("id, number, status, subtotal, discount_amount, tax_amount, total, deposit_amount, deposit_percent").eq("id", a.quote_id).maybeSingle(), "That quote");
       return lowered === null ? quote : { ...quote, deposit_amount: lowered, note: `The deposit was lowered to ${lowered}: it can't be more than the quote's total (with options, its cheapest option's price).` };
     },
@@ -285,7 +335,7 @@ export const quoteTools = {
   }),
   mark_quote: tool({
     description:
-      "Mark a quote approved (the client said yes another way), lost (with the reason), archived, or back to draft. Approving a quote that offers options needs the option the client chose (option_id, from get_quote).",
+      "Mark a quote approved (the client said yes another way), lost (one still open, with the reason), archived, or back to draft (a lost or archived one, to change and send again; not one the client signed). Archiving one that's approved, or reopening one that was (approved_at in get_quote), puts that approval aside: tell the person first. Approving a quote that offers options needs the option the client chose (option_id, from get_quote).",
     input: z.object({
       quote_id: z.uuid(),
       status: z.enum(["approved", "lost", "archived", "draft"]),
@@ -294,49 +344,68 @@ export const quoteTools = {
       ...companyArg,
     }),
     area: "quotes",
+    // Worked out before the card: one that can't be marked this way says why instead of asking for an OK, and the card has the day it was approved.
+    pin: async (ctx, a) => {
+      if (a.status === "approved") return {};
+      const approved = setsAside(ctx, await markable(ctx, a.quote_id, a.status), a.status);
+      return approved ? { approved_on: approved } : {};
+    },
     run: async (ctx, a) => {
+      if (a.status !== "approved") {
+        const quote = await markable(ctx, a.quote_id, a.status);
+        const saved = await rows(
+          ctx.db
+            .from("quotes")
+            // The reason goes when it's open again.
+            .update({ status: a.status, ...(a.status !== "archived" && { lost_reason: a.status === "lost" ? (a.lost_reason ?? null) : null }) })
+            .eq("id", a.quote_id)
+            .eq("company_id", ctx.companyId)
+            // Only from where it was read, so an answer from the client that came in meanwhile isn't undone.
+            .eq("status", quote.status)
+            .select("id"),
+        );
+        if (!saved.length) throw new Error(MOVED_ON);
+        const approved = setsAside(ctx, quote, a.status);
+        return { saved: true, ...(approved && { note: `It was approved on ${approved}. ${a.status === "draft" ? "As a draft it isn't approved anymore: it has to be sent and approved again." : "Archived, it's no longer waiting to become a job."} Tell the person.` }) };
+      }
       // The approval keeps what the client said yes to as the office's "Mark approved" does: the
       // template, the contract they were sent filled in, and with options the option chosen as it was
       // offered, so the signed copy shows them as they were even when they change later. Nobody
       // signed: no initials. A quote signed already keeps its own (the database won't replace it).
-      let approval: ManualApproval | null = null;
+      const quote = await optionsOf(ctx, a.quote_id);
+      if (quote.status === "approved" || quote.status === "converted") throw new Error(`${ALREADY_ANSWERED}: it's ${quote.status === "converted" ? "a job" : "approved"} already.`);
+      // As the quote's page does: a lost or archived quote is opened again before it's approved.
+      if (quote.status === "lost" || quote.status === "archived") throw new Error(`This quote is ${quote.status === "lost" ? "marked lost" : "archived"}, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.`);
+      let approval: ManualApproval;
       let before: string | null = null;
-      if (a.status === "approved") {
-        const quote = await optionsOf(ctx, a.quote_id);
-        if (quote.status === "approved" || quote.status === "converted") throw new Error(`${ALREADY_ANSWERED}: it's ${quote.status === "converted" ? "a job" : "approved"} already.`);
-        // As the quote's page does: a lost or archived quote is opened again before it's approved.
-        if (quote.status === "lost" || quote.status === "archived") throw new Error(`This quote is ${quote.status === "lost" ? "marked lost" : "archived"}, so it isn't open to approve. Mark it back to draft first (mark_quote with status draft), then approve it.`);
-        if (quote.options.length) {
-          if (!a.option_id) throw new Error(`This quote offers options (${quote.options.map((o) => o.name).join(", ")}). Say which one the client chose with option_id, from get_quote.`);
-          const chosen = quote.options.find((o) => o.id === a.option_id);
-          if (!chosen) throw new Error("That option isn't on this quote. get_quote lists its options.");
-          if (!isPriced(chosen, quote.lines)) throw new Error("That option isn't priced yet: it has no lines of its own. Add them in Crewtavo, or pick another one.");
-          approval = await manualApproval(ctx.db, ctx.companyId, a.quote_id, { name: "Assistant", optionId: chosen.id });
-          // The option first, on its own, so the approval sees that option's lines.
-          if (quote.option_id !== chosen.id) {
-            await changed(ctx.db.from("quotes").update({ option_id: chosen.id }).eq("id", a.quote_id).eq("company_id", ctx.companyId).select("id"), "That quote");
-            before = quote.option_id;
-          }
-        } else if (a.option_id) {
-          throw new Error("This quote doesn't offer options, so leave out option_id.");
-        } else {
-          approval = await manualApproval(ctx.db, ctx.companyId, a.quote_id, { name: "Assistant", optionId: null });
+      if (quote.options.length) {
+        if (!a.option_id) throw new Error(`This quote offers options (${quote.options.map((o) => o.name).join(", ")}). Say which one the client chose with option_id, from get_quote.`);
+        const chosen = quote.options.find((o) => o.id === a.option_id);
+        if (!chosen) throw new Error("That option isn't on this quote. get_quote lists its options.");
+        if (!isPriced(chosen, quote.lines)) throw new Error("That option isn't priced yet: it has no lines of its own. Add them in Crewtavo, or pick another one.");
+        approval = await manualApproval(ctx.db, ctx.companyId, a.quote_id, { name: "Assistant", optionId: chosen.id });
+        // The option first, on its own, so the approval sees that option's lines.
+        if (quote.option_id !== chosen.id) {
+          await changed(ctx.db.from("quotes").update({ option_id: chosen.id }).eq("id", a.quote_id).eq("company_id", ctx.companyId).select("id"), "That quote");
+          before = quote.option_id;
         }
+      } else if (a.option_id) {
+        throw new Error("This quote doesn't offer options, so leave out option_id.");
+      } else {
+        approval = await manualApproval(ctx.db, ctx.companyId, a.quote_id, { name: "Assistant", optionId: null });
       }
       try {
-        const update = ctx.db
-          .from("quotes")
-          .update({
-            status: a.status,
-            ...(a.status === "approved" && { approved_at: new Date().toISOString() }),
-            ...(approval && { approval: asJson(approval) }),
-            ...(a.status === "lost" && { lost_reason: a.lost_reason ?? null }),
-          })
-          .eq("id", a.quote_id)
-          .eq("company_id", ctx.companyId);
         // The approval goes on only while the quote is unsigned, so a signature that came in meanwhile keeps its own.
-        const saved = await rows((approval ? update.not("status", "in", "(approved,converted)") : update).select("id"));
-        if (!saved.length) throw new Error(approval ? `${ALREADY_ANSWERED}: they signed it meanwhile, so it keeps their signature.` : "That quote not found (or you can't change it).");
+        const saved = await rows(
+          ctx.db
+            .from("quotes")
+            .update({ status: "approved", approved_at: new Date().toISOString(), approval: asJson(approval) })
+            .eq("id", a.quote_id)
+            .eq("company_id", ctx.companyId)
+            .not("status", "in", "(approved,converted)")
+            .select("id"),
+        );
+        if (!saved.length) throw new Error(`${ALREADY_ANSWERED}: they signed it meanwhile, so it keeps their signature.`);
       } catch (error) {
         // Not approved after all: the option shown goes back to the one before.
         if (before) await noteFailedWrite(ctx.db.from("quotes").update({ option_id: before }).eq("id", a.quote_id).eq("company_id", ctx.companyId), "put back the option a quote showed", { company_id: ctx.companyId, quote_id: a.quote_id });

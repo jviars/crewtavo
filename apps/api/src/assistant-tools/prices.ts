@@ -85,7 +85,7 @@ export const priceTools = {
     },
   }),
   update_service: tool({
-    description: "Change a price list item: its name, price, cost, unit, tax, formula, category or description, whether it's added to every job, or turn it off. Send only what changes.",
+    description: "Change a price list item: its name, price, cost, unit, tax, formula, usual depth, category or description, whether it's added to every job, or turn it off. Send only what changes.",
     input: z.object({
       service_id: z.uuid(),
       name: fields.name.optional(),
@@ -97,6 +97,7 @@ export const priceTools = {
       taxable: fields.taxable.optional(),
       formula: fields.formula,
       formula_target: fields.formula_target.optional(),
+      default_depth_in: fields.default_depth_in,
       active: fields.active.optional(),
       add_to_every_job: fields.add_to_every_job.optional(),
       ...companyArg,

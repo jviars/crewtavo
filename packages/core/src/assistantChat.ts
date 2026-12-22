@@ -111,8 +111,32 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
   return (
     CHAT_REACHES_OUT.includes(tool) ||
     (tool === "save_automation" && given.enabled === true) ||
+    // Billing many jobs only makes drafts, unless it's told to send them too.
+    (tool === "invoice_jobs" && given.send === true) ||
     (tool === "update_company_settings" && CLIENT_FACING_DETAILS.some((field) => Object.hasOwn(given, field)))
   );
+}
+
+/**
+ * What a change to the schedule may have Crewtavo tell clients by itself: the events (core
+ * automations.ts) a rule of the business's can answer with an email or a text. `asks` is whether, with
+ * such a rule on, the change waits for an OK below Full access: when it goes to many clients, or says
+ * a crew is on its way or a visit is off. One visit booked or moved to the day they said doesn't: that
+ * is what they asked for, and the message says no more than that. Its card still says the client is told.
+ */
+export function scheduleTells(tool: string, input: unknown): { verbs: readonly string[]; asks: boolean } {
+  const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  // A task or an event has no client, and one with no day yet isn't booked.
+  if (tool === "create_visit") return { verbs: given.date && given.kind !== "task" && given.kind !== "event" ? ["visit.scheduled"] : [], asks: false };
+  if (tool === "bulk_visits") return { verbs: ["visit.scheduled"], asks: true };
+  if (tool === "delete_visit") return { verbs: ["visit.cancelled"], asks: true };
+  if (tool === "rain_day" || tool === "move_visits" || tool === "organize_route") return { verbs: given.save === false ? [] : ["visit.rescheduled"], asks: true };
+  if (tool === "update_visit" || tool === "mark_my_visit") {
+    if (given.status === "en_route") return { verbs: ["visit.en_route"], asks: true };
+    if (given.status === "cancelled" || given.status === "unscheduled" || given.date === null) return { verbs: ["visit.cancelled"], asks: true };
+    if (given.date !== undefined || given.start_time !== undefined) return { verbs: ["visit.scheduled", "visit.rescheduled"], asks: false };
+  }
+  return { verbs: [], asks: false };
 }
 
 /**

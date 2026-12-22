@@ -69,8 +69,6 @@ interface RuleToSave {
   enabled?: boolean;
 }
 
-const asksTavo = (action: Action) => action.type === "ask_tavo";
-
 /** The rule as it would be kept, held to the same checks as the rule screen's. */
 function checkedRule(ctx: ToolContext, a: RuleToSave) {
   const trigger = triggerDef(a.trigger)!;
@@ -93,11 +91,48 @@ function checkedRule(ctx: ToolContext, a: RuleToSave) {
   return rule;
 }
 
+/** A rule as it's saved now, for changing only part of it. */
+const savedRule = (ctx: ToolContext, id: string) =>
+  one(ctx.db.from("automation_rules").select("name, description, trigger, delay_minutes, conditions, actions, enabled").eq("id", id).eq("company_id", ctx.companyId).maybeSingle(), "That rule");
+
+const ruleInput = z.object({
+  rule_id: z.uuid().optional().describe("Only to change one: its id, from list_automations. Leave out what stays as it is."),
+  name: z.string().max(120).optional(),
+  description: z.string().max(500).nullable().optional(),
+  trigger: z.enum(TRIGGERS.map((t) => t.verb) as [string, ...string[]]).optional(),
+  delay_minutes: z.number().int().min(0).max(525_600).optional().describe("How long to wait after the trigger, for triggers that can wait; 0 for no wait."),
+  conditions: z.array(condition).max(10).optional().describe("All of them, in place of what's there; [] for none."),
+  actions: z.array(action).min(1).max(10).optional().describe("All of them, in place of what's there."),
+  enabled: z.boolean().optional(),
+  ...companyArg,
+});
+
 /**
- * Saves a rule. One that asks Tavo runs an AI by itself
- * from then on, so only the person's own chat makes it (watch_for, below), as that person: no other
- * tool writes one or changes it, and watch_for touches nobody else's.
+ * The rule save_automation would leave: what's there now, with what's given changed. What's left out
+ * stays, so pausing a rule, or changing a word of it, never takes off its wait or its conditions. One
+ * that asks Tavo runs an AI by itself, on the company's key, from then on: no tool but watch_for
+ * (below) writes one or changes it, not even to turn it off.
  */
+async function changedRule(ctx: ToolContext, a: z.infer<typeof ruleInput>): Promise<RuleToSave> {
+  const found = a.rule_id ? await savedRule(ctx, a.rule_id) : null;
+  if ((found?.actions as unknown as Action[] | null | undefined)?.some((x) => x.type === "ask_tavo")) throw new Error("This rule asks Tavo to do something, so it's changed by a person, on its own page in Automations.");
+  const name = a.name ?? found?.name;
+  const trigger = a.trigger ?? found?.trigger;
+  const actions = a.actions ?? found?.actions;
+  if (name === undefined || !trigger || !actions) throw new Error("A new rule needs a name, what starts it (trigger) and what it does (actions). To change one already there, give its rule_id, from list_automations.");
+  return {
+    rule_id: a.rule_id,
+    name,
+    description: a.description === undefined ? found?.description : a.description,
+    trigger,
+    delay_minutes: a.delay_minutes ?? found?.delay_minutes ?? 0,
+    conditions: (a.conditions ?? found?.conditions ?? []) as Condition[],
+    actions: actions as Action[],
+    enabled: a.enabled,
+  };
+}
+
+/** Saves a rule as changedRule or watched left it: each has already refused one that isn't its to change. */
 async function saveRule(ctx: ToolContext, a: RuleToSave) {
   const rule = checkedRule(ctx, a);
   const row = {
@@ -108,10 +143,8 @@ async function saveRule(ctx: ToolContext, a: RuleToSave) {
     ...(a.enabled !== undefined || !a.rule_id ? { enabled: a.enabled ?? false } : {}),
   };
   if (a.rule_id) {
-    const now = await one(ctx.db.from("automation_rules").select("actions").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule");
-    if (!a.actions.some(asksTavo) && (now.actions as unknown as Action[] | null)?.some(asksTavo)) throw new Error("This rule asks Tavo to do something, so it's changed by a person, on its own page in Automations.");
     await changed(ctx.db.from("automation_rules").update(row).eq("id", a.rule_id).eq("company_id", ctx.companyId).select("id"), "That rule");
-    return { rule_id: a.rule_id, does: describeRuleSentence(rule) };
+    return { rule_id: a.rule_id, ...(a.enabled === undefined ? {} : { enabled: a.enabled }), does: describeRuleSentence(rule) };
   }
   const made = await one(ctx.db.from("automation_rules").insert({ ...row, company_id: ctx.companyId }).select("id, enabled").single(), "The rule");
   return { rule_id: made.id, enabled: made.enabled, does: describeRuleSentence(rule) };
@@ -150,23 +183,13 @@ export const automationTools = {
   }),
   save_automation: tool({
     description:
-      "Make an automation rule (no rule_id) or replace one (with rule_id). Build it from automation_options. New rules start off. A rule that emails or texts clients (send_email, send_sms) is turned on, or changed while it's on, by the person in Crewtavo under Automations, where they read what it sends: save it off (turn one that's on off first) and tell them. Turn any other rule on (enabled) only when the person says to.",
-    input: z.object({
-      rule_id: z.uuid().optional(),
-      name: z.string().max(120),
-      description: z.string().max(500).nullable().optional(),
-      trigger: z.enum(TRIGGERS.map((t) => t.verb) as [string, ...string[]]),
-      delay_minutes: z.number().int().min(0).max(525_600).default(0).describe("How long to wait after the trigger, for triggers that can wait."),
-      conditions: z.array(condition).max(10).default([]),
-      actions: z.array(action).min(1).max(10),
-      enabled: z.boolean().optional(),
-      ...companyArg,
-    }),
+      "Make an automation rule (no rule_id: name, trigger and actions are needed), or change or pause one (rule_id and only what changes: the rest stays as it is; enabled false pauses it). Build it from automation_options. New rules start off. A rule that emails or texts clients (send_email, send_sms) is turned on, or changed while it's on, by the person in Crewtavo under Automations, where they read what it sends: save it off (turn one that's on off first) and tell them. Turn any other rule on (enabled) only when the person says to.",
+    input: ruleInput,
     area: "automations",
-    run: (ctx, a) => saveRule(ctx, { ...a, conditions: a.conditions as Condition[], actions: a.actions as Action[] }),
+    run: async (ctx, a) => saveRule(ctx, await changedRule(ctx, a)),
   }),
   delete_automation: tool({
-    description: "Delete an automation rule. To pause it but keep it, save it with enabled false instead.",
+    description: "Delete an automation rule. To pause it but keep it, use save_automation with its rule_id and enabled false instead.",
     input: z.object({ rule_id: z.uuid(), ...companyArg }),
     area: "automations",
     destructive: true,
@@ -190,7 +213,7 @@ const watchInput = z.object({
 
 /** The rule watch_for would leave: what's there now, with what's given changed. Only one that is all this person's own asks can be. */
 async function watched(ctx: ToolContext, a: z.infer<typeof watchInput>): Promise<RuleToSave> {
-  const found = a.rule_id ? await one(ctx.db.from("automation_rules").select("name, description, trigger, delay_minutes, conditions, actions, enabled").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule") : null;
+  const found = a.rule_id ? await savedRule(ctx, a.rule_id) : null;
   const was = (found?.actions ?? []) as unknown as Action[];
   const [asked] = was;
   if (found && (was.length !== 1 || asked?.type !== "ask_tavo" || asked.user_id !== ctx.userId)) throw new Error("That rule isn't one of theirs that only tells them something through you. Change it with save_automation, or tell them to open it under Automations.");

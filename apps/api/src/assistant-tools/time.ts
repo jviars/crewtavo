@@ -5,8 +5,9 @@
  * own; the office everyone's; a crew lead their crew's) and who may approve it ("Approve
  * timesheets", never your own as a crew lead). Time in a period marked paid is locked.
  */
-import { addDays, entrySpan, localDate, localTime, mondayOf, timeEntryProblem, zonedTimeToUtc } from "@crewtavo/core";
+import { addDays, breakPay, entrySpan, localDate, localTime, mondayOf, teamHours, timeEntryProblem, zonedTimeToUtc } from "@crewtavo/core";
 import { z } from "zod";
+import { settingsAs } from "../lib/companySettings";
 import { changed, companyArg, friendly, one, rows, tool, type ToolContext } from "./tool";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
@@ -32,31 +33,81 @@ async function stopClocks(ctx: ToolContext, userId: string, at: Date) {
   return stopped;
 }
 
+/** The most entries one look adds up. Past it, it's refused: hours from only some of them would look as right as the whole. */
+const ENTRIES_MOST = 25_000;
+
 export const timeTools = {
   list_time: tool({
-    description: "Time entries from one date to another (default this week, Monday on), for everyone you can see or one person: who, when, how long, what it was (visit, drive, shop, break...), the visit or job, whether it's approved, and clocks still running.",
-    input: z.object({ from: date.optional(), to: date.optional(), user_id: z.uuid().optional(), ...companyArg }),
+    description:
+      "Time from one date to another (default this week, Monday on), for everyone you can see or one person. totals (on the first page) is all of it: hours by person, breaks counted as the company pays them. entries is a page of it (offset by next_offset until it's null): who, when, how long, what it was (visit, drive, shop, break...), the visit or job, whether it's approved, and clocks still running. For hours alone or labor cost, use team_hours_report if your role has it.",
+    input: z.object({
+      from: date.optional(),
+      to: date.optional(),
+      user_id: z.uuid().optional(),
+      // An entry is about 600 characters and the chat cuts an answer at 60,000: from a page that's cut, next_offset would step over entries nobody saw.
+      limit: z.number().int().min(1).max(80).default(50).describe("Entries a page."),
+      offset: z.number().int().min(0).default(0),
+      ...companyArg,
+    }),
     run: async (ctx, a) => {
       const today = localDate(new Date(), ctx.timezone);
       const from = a.from ?? mondayOf(today);
       const to = a.to ?? addDays(from, 6);
-      let q = ctx.db
-        .from("time_entries")
-        .select("id, user_id, category, started_at, ended_at, notes, approved_at, auto_stopped_at, visit:visits(id, title), job:jobs(id, number, title)")
-        .eq("company_id", ctx.companyId)
-        .gte("started_at", zonedTimeToUtc(from, "00:00", ctx.timezone).toISOString())
-        .lt("started_at", zonedTimeToUtc(addDays(to, 1), "00:00", ctx.timezone).toISOString());
-      if (a.user_id) q = q.eq("user_id", a.user_id);
-      const entries = await rows(q.order("started_at").limit(2000));
-      const ids = [...new Set(entries.map((e) => e.user_id))];
-      const profiles = ids.length ? await rows(ctx.db.from("profiles").select("user_id, full_name").in("user_id", ids)) : [];
+      // id breaks ties, so pages don't overlap or skip any.
+      const range = (at: number, last: number) => {
+        let q = ctx.db
+          .from("time_entries")
+          .select("id, user_id, job_id, category, started_at, ended_at, approved_at", { count: "exact" })
+          .eq("company_id", ctx.companyId)
+          .gte("started_at", zonedTimeToUtc(from, "00:00", ctx.timezone).toISOString())
+          .lt("started_at", zonedTimeToUtc(addDays(to, 1), "00:00", ctx.timezone).toISOString());
+        if (a.user_id) q = q.eq("user_id", a.user_id);
+        return q.order("started_at").order("id").range(at, last);
+      };
+      // The first page adds up the whole period here, not the AI from a part of it; the database gives
+      // at most 1,000 rows a request. The pages after it read only their own entries, so a spreadsheet
+      // of a year of them doesn't read the year again for each.
+      const adds = a.offset === 0;
+      const asked = await range(a.offset, adds ? 999 : a.offset + a.limit - 1);
+      const all = await rows(Promise.resolve(asked));
+      const total = asked.count ?? all.length;
+      if (adds && total > ENTRIES_MOST) throw new Error("That's too much time to add up at once. Ask for fewer days, or one person.");
+      while (adds && all.length < total) {
+        const more = await rows(range(all.length, all.length + 999));
+        if (!more.length) break;
+        all.push(...more);
+      }
+      const shown = all.slice(0, a.limit);
+      const ids = [...new Set(all.map((e) => e.user_id))];
+      const [profiles, details, settings] = await Promise.all([
+        ids.length ? rows(ctx.db.from("profiles").select("user_id, full_name").in("user_id", ids)) : [],
+        shown.length ? rows(ctx.db.from("time_entries").select("id, notes, auto_stopped_at, visit:visits(id, title), job:jobs(id, number, title)").in("id", shown.map((e) => e.id))) : [],
+        adds ? settingsAs(ctx.db, ctx.companyId) : null,
+      ]);
       const names = new Map(profiles.map((p) => [p.user_id, p.full_name]));
+      const more = new Map(details.map((d) => [d.id, d]));
+      const now = new Date().toISOString();
+      const sums = settings && teamHours(all.map((e) => ({ ...e, running: !e.ended_at, ended_at: e.ended_at ?? now })), (id) => names.get(id) ?? "Former team member", () => 0, breakPay(settings));
+      const next = a.offset + shown.length;
       return {
         from,
         to,
         timezone: ctx.timezone,
-        entries: entries.map((e) => ({
+        ...(sums && { totals: {
+          hours: sums.hours,
+          awaiting_approval_hours: sums.awaiting_approval_hours,
+          unpaid_break_hours: sums.unpaid_break_hours,
+          // No cost: what people are paid isn't for everyone who sees their hours.
+          by_person: sums.by_person.map(({ cost: _, ...p }) => p),
+        } }),
+        total,
+        next_offset: shown.length && next < total ? next : null,
+        entries: shown.map(({ job_id: _, ...e }) => ({
           ...e,
+          notes: more.get(e.id)?.notes ?? null,
+          auto_stopped_at: more.get(e.id)?.auto_stopped_at ?? null,
+          visit: more.get(e.id)?.visit ?? null,
+          job: more.get(e.id)?.job ?? null,
           name: names.get(e.user_id) ?? null,
           date: localDate(new Date(e.started_at), ctx.timezone),
           start_time: localTime(new Date(e.started_at), ctx.timezone),

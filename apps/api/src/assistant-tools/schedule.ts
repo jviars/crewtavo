@@ -5,9 +5,10 @@
  */
 import { crewPeople, localDate, localTime, onVisit, zonedTimeToUtc } from "@crewtavo/core";
 import { z } from "zod";
+import { settingsAs } from "../lib/companySettings";
 import { bulkVisits, createVisits, findTime, previewRoute, saveRoute, scheduleRange, shiftDay, updateVisit } from "../services/schedule";
 import { answerVisitChange, pendingVisitChanges } from "../services/visitChanges";
-import { changed, companyArg, one, scopeOf, tool } from "./tool";
+import { changed, companyArg, one, rows, scopeOf, tool } from "./tool";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM.");
@@ -15,26 +16,31 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM.")
 export const scheduleTools = {
   get_schedule: tool({
     description:
-      "What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the unscheduled visits waiting for a date, the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. Filter by crew, or by person (user_id from list_team) for the visits they're on.",
+      "What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the visits waiting for a date (unscheduled: the longest waiting first, up to 200 of unscheduled_total), the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. Filter by crew, or by person (user_id from list_team) for the visits they're on.",
     input: z.object({ from: date.optional(), to: date.optional(), crew_id: z.uuid().optional(), user_id: z.uuid().optional().describe("Only the visits this person is on."), ...companyArg }),
     run: async (ctx, a) => {
       const from = a.from ?? localDate(new Date(), ctx.timezone);
-      const result = await scheduleRange(scopeOf(ctx), from, a.to ?? from, a.crew_id);
+      const { unscheduled_total: waiting, ...result } = await scheduleRange(scopeOf(ctx), from, a.to ?? from, a.crew_id, a.crew_id);
       const local = (iso: string | null) => (iso ? localTime(new Date(iso), ctx.timezone) : null);
       // Who's on a visit is the people listed on it, or with nobody listed its crew's members, as on the schedule's People view.
       const crews = crewPeople(result.crew_members);
       const theirs = (visits: Array<Record<string, any>>) => (a.user_id ? visits.filter((v) => onVisit(v, a.user_id!, crews)) : visits);
+      const looked = result.unscheduled.length;
+      const unscheduled = theirs(result.unscheduled);
       return {
         timezone: ctx.timezone,
+        // One person's can only be counted when all of them were looked at.
+        ...(a.user_id ? waiting === looked && { unscheduled_total: unscheduled.length } : { unscheduled_total: waiting }),
+        ...(waiting > looked && { unscheduled_note: `Only the ${looked} visits waiting longest are looked at here, of ${waiting}${a.user_id ? ", so this person may be on others" : ""}: say there are more. Ask for one crew to narrow it down.` }),
         ...result,
         visits: theirs(result.visits).map((v) => ({ ...v, start_time: local(v.starts_at), end_time: local(v.ends_at) })),
-        unscheduled: theirs(result.unscheduled),
+        unscheduled,
       };
     },
   }),
   create_visit: tool({
     description:
-      "Schedule a visit for a job (job_id), an estimate visit for a request (kind assessment, request_id), a task or an event. It's at the job's or the request's property unless you give another (property_id, from get_client); a task or event somewhere else gets an address instead. Give a date, and a start_time and duration for a set time (any number of minutes, like 20 or 50; otherwise it's an anytime visit that day). time_fixed keeps the start time when the crew's route is organized (the customer expects it). days > 1 makes multi-day work, one visit per work day. People (list_team) and equipment can go on it. The client of a job visit or an assessment is told it's booked ten minutes later, if the business has that message on (Settings → Client notifications).",
+      "Schedule a visit for a job (job_id), an estimate visit for a request (kind assessment, request_id; the request is then Assessment booked), a task or an event. It's at the job's or the request's property unless you give another (property_id, from get_client); a task or event somewhere else gets an address instead. Give a date, and a start_time and duration for a set time (any number of minutes, like 20 or 50; otherwise it's an anytime visit that day). time_fixed keeps the start time when the crew's route is organized (the customer expects it). days > 1 makes multi-day work, one visit per work day. People (list_team) and equipment can go on it. The client of a job visit or an assessment is told it's booked ten minutes later, if the business has that message on (Settings → Client notifications).",
     input: z.object({
       title: z.string().trim().min(1).max(200),
       kind: z.enum(["job", "assessment", "task", "event"]).default("job"),
@@ -63,18 +69,19 @@ export const scheduleTools = {
         ? await one(ctx.db.from("requests").select("property_id").eq("id", a.request_id).eq("company_id", ctx.companyId).maybeSingle(), "That request")
         : null;
       const start = a.date && a.start_time ? zonedTimeToUtc(a.date, a.start_time, ctx.timezone) : null;
-      return createVisits(scopeOf(ctx), {
+      const { request_still_new, ...made } = await createVisits(scopeOf(ctx), {
         title: a.title, kind: a.kind, job_id: a.job_id ?? null, request_id: a.request_id ?? null, property_id: a.property_id ?? job?.property_id ?? request?.property_id ?? null, address: a.address || null,
         crew_id: a.crew_id ?? null, status: a.date ? a.status : "unscheduled", notes: a.notes ?? null,
         scheduled_on: a.date ?? null, starts_at: start?.toISOString() ?? null, ends_at: start ? new Date(start.getTime() + a.duration_min * 60_000).toISOString() : null,
         time_fixed: Boolean(start) && a.time_fixed,
         days: a.days, skip_weekends: a.skip_weekends, assignee_ids: a.assignee_ids, equipment_ids: a.equipment_ids,
       });
+      return request_still_new ? { ...made, note: "The visit was made, but the request still says New: someone in the office can change that." } : made;
     },
   }),
   update_visit: tool({
     description:
-      "Move or change a visit: its date, start time (or anytime: start_time null), length (any number of minutes), whether its time is fixed, crew, people (the whole list), equipment, status, title, notes, or where it is: the client's property (property_id, from get_client), or for a task or event not at a client's, an address. Moving a visit to another day, crew or property takes it out of its organized route. Moving one day of multi-day work moves the days after it too (shift_series, default true). A deleted recurring visit stays deleted; to skip one, use delete_visit. A visit you mark completed on a job charged automatically (autopay) waits for the office to approve its charge. Moving a client's visit to another day or by an hour or more, cancelling it or taking it off the schedule tells the client ten minutes later, once, if the business has those messages on (Settings → Client notifications).",
+      "Move or change a visit: its date, start time (or anytime: start_time null), length (any number of minutes), whether its time is fixed, crew, people (the whole list), equipment, status, title, notes, or where it is: the client's property (property_id, from get_client), or for a task or event not at a client's, an address. Moving a visit to another day, crew or property takes it out of its organized route. Moving one day of multi-day work moves the days after it too (shift_series, default true). A deleted recurring visit stays deleted; to skip one, use delete_visit. A visit you mark completed on a job charged automatically (autopay) waits for the office to approve its charge. Giving a client's visit a date, moving it to another day or by an hour or more, cancelling it or taking it off the schedule tells the client ten minutes later, once, and setting it en_route tells them right away that the crew is on the way, if the business has those messages on (Settings → Client notifications).",
     input: z.object({
       visit_id: z.uuid(),
       date: date.nullable().optional().describe("null puts it back on the waiting list."),
@@ -84,7 +91,7 @@ export const scheduleTools = {
       crew_id: z.uuid().nullable().optional(),
       assignee_ids: z.array(z.uuid()).max(20).optional(),
       equipment_ids: z.array(z.uuid()).max(30).optional(),
-      status: z.enum(["unscheduled", "scheduled", "en_route", "in_progress", "completed", "cancelled"]).optional(),
+      status: z.enum(["unscheduled", "scheduled", "en_route", "in_progress", "completed", "cancelled"]).optional().describe("en_route can message the client that the crew is on the way: only when it is."),
       title: z.string().trim().min(1).max(200).optional(),
       notes: z.string().trim().max(5000).nullable().optional(),
       property_id: z.uuid().nullable().optional().describe("The client's property it's at. Its map location, route and weather come from it."),
@@ -113,7 +120,9 @@ export const scheduleTools = {
       }
       for (const k of ["crew_id", "assignee_ids", "equipment_ids", "status", "title", "notes", "time_fixed", "property_id"] as const) if (a[k] !== undefined) fields[k] = a[k];
       if (a.address !== undefined) fields.address = a.address || null;
-      return updateVisit(scopeOf(ctx), a.visit_id, { ...fields, shift_series: a.shift_series });
+      // Only with a new date, the one change that moves the days after it: the crew, who may change just
+      // a visit's status and notes, are refused anything sent beside them.
+      return updateVisit(scopeOf(ctx), a.visit_id, { ...fields, ...(a.date && { shift_series: a.shift_series }) });
     },
   }),
   delete_visit: tool({
@@ -127,14 +136,14 @@ export const scheduleTools = {
     },
   }),
   rain_day: tool({
-    description: "Move every open visit on one date to another, keeping their times, for the whole team or one crew. Weather holds are cleared. Each client is told their visit moved, if the business has that message on.",
+    description: "Move every open visit on one date to another, keeping their times, for the whole team or one crew. They leave their organized route, and weather holds are cleared. Each client is told ten minutes later that their visit moved, if the business has that message on (Settings → Client notifications).",
     input: z.object({ from_date: date, to_date: date, crew_id: z.uuid().optional(), ...companyArg }),
     area: "schedule",
     run: (ctx, a) => shiftDay(scopeOf(ctx), a),
   }),
   organize_route: tool({
     description:
-      "Organize a crew's route for a date (crew_id null: the visits with no crew): the shortest driving order from the shop, each stop's time from the visit's length plus the drive, fixed-time visits kept where they are. Up to 100 stops. With save false, only shows the plan (miles before and after, finish time, warnings). order sets the order by hand (visit ids); that day is then never reordered automatically. Visits already started stay put.",
+      "Organize a crew's route for a date (crew_id null: the visits with no crew): the shortest driving order from the shop, each stop's time from the visit's length plus the drive, fixed-time visits kept where they are. Up to 100 stops. With save false, only shows the plan (miles before and after, finish time, warnings). order sets the order by hand (visit ids); that day is then never reordered automatically. Visits already started stay put. Saving one that moves a client's set time by an hour or more tells that client ten minutes later, if the business has that message on (Settings → Client notifications).",
     input: z.object({
       date,
       crew_id: z.uuid().nullable().default(null),
@@ -165,10 +174,17 @@ export const scheduleTools = {
     },
   }),
   bulk_visits: tool({
-    description: "On-demand work (snow, storm cleanup): one visit for each of these jobs on a date, with their usual crew or the one given.",
+    description:
+      "On-demand work (storm cleanup, snow): one visit for each of these jobs on a date, with their usual crew or the one given. A job that already has a visit that day is left out and listed in skipped (create_visit adds a second one). Each client is told ten minutes later that it's booked, if the business has that message on (Settings → Client notifications). With the Snow app on, a storm is scheduled from its Snow page instead, by each customer's trigger, pushes and people.",
     input: z.object({ job_ids: z.array(z.uuid()).min(1).max(500), date, crew_id: z.uuid().optional(), ...companyArg }),
     area: "schedule",
-    run: (ctx, a) => bulkVisits(scopeOf(ctx), a),
+    run: async (ctx, a) => {
+      const settings = await settingsAs(ctx.db, ctx.companyId);
+      const snow = settings.snow_app?.enabled === true ? await rows(ctx.db.from("snow_sites").select("job_id").eq("company_id", ctx.companyId).in("job_id", a.job_ids)) : [];
+      const made = await bulkVisits(scopeOf(ctx), { ...a, skip_booked: true });
+      // Snow's own record of a storm (its pushes, prices and who goes) is only for what its page schedules.
+      return snow.length ? { ...made, note: `${snow.length} of these jobs are the Snow app's customers, and visits made here aren't in its storm log. If this is for snow, schedule the storm from the Snow page too: it counts a visit already there that day.` } : made;
+    },
   }),
   list_change_requests: tool({
     description:

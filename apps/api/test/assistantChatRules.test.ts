@@ -1,5 +1,5 @@
 import { ASSISTANT_TOOL_LABELS, LEVEL_PERMISSIONS } from "@crewtavo/core";
-import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, MEMORY_AREA, MEMORY_TOOLS, runsWithoutAsking } from "@crewtavo/core/assistantChat";
+import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, MEMORY_AREA, MEMORY_TOOLS, runsWithoutAsking, scheduleTells } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
 import { chatFileTools } from "../src/assistant-tools/chatFiles";
@@ -41,6 +41,29 @@ describe("what the AI chat may do without asking", () => {
     }
     expect(chatAlwaysAsks("changes", "save_campaign", {})).toBe(false);
     expect(chatAlwaysAsks("changes", "save_automation", { name: "Thanks" })).toBe(false);
+  });
+
+  it("knows which changes to the schedule clients may hear of, and which of them ask first", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(scheduleTells("create_visit", { date: "2026-12-22", job_id: id })).toEqual({ verbs: ["visit.scheduled"], asks: false });
+    // Nothing goes out for a task, or for what has no day yet.
+    expect(scheduleTells("create_visit", { date: "2026-12-22", kind: "task" }).verbs).toEqual([]);
+    expect(scheduleTells("create_visit", { job_id: id }).verbs).toEqual([]);
+    for (const [tool, input, verb] of [
+      ["bulk_visits", { date: "2026-12-22" }, "visit.scheduled"],
+      ["delete_visit", { visit_id: id }, "visit.cancelled"],
+      ["rain_day", { from_date: "2026-12-22", to_date: "2026-12-23" }, "visit.rescheduled"],
+      ["organize_route", { date: "2026-12-22" }, "visit.rescheduled"],
+      ["update_visit", { status: "en_route" }, "visit.en_route"],
+      ["update_visit", { status: "cancelled" }, "visit.cancelled"],
+      ["update_visit", { date: null }, "visit.cancelled"],
+    ] as const) expect(scheduleTells(tool, input), `${tool} ${JSON.stringify(input)}`).toEqual({ verbs: [verb], asks: true });
+    expect(scheduleTells("update_visit", { date: "2026-12-23" }).asks).toBe(false);
+    // Looking at a route, a visit's notes and any other tool tell nobody.
+    for (const [tool, input] of [["organize_route", { date: "2026-12-22", save: false }], ["update_visit", { notes: "Gate" }], ["update_visit", { status: "completed" }], ["update_job", {}], ["update_visit", null]] as const) expect(scheduleTells(tool, input).verbs, tool).toEqual([]);
+    // Billing many jobs makes drafts, unless it's told to send them.
+    expect(chatAlwaysAsks("changes", "invoice_jobs", { job_ids: [id], send: true })).toBe(true);
+    expect(chatAlwaysAsks("changes", "invoice_jobs", { job_ids: [id] })).toBe(false);
   });
 
   it("below Full access, asks before changing what clients read, and before answering a client", () => {
@@ -122,9 +145,14 @@ describe("the tools the chat offers", () => {
     expect(owner.map((d) => d.name)).not.toContain("read_stored_file");
     const crew = toolsFor({ env: {} as Env, role: "field_crew", permissions: [] }).map((d) => d.name);
     expect(crew).toContain("list_jobs");
-    // Their clock, the parts on their truck (moved, added, taken off and counted), and a photo from the chat onto a
-    // visit or job they're on: the database lets them file one there.
-    expect(crew.filter((name) => TOOLS[name]!.area && TOOLS[name]!.area !== "time")).toEqual(["move_stock", "change_stock", "count_stock", "attach_chat_photo"]);
+    // Their clock, the parts on their truck (moved, added, taken off and counted), a note on a client and the
+    // equipment at a property they work at, and a photo from the chat onto a visit or job they're on: the
+    // database lets them do each only there.
+    expect(crew.filter((name) => TOOLS[name]!.area && TOOLS[name]!.area !== "time").sort()).toEqual(["add_note", "attach_chat_photo", "change_stock", "count_stock", "move_stock", "save_property_equipment"]);
+    // What one role may do outside its areas is offered to it, and no further.
+    const has = (role: "estimator" | "crew_lead" | "field_crew", name: string) => toolsFor({ env: {} as Env, role, permissions: [] }).some((d) => d.name === name);
+    expect([has("crew_lead", "save_measurement"), has("field_crew", "save_measurement")]).toEqual([true, false]);
+    expect([has("estimator", "request_review"), has("estimator", "request_referral"), has("crew_lead", "request_review")]).toEqual([true, true, false]);
     // Parts orders carry costs: not theirs.
     expect(crew).not.toContain("create_purchase_order");
     // The same list each time for the same role, so the services' caches hold.

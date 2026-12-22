@@ -21,6 +21,7 @@
  */
 import { renderTemplate } from "@crewtavo/core";
 import { reminderWordsFor, reviewWordsFor } from "@crewtavo/core/automationStarters";
+import { formatter } from "@crewtavo/core/format";
 import { languageChoice, translator, type Locale } from "@crewtavo/core/i18n";
 import {
   alreadyReviewed,
@@ -102,7 +103,7 @@ interface ReviewArgs {
   baseUrl: string | null;
   /** Sent by an automation, not by someone. */
   automatic?: boolean;
-  /** Doesn't ask a client who was asked within this many days (automations: REVIEW_GAP_DAYS). */
+  /** Doesn't ask a client who was asked within this many days (automations, and an assistant unless it's told to: REVIEW_GAP_DAYS). */
   skipIfRecentDays?: number;
   createdBy: string | null;
 }
@@ -136,6 +137,18 @@ const skipReason = (client: ReviewClient) =>
   : `${client.display_name} already left a Google review`;
 const recentlyAsked = (days: number) => `Already asked in the last ${days === REVIEW_GAP_DAYS ? "6 months" : `${days} days`}`;
 const channelWords = (channels: SendChannel[]) => (channels.length === 2 ? "text and email" : channels[0] === "sms" ? "text" : "email");
+
+/**
+ * Whether a client was asked within `days`, as an assistant asking for someone is told it (it goes
+ * ahead only when they want them asked again); null when they weren't. With the server's key: an
+ * estimator may ask, but doesn't see the asks.
+ */
+export async function askedLately(admin: Db, companyId: string, client: Pick<ReviewClient, "id" | "display_name">, days: number, timeZone: string): Promise<string | null> {
+  const { data: last, error } = await admin.rpc("last_review_ask", { p_company: companyId, p_client: client.id });
+  if (error) throw new Error(error.message);
+  const lately = last && Date.parse(last) > Date.now() - days * 86_400_000;
+  return lately ? `${client.display_name} was already asked for a review on ${formatter("en").date(last, { timeZone })}. Ask them again only if the person wants that (ask_again).` : null;
+}
 
 /**
  * An ask's tracked link: the short one with its link_token, or (for an ask from before those, or
@@ -261,9 +274,9 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
   // Asked lately: skipped first, so the run isn't held for quiet hours only to be skipped at 9am.
   // begin_review_request holds to it again, for two workers asking at the same moment.
   if (args.skipIfRecentDays) {
-    const { data: last, error } = await admin.rpc("last_review_ask", { p_company: args.companyId, p_client: client.id });
-    if (error) throw new Error(error.message);
-    if (last && Date.parse(last) > now.getTime() - args.skipIfRecentDays * 86_400_000) return skipped(recentlyAsked(args.skipIfRecentDays));
+    const asked = await askedLately(admin, args.companyId, client, args.skipIfRecentDays, timeZone);
+    if (asked && !automatic) throw new Error(asked);
+    if (asked) return skipped(recentlyAsked(args.skipIfRecentDays));
   }
   if (!settings.review_url) throw new Error("Add your Google review link in Marketing → Reviews first.");
   if (!args.baseUrl) throw new Error("APP_URL isn't set, so a review link can't be built.");
@@ -309,6 +322,7 @@ export async function sendReviewRequest(env: Env, admin: Db, args: ReviewArgs): 
       if (!automatic) throw new Error(alreadyReviewed(name));
       return skipped(skipReason({ ...client, reviewed_at: now.reviewed_at }));
     }
+    if (!automatic) throw new Error(`${name} was asked for a review just now.`);
     return skipped(recentlyAsked(args.skipIfRecentDays ?? REVIEW_GAP_DAYS));
   }
 

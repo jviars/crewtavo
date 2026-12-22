@@ -26,7 +26,7 @@ import { applyMeasurement, saveMeasurement } from "../services/measurements";
 import { addMissingServices, fillMissingFormulas } from "../services/presetServices";
 import { draftQuote, setQuoteAi } from "../services/quoteDrafts";
 import { SITE_PRICE_SET, sitePriceSet } from "../services/roofPackages";
-import { BATCH_JOBS, convertQuote, invoiceJobs, quoteFromRequest, remindInvoices, sendChoicesOf, sendInvoice, sendQuote, sendSchema, TEMPLATE_NOT_SENT, TOO_MANY_JOBS, type SalesScope } from "../services/sales";
+import { BATCH_JOBS, convertQuote, invoiceJob, invoiceJobs, quoteFromRequest, remindInvoices, sendChoicesOf, sendInvoice, sendQuote, sendSchema, TEMPLATE_NOT_SENT, TOO_MANY_JOBS, type SalesScope } from "../services/sales";
 import { msg } from "@crewtavo/core/i18n";
 
 export const sales = new Hono<AppEnv>();
@@ -121,29 +121,7 @@ sales.get("/:kind{quotes|invoices}/:id/recipients", requireUser, requireCompany(
 // month (its first day): a monthly job's invoice for that month, once.
 sales.post("/jobs/:id/invoice", requireUser, requireCompany(OFFICE, "invoices"), async (c) => {
   const body = await readJson(c, z.object({ kind: z.enum(["standard", "deposit", "progress", "visits", "retainage"]).default("standard"), amount: z.number().positive().max(100_000_000).optional(), month: isoDate.optional() }));
-  // A one-off job's final invoice bills everything that's left, so a deposit or progress invoice
-  // after it would bill the same work twice (the database only counts those against each other).
-  if (body.kind === "deposit" || body.kind === "progress") {
-    const jobId = param(c, "id");
-    const [job, final] = await Promise.all([
-      c.var.db.from("jobs").select("kind").eq("id", jobId).maybeSingle(),
-      c.var.db.from("invoices").select("number").eq("job_id", jobId).eq("kind", "standard").neq("status", "void").order("number").limit(1),
-    ]);
-    if (job.error) throw dbError(job.error);
-    if (final.error) throw dbError(final.error);
-    if (job.data && job.data.kind !== "recurring" && final.data?.length) {
-      throw new HttpError(
-        400,
-        c.var.t(msg("This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill {what}."), {
-          number: final.data[0]!.number,
-          what: body.kind === "deposit" ? c.var.t(msg("a deposit")) : c.var.t(msg("part of the job")),
-        }),
-      );
-    }
-  }
-  const { data, error } = await c.var.db.rpc("create_invoice_for_job", { p_job: param(c, "id"), p_kind: body.kind, ...(body.amount ? { p_amount: body.amount } : {}), ...(body.month ? { p_month: body.month } : {}) });
-  if (error) throw dbError(error);
-  return c.json({ invoice_id: data }, 201);
+  return c.json({ invoice_id: await invoiceJob(scope(c), param(c, "id"), body, c.var.t) }, 201);
 });
 
 // Batch invoicing: one invoice per finished job (completed visits for per-visit jobs, and each month

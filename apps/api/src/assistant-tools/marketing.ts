@@ -1,18 +1,18 @@
 /**
- * Marketing (Apps → Crewtavo - Marketing): email campaigns, asking clients for reviews and
+ * Marketing (Apps → Crewtavo - Marketing): email and text campaigns, asking clients for reviews and
  * referrals, replying to Google reviews, social posts, and promo codes. Each runs the checks the
  * Marketing screens run (services/campaigns.ts, reviews.ts, referrals.ts, googleReviews.ts,
  * social.ts), with the same roles. Nothing here takes or charges a payment: a promo code is a
  * discount on a quote or job, in an area of its own that "Full access, no money" leaves out.
  */
-import { audienceKeys, marketingOn, OFFICE, REPLY_MAX, SALES } from "@crewtavo/core";
+import { audienceKeys, marketingOn, OFFICE, REPLY_MAX, REVIEW_GAP_DAYS, SALES } from "@crewtavo/core";
 import { reviewsFreshSince } from "@crewtavo/core/reviews";
 import { z } from "zod";
 import { adminClient } from "../lib/supabase";
 import { startCampaign, stopCampaign } from "../services/campaigns";
 import { postReply, removeReply } from "../services/googleReviews";
 import { sendReferralAsk } from "../services/referrals";
-import { sendReviewRequest } from "../services/reviews";
+import { askedLately, sendReviewRequest } from "../services/reviews";
 import { checkPost, MARKETING_OFF_POSTS, postBody } from "../services/social";
 import { changed, companyArg, friendly, one, requireRole, rows, tool, type ToolContext } from "./tool";
 import { settingsAs } from "../lib/companySettings";
@@ -25,6 +25,25 @@ const baseUrl = (ctx: ToolContext) => (ctx.env.APP_URL ?? ctx.origin).replace(/\
 async function requireOn(ctx: ToolContext, message: string) {
   if (!marketingOn(await settingsAs(ctx.db, ctx.companyId))) throw new Error(message);
 }
+
+/** A page of a list: its rows, how many there are in all, and where the next page starts (null at the end). */
+async function page<T>(query: PromiseLike<{ data: T[] | null; error: { message: string } | null; count: number | null }>, offset: number) {
+  const { data, error, count } = await query;
+  if (error) throw new Error(friendly(error.message));
+  const next = offset + (data?.length ?? 0);
+  return { total: count ?? next, found: data ?? [], next_offset: count !== null && next < count ? next : null };
+}
+/** Reviews and social posts come this many at a time. */
+const PAGE = 25;
+
+/** The client request_review is for, as an ask needs them. */
+const clientToAsk = (ctx: ToolContext, clientId: string) =>
+  one(
+    ctx.db.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").eq("id", clientId).eq("company_id", ctx.companyId).maybeSingle(),
+    "That client",
+  );
+/** How long since they were last asked an ask waits for, unless they're to be asked again. A link to share isn't an ask. */
+const askGap = (a: { channel: string; ask_again?: boolean }) => (a.ask_again || a.channel === "link" ? undefined : REVIEW_GAP_DAYS);
 
 const audience = z
   .object({
@@ -39,7 +58,7 @@ const audience = z
   })
   .describe("Who gets it. Clients without an email address, or who unsubscribed, never do.");
 
-const CAMPAIGN_FIELDS = "id, kind, name, status, subject, scheduled_at, started_at, finished_at, recipients_count, sent_count, failed_count, created_at";
+const CAMPAIGN_FIELDS = "id, kind, name, channels, status, subject, scheduled_at, started_at, finished_at, recipients_count, sent_count, failed_count, created_at";
 
 export const marketingTools = {
   marketing_summary: tool({
@@ -49,10 +68,10 @@ export const marketingTools = {
       marketer(ctx);
       const [company, summary, reviews] = await Promise.all([
         settingsAs(ctx.db, ctx.companyId),
-        ctx.db.rpc("marketing_summary", { p_company_id: ctx.companyId }),
-        ctx.db.rpc("review_stats", { p_company: ctx.companyId }),
+        one(ctx.db.rpc("marketing_summary", { p_company_id: ctx.companyId }), "The marketing figures"),
+        one(ctx.db.rpc("review_stats", { p_company: ctx.companyId }), "The review figures"),
       ]);
-      return { installed: marketingOn(company), summary: summary.data, reviews: reviews.data };
+      return { installed: marketingOn(company), summary, reviews };
     },
   }),
 
@@ -60,13 +79,13 @@ export const marketingTools = {
 
   list_campaigns: tool({
     description:
-      "Email campaigns, newest first, with how each did (sent, opened, clicked, work booked). With campaign_id, that one in full: its subject, body and audience. Automated ones (kind automated) send by themselves and are changed in Crewtavo.",
+      "Email and text campaigns (channels says which: email, sms or both), newest first, with how each did (sent, opened, clicked, texts delivered, replies, work booked). With campaign_id, that one in full: its subject and body, its text (sms_body) and its audience. Automated ones (kind automated) send by themselves and are changed in Crewtavo.",
     input: z.object({ campaign_id: z.uuid().optional(), ...companyArg }),
     run: async (ctx, a) => {
       marketer(ctx);
-      const results = (await ctx.db.rpc("campaign_results", { p_company: ctx.companyId, ...(a.campaign_id && { p_campaign: a.campaign_id }) })).data;
+      const results = await one(ctx.db.rpc("campaign_results", { p_company: ctx.companyId, ...(a.campaign_id && { p_campaign: a.campaign_id }) }), "The campaign results");
       if (a.campaign_id) {
-        const campaign = await one(ctx.db.from("campaigns").select(`${CAMPAIGN_FIELDS}, body, audience`).eq("id", a.campaign_id).eq("company_id", ctx.companyId).maybeSingle(), "That campaign");
+        const campaign = await one(ctx.db.from("campaigns").select(`${CAMPAIGN_FIELDS}, body, sms_body, audience`).eq("id", a.campaign_id).eq("company_id", ctx.companyId).maybeSingle(), "That campaign");
         return { campaign, results };
       }
       return { campaigns: await rows(ctx.db.from("campaigns").select(CAMPAIGN_FIELDS).eq("company_id", ctx.companyId).order("created_at", { ascending: false }).limit(50)), results };
@@ -131,22 +150,35 @@ export const marketingTools = {
 
   request_review: tool({
     description:
-      "Ask a client for a review now by email, text or both, whenever they were last asked; channel link only makes their review link to share. Clients who opted out or are archived aren't asked. Confirm with the person first.",
-    input: z.object({ client_id: z.uuid(), job_id: z.uuid().optional().describe("The job it's about."), channel: z.enum(["email", "sms", "both", "link"]).default("email"), ...companyArg }),
+      "Ask a client for a review now by email, text or both; channel link only makes their review link to share. Not one who was asked in the last 6 months (it says when), unless ask_again. Clients who opted out or are archived aren't asked. Confirm with the person first.",
+    input: z.object({
+      client_id: z.uuid(),
+      job_id: z.uuid().optional().describe("The job it's about."),
+      channel: z.enum(["email", "sms", "both", "link"]).default("email"),
+      ask_again: z.boolean().optional().describe("Even if they were asked in the last 6 months, when the person wants that."),
+      ...companyArg,
+    }),
     area: "marketing",
+    offeredTo: SALES,
+    // Said before there's a card to OK, so the person decides knowing it.
+    pin: async (ctx, a) => {
+      requireRole(ctx, SALES);
+      const gap = askGap(a);
+      const asked = gap && (await askedLately(adminClient(ctx.env), ctx.companyId, await clientToAsk(ctx, a.client_id), gap, ctx.timezone));
+      if (asked) throw new Error(asked);
+      return {};
+    },
     run: async (ctx, a) => {
       requireRole(ctx, SALES);
-      const client = await one(
-        ctx.db.from("clients").select("id, display_name, email, phone, status, review_opt_out, marketing_opt_out, sms_opt_out_at, reviewed_at").eq("id", a.client_id).eq("company_id", ctx.companyId).maybeSingle(),
-        "That client",
-      );
-      return sendReviewRequest(ctx.env, adminClient(ctx.env), { companyId: ctx.companyId, client, jobId: a.job_id, channel: a.channel, baseUrl: baseUrl(ctx), automatic: false, createdBy: ctx.userId });
+      const client = await clientToAsk(ctx, a.client_id);
+      return sendReviewRequest(ctx.env, adminClient(ctx.env), { companyId: ctx.companyId, client, jobId: a.job_id, channel: a.channel, baseUrl: baseUrl(ctx), automatic: false, skipIfRecentDays: askGap(a), createdBy: ctx.userId });
     },
   }),
   request_referral: tool({
     description: "Email a client asking them to refer friends, with their referral link and the business's reward. Clients who opted out of marketing or are archived aren't asked. Confirm with the person first.",
     input: z.object({ client_id: z.uuid(), ...companyArg }),
     area: "marketing",
+    offeredTo: SALES,
     run: async (ctx, a) => {
       requireRole(ctx, SALES);
       const client = await one(ctx.db.from("clients").select("id, display_name, email, status, marketing_opt_out").eq("id", a.client_id).eq("company_id", ctx.companyId).maybeSingle(), "That client");
@@ -154,19 +186,21 @@ export const marketingTools = {
     },
   }),
   list_reviews: tool({
-    description: "Google reviews of the business, newest first (25 at a time), with any reply and the client each is matched to. unanswered leaves out ones already replied to.",
-    input: z.object({ unanswered: z.boolean().optional(), max_rating: z.number().int().min(1).max(5).optional().describe("Only reviews of this many stars or fewer."), offset: z.number().int().min(0).default(0), ...companyArg }),
+    description: "Google reviews of the business, newest first, with any reply and the client each is matched to. 25 at a time: total is how many there are in all, next_offset the next page. unanswered leaves out ones already replied to.",
+    input: z.object({ unanswered: z.boolean().optional(), client_id: z.uuid().optional().describe("Only the reviews matched to this client."), max_rating: z.number().int().min(1).max(5).optional().describe("Only reviews of this many stars or fewer."), offset: z.number().int().min(0).default(0), ...companyArg }),
     run: async (ctx, a) => {
       marketer(ctx);
       let query = ctx.db
         .from("reviews")
-        .select("id, rating, reviewer_name, reviewer_anonymous, comment, posted_at, reply_comment, reply_updated_at, client_id")
+        .select("id, rating, reviewer_name, reviewer_anonymous, comment, posted_at, reply_comment, reply_updated_at, client_id", { count: "exact" })
         .eq("company_id", ctx.companyId)
         .is("deleted_at", null)
         .gt("seen_at", reviewsFreshSince());
       if (a.unanswered) query = query.is("reply_comment", null);
       if (a.max_rating) query = query.lte("rating", a.max_rating);
-      return rows(query.order("posted_at", { ascending: false }).range(a.offset, a.offset + 24));
+      if (a.client_id) query = query.eq("client_id", a.client_id);
+      const { found, ...more } = await page(query.order("posted_at", { ascending: false }).order("id").range(a.offset, a.offset + PAGE - 1), a.offset);
+      return { reviews: found, ...more };
     },
   }),
   reply_to_review: tool({
@@ -204,19 +238,22 @@ export const marketingTools = {
     },
   }),
   list_social_posts: tool({
-    description: "Social posts to Facebook, Instagram and Google: upcoming (drafts, scheduled, posting) or past (posted, failed, cancelled), with how each network went.",
-    input: z.object({ list: z.enum(["upcoming", "past"]).default("upcoming"), ...companyArg }),
+    description: "Social posts to Facebook, Instagram and Google: upcoming (drafts, scheduled, posting) or past (posted, failed, cancelled), with how each network went. 25 at a time: total is how many there are in all, next_offset the next page.",
+    input: z.object({ list: z.enum(["upcoming", "past"]).default("upcoming"), offset: z.number().int().min(0).default(0), ...companyArg }),
     run: async (ctx, a) => {
       marketer(ctx);
-      return rows(
+      const { found, ...more } = await page(
         ctx.db
           .from("social_posts")
-          .select("id, source, review_id, attachment_ids, caption, networks, status, scheduled_for, automatic, note, finished_at, created_at, results:social_post_networks(network, status, permalink, error, posted_at)")
+          .select("id, source, review_id, attachment_ids, caption, networks, status, scheduled_for, automatic, note, finished_at, created_at, results:social_post_networks(network, status, permalink, error, posted_at)", { count: "exact" })
           .eq("company_id", ctx.companyId)
           .in("status", a.list === "upcoming" ? ["draft", "scheduled", "posting"] : ["posted", "partly_posted", "check", "failed", "cancelled"])
           .order(a.list === "upcoming" ? "scheduled_for" : "created_at", { ascending: a.list === "upcoming" })
-          .limit(25),
+          .order("id")
+          .range(a.offset, a.offset + PAGE - 1),
+        a.offset,
       );
+      return { posts: found, ...more };
     },
   }),
   create_social_post: tool({

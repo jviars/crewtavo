@@ -95,11 +95,25 @@ export const newVisitInput = z.object({
 });
 
 /**
+ * A request with an estimate visit is "Assessment booked", not New. Answers whether it's still New
+ * after this: a crew lead may schedule the visit but not change the request. The visit is made by
+ * now, so nothing here fails it.
+ */
+async function requestStaysNew(s: Scope, requestId: string): Promise<boolean> {
+  const booked = await s.db.from("requests").update({ status: "assessment_scheduled" }).eq("id", requestId).eq("company_id", s.companyId).eq("status", "new").select("id");
+  if (booked.data?.length) return false;
+  if (booked.error) console.error("Couldn't mark a request's assessment booked", booked.error.message);
+  const { data } = await s.db.from("requests").select("status").eq("id", requestId).eq("company_id", s.companyId).maybeSingle();
+  return data?.status === "new";
+}
+
+/**
  * New visit, task or event. With days > 1 it's multi-day work: one linked visit per work day
  * (the days the business doesn't work skipped unless asked), each at the same local time, with the
- * same people and equipment.
+ * same people and equipment. An estimate visit moves its request on from New (`request_still_new`
+ * when the person may not change requests).
  */
-export async function createVisits(s: Scope, body: z.infer<typeof newVisitInput>): Promise<{ ids: string[]; series_id: string | null }> {
+export async function createVisits(s: Scope, body: z.infer<typeof newVisitInput>): Promise<{ ids: string[]; series_id: string | null; request_still_new?: true }> {
   if (!DISPATCH.includes(s.role)) throw new HttpError(403, "Your role can't schedule visits.");
   if (body.starts_at && body.ends_at && Date.parse(body.ends_at) <= Date.parse(body.starts_at)) throw new HttpError(400, "The visit has to end after it starts.");
   const company = await companyZone(s);
@@ -144,6 +158,7 @@ export async function createVisits(s: Scope, body: z.infer<typeof newVisitInput>
   });
   const created = await s.db.from("visits").insert(rows).select("id");
   if (created.error) throw created.error.code === "42501" ? new HttpError(403, "You can schedule your own crew's work. Pick your crew.") : dbError(created.error);
+  const stillNew = body.kind === "assessment" && body.request_id ? await requestStaysNew(s, body.request_id) : false;
   const notYours = "You can put people and equipment from your own crew on its visits.";
   for (const v of created.data) {
     if (body.assignee_ids.length) await syncLinks(s, "visit_assignees", "user_id", v.id, body.assignee_ids, notYours);
@@ -154,7 +169,7 @@ export async function createVisits(s: Scope, body: z.infer<typeof newVisitInput>
   if (body.status === "scheduled" && !startTime) {
     for (const date of dates) if (date) await fitQuietly(s, ids, body.crew_id ?? null, date, company);
   }
-  return { ids, series_id: seriesId };
+  return { ids, series_id: seriesId, ...(stillNew && { request_still_new: true as const }) };
 }
 
 export const visitChangeInput = z.object({
@@ -295,7 +310,7 @@ export async function updateVisit(s: Scope, id: string, body: z.infer<typeof vis
         const length = v.starts_at && v.ends_at ? Date.parse(v.ends_at) - Date.parse(v.starts_at) : null;
         const { error: shiftError } = await s.db
           .from("visits")
-          .update(start ? { starts_at: start.toISOString(), ends_at: length ? new Date(start.getTime() + length).toISOString() : null } : { scheduled_on: date })
+          .update({ route_order: null, ...(start ? { starts_at: start.toISOString(), ends_at: length ? new Date(start.getTime() + length).toISOString() : null } : { scheduled_on: date }) })
           .eq("id", v.id);
         if (shiftError) throw dbError(shiftError);
       }
@@ -343,8 +358,16 @@ export async function calendarEvents(s: Scope, from: string, to: string, crew?: 
   return (data as unknown as CalendarEventRow[]).filter((e) => e.source && (!crew || !e.source.crew_id || e.source.crew_id === crew));
 }
 
-/** Visits between two dates (inclusive, at most two months), the unscheduled queue, the crews and other calendars' events. */
-export async function scheduleRange(s: Scope, from: string, to: string, crew?: string) {
+/** As many of the visits waiting for a date as one look gives. */
+const WAITING_MOST = 200;
+
+/**
+ * Visits between two dates (inclusive, at most two months), the visits waiting for a date (the
+ * longest waiting first, with how many there are in all), the crews and other calendars' events.
+ * `crew` is whose visits to give; the waiting ones are everyone's, since the schedule's own list has
+ * visits with no crew to drag onto one, unless `waitingCrew` says whose.
+ */
+export async function scheduleRange(s: Scope, from: string, to: string, crew?: string, waitingCrew?: string) {
   if (to < from || addDays(from, 62) < to) throw new HttpError(400, "Ask for at most two months at a time.");
   const page = (offset: number) => {
     let visits = s.db.from("visits").select(VISIT_FIELDS).eq("company_id", s.companyId).gte("scheduled_on", from).lte("scheduled_on", to);
@@ -358,15 +381,18 @@ export async function scheduleRange(s: Scope, from: string, to: string, crew?: s
     for (let offset = 1000; rows.length === offset; offset += 1000) rows.push(...must(await page(offset)));
     return rows;
   };
+  let waiting = s.db.from("visits").select(VISIT_FIELDS, { count: "exact" }).eq("company_id", s.companyId).eq("status", "unscheduled");
+  if (waitingCrew) waiting = waiting.eq("crew_id", waitingCrew);
   const [scheduled, unscheduled, crews, events, members] = await Promise.all([
     allScheduled(),
-    s.db.from("visits").select(VISIT_FIELDS).eq("company_id", s.companyId).eq("status", "unscheduled").limit(200),
+    waiting.order("created_at").order("id").limit(WAITING_MOST),
     s.db.from("crews").select("id, name, color").eq("company_id", s.companyId).eq("active", true).order("name"),
     calendarEvents(s, from, to, crew),
     // Who's on each crew: a visit with nobody listed has its crew's members on it (visitPeople()).
     s.db.from("crew_members").select("crew_id, user_id").eq("company_id", s.companyId).order("crew_id").order("user_id").limit(1000),
   ]);
-  return { visits: scheduled, unscheduled: must(unscheduled), crews: must(crews), events, crew_members: must(members) };
+  const queue = must(unscheduled);
+  return { visits: scheduled, unscheduled: queue, unscheduled_total: unscheduled.count ?? queue.length, crews: must(crews), events, crew_members: must(members) };
 }
 
 export interface ShiftBody {
@@ -386,7 +412,7 @@ async function rainDayVisits(s: Scope, body: ShiftBody) {
   if (!s.permissions.includes("schedule") && !body.crew_id) throw new HttpError(400, "Pick your crew to move its visits.");
   let query = s.db
     .from("visits")
-    .select("id, title, kind, status, starts_at, ends_at, property_id, job:jobs(client_id, kind), request:requests(client_id), quote:quotes!visits_quote_fkey(client_id), property:properties(client_id, line1, city)")
+    .select("id, title, kind, status, crew_id, starts_at, ends_at, property_id, job:jobs(client_id, kind), request:requests(client_id), quote:quotes!visits_quote_fkey(client_id), property:properties(client_id, line1, city)")
     .eq("company_id", s.companyId)
     .eq("scheduled_on", body.from_date)
     .not("status", "in", "(completed,cancelled)");
@@ -398,12 +424,19 @@ async function rainDayVisits(s: Scope, body: ShiftBody) {
 export async function shiftDay(s: Scope, body: ShiftBody): Promise<{ moved: number }> {
   const visits = await rainDayVisits(s, body);
   const tz = await companyTimeZone(s);
+  const there = body.to_date === body.from_date ? [] : must(
+    await s.db.from("visits").select("crew_id").eq("company_id", s.companyId).eq("scheduled_on", body.to_date).not("route_order", "is", null).neq("status", "cancelled"),
+  );
+  const mixes = new Set(there.map((v) => v.crew_id));
 
   const updates = visits.map((v) => {
-    if (!v.starts_at) return { id: v.id, scheduled_on: body.to_date };
+    // On a day its crew has a route already, its old stop number would mix with that route's. On one
+    // without, the numbers it came with are still the order to drive.
+    const place = mixes.has(v.crew_id) && { route_order: null };
+    if (!v.starts_at) return { id: v.id, scheduled_on: body.to_date, ...place };
     const start = zonedTimeToUtc(body.to_date, localTime(new Date(v.starts_at), tz), tz);
     const duration = v.ends_at ? new Date(v.ends_at).getTime() - new Date(v.starts_at).getTime() : 60 * 60_000;
-    return { id: v.id, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + duration).toISOString() };
+    return { id: v.id, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + duration).toISOString(), ...place };
   });
   for (const { id, ...fields } of updates) {
     const { error } = await s.db.from("visits").update({ ...fields, hold_reason: null }).eq("id", id);
@@ -557,11 +590,19 @@ export async function findTime(s: Scope, body: { date_from: string; days: number
 /**
  * On-demand work (snow, storm cleanup): one visit per chosen job on a date. Each gets a crew and
  * nobody listed, so the crew's members are the people on it (visitPeople): the database tells them
- * (private.visit_crew_told), folded into one notification each.
+ * (private.visit_crew_told), folded into one notification each. With `skip_booked`, a job that
+ * already has a visit that day (not a cancelled one) gets no second one, and is in `skipped`: asked
+ * twice, the work isn't doubled. The schedule screen picks its jobs one by one, so it adds what's picked.
  */
-export async function bulkVisits(s: Scope, body: { job_ids: string[]; date: string; crew_id?: string }): Promise<{ created: number }> {
+export async function bulkVisits(s: Scope, body: { job_ids: string[]; date: string; crew_id?: string; skip_booked?: boolean }): Promise<{ created: number; skipped?: Array<{ job_id: string; title: string }> }> {
   if (!DISPATCH.includes(s.role) || !s.permissions.includes("schedule")) throw new HttpError(403, "Your role can't schedule the whole team.");
-  const jobs = must(await s.db.from("jobs").select("id, title, property_id, default_crew_id").eq("company_id", s.companyId).in("id", body.job_ids));
+  const found = must(await s.db.from("jobs").select("id, title, property_id, default_crew_id").eq("company_id", s.companyId).in("id", body.job_ids));
+  const booked = body.skip_booked
+    ? new Set(must(await s.db.from("visits").select("job_id").eq("company_id", s.companyId).eq("scheduled_on", body.date).neq("status", "cancelled").in("job_id", body.job_ids)).map((v) => v.job_id))
+    : null;
+  const skipped = found.filter((j) => booked?.has(j.id)).map((j) => ({ job_id: j.id, title: j.title }));
+  const jobs = found.filter((j) => !booked?.has(j.id));
+  if (!jobs.length && skipped.length) return { created: 0, skipped };
   const { error } = await s.db.from("visits").insert(
     jobs.map((j) => ({
       company_id: s.companyId,
@@ -573,7 +614,7 @@ export async function bulkVisits(s: Scope, body: { job_ids: string[]; date: stri
     })),
   );
   if (error) throw dbError(error);
-  return { created: jobs.length };
+  return { created: jobs.length, ...(skipped.length && { skipped }) };
 }
 
 /**

@@ -30,7 +30,7 @@ CREATE OR REPLACE FUNCTION public.dashboard(p_company uuid) RETURNS jsonb
       and ((v.starts_at >= b.day_start and v.starts_at < b.day_end) or (v.starts_at is null and v.scheduled_on = b.today))
   ),
   autopay_failed as (
-    select a.invoice_id, a.client_id, a.last_error from public.autopay_charges a
+    select a.invoice_id, a.client_id, a.last_error, a.created_at from public.autopay_charges a
     where a.company_id = p_company and a.status in ('failed', 'needs_client')
       and not exists (select 1 from public.stripe_invoices s where s.invoice_id = a.invoice_id and s.status = 'processing' and s.detached_at is null)
   ),
@@ -43,6 +43,79 @@ CREATE OR REPLACE FUNCTION public.dashboard(p_company uuid) RETURNS jsonb
   -- Monthly jobs' months waiting for their invoice (empty for anyone without the invoices area).
   due as (
     select d.job_id, count(*) as months from public.due_invoices d where d.company_id = p_company group by d.job_id
+  ),
+  -- Jobs invoiced after each visit, with finished visits no invoice has yet: for the same people as
+  -- the months due, since only they see which of them autopay is about to bill.
+  unbilled as (
+    select v.job_id, count(*) as visits
+    from public.jobs_with_visits_to_invoice(p_company) j
+    join public.visits v on v.job_id = j.id and v.company_id = p_company and v.kind = 'job' and v.status = 'completed' and v.invoice_id is null
+    where private.has_role(p_company, '{owner,admin,office}') and private.has_perm(p_company, 'invoices')
+    group by v.job_id
+  ),
+  -- Jobs autopay is about to bill and charge: not the office's to invoice.
+  charging as (
+    select distinct a.job_id from public.autopay_charges a
+    where a.company_id = p_company and a.status in ('waiting', 'charging') and a.invoice_id is null and a.job_id is not null
+  ),
+  -- Everything that needs someone: `place` is its kind's place in the list, money first, and `since`
+  -- puts the one that has waited longest first within its kind.
+  needs as (
+    select 1 as place, a.created_at as since,
+           jsonb_build_object('kind', 'autopay_failed', 'title', 'Autopay failed: ' || c.display_name,
+                              'detail', 'Invoice #' || i.number || coalesce(' · ' || a.last_error, ''), 'link', '/invoices/' || i.id) as item
+    from autopay_failed a join public.invoices i on i.id = a.invoice_id join public.clients c on c.id = a.client_id
+    union all
+    -- Why it waits: the reason autopay_bill gave (visits it didn't queue), else the cap.
+    select 2, a.created_at,
+           jsonb_build_object('kind', 'autopay_approval', 'title', 'Charge needs your OK: Invoice #' || i.number,
+                              'detail', coalesce(a.last_error, private.money_prefix((select co.currency from co)) || to_char(i.balance_due, 'FM999,999,990.00') || ' is over your autopay limit'),
+                              'link', '/invoices/' || i.id)
+    from public.autopay_charges a join public.invoices i on i.id = a.invoice_id
+    where a.company_id = p_company and a.status = 'needs_approval'
+    union all
+    select 3, due_on::timestamptz,
+           jsonb_build_object('kind', 'invoice', 'title', 'Invoice #' || number || ' is past due',
+                              'detail', private.money_prefix((select co.currency from co)) || to_char(balance_due, 'FM999,999,990.00') || ' owing', 'link', '/invoices/' || id)
+    from public.invoices where company_id = p_company and status = 'overdue'
+    union all
+    select 4, updated_at,
+           jsonb_build_object('kind', 'quote', 'title', 'Quote #' || number || ': changes requested',
+                              'detail', title, 'link', '/quotes/' || id)
+    from public.quotes where company_id = p_company and status = 'changes_requested'
+    union all
+    select 5, coalesce(approved_at, updated_at),
+           jsonb_build_object('kind', 'quote', 'title', 'Quote #' || number || ' approved: convert to a job',
+                              'detail', title, 'link', '/quotes/' || id)
+    from public.quotes where company_id = p_company and status = 'approved'
+    union all
+    select 6, coalesce(starts_at, scheduled_on::timestamptz),
+           jsonb_build_object('kind', 'visit', 'title', 'Weather hold: ' || title,
+                              'detail', hold_reason, 'link', '/schedule')
+    from public.visits where company_id = p_company and hold_reason is not null and status = 'scheduled'
+    union all
+    -- A request nobody has picked up in 2 days, and whose it is (Settings → Sales areas).
+    select 7, r.created_at,
+           jsonb_build_object('kind', 'request', 'title', 'Request #' || r.number || ' waiting ' || extract(day from now() - r.created_at)::int || ' days',
+                              'detail', concat_ws(' · ', r.title, coalesce(p.full_name, 'Nobody has it yet')), 'link', '/requests/' || r.id)
+    from public.requests r left join public.profiles p on p.user_id = r.assigned_to
+    where r.company_id = p_company and r.status = 'new' and r.created_at < now() - interval '2 days'
+    union all
+    -- Said yes to the range, and nobody has priced it on site yet.
+    select 8, q.range_accepted_at,
+           jsonb_build_object('kind', 'roof', 'title', 'Estimate #' || q.number || ': book the site visit',
+                              'detail', concat_ws(' · ', c.display_name || ' said yes to the range', p.full_name), 'link', '/roofing/' || q.id)
+    from public.quotes q left join public.clients c on c.id = q.client_id left join public.profiles p on p.user_id = q.salesperson_id
+    where q.company_id = p_company and q.status in ('sent', 'changes_requested') and q.range_accepted_at is not null
+      and q.priced_on_site_at is null and q.exact_sent_at is null
+    union all
+    -- The exact price is out (sent, or set on site) and still not signed 3 days on.
+    select 9, coalesce(q.exact_sent_at, q.priced_on_site_at),
+           jsonb_build_object('kind', 'quote', 'title', 'Estimate #' || q.number || ': not signed yet',
+                              'detail', concat_ws(' · ', c.display_name, 'exact price out ' || extract(day from now() - coalesce(q.exact_sent_at, q.priced_on_site_at))::int || ' days', p.full_name),
+                              'link', '/roofing/' || q.id)
+    from public.quotes q left join public.clients c on c.id = q.client_id left join public.profiles p on p.user_id = q.salesperson_id
+    where q.company_id = p_company and q.status = 'sent' and coalesce(q.exact_sent_at, q.priced_on_site_at) < now() - interval '3 days'
   )
   select jsonb_build_object(
     'workflow', jsonb_build_object(
@@ -63,11 +136,13 @@ CREATE OR REPLACE FUNCTION public.dashboard(p_company uuid) RETURNS jsonb
         from public.quotes where company_id = p_company and not is_template),
       'jobs', (
         select jsonb_build_object(
-          'to_invoice', count(*) filter (where j.status = 'requires_invoicing' or d.job_id is not null),
-          'to_invoice_value', coalesce(sum(f.contract_total) filter (where j.status = 'requires_invoicing'), 0)
-                              + coalesce(sum(f.contract_total * d.months) filter (where j.pricing = 'fixed'), 0),
+          'to_invoice', count(*) filter (where c.job_id is null and (j.status = 'requires_invoicing' or d.job_id is not null or u.job_id is not null)),
+          'to_invoice_value', coalesce(sum(f.contract_total) filter (where c.job_id is null and j.status = 'requires_invoicing'), 0)
+                              + coalesce(sum(f.contract_total * d.months) filter (where c.job_id is null and j.pricing = 'fixed'), 0)
+                              + coalesce(sum(f.contract_total * u.visits) filter (where c.job_id is null), 0),
           'active', count(*) filter (where j.status = 'active'))
         from public.jobs j left join public.job_financials f on f.job_id = j.id left join due d on d.job_id = j.id
+          left join unbilled u on u.job_id = j.id left join charging c on c.job_id = j.id
         where j.company_id = p_company),
       'invoices', (
         select jsonb_build_object(
@@ -108,58 +183,15 @@ CREATE OR REPLACE FUNCTION public.dashboard(p_company uuid) RETURNS jsonb
       ) from bounds b
     ),
     'attention', coalesce((
-      select jsonb_agg(item) from (
-        select jsonb_build_object('kind', 'autopay_failed', 'title', 'Autopay failed: ' || c.display_name,
-                                  'detail', 'Invoice #' || i.number || coalesce(' · ' || a.last_error, ''), 'link', '/invoices/' || i.id) as item
-        from autopay_failed a join public.invoices i on i.id = a.invoice_id join public.clients c on c.id = a.client_id
-        union all
-        -- Why it waits: the reason autopay_bill gave (visits it didn't queue), else the cap.
-        select jsonb_build_object('kind', 'autopay_approval', 'title', 'Charge needs your OK: Invoice #' || i.number,
-                                  'detail', coalesce(a.last_error, private.money_prefix((select co.currency from co)) || to_char(i.balance_due, 'FM999,999,990.00') || ' is over your autopay limit'),
-                                  'link', '/invoices/' || i.id)
-        from public.autopay_charges a join public.invoices i on i.id = a.invoice_id
-        where a.company_id = p_company and a.status = 'needs_approval'
-        union all
-        select jsonb_build_object('kind', 'quote', 'title', 'Quote #' || number || ': changes requested',
-                                  'detail', title, 'link', '/quotes/' || id)
-        from public.quotes where company_id = p_company and status = 'changes_requested'
-        union all
-        select jsonb_build_object('kind', 'quote', 'title', 'Quote #' || number || ' approved: convert to a job',
-                                  'detail', title, 'link', '/quotes/' || id)
-        from public.quotes where company_id = p_company and status = 'approved'
-        union all
-        select jsonb_build_object('kind', 'visit', 'title', 'Weather hold: ' || title,
-                                  'detail', hold_reason, 'link', '/schedule')
-        from public.visits where company_id = p_company and hold_reason is not null and status = 'scheduled'
-        union all
-        select jsonb_build_object('kind', 'invoice', 'title', 'Invoice #' || number || ' is past due',
-                                  'detail', private.money_prefix((select co.currency from co)) || to_char(balance_due, 'FM999,999,990.00') || ' owing', 'link', '/invoices/' || id)
-        from public.invoices where company_id = p_company and status = 'overdue'
-        union all
-        -- A request nobody has picked up in 2 days, and whose it is (Settings → Sales areas).
-        (select jsonb_build_object('kind', 'request', 'title', 'Request #' || r.number || ' waiting ' || extract(day from now() - r.created_at)::int || ' days',
-                                   'detail', concat_ws(' · ', r.title, coalesce(p.full_name, 'Nobody has it yet')), 'link', '/requests/' || r.id)
-         from public.requests r left join public.profiles p on p.user_id = r.assigned_to
-         where r.company_id = p_company and r.status = 'new' and r.created_at < now() - interval '2 days'
-         order by r.created_at limit 3)
-        union all
-        -- Said yes to the range, and nobody has priced it on site yet.
-        (select jsonb_build_object('kind', 'roof', 'title', 'Estimate #' || q.number || ': book the site visit',
-                                   'detail', concat_ws(' · ', c.display_name || ' said yes to the range', p.full_name), 'link', '/roofing/' || q.id)
-         from public.quotes q left join public.clients c on c.id = q.client_id left join public.profiles p on p.user_id = q.salesperson_id
-         where q.company_id = p_company and q.status in ('sent', 'changes_requested') and q.range_accepted_at is not null
-           and q.priced_on_site_at is null and q.exact_sent_at is null
-         order by q.range_accepted_at limit 3)
-        union all
-        -- The exact price is out (sent, or set on site) and still not signed 3 days on.
-        (select jsonb_build_object('kind', 'quote', 'title', 'Estimate #' || q.number || ': not signed yet',
-                                   'detail', concat_ws(' · ', c.display_name, 'exact price out ' || extract(day from now() - coalesce(q.exact_sent_at, q.priced_on_site_at))::int || ' days', p.full_name),
-                                   'link', '/roofing/' || q.id)
-         from public.quotes q left join public.clients c on c.id = q.client_id left join public.profiles p on p.user_id = q.salesperson_id
-         where q.company_id = p_company and q.status = 'sent' and coalesce(q.exact_sent_at, q.priced_on_site_at) < now() - interval '3 days'
-         order by coalesce(q.exact_sent_at, q.priced_on_site_at) limit 3)
+      select jsonb_agg(item order by nth > 3, place, nth) from (
+        select item, place, nth from (
+          select n.item, n.place, row_number() over (partition by n.place order by n.since, n.item ->> 'title') as nth from needs n
+        ) ranked
+        order by nth > 3, place, nth
         limit 10
-      ) a), '[]')
+      ) shown), '[]'),
+    -- How many there are in all: the list above stops at ten.
+    'attention_total', (select count(*) from needs)
   )
 $$;
 

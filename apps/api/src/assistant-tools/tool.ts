@@ -115,6 +115,12 @@ export interface Tool<S extends z.ZodType, A extends ChatArea = ChatArea> {
   input: S;
   /** The area it changes. Tools without one only read. Tavo's memory (core MEMORY_AREA) is only ever its own chat's. */
   area?: A;
+  /**
+   * Roles Tavo offers it to though its area isn't theirs, because Crewtavo lets them do this one thing:
+   * a crew's note on a client, an estimator's ask for a review. The database, or the tool, still holds
+   * them to what's theirs.
+   */
+  offeredTo?: readonly Role[];
   /** It deletes something: only an assistant with full access may. */
   destructive?: boolean;
   /** Unfinished Tavo work: offered only while the server's hidden beta switch is on. */

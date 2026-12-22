@@ -629,6 +629,41 @@ export async function sendInvoice(s: SalesScope, id: string, body: SendBody, def
   return result;
 }
 
+/**
+ * One job's invoice (create_invoice_for_job): the invoices page's Create invoice and the assistants'
+ * invoice_job. `month` (its first day) is a monthly job's invoice for that month, once. A one-off
+ * job's final invoice bills everything that's left, so a deposit or progress invoice after it would
+ * bill the same work twice (the database only counts those against each other), and is refused here.
+ * Returns the invoice's id.
+ */
+export async function invoiceJob(
+  s: Pick<SalesScope, "db">,
+  jobId: string,
+  bill: { kind: "standard" | "deposit" | "progress" | "visits" | "retainage"; amount?: number; month?: string },
+  t: Translate = translator("en"),
+): Promise<string> {
+  if (bill.kind === "deposit" || bill.kind === "progress") {
+    const [job, final] = await Promise.all([
+      s.db.from("jobs").select("kind").eq("id", jobId).maybeSingle(),
+      s.db.from("invoices").select("number").eq("job_id", jobId).eq("kind", "standard").neq("status", "void").order("number").limit(1),
+    ]);
+    if (job.error) throw dbError(job.error);
+    if (final.error) throw dbError(final.error);
+    if (job.data && job.data.kind !== "recurring" && final.data?.length) {
+      throw new HttpError(
+        400,
+        t(msg("This job already has its final invoice (#{number}), which bills everything that was left. Void it first to bill {what}."), {
+          number: final.data[0]!.number,
+          what: bill.kind === "deposit" ? t(msg("a deposit")) : t(msg("part of the job")),
+        }),
+      );
+    }
+  }
+  const { data, error } = await s.db.rpc("create_invoice_for_job", { p_job: jobId, p_kind: bill.kind, ...(bill.amount ? { p_amount: bill.amount } : {}), ...(bill.month ? { p_month: bill.month } : {}) });
+  if (error) throw dbError(error);
+  return data;
+}
+
 /** The most jobs invoiceJobs takes in one call (each can send an email), and what's said for more: for a person, and for an assistant. */
 export const BATCH_JOBS = 50;
 export const TOO_MANY_JOBS = `Invoice at most ${BATCH_JOBS} jobs at a time: send the first ${BATCH_JOBS}, then the next.`;
@@ -725,11 +760,42 @@ async function addLoggedWork(s: SalesScope, invoiceId: string, jobId: string, ra
   must(await s.db.from("invoice_line_items").insert(lines.map((l, i) => ({ ...l, company_id: s.companyId, invoice_id: invoiceId, sort: sort + i + 1 }))).select("id"));
 }
 
+/** An assistant doesn't remind a client about an invoice they heard about within this many days, unless it's told to. */
+export const REMINDER_GAP_DAYS = 3;
+
+/**
+ * When each invoice's client was last emailed or texted about it, by invoice id: it going out, a
+ * reminder and an automation's message alike, from the client's timeline. Not the office's own notes,
+ * nor a text that failed. With `days`, only what went out within that many days.
+ */
+export async function lastContacted(db: Db, companyId: string, invoiceIds: readonly string[], days?: number): Promise<Map<string, string>> {
+  const last = new Map<string, string>();
+  // 100 at a time: the ids go in the address, which only takes so many.
+  for (let k = 0; k < invoiceIds.length; k += 100) {
+    let query = db
+      .from("messages")
+      .select("related_id, created_at")
+      .eq("company_id", companyId)
+      .eq("related_type", "invoice")
+      .eq("direction", "out")
+      .in("channel", ["email", "sms"])
+      .neq("status", "failed")
+      .in("related_id", invoiceIds.slice(k, k + 100));
+    if (days) query = query.gte("created_at", new Date(Date.now() - days * 86_400_000).toISOString());
+    for (const row of must(await query.order("created_at", { ascending: false }).limit(1000))) {
+      if (row.related_id && !last.has(row.related_id)) last.set(row.related_id, row.created_at);
+    }
+  }
+  return last;
+}
+
 /**
  * Friendly reminders for unpaid invoices, by email; not while a bank payment is on its way, nor
- * while autopay is charging it or will try the card again (its own notice already went).
+ * while autopay is charging it or will try the card again (its own notice already went). With
+ * `skipContactedDays` (an assistant's, which may ask every day), nor when the client was emailed or
+ * texted about it within that many days; the screens' own buttons go ahead either way.
  */
-export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[]) {
+export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[], options: { skipContactedDays?: number } = {}) {
   const company = must(await s.db.from("companies").select("name, currency, timezone, country").eq("id", s.companyId).maybeSingle());
   const today = localDate(new Date(), company.timezone || "UTC");
   const invoices = must(
@@ -752,6 +818,7 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
     .in("status", ["charging", "processing", "failed"])
     .in("invoice_id", invoices.map((i) => i.id));
   const autopay = new Map((charges ?? []).map((row) => [row.invoice_id, row.status]));
+  const contacted = options.skipContactedDays ? await lastContacted(s.db, s.companyId, invoices.map((i) => i.id), options.skipContactedDays) : null;
   for (const invoice of invoices) {
     if (Number(invoice.balance_due) <= 0) continue;
     if (processing.has(invoice.id) || autopay.get(invoice.id) === "processing") {
@@ -760,6 +827,11 @@ export async function remindInvoices(s: SalesScope, invoiceIds: readonly string[
     }
     if (autopay.has(invoice.id)) {
       skipped.push({ number: invoice.number, reason: autopay.get(invoice.id) === "charging" ? "It's being charged automatically" : "Autopay will try the card again" });
+      continue;
+    }
+    const heard = contacted?.get(invoice.id);
+    if (heard) {
+      skipped.push({ number: invoice.number, reason: `They were already emailed or texted about it on ${formatter("en", { country: company.country }).date(heard, { timeZone: company.timezone || "UTC" })}` });
       continue;
     }
     try {
