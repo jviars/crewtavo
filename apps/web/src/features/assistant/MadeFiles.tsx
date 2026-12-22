@@ -1,28 +1,29 @@
 /**
  * The files Tavo made in an answer, as cards under it: the kind's icon, the name, what it holds
  * ("Spreadsheet · 3 sheets · 64 clients"), Open and Download, and a menu for Save to Drive and
- * Attach to a record. A spreadsheet opens beside the chat in the Sheet screen; a Word document
- * or PDF in the app's own file viewer, and slides one under another (SlidesDialog.tsx). A picture made with AI shows whole, says what it is, and has no
- * Attach to a record.
+ * Attach to a record. A spreadsheet opens beside the chat in the Sheet screen, a Word document or
+ * PDF in the app's own file viewer, and slides one under another (SlidesDialog.tsx). A picture made
+ * with AI shows whole, says what it is, and has no Attach to a record.
  *
  * The file is in the person's own chat folder, which only they read: Download and the copy into
  * Drive fetch its bytes with a signed URL of their own.
  */
 import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Menu } from "@/components/ui/Menu";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { FileViewer } from "@/features/files/FileViewer";
 import { viewerFile } from "@/features/chat/ChatFiles";
+import { refreshFiles } from "@/features/drive/data";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { supabase, unwrap } from "@/lib/api";
 import { useFileLinks } from "./data";
-import { copyIntoDrive, fetchMade, madeFileInside, madeFileKind, type MadeFile } from "./madeFile";
+import { copyIntoDrive, fetchMade, madeFileInside, madeFileKind, savesToDrive, type MadeFile } from "./madeFile";
 import styles from "./assistant.module.css";
 
 const SlidesDialog = lazy(() => import("./SlidesDialog"));
@@ -49,7 +50,9 @@ export function MadeFiles({ answer, chatId }: { answer: { files?: MadeFile[]; st
 }
 
 function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) {
-  const { company } = useSession();
+  const session = useSession();
+  const { company } = session;
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [viewing, setViewing] = useState(false);
   const [attaching, setAttaching] = useState(false);
@@ -85,6 +88,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
     try {
       setBusy(true);
       await copyIntoDrive(company.id, file, {});
+      refreshFiles(queryClient);
       toast.success(t("Saved to Drive"), { description: t("It's in Company files.") });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("That didn't work. Try again."));
@@ -120,7 +124,7 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
           label={t("More for {name}", { name })}
           triggerClassName={styles.iconButton}
           items={[
-            { label: t("Save to Drive"), icon: "folderMove", onSelect: saveToDrive, disabled: busy },
+            ...(savesToDrive(session) ? [{ label: t("Save to Drive"), icon: "folderMove" as const, onSelect: saveToDrive, disabled: busy }] : []),
             // Not a picture: on a job or a quote it would pass for a photo of the work.
             ...(file.kind === "picture" ? [] : [{ label: t("Attach to a record"), icon: "paperclip" as const, onSelect: () => setAttaching(true), disabled: busy }]),
           ]}
@@ -150,6 +154,7 @@ function MadePicture({ file, onOpen }: { file: MadeFile; onOpen: () => void }) {
 /** Where the file goes: a property, request, quote or job found by name, and it's copied there in Drive. */
 function AttachDialog({ file, onClose }: { file: MadeFile; onClose: () => void }) {
   const { company } = useSession();
+  const queryClient = useQueryClient();
   const [term, setTerm] = useState("");
   const [busy, setBusy] = useState(false);
   const results = useQuery({
@@ -168,6 +173,7 @@ function AttachDialog({ file, onClose }: { file: MadeFile; onClose: () => void }
     try {
       setBusy(true);
       await copyIntoDrive(company.id, file, { [RECORD_SLOT[found.kind]]: found.id });
+      refreshFiles(queryClient);
       toast.success(t("Attached to {label}", { label: found.title }));
       onClose();
     } catch (e) {

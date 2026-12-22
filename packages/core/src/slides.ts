@@ -17,6 +17,8 @@ export interface SlidePicture {
   name: string;
   width: number;
   height: number;
+  /** Made with AI: the slide says so under it, so it isn't taken for a photo of real work. */
+  ai?: boolean;
 }
 
 export interface DeckSlide {
@@ -42,7 +44,7 @@ export interface Deck {
   color: string;
   /** What money is written with ("$"). */
   currency: string;
-  /** What the slides are written in, which PowerPoint checks their spelling by. */
+  /** What the slides are written in, English if it isn't said. PowerPoint checks their spelling by it. */
   language?: "en" | "es";
   slides: DeckSlide[];
 }
@@ -174,8 +176,11 @@ function content(deck: Deck, slide: DeckSlide, number: number, color: string): S
     if (slide.table) top += high + 0.2;
   }
   const room = beside ? { x: EDGE + wordsWide + GAP, y: top, w: WIDE - wordsWide - GAP, h: BODY_END - top } : { x: EDGE, y: top, w: WIDE, h: BODY_END - top };
-  if (slide.picture) boxes.push({ kind: "picture", ...placed(slide.picture, room), picture: slide.picture });
-  else if (slide.chart) boxes.push({ kind: "chart", ...room, chart: slide.chart, colors: [strong, "#3B7DD8", "#E0922F", "#7A5AC2", "#2F9E8F", "#C4512D"], currency: deck.currency });
+  if (slide.picture) {
+    const at = placed(slide.picture, slide.picture.ai ? { ...room, h: room.h - 0.35 } : room);
+    boxes.push({ kind: "picture", ...at, picture: slide.picture });
+    if (slide.picture.ai) boxes.push({ kind: "words", x: room.x, y: at.y + at.h + 0.05, w: room.w, h: 0.3, size: 12, color: QUIET, align: "center", valign: "top", lines: [{ text: deck.language === "es" ? "Hecha con IA" : "Made with AI" }] });
+  } else if (slide.chart) boxes.push({ kind: "chart", ...room, chart: slide.chart, colors: [strong, "#3B7DD8", "#E0922F", "#7A5AC2", "#2F9E8F", "#C4512D"], currency: deck.currency });
   else if (slide.table) {
     const fit = tableFor(slide.table, room.w, room.h) ?? full("rows");
     boxes.push({ kind: "table", ...room, h: fit.heights.reduce((sum, h) => sum + h, 0), ...fit, columns: slide.table.columns, rows: slide.table.rows, color, ink: contrast(color, "#FFFFFF") >= contrast(color, INK) ? "#FFFFFF" : INK });

@@ -11,17 +11,18 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IWorkbookData } from "@univerjs/core";
 import { Icon } from "@/components/ui/Icon";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
+import { refreshFiles } from "@/features/drive/data";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { Conversation } from "./Conversation";
 import { useAssistantOptions, useChats, useMessages } from "./data";
-import { copyIntoDrive, downloadMade, writtenOver, type MadeFile } from "./madeFile";
+import { copyIntoDrive, downloadMade, savesToDrive, writtenOver, type MadeFile } from "./madeFile";
 import type { GridHandle } from "./SheetGrid";
 import styles from "./assistant.module.css";
 
@@ -39,7 +40,9 @@ export function SheetPage() {
   const name = params.get("name") ?? t("spreadsheet.xlsx");
   const chatParam = params.get("chat");
   const navigate = useNavigate();
-  const { company } = useSession();
+  const session = useSession();
+  const { company } = session;
+  const queryClient = useQueryClient();
   const options = useAssistantOptions();
   const [chatId, setChatId] = useState<string | null>(chatParam);
   useDocumentTitle(name);
@@ -178,6 +181,7 @@ export function SheetPage() {
       setBusy(true);
       await flush();
       await copyIntoDrive(company.id, file, {});
+      refreshFiles(queryClient);
       toast.success(t("Saved to Drive"), { description: t("It's in Company files.") });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("That didn't work. Try again."));
@@ -243,9 +247,11 @@ export function SheetPage() {
           <button type="button" className={styles.sheetAction} onClick={download} disabled={busy}>
             <Icon name="download" size={15} /> {t("Download")}
           </button>
-          <button type="button" className={styles.sheetAction} onClick={saveToDrive} disabled={busy}>
-            <Icon name="folderMove" size={15} /> {t("Save to Drive")}
-          </button>
+          {savesToDrive(session) && (
+            <button type="button" className={styles.sheetAction} onClick={saveToDrive} disabled={busy}>
+              <Icon name="folderMove" size={15} /> {t("Save to Drive")}
+            </button>
+          )}
         </header>
         <div className={styles.sheetGrid}>
           {book.data ? (

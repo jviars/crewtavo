@@ -6,6 +6,7 @@ import { parseAnswerChart } from "@crewtavo/core/answerChart";
 import type { ChatPartFile } from "@crewtavo/core/assistantChat";
 import { SlideTooFull, type Deck, type SlidePicture } from "@crewtavo/core/slides";
 import { z } from "zod";
+import { aiMade } from "../lib/aiMade";
 import { settingsAs } from "../lib/companySettings";
 import { adminClient } from "../lib/supabase";
 import { pictureSize } from "../services/documentPdf";
@@ -23,7 +24,7 @@ const slideInput = z.object({
   stats: z.array(z.object({ value: z.string().trim().min(1).max(20), label: z.string().trim().min(1).max(60) })).min(1).max(4).optional().describe("Big figures: value $48,200, label Billed in March."),
   table: z.object({ columns: z.array(z.string().max(40)).min(1).max(7), rows: z.array(z.array(z.string().max(120))).min(1).max(14) }).optional(),
   chart: z.record(z.string(), z.unknown()).optional().describe('The same data as a ```chart block: {"type":"bar","x":"month","y":["billed"],"labels":{"billed":"Billed"},"format":"money","data":[{"month":"Jan","billed":1200}]}.'),
-  picture: z.string().trim().max(200).optional().describe("The name of a photo attached in this chat, or of a picture you made here. Never one made with AI as the business's own work."),
+  picture: z.string().trim().max(200).optional().describe("The name of a photo attached in this chat, or of a picture you made here. Never one made with AI as the business's own work: the slide says Made with AI under those."),
   notes: z.string().trim().max(2000).optional().describe("What to say, for whoever presents it. It isn't on the slide."),
 });
 
@@ -38,7 +39,7 @@ async function pictureIn(ctx: ToolContext, name: string): Promise<{ picture: Sli
   const bytes = new Uint8Array(await got.data.arrayBuffer());
   const size = pictureSize(bytes);
   if (!size) throw new Error(`${file.name} can't go on a slide: only JPEG and PNG pictures can.`);
-  return { picture: { path: file.path, name: file.name, ...size }, data: `data:image/${isPng(bytes) ? "png" : "jpeg"};base64,${Buffer.from(bytes).toString("base64")}` };
+  return { picture: { path: file.path, name: file.name, ...size, ...(aiMade(bytes, file.name) ? { ai: true } : {}) }, data: `data:image/${isPng(bytes) ? "png" : "jpeg"};base64,${Buffer.from(bytes).toString("base64")}` };
 }
 
 export const slideTools = {

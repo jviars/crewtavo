@@ -10,6 +10,9 @@ const XMP = `http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x="adobe:ns:meta/"><
 /** Whether the file says it was made with AI. */
 export const saysAiMade = (bytes: Uint8Array): boolean => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).includes(MARK);
 
+/** Whether a picture was made with AI, going by the file itself or the name Tavo gives the ones it makes. */
+export const aiMade = (bytes: Uint8Array, name: string): boolean => saysAiMade(bytes) || /\(AI\)\.\w+$/i.test(name);
+
 /** A JPEG with the mark in it. */
 export function markAiMade(jpeg: Uint8Array): Uint8Array {
   if (saysAiMade(jpeg)) return jpeg;

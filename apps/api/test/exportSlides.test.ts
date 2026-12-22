@@ -87,6 +87,17 @@ describe("export_to_slides", () => {
     expect(english).not.toContain("es-US");
   });
 
+  it("says under a picture made with AI that it was, and not under a photo", async () => {
+    const { world, make } = setup({ chatFiles: [{ path: `${OWN}/a.png`, name: "Front bed.png", type: "image/png", size: 10 }], chatPictures: () => [{ path: `${OWN}/b.png`, name: "Spring lawn (AI).png" }] });
+    world.files[`${OWN}/a.png`] = PNG;
+    world.files[`${OWN}/b.png`] = PNG;
+    const slides = [{ title: "Before", picture: "Front bed.png" }, { title: "The look", picture: "Spring lawn (AI).png" }];
+    const { parts } = await make(slides);
+    expect(strFromU8(parts["ppt/slides/slide2.xml"]!)).not.toContain("Made with AI");
+    expect(strFromU8(parts["ppt/slides/slide3.xml"]!)).toContain("Made with AI");
+    expect(strFromU8((await make(slides, "Temporada", { language: "es" })).parts["ppt/slides/slide3.xml"]!)).toContain("Hecha con IA");
+  });
+
   it("tells the model what to change when a slide can't be made", async () => {
     const { world, make } = setup();
     const table = { columns: ["A"], rows: [["1"]] };

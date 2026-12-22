@@ -8,7 +8,10 @@ import type { Deck } from "@crewtavo/core/slides";
 import { signedUrls } from "@/lib/files";
 import { t } from "@/lib/i18n";
 import { uploadPlanFile, recordPlanFile, titleFromFileName } from "@/features/plans/plans";
-import { unwrap } from "@/lib/api";
+import { featureOn } from "@/components/shell/nav";
+import { seesDrive } from "@/features/drive/data";
+import { supabase, unwrap } from "@/lib/api";
+import type { Session } from "@/lib/session";
 
 /** A made file as the answer carries it: the stored file plus what its card says and which way it opens. */
 export interface MadeFile extends ChatFile {
@@ -77,8 +80,14 @@ export async function fetchMade(file: MadeFile): Promise<Blob> {
   return got.blob();
 }
 
-/** A copy of the file as a Drive file row, where the person chose (Company files, or on a record). */
-export async function copyIntoDrive(companyId: string, file: MadeFile, where: { folder_id?: string | null } & Partial<Record<"property_id" | "request_id" | "quote_id" | "job_id", string | null>>) {
+/** Whether there's a Drive to save to: the company has it installed, and this person's role opens it. */
+export const savesToDrive = (session: Session): boolean => seesDrive(session) && featureOn(session.company.settings, "drive");
+
+/** A copy of the file as a Drive file row: on the record the person chose, or with none, in Company files, where only the office sees it. */
+export async function copyIntoDrive(companyId: string, file: MadeFile, where: Partial<Record<"property_id" | "request_id" | "quote_id" | "job_id", string>>) {
+  const onRecord = Object.keys(where).length > 0;
+  // Asked for before anything is uploaded: a file has to be on a record or in a folder.
+  const folder = onRecord ? null : unwrap(await supabase().rpc("drive_root", { p_company: companyId }));
   const blob = await fetchMade(file);
   const asFile = new File([blob], file.name, { type: file.type });
   const upload = uploadPlanFile(companyId, asFile, () => undefined);
@@ -92,7 +101,8 @@ export async function copyIntoDrive(companyId: string, file: MadeFile, where: { 
         file_name: file.name,
         content_type: file.type,
         size_bytes: blob.size,
-        folder_id: where.folder_id ?? null,
+        folder_id: folder,
+        crew_visible: onRecord,
         property_id: where.property_id ?? null,
         request_id: where.request_id ?? null,
         quote_id: where.quote_id ?? null,

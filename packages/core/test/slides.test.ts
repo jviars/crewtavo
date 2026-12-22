@@ -37,6 +37,15 @@ describe("layoutDeck", () => {
     }
   });
 
+  it("leaves room under a picture made with AI for the line that says so", () => {
+    const boxes = layoutDeck(deckOf([{ title: "The look", picture: { ...picture, ai: true } }]))[1]!.boxes;
+    const drawn = boxes.find((b) => b.kind === "picture")!;
+    const line = boxes.find((b) => b.kind === "words" && b.lines[0]?.text === "Made with AI")!;
+    const foot = boxes.find((b) => b.kind === "words" && b.lines[0]?.text === "2")!;
+    expect(line.y).toBeGreaterThanOrEqual(drawn.y + drawn.h);
+    expect(line.y + line.h).toBeLessThanOrEqual(foot.y);
+  });
+
   it("keeps a picture's own shape", () => {
     const box = layoutDeck(deckOf([{ title: "Before", picture }]))[1]!.boxes.find((b) => b.kind === "picture")!;
     expect(box.w / box.h).toBeCloseTo(0.75, 3);
