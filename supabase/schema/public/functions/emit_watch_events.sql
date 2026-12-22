@@ -13,7 +13,7 @@ begin
     select r.id, r.company_id, r.trigger, make_interval(mins => r.delay_minutes) as wait,
            coalesce(c.timezone, 'UTC') as tz, private.arrival_window(c.settings) as arrival
       from public.automation_rules r join public.companies c on c.id = r.company_id
-     where r.enabled and r.trigger in ('visit.not_started', 'message.unanswered')
+     where r.enabled and r.trigger in ('visit.not_started', 'visit.running_long', 'message.unanswered')
      order by r.id
   loop
     -- Two servers at once queue it once.
@@ -34,6 +34,47 @@ begin
          and not exists (select 1 from public.automation_runs x
                           where x.rule_id = v_rule.id and x.subject_id = v.id and x.status <> 'cancelled'
                             and x.created_at >= (v.starts_at at time zone v_rule.tz)::date::timestamp at time zone v_rule.tz);
+    elsif v_rule.trigger = 'visit.running_long' then
+      insert into public.automation_runs (company_id, rule_id, subject_type, subject_id, run_after, created_at)
+      select v.company_id, v_rule.id, 'visit', v.id, p_now, p_now
+        from (
+          select u.id from public.visits u where u.company_id = v_rule.company_id and u.status = 'in_progress'
+          union
+          select t.visit_id from public.time_entries t
+           where t.company_id = v_rule.company_id and t.ended_at is null and t.category in ('visit', 'assessment')
+        ) under_way
+        join public.visits v on v.id = under_way.id
+        left join public.jobs j on j.id = v.job_id and j.kind = 'recurring'
+       cross join lateral (
+          select max(a.created_at) as at from public.activity a
+           where a.subject_type = 'visit' and a.subject_id = v.id and a.verb = 'visit.started' and v.status = 'in_progress'
+        ) tap
+       cross join lateral (
+          select min(s.at) as at, bool_or(s.running) as on_it
+            from (
+              select g.at, g.running, max(g.at) over () as latest
+                from (
+                  select tap.at, false as running where tap.at is not null
+                  union all
+                  -- Not a clock that was over by the last Start: that was before it was put back, and begun again.
+                  select t.started_at, t.ended_at is null from public.time_entries t
+                   where t.visit_id = v.id and t.category in ('visit', 'assessment')
+                     and (tap.at is null or t.ended_at is null or t.ended_at > tap.at)
+                ) g
+            ) s
+           where s.at > s.latest - interval '12 hours'
+        ) began
+       cross join lateral (select began.at + coalesce(v.ends_at - v.starts_at, make_interval(mins => j.visit_duration_min)) as at) up
+       where v.kind in ('job', 'assessment')
+         and v.status in ('scheduled', 'en_route', 'in_progress')
+         and (began.on_it or v.scheduled_on <= (p_now at time zone v_rule.tz)::date)
+         and up.at <= p_now - v_rule.wait
+         and up.at > p_now - v_rule.wait - interval '2 hours'
+         -- Reported as one they couldn't do, and not started since: the office was told, and why.
+         and not exists (select 1 from public.visit_misses m where m.visit_id = v.id and m.handled_at is null)
+         and not exists (select 1 from public.automation_runs x
+                          where x.rule_id = v_rule.id and x.subject_id = v.id and x.status <> 'cancelled'
+                            and x.created_at >= least(began.at, v.scheduled_on::timestamp at time zone v_rule.tz));
     elsif extract(hour from p_now at time zone v_rule.tz) between 8 and 20 then
       insert into public.automation_runs (company_id, rule_id, subject_type, subject_id, run_after, created_at)
       select v_rule.company_id, v_rule.id, 'client', w.client_id, p_now, p_now

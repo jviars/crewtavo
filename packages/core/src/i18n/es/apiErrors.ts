@@ -175,4 +175,6 @@ export default {
     one: "{count} cliente anterior ya califica. Vuelve a activarla para elegir si también se les envía el correo o solo a los clientes que lleguen a ella de ahora en adelante.",
     other: "{count} clientes anteriores ya califican. Vuelve a activarla para elegir si también se les envía el correo o solo a los clientes que lleguen a ella de ahora en adelante.",
   },
+  // Why one of several visits stayed where it was (Schedule → Rain day).
+  "It changed just now, or it isn't yours to move.": "Cambió hace un momento, o no te toca moverla.",
 } satisfies Catalog;

@@ -147,4 +147,9 @@ export const API_ERRORS: PatternTable = [
   ["{host} doesn't offer a secure connection on port {number}. Try port 465 with SSL.", "{host} no ofrece una conexión segura en el puerto {number}. Prueba el puerto 465 con SSL."],
   ["{host} sent more than it should have before the secure connection started, so nothing was sent. Try again, or try port 465 with SSL.", "{host} envió más de lo que debía antes de que empezara la conexión segura, así que no se envió nada. Intenta de nuevo, o prueba el puerto 465 con SSL."],
   ["{host} is on a private network, and Crewtavo only sends through mail servers on the internet. Use your email provider's server name, like smtp.gmail.com. If it's your own mail server, whoever runs Crewtavo can allow it with the CREWTAVO_SMTP_PRIVATE_HOSTS setting.", "{host} está en una red privada, y Crewtavo solo envía por servidores de correo en internet. Usa el nombre del servidor de tu proveedor de correo, como smtp.gmail.com. Si es tu propio servidor de correo, quien administra Crewtavo puede permitirlo con el ajuste CREWTAVO_SMTP_PRIVATE_HOSTS."],
+  // Several visits moved or put back at once, and some couldn't.
+  ["No visits were moved. {nested}", "No se movió ninguna visita. {nested}"],
+  ["{count} of {countAll} visits moved, then something went wrong on our end. The rest are still on their day: move them again in a moment.", "Se movieron {count} de {countAll} visitas y luego algo falló de nuestro lado. Las demás siguen en su día: muévelas de nuevo en un momento."],
+  ["This visit moved, but these later days of the same work didn't: {list}. {nested}", "Esta visita se movió, pero estos días posteriores del mismo trabajo no: {list}. {nested}"],
+  ["{count} of {countAll} visits went back as they were, and the rest didn't. {nested}", "{count} de {countAll} visitas volvieron a como estaban, y las demás no. {nested}"],
 ];

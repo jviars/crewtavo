@@ -22,10 +22,10 @@ import { channelKind, noteSeen } from "../lib/chatSeen";
 import { IN_CHANNEL, threadSummaries } from "../lib/chatThreads";
 import { dbError, HttpError, must, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
-import { allow } from "../lib/limit";
 import { adminClient, type Db } from "../lib/supabase";
 import { loadTranscripts, withTranscripts } from "../lib/chatWords";
 import { afterMessage } from "../services/chatVoice";
+import { postTeamChat, publishRoot } from "../services/teamChatPosts";
 
 /** What a message asking Tavo carries: what the person last picked in Tavo's own chat (routes/assistant.ts), or
  *  the company's model, standard thinking and Ask first. Here, not in routes/chatTavo.ts: Tavo's engine is loaded
@@ -42,8 +42,6 @@ export const chat = new Hono<AppEnv>();
 /** A live connection lasts this long, then the browser opens a new one (with a fresh sign-in). */
 const LIVE_MS = 10 * 60_000;
 const PING_MS = 20_000;
-/** Messages one person can send in a minute: far more than anyone types, few enough that no one floods everyone's notifications. */
-const POSTS_PER_MINUTE = 30;
 /** Events waiting for a tab that has stopped reading: past this, it's let go (it opens a new one when it reads again). */
 const MOST_WAITING_BYTES = 1_000_000;
 const PAGE = 50;
@@ -248,14 +246,6 @@ export function publish(c: Context<AppEnv>, channelId: string, event: ChatEvent,
   toChannel(adminClient(c.env), c.var.companyId, channelId, event, options).catch((error) => reportError(error, { feature: "chat-live" }));
 }
 
-/** A thread's root with its new count of replies, to everyone looking at its channel (after the answer, like publish). */
-async function publishRoot(c: Context<AppEnv>, rootId: string) {
-  const { data, error } = await c.var.db.from("chat_messages").select(MESSAGE_COLUMNS).eq("id", rootId).maybeSingle();
-  if (error || !data) return;
-  const [root] = await shapeMessages(c.var.db, c.var.companyId, [data as MessageRow]);
-  publish(c, root.channel_id, { type: "message_updated", channel_id: root.channel_id, message: root });
-}
-
 /** Database refusals in words people understand. */
 export function chatDbError(error: { message: string; code?: string }): HttpError {
   if (error.code === "42501" && /row-level security/i.test(error.message)) return new HttpError(403, "You can't post in this channel.");
@@ -407,32 +397,8 @@ chat.post("/chat/channels/:id/messages", requireUser, requireCompany(), async (c
     }),
   );
   const { db, companyId, userId } = c.var;
-  await requireOn(c);
-  // Each message can notify a whole channel, so one person can't send a flood of them.
-  if (!(await allow(c.env, `chat-post:${userId}`, POSTS_PER_MINUTE, 60))) {
-    throw new HttpError(429, "That's a lot of messages at once. Wait a moment, then send it again.");
-  }
-  const { data, error } = await db
-    .from("chat_messages")
-    .insert({
-      ...(body.id && { id: body.id }),
-      company_id: companyId, channel_id: id, author_id: userId, body: body.body, attachments: body.attachments as never, job_id: body.job_id, reply_to: body.reply_to,
-      thread_root: body.thread_root, also_in_channel: body.thread_root ? body.also_in_channel : false,
-    })
-    .select(MESSAGE_COLUMNS)
-    .single();
-  if (error) {
-    // Sent before: the answer is that message, once, as long as it's theirs in this channel.
-    if (error.code === "23505" && body.id) {
-      const sent = (await db.from("chat_messages").select(MESSAGE_COLUMNS).eq("id", body.id).maybeSingle()).data as MessageRow | null;
-      if (sent && sent.author_id === userId && sent.channel_id === id) return c.json({ message: (await shapeMessages(db, companyId, [sent]))[0] }, 200);
-      throw new HttpError(409, "That message can't be sent again. Write it again.");
-    }
-    throw chatDbError(error);
-  }
-  const [message] = await shapeMessages(db, companyId, [data as MessageRow]);
-  publish(c, id, { type: "message", channel_id: id, message });
-  if (message.thread_root) publishRoot(c, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
+  const { message, sentBefore } = await postTeamChat({ db, env: c.env, companyId, userId }, id, body);
+  if (sentBefore) return c.json({ message }, 200);
   afterMessage(c, message);
   if (mentionsTavo(message.body)) {
     const { tavoAnswers } = await import("./chatTavo");
@@ -460,14 +426,14 @@ chat.patch("/chat/messages/:id", requireUser, requireCompany(), async (c) => {
 
 chat.delete("/chat/messages/:id", requireUser, requireCompany(), async (c) => {
   const id = uuid.parse(c.req.param("id"));
-  const { db, companyId } = c.var;
+  const { db, companyId, userId } = c.var;
   await requireOn(c);
   const { data, error } = await db.from("chat_messages").update({ deleted_at: new Date().toISOString() }).eq("id", id).select(MESSAGE_COLUMNS).maybeSingle();
   if (error) throw chatDbError(error);
   if (!data) throw new HttpError(403, "You can only delete your own messages.");
   const [message] = await shapeMessages(db, companyId, [data as MessageRow]);
   publish(c, message.channel_id, { type: "message_updated", channel_id: message.channel_id, message });
-  if (message.thread_root) publishRoot(c, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
+  if (message.thread_root) publishRoot({ db, env: c.env, companyId, userId }, message.thread_root).catch((error) => reportError(error, { feature: "chat-live" }));
   return c.json({ message });
 });
 

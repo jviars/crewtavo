@@ -277,6 +277,10 @@
 /* A phone: the sheet scrolls, not the list within it, and a round call button in place of the number. */
 @media (max-width: 900px) {
   .rain-list { max-height: none; overflow: visible; }
+  /* When they're told goes under the heading: beside it, a longer language squeezed the heading to a word a line. */
+  .rain-list .il-head { display: grid; grid-template-columns: auto auto 1fr; row-gap: 2px; }
+  .rain-list .il-count { white-space: nowrap; }
+  .rain-list .il-head-end { grid-column: 1 / -1; margin-left: 0; white-space: normal; }
   .rain-call { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; background: var(--fill-2); color: var(--green); }
   .rain-call-number { display: none; }
 }

@@ -76,6 +76,7 @@
     "./assistantChat": "./src/assistantChat.ts",
     "./assistantSkills": "./src/assistantSkills.ts",
     "./assistantBoard": "./src/assistantBoard.ts",
+    "./designFonts": "./src/designFonts.ts",
     "./ongoing": "./src/ongoing.ts",
     "./assistantWebsite": "./src/assistantWebsite.ts",
     "./answerCalculator": "./src/answerCalculator.ts",

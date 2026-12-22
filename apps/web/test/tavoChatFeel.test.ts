@@ -202,7 +202,7 @@ describe("/design", () => {
   it("is for anything, and is design work only", () => {
     const sent = commandForSend("/design a yard sign for spring", [], true);
     expect(sent.command).toMatchObject({ name: "design", arguments: "a yard sign for spring", plan: false });
-    expect(sent.command!.template).toContain("don't start a website");
+    expect(sent.command!.template).toMatch(/don't turn it into a website or offer one/);
     expect(sent.web).toBeUndefined();
     expect(commandMenuChoices([], "design", false).map((choice) => choice.name)[0]).toBe("design");
   });

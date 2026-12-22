@@ -76,6 +76,8 @@ CREATE INDEX visits_request_idx ON public.visits USING btree (request_id) WHERE 
 
 CREATE INDEX visits_series_idx ON public.visits USING btree (series_id) WHERE (series_id IS NOT NULL);
 
+CREATE INDEX visits_under_way_idx ON public.visits USING btree (company_id) WHERE (status = 'in_progress'::text);
+
 ALTER TABLE ONLY public.visits
     ADD CONSTRAINT visits_company_id_crew_id_fkey FOREIGN KEY (company_id, crew_id) REFERENCES public.crews(company_id, id) ON DELETE SET NULL (crew_id);
 

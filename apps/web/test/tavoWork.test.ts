@@ -219,6 +219,11 @@ describe("the words around an answer", () => {
     // A route's plan, day by day; what someone typed with a day in it stays as they typed it.
     expect(detailLine("Plan", "Date: 2026-12-23 · Crew: Alpha · Miles before: 12\nDate: 2026-12-24 · Crew: Alpha")[1]).toBe("Date: Wed, Dec 23, 2026 · Crew: Alpha · Miles before: 12\nDate: Thu, Dec 24, 2026 · Crew: Alpha");
     expect(detailLine("Title", "Mow · 2026-12-23")[1]).toBe("Mow · 2026-12-23");
+    expect(detailLine("Visits put back", "2026-12-24 · Alpha · Birch Lane: Mow: 9:00 AM → 8:00 AM")[1]).toBe("Thu, Dec 24, 2026 · Alpha · Birch Lane: Mow: 9:00 AM → 8:00 AM");
+    expect(detailLine("Change", "add to plan")).toEqual(["Change", "Put on the plan"]);
+    expect(detailLine("Priority", "after_the_others")).toEqual(["Priority", "After the others"]);
+    // What a storm bills, by how much fell: one with no depth is for anything deeper.
+    expect(detailLine("Storm prices", "Up to inches: 3 · Price: 125\nPrice: 210")).toEqual(["Storm prices", "Up to 3 in: $125.00\nAnything deeper: $210.00"]);
     expect(detailLine("Shift series", "Yes")).toEqual(["Days after it", "Move along with it"]);
     expect(detailLine("Shift series", "No")).toEqual(["Days after it", "Stay where they are"]);
   });

@@ -785,6 +785,36 @@ describe("links between the website's pages", () => {
     const broken = projectFiles.map((file) => (file.path === "services/lawn.html" ? { ...file, content: LAWN.replace("../contact.html", "contact.html") } : file));
     expect(linkProblems(broken)).toContain("services/lawn.html links to contact.html, which isn't a page in the project.");
   });
+
+  it("reports a form written by hand, which would send nothing, and not a menu that opens with a checkbox", () => {
+    const memory = { version: 1, colors: [], typography: {}, shape: {}, tone: { keywords: [], avoid: [] }, assets: { photos: [], fonts: [] }, pages: [], decisions: [] } as never;
+    const forms = (body: string) => {
+      const files = [{ path: "index.html", kind: "html", content: `<!doctype html><html><body>${body}</body></html>` }] as never;
+      return checkWebsiteFiles({ memory, files, frames: [{ id: "f1", path: "index.html", kind: "website", x: 0, y: 0, width: 1440, height: 900, picked: false }] as never }).problems.filter((problem) => problem.includes("handwritten form"));
+    };
+    expect(forms('<form><input type="email" id="e"><textarea id="m"></textarea></form>')).toHaveLength(1);
+    expect(forms('<input type="checkbox" id="menu"><label for="menu">Menu</label>')).toEqual([]);
+  });
+});
+
+describe("the design's typefaces", () => {
+  it("are published with the site, only the ones it names, and shown in the preview", async () => {
+    const world = await websiteWorld();
+    const db = dbOf(world);
+    const data = await loadWebsiteLiveData(db, COMPANY, env.APP_URL!);
+    const sheet = snapshotFiles()["site.css"]!;
+    const files = { ...snapshotFiles(), "site.css": { ...sheet, content: `${sheet.content} h1 { font-family: "Bebas Neue", Impact, sans-serif }` } };
+    const release = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version: { ...versionRow(), files } as unknown as WebsiteVersionRow, data, siteUrl: `https://${RAILWAY_DOMAIN}` });
+    const fonts = release.files.filter((file) => file.path.endsWith(".woff2"));
+    expect(fonts.map((file) => [file.path, file.contentType])).toEqual([["assets/typefaces/bebas-neue.woff2", "font/woff2"]]);
+    expect(strFromU8(fonts[0]!.bytes.slice(0, 4))).toBe("wOF2");
+    const home = strFromU8(release.files.find((file) => file.path === "index.html")!.bytes);
+    expect(home).toContain("url(/assets/typefaces/bebas-neue.woff2)");
+    expect(home).not.toContain("/design-fonts/");
+
+    const plain = await buildWebsiteRelease({ admin: db, appUrl: env.APP_URL!, version: { ...versionRow(), files: snapshotFiles() } as WebsiteVersionRow, data, siteUrl: `https://${RAILWAY_DOMAIN}` });
+    expect(plain.files.some((file) => file.path.endsWith(".woff2"))).toBe(false);
+  });
 });
 
 describe("the zip fallback", () => {

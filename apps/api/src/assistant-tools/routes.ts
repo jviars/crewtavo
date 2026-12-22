@@ -3,8 +3,10 @@ import { localTime } from "@crewtavo/core";
 import { translator } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { z } from "zod";
-import { clockLabel, crewsWithVisits, MOST_ROUTES, planRoutes, previewRoute, saveRoute, saveRoutes, shownRoute, type PlannedRoute, type RoutesPlan } from "../services/routes";
+import { tavoBeta } from "../env";
+import { clockLabel, crewsWithVisits, MOST_ROUTES, planRoutes, previewRoute, saveRoute, saveRoutes, shownRoute, type DayBefore, type PlannedRoute, type RoutesPlan } from "../services/routes";
 import { companyArg, scopeOf, tool, type ToolContext } from "./tool";
+import { undoOf } from "./undoRoute";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 
@@ -95,6 +97,9 @@ function tooMany(plan: RoutesPlan) {
 /** Said when nobody named a crew and none is out (crewSaid): whose day this was. */
 const uncrewed = (a: Ask) => a.crew_id === undefined && { note: "No crew has visits that day, so these are the visits with no crew." };
 
+/** What undo_route needs to put these days back. Only Tavo has that tool, with its beta on: nobody else is sent it. */
+const undoFor = (ctx: ToolContext, before: readonly DayBefore[]) => (ctx.chatFiles && tavoBeta(ctx.env) ? undoOf(before, ctx.timezone) : {});
+
 /** All of it planned first, then each crew's day saved whole. With an OK'd plan, only the days still as they were then. */
 async function organize(ctx: ToolContext, a: Ask) {
   const plan = await planned(ctx, a, !a.save);
@@ -104,9 +109,9 @@ async function organize(ctx: ToolContext, a: Ask) {
   if (!okd) tooMany(plan);
   const still = new Set(routes.map(key));
   const changed_since = (a.plan ?? []).filter((r) => !still.has(key(r))).map((r) => ({ date: r.date, crew: plan.nameOf(r.crew_id) }));
-  const { saved, failed } = a.save ? await saveRoutes(scopeOf(ctx), routes, Boolean(a.order)) : { saved: routes, failed: [] };
+  const { saved, before, failed } = a.save ? await saveRoutes(scopeOf(ctx), routes, Boolean(a.order)) : { saved: routes, before: [], failed: [] };
   // One crew's day reads the same whether it went through a card or not.
-  if (oneDay(a) && saved[0]) return { saved: true, changed: saved[0].plan.changes.length, ...stopByStop(shownRoute(saved[0].plan, { tz: ctx.timezone, country: ctx.country }), ctx.timezone), ...uncrewed(a) };
+  if (oneDay(a) && saved[0]) return { saved: true, changed: saved[0].plan.changes.length, ...stopByStop(shownRoute(saved[0].plan, { tz: ctx.timezone, country: ctx.country }), ctx.timezone), ...uncrewed(a), ...undoFor(ctx, before) };
   return {
     saved: a.save && saved.length > 0,
     days: saved.map((r) => ({
@@ -120,6 +125,7 @@ async function organize(ctx: ToolContext, a: Ask) {
     ...(plan.left_alone.length && { left_alone: plan.left_alone.map(({ date, crew, why }) => ({ date, crew, why })) }),
     ...(changed_since.length && { changed_since_the_ok: changed_since }),
     ...(failed.length && { not_saved: failed }),
+    ...undoFor(ctx, before),
     note: [...(saved.length || failed.length || changed_since.length ? [] : [nothing(plan)]), ...(changed_since.length ? ["The days in changed_since_the_ok aren't as they were when the person OK'd this, so they were left alone: organize them again to see their new plan."] : []), ...notes(ctx, a, plan)].join(" "),
   };
 }
@@ -160,7 +166,7 @@ export const routeTools = {
       if (!a.save) return { saved: false, ...summary };
       if (!plan.stops.length) return { saved: false, ...summary, note: "There are no open visits to organize that day." };
       const saved = await saveRoute(scopeOf(ctx), { date: a.date, crew_id, order: plan.stops.map((s) => s.id), by_hand: Boolean(a.order) });
-      return { saved: true, changed: saved.saved, ...summary, ...uncrewed(a) };
+      return { saved: true, changed: saved.saved, ...summary, ...uncrewed(a), ...undoFor(ctx, [{ date: a.date, crew_id, visits: saved.previous, now: saved.now }]) };
     },
   }),
 };

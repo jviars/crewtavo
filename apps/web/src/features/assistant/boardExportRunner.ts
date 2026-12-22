@@ -1,7 +1,8 @@
 /** Browser-side board export. snapdom loads only when someone exports; the frame is rendered off-screen in the same locked iframe shape the board draws. */
-import { PRINT_SCALE } from "@crewtavo/core/assistantBoard";
+import { BOARD_INCH, boardFrameFacts, boardFrameInches, boardPrintScale, type BoardFrame } from "@crewtavo/core/assistantBoard";
+import { designFontsIn } from "@crewtavo/core/designFonts";
 import { downloadBytes, jpegPicturePdf, type PdfPicturePage } from "./boardExport";
-import { frameDocument } from "./boardData";
+import { designFontAt, frameDocument } from "./boardData";
 import { t } from "@/lib/i18n";
 
 interface RenderedFrame {
@@ -45,13 +46,13 @@ export async function settlePictures(images: Iterable<HTMLImageElement>, wait = 
   );
 }
 
-async function renderOffscreen(html: string, width: number, height: number): Promise<RenderedFrame> {
+async function renderOffscreen(html: string, width: number, height: number, kind?: string): Promise<RenderedFrame> {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-same-origin");
   iframe.width = String(width);
   iframe.height = String(height);
   iframe.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px;border:0;opacity:0;pointer-events:none;`;
-  iframe.srcdoc = frameDocument(html);
+  iframe.srcdoc = frameDocument(html, kind);
   document.body.appendChild(iframe);
   try {
     await new Promise<void>((resolve, reject) => {
@@ -88,8 +89,9 @@ async function renderOffscreen(html: string, width: number, height: number): Pro
   return { document: doc, close: () => iframe.remove() };
 }
 
-export async function captureCanvas(html: string, width: number, height: number, scale: number): Promise<HTMLCanvasElement> {
-  const rendered = await renderOffscreen(html, width, height);
+/** A frame drawn as a picture, `scale` times its size: with `clear` nothing behind it, and an email (`kind`) in the typefaces a mail app has, as the board shows it. */
+export async function captureCanvas(html: string, width: number, height: number, scale: number, { clear = false, kind }: { clear?: boolean; kind?: string } = {}): Promise<HTMLCanvasElement> {
+  const rendered = await renderOffscreen(html, width, height, kind);
   try {
     const { snapdom } = await import("@zumer/snapdom");
     const result = await snapdom(rendered.document.body, {
@@ -97,7 +99,7 @@ export async function captureCanvas(html: string, width: number, height: number,
       dpr: 1,
       width: Math.round(width * scale),
       height: Math.round(height * scale),
-      backgroundColor: "#ffffff",
+      ...(clear ? {} : { backgroundColor: "#ffffff" }),
       cache: "disabled",
       compress: scale === 1,
     });
@@ -138,34 +140,48 @@ export async function inlineExportPictures(html: string, addresses: string[]): P
   return out;
 }
 
-/** A PNG at the frame's own pixel size, fonts embedded as the export trial proved out. */
-export async function exportFramePng(title: string, html: string, width: number, height: number) {
-  const canvas = await captureCanvas(html, width, height, 1);
-  downloadBytes(`${slug(title)}.png`, "image/png", await canvasBlob(canvas, "image/png"));
+/** One design to export: its frame, and its HTML with its pictures in place. */
+export interface ExportFrame {
+  frame: BoardFrame;
+  html: string;
+}
+
+/** How many times its size on the board a frame's PNG is: print size for something printed, larger for a logo, which goes anywhere, and as it is for a post or a page. */
+export const pngScale = (frame: BoardFrame) => {
+  const inches = boardFrameInches(frame);
+  return inches || boardFrameFacts(frame).clear ? boardPrintScale(frame, inches) : 1;
+};
+
+/** A PNG, with nothing behind the art when `clear`: what a shirt printer or a sticker shop asks for. */
+export async function exportFramePng({ frame, html }: ExportFrame, clear: boolean) {
+  const canvas = await captureCanvas(html, frame.width, frame.height, pngScale(frame), { clear, kind: frame.kind });
+  downloadBytes(`${slug(frame.title)}.png`, "image/png", await canvasBlob(canvas, "image/png"));
 }
 
 /**
- * A print PDF at 300 dpi. Logical board pixels are 100 dpi, so the capture is three times the
- * frame and its physical page is its logical size divided by 100 inches.
+ * A print PDF at 300 dpi, as far as a browser can draw it: each page is the design's real size in
+ * inches, or a hundred board pixels to the inch for one that has none.
  */
-export async function exportFramesPdf(title: string, frames: Array<{ title: string; html: string; width: number; height: number }>) {
+export async function exportFramesPdf(title: string, frames: ExportFrame[]) {
   const pages: PdfPicturePage[] = [];
-  for (const frame of frames) {
-    const canvas = await captureCanvas(frame.html, frame.width, frame.height, PRINT_SCALE);
+  for (const { frame, html } of frames) {
+    const inches = boardFrameInches(frame) ?? [frame.width / BOARD_INCH, frame.height / BOARD_INCH];
+    const canvas = await captureCanvas(html, frame.width, frame.height, boardPrintScale(frame, inches), { kind: frame.kind });
     const blob = await canvasBlob(canvas, "image/jpeg", 0.9);
     pages.push({
       jpeg: new Uint8Array(await blob.arrayBuffer()),
       width: canvas.width,
       height: canvas.height,
-      pageWidth: (frame.width / 100) * 72,
-      pageHeight: (frame.height / 100) * 72,
+      pageWidth: inches[0] * 72,
+      pageHeight: inches[1] * 72,
     });
     canvas.width = canvas.height = 0;
   }
   downloadBytes(`${slug(title)}.pdf`, "application/pdf", jpegPicturePdf(pages));
 }
 
-/** The frame as a standalone HTML file, with the project pictures it can fetch embedded in it. */
-export async function exportFrameHtml(title: string, html: string, addresses: string[] = []) {
-  downloadBytes(`${slug(title)}.html`, "text/html", frameDocument(await inlineExportPictures(html, addresses)));
+/** The frame as a standalone HTML file, with its typefaces and the project pictures it can fetch embedded in it. */
+export async function exportFrameHtml({ frame, html }: ExportFrame, addresses: string[] = []) {
+  const typefaces = (frame.kind === "email" ? [] : designFontsIn(html)).flatMap((font) => font.files.map(({ file }) => designFontAt(file)));
+  downloadBytes(`${slug(frame.title)}.html`, "text/html", await inlineExportPictures(frameDocument(await inlineExportPictures(html, addresses), frame.kind), typefaces));
 }

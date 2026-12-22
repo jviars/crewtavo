@@ -120,7 +120,7 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
 export async function runTask(name: TaskName, env: Env): Promise<Record<string, unknown>> {
   switch (name) {
     case "automations":
-      // What hasn't happened (a visit nobody started, a client nobody answered) is looked for first, so
+      // What hasn't happened (a visit nobody started, one still open past its booked time, a client nobody answered) is looked for first, so
       // its rules run this same minute. Part of Tavo's beta: with it off, nothing starts them.
       if (tavoBeta(env)) {
         const { error } = await adminClient(env).rpc("emit_watch_events");

@@ -6,7 +6,7 @@
  * other; one built before that keeps both, and its designs open as a board at ?view=design.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { postcardSizeForFrame } from "@crewtavo/core/assistantCampaign";
@@ -22,7 +22,7 @@ import { toast } from "@/lib/toast";
 import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
 import { closesTo } from "./boardLinks";
 import type { BoardWords } from "./boardWords";
-import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog } from "./BoardOverlays";
+import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog, type ExportFormat } from "./BoardOverlays";
 import { CodeFrame } from "./CodeFrame";
 import { Conversation } from "./Conversation";
 import { useLive, useOpening } from "./motion";
@@ -32,13 +32,13 @@ import { useWebsiteState } from "./websiteData";
 import { useAssistantOptions } from "./data";
 import { TavoBetaOnly } from "./TavoBetaOnly";
 import { useRailwayReturn } from "../settings/WebAddressSettings";
-import { designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
+import { boardFrameFacts, boardFrameIsWebPage, designMemoryFrom, hasDesignMemory, type DesignMemory } from "@crewtavo/core/assistantBoard";
 import { boardPages, framesOnPage, hydrateBoardHtml, useBoard, useBoardPictureUrls, type BoardComment, type BoardFrame } from "./boardData";
 import { exportFrameHtml, exportFramePng, exportFramesPdf } from "./boardExportRunner";
 import { useCampaignRenditions } from "./campaignRenditions";
 import styles from "./board.module.css";
 import { intlLocaleOf } from "@crewtavo/core/i18n";
-import { t } from "@/lib/i18n";
+import { msg, t } from "@/lib/i18n";
 
 function codeLanguageFor(path: string) {
   const end = path.split(".").pop()?.toLowerCase() ?? "";
@@ -157,6 +157,7 @@ function Board() {
     setCodePath(codeFiles.some((file) => file.path === framePath) ? framePath! : codeFiles[0]!.path);
   }, [codeFiles, codeFile, selected, visibleFrames]);
 
+  const rows = useMemo(() => boardRows(visibleFrames), [visibleFrames]);
   const bounds = useMemo(() => boundsFor(visibleFrames, comments), [visibleFrames, comments]);
   const firstFrameId = visibleFrames[0]?.id ?? null;
   const websiteFilesStamp = useMemo(() => (data?.files ?? []).map((file) => [file.id, file.path, file.kind, file.version, file.size_bytes, file.storage_path ?? "", file.deleted ? 1 : 0].join(":")).join("|"), [data?.files]);
@@ -167,6 +168,17 @@ function Board() {
   );
   /** There's a website to look at, and so one to publish. */
   const built = websiteProject && websitePageNames.length > 0;
+  /** The canvas starts a little above and left of the work, so something added can move where it starts. What's being looked at stays where it is on the screen. */
+  const start = useRef<{ page: string; x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    const was = start.current;
+    const now = { page: `${projectId}:${page}`, x: bounds.minX, y: bounds.minY };
+    start.current = now;
+    const board = transform.current;
+    if (!board || was?.page !== now.page || (was.x === now.x && was.y === now.y)) return;
+    const { positionX, positionY, scale } = board.state;
+    void board.setTransform(positionX + (now.x - was.x) * scale, positionY + (now.y - was.y) * scale, scale, 0).catch(() => undefined);
+  }, [projectId, page, bounds.minX, bounds.minY]);
   const viewTouched = useRef(false);
   const previewStarted = useRef(false);
   /** What the board was last fitted to: a page and its designs. */
@@ -443,20 +455,15 @@ function Board() {
   // current: a send reads only a picture stamped with the piece's own version.
   useCampaignRenditions(projectId ?? null, campaignProject, data?.frames ?? [], data?.files ?? [], hydratedFor);
 
-  const doExport = async (format: "png" | "pdf" | "html", all: boolean) => {
+  const doExport = async (format: ExportFormat, { all, clear }: { all: boolean; clear: boolean }) => {
     const targetFrames = all ? visibleFrames : [selected ?? visibleFrames[0]].filter((frame): frame is BoardFrame => Boolean(frame));
     if (!targetFrames.length) return;
     setExporting(true);
     try {
-      if (format === "html") {
-        const frame = targetFrames[0]!;
-        await exportFrameHtml(frame.title, hydratedFor(frame), Object.values(pictureUrls.data ?? {}));
-      } else if (format === "png") {
-        const frame = targetFrames[0]!;
-        await exportFramePng(frame.title, hydratedFor(frame), frame.width, frame.height);
-      } else {
-        await exportFramesPdf(all ? `${data?.project.title ?? t("Board")} ${page ?? ""}` : targetFrames[0]!.title, targetFrames.map((frame) => ({ title: frame.title, html: hydratedFor(frame), width: frame.width, height: frame.height })));
-      }
+      const designs = targetFrames.map((frame) => ({ frame, html: hydratedFor(frame) }));
+      if (format === "html") await exportFrameHtml(designs[0]!, Object.values(pictureUrls.data ?? {}));
+      else if (format === "png") await exportFramePng(designs[0]!, clear);
+      else await exportFramesPdf(all ? `${data?.project.title ?? t("Board")} ${page ?? ""}` : targetFrames[0]!.title, designs);
       setExportOpen(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t("That export couldn't be written. Try again."));
@@ -466,13 +473,15 @@ function Board() {
   };
 
   if (!projectId) return null;
-  if (board.error) {
+  // A refresh that fails says so in a toast, and the board stays as it was last read.
+  if (board.error && !board.data) {
     return <div className="page-narrow"><div className="card"><ErrorState error={board.error} onRetry={() => void board.refetch()} /></div></div>;
   }
 
   const project = data?.project;
   const designMemory = hasDesignMemory(project?.design_memory) ? designMemoryFrom(project?.design_memory) : null;
   const openComments = comments.filter((comment) => comment.state === "open").length;
+  const pickedFrame = data?.frames.find((frame) => frame.picked) ?? null;
   const playFrame = visibleFrames.find((frame) => frame.id === playId) ?? null;
 
   return (
@@ -545,7 +554,7 @@ function Board() {
                 <DesignMemoryCard
                   memory={designMemory}
                   about={websiteProject ? "website" : campaignProject ? "campaign" : "board"}
-                  forScreens={madeForScreens(data?.frames.find((frame) => frame.picked))}
+                  webPage={Boolean(pickedFrame && boardFrameIsWebPage(pickedFrame))}
                   onEdit={() => void ask(t("I want to change the design memory saved for this board. Ask me what should change, then update it."))}
                   built={built}
                   onWebsite={websiteAt ? () => open(websiteAt) : null}
@@ -564,7 +573,7 @@ function Board() {
                 <div className={styles.boardHello}>
                   <div className={styles.boardHelloWords}>
                     <h2>{websiteProject ? t("Build it with Tavo") : t("Design it with Tavo")}</h2>
-                    <p>{websiteProject ? t("Ask for a page, new words or a different photo. The preview shows each change.") : t("Ask for a few directions, then click the one you like. Tavo draws on the board to the right.")}</p>
+                    <p>{websiteProject ? t("Ask for a page, new words or a different photo. The preview shows each change.") : t("Something to wear, print, post or put on a truck: say what it is, and Tavo draws it on the board. Ask for changes, or pick the one you like.")}</p>
                   </div>
                   {composer}
                 </div>
@@ -616,6 +625,9 @@ function Board() {
               >
                 <TransformComponent wrapperClass={styles.zoomWrapper} contentClass={styles.zoomContent}>
                   <div className={styles.plane} style={{ width: bounds.width, height: bounds.height }} onClick={canvasPin}>
+                    {rows.map((row) => (
+                      <h2 key={row.name} className={styles.rowTitle} style={{ left: row.x - bounds.minX, top: row.y - bounds.minY - 32 / zoom - 24, transform: `scale(${1 / zoom})` }}>{row.name}</h2>
+                    ))}
                     {visibleFrames.map((frame) => {
                       const placed = { ...frame, x: frame.x - bounds.minX, y: frame.y - bounds.minY };
                       return (
@@ -696,11 +708,13 @@ function Board() {
                       </p>
                     </div>
                   ) : <div>
-                    <h2>{t("A blank board")}</h2>
-                    <p>{t("Ask Tavo for a few directions. They'll draw here side by side, ready for comments.")}</p>
-                    <p style={{ marginTop: 12, pointerEvents: "auto" }}>
-                      <Button variant="primary" onClick={() => void ask(t("Show me three different design directions for this board. Put each on its own frame here, side by side, with a phone-sized version of the one you think works best."))}>{t("Ask for directions")}</Button>
-                    </p>
+                    <h2>{t("What do you want to design?")}</h2>
+                    <p>{t("Tell Tavo in the chat, or start with one of these. It draws a few ideas here, side by side.")}</p>
+                    <div className={styles.starts}>
+                      {STARTS.map((start) => (
+                        <button key={start} type="button" onClick={() => void ask(`/design ${t(start)}`)}>{t(start)}</button>
+                      ))}
+                    </div>
                   </div>}
                 </div>
               )}
@@ -772,10 +786,10 @@ function Board() {
       />
       <ExportDialog
         open={exportOpen}
-        frameTitle={(selected ?? visibleFrames[0])?.title ?? null}
+        frame={selected ?? visibleFrames[0] ?? null}
         canPdfAll={visibleFrames.length > 1}
         onClose={() => setExportOpen(false)}
-        onExport={(format, all) => void doExport(format, all)}
+        onExport={(format, how) => void doExport(format, how)}
         busy={exporting}
       />
       {websiteProject && projectId && (
@@ -802,19 +816,27 @@ function Board() {
   );
 }
 
-/** Whether a picked design is a page for a screen, which a website is built from; a flyer, a sign or a post isn't. */
-function madeForScreens(frame: BoardFrame | undefined): boolean {
-  if (!frame) return true;
-  if (!["design", "phone", "website", "other"].includes(frame.kind)) return false;
-  return frame.width >= 1200 ? frame.height >= 700 && frame.width !== frame.height : frame.width <= 480 && frame.height >= 600 && frame.height < frame.width * 2.5;
+/** A few of the things a blank board can start with. Anything else is typed in the chat. */
+const STARTS = [msg("Crew shirt"), msg("Business card"), msg("Truck lettering"), msg("Yard sign"), msg("Logo"), msg("Flyer"), msg("Social post"), msg("Web page")];
+
+/** The named rows of a board's page, and where each one's name goes: over the start of its designs. */
+function boardRows(frames: BoardFrame[]): Array<{ name: string; x: number; y: number }> {
+  const rows = new Map<string, { name: string; x: number; y: number }>();
+  for (const frame of frames) {
+    const name = boardFrameFacts(frame).row;
+    if (!name) continue;
+    const row = rows.get(name);
+    rows.set(name, { name, x: Math.min(frame.x, row?.x ?? frame.x), y: Math.min(frame.y, row?.y ?? frame.y) });
+  }
+  return [...rows.values()];
 }
 
 /** The picked direction as typed memory in the chat, with the work it is meant to start. */
-function DesignMemoryCard({ memory, about, forScreens, built, onEdit, onBuild, onPost, onMore, onWebsite, onDesign }: {
+function DesignMemoryCard({ memory, about, webPage, built, onEdit, onBuild, onPost, onMore, onWebsite, onDesign }: {
   memory: DesignMemory;
   about: "board" | "campaign" | "website";
-  /** The design is a page for a screen, so a website is what to build next. */
-  forScreens: boolean;
+  /** The design is a page of a website, so building it can be offered. */
+  webPage: boolean;
   /** This website has its pages, so there is nothing to start. */
   built: boolean;
   onEdit: () => void;
@@ -858,8 +880,8 @@ function DesignMemoryCard({ memory, about, forScreens, built, onEdit, onBuild, o
           <>
             {about === "campaign" ? <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the campaign")}</Button>
               : onWebsite ? <Button size="sm" icon="globe" onClick={onWebsite}>{t("Open the website")}</Button>
-              : forScreens ? <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button> : null}
-            {forScreens || about === "campaign" ? <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button> : <Button size="sm" onClick={onMore}>{t("Make matching pieces")}</Button>}
+              : webPage ? <Button variant="dark" size="sm" onClick={onBuild}>{t("Build the website")}</Button> : null}
+            {about === "campaign" ? <Button size="sm" onClick={onPost}>{t("Make a matching post")}</Button> : <Button size="sm" onClick={onMore}>{t("Make matching pieces")}</Button>}
           </>
         )}
       </div>
@@ -885,9 +907,10 @@ function boundsFor(frames: BoardFrame[], comments: BoardComment[]): Bounds {
     }
   }
   const minX = Math.min(...xs) - 90;
-  const minY = Math.min(...ys) - 80;
   const maxX = Math.max(...rights) + 220;
   const maxY = Math.max(...bottoms) + 190;
+  // Names stay readable at any zoom, so with the whole board in view they need more of it.
+  const minY = Math.min(...ys) - Math.max(80, 0.09 * (maxY - Math.min(...ys)));
   return { minX, minY, width: maxX - minX, height: maxY - minY };
 }
 

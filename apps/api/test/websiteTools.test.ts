@@ -150,7 +150,7 @@ describe("starting a website from a board", () => {
     expect(await websiteTools.start_website.run(ctxFor(OLD_SITE, false, "chat2"), {})).toMatchObject({ project: { id: OLD_SITE }, url: `/assistant/boards/${OLD_SITE}` });
     expect(projects("website")).toHaveLength(1);
     world.tables.assistant_projects!.find((p) => p.id === BOARD)!.design_memory = {};
-    await expect(websiteTools.start_website.run(ctxFor(BOARD), {})).rejects.toThrow(/Pick one design direction first/);
+    await expect(websiteTools.start_website.run(ctxFor(BOARD), {})).rejects.toThrow(/Pick one design first/);
   });
 });
 

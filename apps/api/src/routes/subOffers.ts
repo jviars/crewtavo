@@ -16,9 +16,8 @@ import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
 import { HttpError, param, readJson, uuid } from "../lib/http";
-import { allow } from "../lib/limit";
 import type { JobPayScope } from "../services/jobPay";
-import { answerOffer, changeOffer, myOffers, myPayTotals, offerCompany, sendOffer, withdrawOffer } from "../services/subOffers";
+import { answerOffer, changeOffer, myOffers, myPayTotals, offerCompany, offerLimit, sendOffer, withdrawOffer } from "../services/subOffers";
 
 export const subOffers = new Hono<AppEnv>();
 
@@ -43,11 +42,6 @@ const line = z.object({
   pay_rate_id: uuid.nullable().optional(),
 });
 
-/** Each offer that goes out tells the sub (by text too), so an office person sends at most 60 an hour. */
-async function offerLimit(c: Context<AppEnv>) {
-  if (!(await allow(c.env, `sub-offer:${c.var.userId}`, 60, 3600))) throw new HttpError(429, "That's a lot of offers in an hour. Wait a while and try again.");
-}
-
 // ---------------------------------------------------------------------------------------------
 // The office
 // ---------------------------------------------------------------------------------------------
@@ -55,14 +49,14 @@ async function offerLimit(c: Context<AppEnv>) {
 // A draft goes to the sub as an offer, to answer by respond_by if given.
 subOffers.post("/job-pay/:id/offer", requireUser, subsOffice, async (c) => {
   const body = await readJson(c, z.object({ respond_by: respondBy }));
-  await offerLimit(c);
+  await offerLimit(c.env, c.var.userId);
   return c.json(await sendOffer(scope(c), param(c, "id"), body.respond_by));
 });
 
 // A new price for agreed pay goes to the sub as an offer. The agreed price stands until they take it.
 subOffers.post("/job-pay/:id/offer/change", requireUser, subsOffice, async (c) => {
   const body = await readJson(c, z.object({ lines: z.array(line).min(1, "Add what you'll pay them.").max(50), respond_by: respondBy }));
-  await offerLimit(c);
+  await offerLimit(c.env, c.var.userId);
   return c.json(await changeOffer(scope(c), param(c, "id"), body));
 });
 

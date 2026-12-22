@@ -58,6 +58,19 @@ describe("a design board's screen", () => {
   });
 });
 
+describe("a board for anything", () => {
+  it("asks what to design when it is blank, with more than websites to start from", () => {
+    const html = show({ project: project({ design_memory: {} }), frames: [] });
+    for (const start of ["Crew shirt", "Business card", "Truck lettering", "Yard sign", "Logo", "Web page"]) expect(tab(html, start)).toBe(true);
+    expect(html).not.toContain("phone-sized");
+  });
+
+  it("names each thing over its own row", () => {
+    const html = show({ project: project({}), frames: [{ ...frame("a", "design"), meta: { row: "Crew shirt" } }, { ...frame("b", "design"), x: 1600, meta: { row: "Crew shirt" } }, { ...frame("c", "design"), y: 1400, meta: { row: "Business card" } }] });
+    expect([...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((match) => match[1]).filter((name) => /shirt|card/.test(name!))).toEqual(["Crew shirt", "Business card"]);
+  });
+});
+
 describe("a website's screen", () => {
   const site = project({ id: SITE, kind: "website", title: "Riverbend", design_project_id: BOARD });
 

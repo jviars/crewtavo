@@ -76,6 +76,8 @@ describe("the lines on a change's card", () => {
 
   it("read a list of items that Crewtavo built from named parts", () => {
     spanish();
+    // One named part alone reads as one where the whole value is Crewtavo's own.
+    expect(detailValue("Repeat", "Every months: 3")).toBe("Cada (meses): 3");
     expect(detailValue("Lines", "Description: Mow · Quantity: 2 · Unit price: 40\nDescription: Edge · Quantity: 1\nand 3 more")).toBe(
       "Descripción: Mow · Cantidad: 2 · Precio unitario: 40\nDescripción: Edge · Cantidad: 1\ny 3 más",
     );

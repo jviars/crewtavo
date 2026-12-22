@@ -21,7 +21,7 @@ import { emailReady, smsReady } from "../lib/notify";
 import { adminClient, type Db } from "../lib/supabase";
 import { stoppedNumbers } from "./recipients";
 import { materializeJob, recurringJob } from "../tasks";
-import { arrivalTime, fitQuietly } from "./routes";
+import { arrivalTime, fitQuietly, NOT_AS_IT_WAS, STAYS, whyRefused } from "./routes";
 import { settingsAs } from "../lib/companySettings";
 import { msg, translator, type Translate } from "@crewtavo/core/i18n";
 
@@ -280,6 +280,8 @@ export async function updateVisit(s: Scope, id: string, body: z.infer<typeof vis
   const routeFields = { ...(moved && { route_order: null }), ...("starts_at" in fields && !fields.starts_at && { time_fixed: false }) };
   // On the way: when they should get there, for the client's text ({{eta}}), worked out each time.
   const eta = fields.status === "en_route" ? { eta_at: await arrivalTime(s.db, s.companyId, id, from ?? null, s.userId) } : {};
+  // Later days of multi-day work that couldn't follow this one, said once the rest of the change is saved.
+  let daysStayed: HttpError | null = null;
   if (Object.keys(fields).length) {
     let change = s.db
       .from("visits")
@@ -305,19 +307,30 @@ export async function updateVisit(s: Scope, id: string, body: z.infer<typeof vis
       const off = daysOff(settings);
       const skipDaysOff = !all.some((v) => v.id !== id && v.scheduled_on && isOff(off, v.scheduled_on));
       let prev = now.scheduled_on!;
+      const stayed: number[] = [];
+      /** With the database out of reach the rest aren't tried, only named. */
+      let stopped = false;
+      let trouble: HttpError | null = null;
       for (const v of all.filter((x) => (x.series_day ?? 0) > (before.series_day ?? 0))) {
         let date = addDays(prev, 1);
         while (skipDaysOff && isOff(off, date)) date = addDays(date, 1);
         prev = date;
         if (["completed", "cancelled"].includes(v.status) || v.scheduled_on === date) continue;
-        const start = v.starts_at ? zonedTimeToUtc(date, localTime(new Date(v.starts_at), tz), tz) : null;
-        const length = v.starts_at && v.ends_at ? Date.parse(v.ends_at) - Date.parse(v.starts_at) : null;
-        const { error: shiftError } = await s.db
-          .from("visits")
-          .update({ route_order: null, ...(start ? { starts_at: start.toISOString(), ends_at: length ? new Date(start.getTime() + length).toISOString() : null } : { scheduled_on: date }) })
-          .eq("id", v.id);
-        if (shiftError) throw dbError(shiftError);
+        if (!stopped) {
+          const start = v.starts_at ? zonedTimeToUtc(date, localTime(new Date(v.starts_at), tz), tz) : null;
+          const length = v.starts_at && v.ends_at ? Date.parse(v.ends_at) - Date.parse(v.starts_at) : null;
+          const { data: shifted, error: shiftError } = await s.db
+            .from("visits")
+            .update({ route_order: null, ...(start ? { starts_at: start.toISOString(), ends_at: length ? new Date(start.getTime() + length).toISOString() : null } : { scheduled_on: date }) })
+            .eq("id", v.id)
+            .select("id");
+          if (shifted?.length) continue;
+          trouble = shiftError ? dbError(shiftError) : new HttpError(409, NOT_AS_IT_WAS);
+          stopped = Boolean(shiftError && !whyRefused(shiftError));
+        }
+        stayed.push(v.series_day!);
       }
+      if (trouble) daysStayed = new HttpError(trouble.status, `This visit moved, but these later days of the same work didn't: ${stayed.join(", ")}. ${trouble.message}`);
     }
   }
 
@@ -326,6 +339,7 @@ export async function updateVisit(s: Scope, id: string, body: z.infer<typeof vis
   const notYours = "You can change who's on your own crew's visits, using people and equipment from your crew. Ask the office for this one.";
   if (assignee_ids) await syncLinks(s, "visit_assignees", "user_id", id, assignee_ids, notYours);
   if (equipment_ids) await syncLinks(s, "visit_equipment", "equipment_id", id, equipment_ids, notYours);
+  if (daysStayed) throw daysStayed;
   return must(await s.db.from("visits").select(VISIT_FIELDS).eq("id", id).maybeSingle());
 }
 
@@ -448,8 +462,18 @@ async function rainDayVisits(s: Scope, body: ShiftBody) {
   return must(await query.order("starts_at", { nullsFirst: false }).order("title").order("id"));
 }
 
-/** Rain day: move every open visit from one date to another, keeping each visit's local time. */
-export async function shiftDay(s: Scope, body: ShiftBody): Promise<{ moved: number }> {
+/** A visit a rain day couldn't move. `why` is in English; the screen has it in the person's language (inMyLanguage). */
+export interface NotMoved {
+  client: string | null;
+  title: string;
+  why: string;
+}
+
+/**
+ * Rain day: move every open visit from one date to another, keeping each visit's local time. One that
+ * can't move doesn't hold up the rest: it's named in `not_moved`, with why.
+ */
+export async function shiftDay(s: Scope, body: ShiftBody): Promise<{ moved: number; not_moved?: NotMoved[] }> {
   const visits = await rainDayVisits(s, body);
   const tz = await companyTimeZone(s);
   const there = body.to_date === body.from_date ? [] : must(
@@ -457,20 +481,36 @@ export async function shiftDay(s: Scope, body: ShiftBody): Promise<{ moved: numb
   );
   const mixes = new Set(there.map((v) => v.crew_id));
 
-  const updates = visits.map((v) => {
+  const changeFor = (v: LookedVisit) => {
     // On a day its crew has a route already, its old stop number would mix with that route's. On one
     // without, the numbers it came with are still the order to drive.
-    const place = mixes.has(v.crew_id) && { route_order: null };
-    if (!v.starts_at) return { id: v.id, scheduled_on: body.to_date, ...place };
+    const place = { hold_reason: null, ...(mixes.has(v.crew_id) && { route_order: null }) };
+    if (!v.starts_at) return { scheduled_on: body.to_date, ...place };
     const start = zonedTimeToUtc(body.to_date, localTime(new Date(v.starts_at), tz), tz);
     const duration = v.ends_at ? new Date(v.ends_at).getTime() - new Date(v.starts_at).getTime() : 60 * 60_000;
-    return { id: v.id, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + duration).toISOString(), ...place };
-  });
-  for (const { id, ...fields } of updates) {
-    const { error } = await s.db.from("visits").update({ ...fields, hold_reason: null }).eq("id", id);
-    if (error) throw dbError(error);
+    return { starts_at: start.toISOString(), ends_at: new Date(start.getTime() + duration).toISOString(), ...place };
+  };
+  let moved = 0;
+  const notMoved: NotMoved[] = [];
+  for (const v of visits) {
+    // Only while it's still one of the day's open visits: finished, called off, or moved by someone else meanwhile, it stays as it is now.
+    let change = s.db.from("visits").update(changeFor(v)).eq("id", v.id).eq("company_id", s.companyId).eq("scheduled_on", body.from_date).not("status", "in", "(completed,cancelled)");
+    if (body.crew_id) change = change.eq("crew_id", body.crew_id);
+    const { data, error } = await change.select("id");
+    const why = error ? whyRefused(error) : data?.length === 0 ? NOT_AS_IT_WAS : null;
+    if (why) notMoved.push({ client: clientNameOf(v), title: v.title, why });
+    else if (!error) moved++;
+    else {
+      const trouble = dbError(error);
+      // The rest are still on the day, so moving it again moves only them.
+      throw moved ? new HttpError(trouble.status, `${moved} of ${visits.length} visits moved, then something went wrong on our end. The rest are still on their day: move them again in a moment.`) : trouble;
+    }
   }
-  return { moved: updates.length };
+  if (notMoved.length && !moved) {
+    const reasons = [...new Set(notMoved.map((v) => v.why))];
+    throw new HttpError(400, `No visits were moved. ${reasons.length === 1 ? reasons[0] : notMoved.slice(0, 5).map((v) => `${[v.client, v.title].filter(Boolean).join(": ")}: ${v.why}`).join(" ")}`);
+  }
+  return { moved, ...(notMoved.length && { not_moved: notMoved }) };
 }
 
 /** One visit a rain day would move, and whether its client hears about it (core rainDayHeard). */
@@ -787,15 +827,6 @@ function clientSeesMove(was: LookedVisit, now: LookedVisit, windowMin: number): 
 }
 
 /**
- * Why a visit that isn't waiting to be done stays where it is. These reasons and moveOf's are kept in
- * English in the plan, since an error the AI reads has them too, and put in the person's language as
- * their card is written (assistant-tools/moveVisits.ts).
- */
-const STAYS: Record<string, string> = {
-  en_route: msg("the crew is on the way"), in_progress: msg("it's under way"), completed: msg("it's done"), cancelled: msg("it's cancelled"), unscheduled: msg("it has no date yet"),
-};
-
-/**
  * What moving these visits would do, with everything checked and nothing changed: the ones that move,
  * the ones that stay and why, who hears about it by themselves and whom to call, and what to watch out
  * for (in `locale`, when it's for a person's card). Only visits still to be done move. One day of
@@ -931,17 +962,28 @@ async function keepRoutes(s: Scope, moves: VisitMove[]) {
   }
 }
 
-/** Move them (planMove), and which did and didn't. Visits whose change is the same are written in one go. */
+/**
+ * Move them (planMove), and which did and didn't. Visits whose change is the same are written in one
+ * go; when that's refused, each is tried by itself, so one visit's problem is its own.
+ */
 export async function moveVisits(s: Scope, plan: MovePlan): Promise<{ moved: VisitMove[]; failed: Array<{ visit: LookedVisit; why: string }> }> {
   const failed = new Map<string, string>();
   const groups = new Map<string, VisitMove[]>();
   for (const m of plan.moves) if (Object.keys(m.fields).length) groups.set(JSON.stringify(m.fields), [...(groups.get(JSON.stringify(m.fields)) ?? []), m]);
-  for (const group of groups.values()) {
-    const ids = group.map((m) => m.visit.id);
-    const { data, error } = await s.db.from("visits").update(group[0]!.fields).eq("company_id", s.companyId).in("id", ids).eq("status", "scheduled").select("id");
+  // The database out of reach, say: what's left isn't tried, and is named as not moved.
+  let stopped: string | null = null;
+  const write = async (ids: string[], fields: VisitMove["fields"]): Promise<void> => {
+    const { data, error } = stopped ? { data: null, error: null } : await s.db.from("visits").update(fields).eq("company_id", s.companyId).in("id", ids).eq("status", "scheduled").select("id");
+    const refused = error && whyRefused(error);
+    if (error && !refused) stopped = dbError(error).message;
+    if (refused && ids.length > 1) {
+      for (const id of ids) await write([id], fields);
+      return;
+    }
     const done = new Set((data ?? []).map((v) => v.id));
-    for (const id of ids) if (error || !done.has(id)) failed.set(id, error ? dbError(error).message : "it changed a moment ago");
-  }
+    for (const id of ids) if (!done.has(id)) failed.set(id, stopped ?? refused ?? "it changed a moment ago");
+  };
+  for (const group of groups.values()) await write(group.map((m) => m.visit.id), group[0]!.fields);
 
   // New people go on before old ones come off, as in syncLinks: a list empty for a moment reads as the whole crew.
   const listing = plan.moves.filter((m) => m.people && !failed.has(m.visit.id));
@@ -952,7 +994,8 @@ export async function moveVisits(s: Scope, plan: MovePlan): Promise<{ moved: Vis
   let trouble = put.error;
   for (const [user, visits] of off) trouble ??= (await s.db.from("visit_assignees").delete().eq("company_id", s.companyId).eq("user_id", user).in("visit_id", visits)).error;
   if (trouble) for (const m of listing) failed.set(m.visit.id, `${Object.keys(m.fields).length ? "it moved, but " : ""}the people on it couldn't be changed: ${dbError(trouble).message}`);
-  if (failed.size === plan.moves.length) throw new HttpError(400, `Nothing was moved: ${[...failed.values()][0]}`);
+  // One that moved but kept its people is named with that, not said to have stayed.
+  if (failed.size === plan.moves.length && !listing.some((m) => Object.keys(m.fields).length)) throw new HttpError(400, `Nothing was moved: ${[...failed.values()][0]}`);
 
   // Anytime visits on an organized day go into the route (with automatic routes on), a crew's day at a time.
   const arriving = new Map<string, LookedVisit[]>();

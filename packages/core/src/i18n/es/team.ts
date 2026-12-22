@@ -371,6 +371,9 @@ export default {
   "Drag onto the calendar to schedule.": "Arrastra al calendario para programar.",
   "Moved {count} visits to {day}": { one: "Se movió {count} visita al {day}", other: "Se movieron {count} visitas al {day}" },
   "No open visits on that day": "No hay visitas abiertas ese día",
+  // Some of the day's visits couldn't move: the dialog names them, each with why.
+  "{count} visits weren't moved.": { one: "{count} visita no se movió.", other: "{count} visitas no se movieron." },
+  "Visits that didn't move": "Visitas que no se movieron",
   "Rain day": "Día de lluvia",
   "Move all open visits to another day. Start times stay the same.": "Mueve todas las visitas abiertas a otro día. Las horas de inicio se quedan igual.",
   // Rain day's list of whom to call before moving: who the "Visit moved" message reaches, and why not.

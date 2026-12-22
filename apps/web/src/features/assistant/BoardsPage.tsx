@@ -72,7 +72,7 @@ function Boards() {
       ) : boards.data && !boards.data.length ? (
         <div className="card">
           <EmptyState icon="palette" title={t("No boards yet")}>
-            {t("Start one, or ask Tavo for design directions in the Assistant.")}
+            {t("Start one, or type /design in the chat with what you want: a shirt, a card, a sign, a web page.")}
           </EmptyState>
         </div>
       ) : (
@@ -87,7 +87,7 @@ function Boards() {
       <Dialog open={making} onClose={() => setMaking(false)} title={t("New board")} description={t("Give the work a name the team will know it by.")}>
         <form className="dialog-body" onSubmit={submit}>
           <Field label={t("Board name")}>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Spring look")} />
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Crew shirts")} />
           </Field>
           <div className="form-actions">
             <Button type="button" onClick={() => setMaking(false)}>{t("Cancel")}</Button>

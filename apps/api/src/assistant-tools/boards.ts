@@ -3,9 +3,10 @@
  * and its board row together, so the canvas always points at a real versioned file. Design memory
  * is typed in core; picking a direction never means copying its HTML into later work by hand.
  */
-import { BOARD_FRAME_KINDS, BOARD_SIZES, designMemoryFrom, designMemoryWords, hasDesignMemory, type BoardFrameKind, type BoardSizeKey } from "@crewtavo/core/assistantBoard";
+import { BOARD_FRAME_KINDS, BOARD_SIZES, BOARD_WIDEST, boardFrameFacts, boardFrameForInches, designMemoryFrom, designMemoryWords, hasDesignMemory, type BoardFrameKind, type BoardSizeKey } from "@crewtavo/core/assistantBoard";
 import { z } from "zod";
-import { friendly, rows, tool, type ToolContext } from "./tool";
+import { DESIGN_GUIDE_TOPICS, designGuide, designGuideTopics, sizeWords } from "./designGuide";
+import { friendly, one, rows, tool, type ToolContext } from "./tool";
 import { lineCounts, PROJECT_FILE_EDIT, type ProjectFileEdit } from "./projectFiles";
 import { sanitizeBoardHtml } from "../services/boardHtml";
 
@@ -24,7 +25,7 @@ const sizeInput = z.object({
   height: z.number().int().min(40).max(5000),
 });
 const typefaceInput = z.object({
-  family: z.string().min(1).describe("The CSS font family, such as Arial, Helvetica, sans-serif."),
+  family: z.string().min(1).describe("The CSS font family, such as Oswald, Arial, sans-serif."),
   weight: z.string().optional(),
   size: z.string().optional(),
   line_height: z.string().optional(),
@@ -35,12 +36,12 @@ const designMemoryInput = z.object({
   colors: z.array(z.object({ role: z.string().min(1).describe("What it's for: background, text, primary, accent and so on."), hex: z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/), name: z.string().optional() })).min(1).max(12),
   typography: z.object({ heading: typefaceInput, body: typefaceInput, scale: z.string().optional().describe("How the sizes step, in a few words.") }),
   shape: z.object({
-    radius: z.string().min(1).describe("Corner rounding, such as 6px or square."),
-    spacing: z.string().min(1),
+    radius: z.string().optional().describe("Corner rounding, such as 6px or square."),
+    spacing: z.string().optional(),
     shadow: z.string().optional(),
     borders: z.string().optional(),
     layout: z.string().optional().describe("How it is laid out, and any motif it repeats."),
-  }),
+  }).describe("At least one of these: what a shirt or a sign has is its layout and motif."),
   tone: z.object({ voice: z.string().min(1).describe("How its words sound, in a sentence."), keywords: z.array(z.string()).default([]), avoid: z.array(z.string()).default([]) }),
   assets: z.object({ logo: z.string().optional(), photos: z.array(z.string()).default([]), fonts: z.array(z.string()).default([]) }).optional().describe("Project paths of its own pictures and fonts."),
   pages: z.array(z.object({ name: z.string().min(1), purpose: z.string().optional() })).optional().describe("Pages a website from it should have, if the person said."),
@@ -90,6 +91,9 @@ export async function writeFrameFile(
     expectedVersion?: number;
     /** A frame already written is only replaced at the version the writer read, never the one it happens to find. */
     versionRequired?: boolean;
+    /** The line of the board it stands on, and what it's for (core BoardFrameFacts); left out, a frame keeps what it has. A null in `facts` takes that one away. */
+    row?: string | null;
+    facts?: Record<string, unknown> | null;
   },
 ) {
   const { data: beforeRow, error: readError } = await ctx.db
@@ -126,6 +130,8 @@ export async function writeFrameFile(
     ...(ctx.chatProject?.runId ? { p_run_id: ctx.chatProject.runId } : {}),
     ...(ctx.chatProject?.callId ? { p_call_id: ctx.chatProject.callId } : {}),
     p_actor_kind: "assistant",
+    ...(args.row ? { p_row: args.row } : {}),
+    ...(args.facts ? { p_meta: args.facts as never } : {}),
   });
   if (error) throw new Error(friendly(error.message));
   return data as unknown as {
@@ -142,11 +148,46 @@ export function frameEdit(project: string, { file, frame }: Awaited<ReturnType<t
 
 const FRAME_KINDS = z.enum(BOARD_FRAME_KINDS as [BoardFrameKind, ...BoardFrameKind[]]);
 const SIZE_KEYS = z.enum(Object.keys(BOARD_SIZES) as [BoardSizeKey, ...BoardSizeKey[]]);
+const inchesInput = z.object({ width: z.number().min(0.4).max(1200), height: z.number().min(0.4).max(1200) });
+
+/** A frame's size, and what that says it's for. */
+function frameSize(
+  a: { size?: BoardSizeKey; inches?: z.infer<typeof inchesInput>; width?: number; height?: number; web_page?: boolean; clear_background?: boolean },
+  before: { width: number; height: number } | null,
+): { width: number; height: number; facts: Record<string, unknown> | null } {
+  if ([a.size, a.inches, a.width ?? a.height].filter((given) => given != null).length > 1) throw new Error("Choose the named size, the inches or a width and height, not both.");
+  const facts = (web: boolean, inches: readonly [number, number] | null, clear: boolean) => ({ web: a.web_page ?? web, inches, clear: (a.clear_background ?? clear) || null });
+  if (a.size) {
+    const size = BOARD_SIZES[a.size];
+    return { width: size.width, height: size.height, facts: facts(size.web ?? false, size.inches ?? null, size.clear ?? false) };
+  }
+  if (a.inches) {
+    const drawn = boardFrameForInches(a.inches.width, a.inches.height);
+    if (Math.max(drawn.width, drawn.height) > BOARD_WIDEST) throw new Error("That's too long and thin to draw here: a piece can be up to 125 times as long as it's wide. Design a stretch of it.");
+    return { ...drawn, facts: facts(false, [a.inches.width, a.inches.height], false) };
+  }
+  const width = a.width ?? before?.width;
+  const height = a.height ?? before?.height;
+  if (!width || !height) throw new Error("Give the frame one of the named sizes, its inches, or a width and height.");
+  const said = { ...(a.web_page !== undefined ? { web: a.web_page } : {}), ...(a.clear_background !== undefined ? { clear: a.clear_background || null } : {}) };
+  // Drawn again at the size it has: it's still what it was, unless the writer says otherwise.
+  if (before && width === before.width && height === before.height) return { width, height, facts: Object.keys(said).length ? said : null };
+  if (!before) return { width, height, facts: facts(false, null, false) };
+  // Longer or shorter it's the same thing still, a web page above all. At another width it's no page for a website until that's said.
+  return { width, height, facts: { inches: null, ...(width !== before.width ? { web: false } : {}), ...said } };
+}
 
 export const boardTools = {
+  design_guide: tool({
+    description: `Read this before drawing: how a kind of thing is designed well, the sizes that fit it and the typefaces there are. Topics: ${designGuideTopics()}. Leave the topic out for anything else.`,
+    input: z.object({ topic: z.enum(DESIGN_GUIDE_TOPICS).optional() }),
+    beta: true,
+    run: async (_ctx, a) => designGuide(a.topic),
+  }),
+
   create_board: tool({
     description:
-      "Make a board project for design work, and open it in your answer with a Markdown link to /assistant/boards/<id>. Use a shared board for company marketing, website and campaign work; a private one only when the person asks for their own scratch board.",
+      "Make a board to design on, for anything at all: a shirt, a card, a sign, a logo, an invitation, a post, a web page. Link it in your answer in Markdown, as /assistant/boards/<id>. Shared unless the person asks for one of their own.",
     input: z.object({ title: z.string().trim().min(1).max(160), shared: z.boolean().default(true) }),
     beta: true,
     run: async (ctx, a) => {
@@ -197,33 +238,44 @@ export const boardTools = {
     run: async (ctx, a) => {
       const project = await boardProject(ctx, a.project_id);
       const [frames, comments] = await Promise.all([
-        rows(ctx.db.from("assistant_board_frames").select("id, path, title, kind, x, y, width, height, page, picked, updated_at").eq("project_id", project.id).order("page").order("y").order("x").limit(200)),
+        rows(ctx.db.from("assistant_board_frames").select("id, path, title, kind, x, y, width, height, page, picked, meta, updated_at").eq("project_id", project.id).order("page").order("y").order("x").limit(200)),
         rows(ctx.db.from("assistant_board_comments").select("id, frame_id, kind, body, state, x, y, created_at").eq("project_id", project.id).eq("state", "open").order("created_at").limit(200)),
       ]);
       // Each frame's file version: replacing a frame needs the one it was read at.
       const paths = frames.map((frame) => frame.path as string);
       const files = paths.length ? await rows(ctx.db.from("assistant_project_files").select("path, version").eq("project_id", project.id).eq("deleted", false).in("path", paths).limit(200)) : [];
       const versions = new Map(files.map((file) => [file.path as string, file.version as number]));
-      return { project: { id: project.id, title: project.title }, frames: frames.map((frame) => ({ ...frame, version: versions.get(frame.path as string) ?? null })), open_comments: comments };
+      return {
+        project: { id: project.id, title: project.title },
+        frames: frames.map(({ meta, ...frame }) => {
+          const { row, web, inches } = boardFrameFacts({ meta: meta as Record<string, unknown> });
+          return { ...frame, ...(row ? { row } : {}), ...(web ? { web_page: true } : {}), ...(inches ? { inches: { width: inches[0], height: inches[1] } } : {}), version: versions.get(frame.path as string) ?? null };
+        }),
+        open_comments: comments,
+      };
     },
   }),
 
   put_board_frame: tool({
     description:
-      "Create or replace one artboard frame on a board: write its complete HTML at its exact width and height and place it. Use an id on every meaningful element (#headline, #price, #hero-photo); ids are how comments, word edits and picture slots find their way back. Use fixed project picture references crewtavo:file/<file id>, never signed URLs. The HTML is locked in the app: no forms and no outside scripts or requests. Comments, CSS backslash escapes, image-set() and any address outside the project are taken out, so write characters as themselves.",
+      "Create or replace one design on a board: write its complete HTML for the exact size of the thing it is, printed or on a screen. Use an id on every meaningful element (#headline, #price, #hero-photo); ids are how comments, word edits and picture slots find their way back. Use fixed project picture references crewtavo:file/<file id>, never signed URLs. The HTML is locked in the app: no forms and no outside scripts or requests. Comments, CSS backslash escapes, image-set() and any address outside the project are taken out, so write characters as themselves.",
     input: z.object({
       project_id: projectInput,
-      path: boardPathInput.describe("The frame HTML's project path, such as directions/fresh-cut.html."),
+      path: boardPathInput.describe("The frame HTML's project path, such as shirt/road-crew.html."),
       title: z.string().trim().min(1).max(160),
-      kind: FRAME_KINDS.optional().describe("design for a new direction. Left out, a frame being replaced keeps its kind."),
+      kind: FRAME_KINDS.optional().describe("Left out it's design, which fits anything, or email at the email size; a frame being replaced keeps its kind."),
       page: z.string().trim().min(1).max(80).optional().describe("The board page, Main for a new frame. Left out, a frame being replaced stays on its page."),
       html: z.string().min(20).max(200_000),
       expected_version: z.number().int().min(1).optional().describe("Required to replace a frame already on the board: the version read_file or list_board_frames gave."),
-      size: SIZE_KEYS.optional().describe(`A standard size, instead of width and height: ${Object.entries(BOARD_SIZES).map(([key, size]) => `${key} ${size.width}x${size.height}`).join(", ")}. Make the page's outermost element exactly that size, so no edge shows around it.`),
-      x: sizeInput.shape.x.removeDefault().optional().describe("Left out, a frame being replaced stays where it is and a new one goes to the right of its page's frames."),
+      row: z.string().trim().min(1).max(80).optional().describe("What this is a design of, in a few words, such as Crew shirt. Designs with the same row stand side by side on a line of their own under that name; another thing, or the next round of it, gets another row. Give every new design one."),
+      size: SIZE_KEYS.optional().describe(`A named size: ${(Object.keys(BOARD_SIZES) as BoardSizeKey[]).map(sizeWords).join(", ")}. desktop_page and phone_page are for a website's pages only.`),
+      inches: inchesInput.optional().describe("Instead of a named size, the real size of something printed. The frame is 100 px an inch, and smaller for anything over 30 inches; the answer gives its pixels."),
+      x: sizeInput.shape.x.removeDefault().optional().describe("Leave x and y out: a new frame goes to the end of its row, and one being replaced stays where it is."),
       y: sizeInput.shape.y.removeDefault().optional(),
-      width: sizeInput.shape.width.optional(),
+      width: sizeInput.shape.width.optional().describe("With height, in px, instead of a named size or inches: for a screen, a web page, a picture. Left out, a frame being replaced keeps its size."),
       height: sizeInput.shape.height.optional(),
+      web_page: z.boolean().optional().describe("True for a page of a website at a width and height of your own. Never for anything else."),
+      clear_background: z.boolean().optional().describe("True for artwork that goes onto something and must have nothing behind it. The shirt, sticker and logo sizes already are."),
     }),
     beta: true,
     run: async (ctx, a) => {
@@ -234,17 +286,15 @@ export const boardTools = {
         if (page.error) throw new Error(friendly(page.error.message));
         if (!page.data) project = await boardProject(ctx, project.design_project_id);
       }
-      if (a.size && (a.width != null || a.height != null)) throw new Error("Choose the named size or a width and height, not both.");
-      const size = a.size ? BOARD_SIZES[a.size] : null;
-      const width = a.width ?? size?.width;
-      const height = a.height ?? size?.height;
-      if (!width || !height) throw new Error("Give the frame a width and height, or one of the named board sizes.");
+      const existing = await ctx.db.from("assistant_board_frames").select("width, height").eq("project_id", project.id).eq("path", a.path).maybeSingle();
+      if (existing.error) throw new Error(friendly(existing.error.message));
+      const { width, height, facts } = frameSize(a, existing.data);
       const html = sanitizeBoardHtml(a.html);
       const written = await writeFrameFile(ctx, {
         project: project.id,
         path: a.path,
         title: a.title,
-        kind: a.kind,
+        kind: a.kind ?? (a.size === "email" ? "email" : undefined),
         page: a.page,
         html,
         x: a.x,
@@ -253,6 +303,8 @@ export const boardTools = {
         height,
         expectedVersion: a.expected_version,
         versionRequired: true,
+        row: a.row,
+        facts,
       });
       return { project_id: project.id, frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
@@ -271,8 +323,14 @@ export const boardTools = {
     }),
     beta: true,
     run: async (ctx, a) => {
-      const change = Object.fromEntries(Object.entries({ title: a.title, page: a.page, x: a.x, y: a.y, width: a.width, height: a.height }).filter(([, v]) => v !== undefined));
+      const change: Record<string, unknown> = Object.fromEntries(Object.entries({ title: a.title, page: a.page, x: a.x, y: a.y, width: a.width, height: a.height }).filter(([, v]) => v !== undefined));
       if (!Object.keys(change).length) throw new Error("Nothing to change.");
+      if (a.width || a.height) {
+        // What's printed changes its inches with its pixels: its label and its print file go by them.
+        const { width, height, meta } = await one(ctx.db.from("assistant_board_frames").select("width, height, meta").eq("id", a.frame_id).maybeSingle(), "That frame");
+        const { inches } = boardFrameFacts({ meta: meta as Record<string, unknown> });
+        if (inches) change.meta = { ...(meta as Record<string, unknown>), inches: [inches[0] * ((a.width ?? width) / width), inches[1] * ((a.height ?? height) / height)].map((side) => Math.round(side * 100) / 100) };
+      }
       const { data, error } = await ctx.db.from("assistant_board_frames").update(change as never).eq("id", a.frame_id).select("id, project_id, path, title, x, y, width, height, page").single();
       if (error) throw new Error(friendly(error.message));
       if (!data) throw new Error("That frame isn't there anymore.");
@@ -320,7 +378,7 @@ export const boardTools = {
 
   pick_board_design: tool({
     description:
-      "Choose one design direction as the project's design. Save typed design memory with it: colors by role, heading and body type, shape/spacing, tone, asset paths, pages and decisions. Later website and campaign work reads this record rather than copying prose or the frame's HTML.",
+      "Choose one design as the board's look, once the person has said it's the one. Save typed design memory with it: colors by role, heading and body type, shape/spacing, tone, asset paths and decisions. Whatever is made to match it later, a card, a sign, a post or a website, reads this record.",
     input: z.object({ project_id: projectInput, frame_id: z.uuid(), design_memory: designMemoryInput }),
     beta: true,
     run: async (ctx, a) => {
@@ -332,7 +390,7 @@ export const boardTools = {
       const shaped = Object.values(memory?.shape ?? {}).some(Boolean);
       const typed = Boolean(memory?.typography.heading || memory?.typography.body);
       const toned = Boolean(memory?.tone.voice || memory?.tone.keywords.length);
-      if (!memory || !memory.colors.length || !typed || !shaped || !toned) throw new Error("Write real typed design memory: colors, type, shape and tone.");
+      if (!memory || !memory.colors.length || !typed || !shaped || !toned) throw new Error("Write real typed design memory: colors, type, tone and at least one thing about its shape or layout.");
       const frame = await ctx.db.from("assistant_board_frames").select("id, project_id, path, title").eq("id", a.frame_id).in("project_id", [project.id, ...(project.design_project_id ? [project.design_project_id] : [])]).maybeSingle();
       if (frame.error) throw new Error(friendly(frame.error.message));
       if (!frame.data) throw new Error("That frame isn't on this board.");
@@ -354,7 +412,7 @@ export const boardTools = {
   }),
 
   board_design_memory: tool({
-    description: "Read a project's typed design memory. Use it before building a website or matching marketing piece from a picked direction.",
+    description: "Read a project's typed design memory. Use it before making anything that should match the picked design.",
     input: z.object({ project_id: projectInput }),
     beta: true,
     run: async (ctx, a) => {
@@ -366,7 +424,7 @@ export const boardTools = {
   }),
 
   board_size: tool({
-    description: "The exact width and height for a marketing size key (square_post, letter_flyer, postcard_4x6, email and the rest), before making a frame.",
+    description: "The exact width and height, and the inches when it's printed, for a size key (business_card, shirt_print, yard_sign, square_post and the rest).",
     input: z.object({ size: z.enum(Object.keys(BOARD_SIZES) as [keyof typeof BOARD_SIZES, ...Array<keyof typeof BOARD_SIZES>]) }),
     beta: true,
     run: async (_ctx, a) => ({ size: a.size, ...BOARD_SIZES[a.size] }),

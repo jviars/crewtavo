@@ -121,6 +121,10 @@ export function checkWebsiteFiles(input: { memory: DesignMemory; files: WebsiteC
       if (!websiteLinkTarget(href, frame.path, pagePaths)) problems.push(`${frame.path} links to ${href.split(/[?#]/, 1)[0] || "/"}, which isn't a page in the project.`);
     }
     const unknownSlots = [...html.matchAll(/<(crewtavo-[a-z-]+)[\s>]/gi)].map((match) => match[1]!.toLowerCase()).filter((tag) => !WEBSITE_SLOT_TAG_LIST.includes(tag as never));
+    // A menu made without scripts uses a checkbox; anything to type in or choose from would send nothing.
+    if (/<(?:textarea|select)\b/i.test(html) || [...html.matchAll(/<input\b[^>]*>/gi)].some(([tag]) => !/\btype\s*=\s*["']?(?:checkbox|radio|hidden)\b/i.test(tag))) {
+      problems.push(`${frame.path} has a handwritten form, which sends nothing. Use <crewtavo-quote-form>, <crewtavo-book> or <crewtavo-careers> instead.`);
+    }
     if (unknownSlots.length) problems.push(`${frame.path} uses unknown live slot ${unknownSlots[0]}.`);
   }
   for (const [tag, list] of signatures) {

@@ -13,7 +13,11 @@ export interface PdfPicturePage {
   pageHeight: number;
 }
 
-/** One or more full-bleed JPEG pages as a PDF 1.4 file. */
+/** The longest a PDF page may be in its own units: 200 inches at 72 to the inch. A longer one has bigger units (UserUnit), which PDF knows since 1.6. */
+const LONGEST_PAGE = 14_400;
+const unitOf = (page: PdfPicturePage) => Math.max(1, Math.max(page.pageWidth, page.pageHeight) / LONGEST_PAGE);
+
+/** One or more full-bleed JPEG pages as a PDF file, 1.4 unless a page is longer than that can be. */
 export function jpegPicturePdf(pages: PdfPicturePage[]): Uint8Array {
   if (!pages.length) throw new Error("A PDF needs at least one page."); // i18n-ignore: an impossible caller mistake, not a screen error
   const enc = new TextEncoder();
@@ -33,12 +37,15 @@ export function jpegPicturePdf(pages: PdfPicturePage[]): Uint8Array {
     const imageObject = next++;
     const contentObject = next++;
     kids.push(`${pageObject} 0 R`);
-    const scale = Math.min(page.pageWidth / page.width, page.pageHeight / page.height);
+    const unit = unitOf(page);
+    const pageWidth = page.pageWidth / unit;
+    const pageHeight = page.pageHeight / unit;
+    const scale = Math.min(pageWidth / page.width, pageHeight / page.height);
     const width = page.width * scale;
     const height = page.height * scale;
-    const x = (page.pageWidth - width) / 2;
-    const y = (page.pageHeight - height) / 2;
-    objects[pageObject] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${round(page.pageWidth)} ${round(page.pageHeight)}] /Resources << /XObject << /Im${index} ${imageObject} 0 R >> >> /Contents ${contentObject} 0 R >>`; // i18n-ignore: PDF object syntax
+    const x = (pageWidth - width) / 2;
+    const y = (pageHeight - height) / 2;
+    objects[pageObject] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${round(pageWidth)} ${round(pageHeight)}]${unit > 1 ? ` /UserUnit ${round(unit)}` : ""} /Resources << /XObject << /Im${index} ${imageObject} 0 R >> >> /Contents ${contentObject} 0 R >>`; // i18n-ignore: PDF object syntax
     objects[imageObject] = {
       head: `<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpeg.length} >>\nstream\n`, // i18n-ignore: PDF object syntax
       body: page.jpeg,
@@ -51,7 +58,7 @@ export function jpegPicturePdf(pages: PdfPicturePage[]): Uint8Array {
   objects[1] = `<< /Type /Catalog /Pages 2 0 R >>`;
   objects[2] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${pages.length} >>`; // i18n-ignore: PDF object syntax
 
-  add("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  add(`%PDF-${pages.some((page) => unitOf(page) > 1) ? "1.6" : "1.4"}\n%\xE2\xE3\xCF\xD3\n`);
   const offsets = [0];
   for (let i = 1; i < objects.length; i++) {
     if (!objects[i]) continue;

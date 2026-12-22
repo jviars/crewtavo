@@ -204,6 +204,55 @@ select tb.check((select x = 10 and y = 20 and page = 'Main' and kind = 'design' 
   'and a writer that says where moves it');
 rollback;
 
+-- Rows: each thing on a board (a shirt, a card) has a line of its own by name, and a frame keeps what it's for.
+begin;
+set local role authenticated;
+select tb.as_user(:'owner');
+select public.assistant_board_frame_change(:'board', 'shirt/one.html', 'Road crew', null, null, null, null, 1200, 1600, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Crew shirt', p_meta => '{"web": false, "inches": [12, 16], "clear": true}') as shirt1 \gset
+select tb.check((select x = 0 and y = 900 + 480 and meta ->> 'row' = 'Crew shirt' and meta -> 'inches' = '[12, 16]' from public.assistant_board_frames where project_id = :'board' and path = 'shirt/one.html'),
+  'a new row starts under everything on its page, and its frame keeps its inches');
+select public.assistant_board_frame_change(:'board', 'shirt/two.html', 'Varsity', null, null, null, null, 1200, 1600, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Crew shirt') as shirt2 \gset
+select tb.check((select x = 1280 and y = 1380 from public.assistant_board_frames where project_id = :'board' and path = 'shirt/two.html'),
+  'the next of the same row stands beside it');
+select public.assistant_board_frame_change(:'board', 'card/one.html', 'Card front', null, null, null, null, 350, 200, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Business card') as card1 \gset
+select tb.check((select x = 0 and y = 1380 + 1600 + 480 from public.assistant_board_frames where project_id = :'board' and path = 'card/one.html'),
+  'and another thing gets a row below');
+select public.assistant_board_frame_change(:'board', 'shirt/one.html', 'Road crew', null, null, null, null, 1200, 1400, '<html><body><h1 id="name">Acme Paving</h1></body></html>', 1, p_meta => '{"web": false, "inches": null, "clear": null}') as shirt3 \gset
+select tb.check((select x = 0 and y = 1380 and meta = '{"row": "Crew shirt", "web": false}'::jsonb from public.assistant_board_frames where project_id = :'board' and path = 'shirt/one.html'),
+  'drawn again as something else it keeps its row and place, and loses the inches it no longer has');
+rollback;
+
+-- A design that comes out bigger makes room: what's below and beside it is never covered.
+begin;
+set local role authenticated;
+select tb.as_user(:'owner');
+select string_agg(concat_ws(' ', path, x, y), ',' order by path) as elsewhere from public.assistant_board_frames where project_id = :'board' \gset
+select public.assistant_board_frame_change(:'board', 'big/one.html', 'Home page', null, 'Room', null, null, 1440, 1000, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Home page') as r1 \gset
+select public.assistant_board_frame_change(:'board', 'big/two.html', 'Home page, bold', null, 'Room', null, null, 1440, 1000, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Home page') as r2 \gset
+select public.assistant_board_frame_change(:'board', 'big/shirt.html', 'Road crew', null, 'Room', null, null, 1200, 1400, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Crew shirt') as r3 \gset
+select public.assistant_board_frame_change(:'board', 'big/card.html', 'Card', null, 'Room', null, null, 350, 200, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Business card') as r4 \gset
+insert into public.assistant_board_comments (project_id, company_id, frame_id, x, y, kind, body, author_user_id)
+  select :'board', :'co', id, 1224, 1480, 'sticky', 'In navy', :'owner' from public.assistant_board_frames where project_id = :'board' and path = 'big/shirt.html';
+select public.assistant_board_frame_change(:'board', 'big/one.html', 'Home page', null, null, null, null, 1440, 3200, '<html><body><h1 id="name">Longer</h1></body></html>', 1) as r5 \gset
+select tb.check((select array_agg(y order by y) = array[0, 0, 3680, 5560]::double precision[] from public.assistant_board_frames where project_id = :'board' and page = 'Room'),
+  'a page drawn longer moves the rows below down, each as far apart as it was');
+select tb.check((select y = 3680 from public.assistant_board_comments where project_id = :'board' and body = 'In navy'),
+  'and the person''s sticky note goes with its design');
+select public.assistant_board_frame_change(:'board', 'big/three.html', 'Home page, long', null, 'Room', null, null, 1440, 4000, '<html><body><h1 id="name">Acme</h1></body></html>', p_row => 'Home page') as r6 \gset
+select tb.check((select y = 4480 from public.assistant_board_frames where project_id = :'board' and path = 'big/shirt.html'),
+  'as does a taller one joining the row');
+select public.assistant_board_frame_change(:'board', 'big/one.html', 'Home page', null, null, null, null, 1600, 900, '<html><body><h1 id="name">Wider</h1></body></html>', 2) as r7 \gset
+select tb.check((select array_agg(x order by x) = array[0, 1680, 3200]::double precision[] from public.assistant_board_frames where project_id = :'board' and path in ('big/one.html', 'big/two.html', 'big/three.html')),
+  'one drawn wider moves its neighbors along');
+select tb.check((select x = 0 and y = 4480 from public.assistant_board_frames where project_id = :'board' and path = 'big/shirt.html'),
+  'and leaves the rows below where they are');
+select public.assistant_board_frame_change(:'board', 'big/one.html', 'Home page', null, null, 0, 0, 1600, 5000, '<html><body><h1 id="name">Placed</h1></body></html>', 3) as r8 \gset
+select tb.check((select y = 4480 from public.assistant_board_frames where project_id = :'board' and path = 'big/shirt.html'),
+  'a writer that says where it goes moves nothing else');
+select tb.check((select string_agg(concat_ws(' ', path, x, y), ',' order by path) = :'elsewhere' from public.assistant_board_frames where project_id = :'board' and page <> 'Room'),
+  'and nothing on another page ever moved');
+rollback;
+
 -- Shared work can't be taken over or wiped by a teammate: a project keeps its maker, and only the
 -- maker decides who sees it; a note keeps its writer, and only the writer changes its words.
 begin;

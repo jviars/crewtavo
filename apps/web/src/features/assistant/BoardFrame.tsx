@@ -1,6 +1,8 @@
 /** One locked artboard on the board canvas, with its label, selection actions and comment pins. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { boardFrameFacts, boardFrameInches } from "@crewtavo/core/assistantBoard";
 import { Icon } from "@/components/ui/Icon";
+import { formatNumber } from "@/lib/format";
 import type { BoardComment, BoardFile, BoardFrame } from "./boardData";
 import { frameDocument, hydrateBoardHtml } from "./boardData";
 import { textAt, wordsIn, type BoardWords } from "./boardWords";
@@ -18,6 +20,13 @@ export interface FramePoint {
 }
 
 export type BoardMode = "select" | "comment" | "sticky";
+
+/** A design's size as people say it: inches for what gets printed, pixels for what's on a screen. */
+export function frameSizeWords(frame: BoardFrame): string {
+  const inches = boardFrameInches(frame);
+  if (!inches) return `${formatNumber(frame.width)} × ${formatNumber(frame.height)}`;
+  return t("{width} × {height} in", { width: formatNumber(inches[0], 2, 0), height: formatNumber(inches[1], 2, 0) });
+}
 
 export function BoardFrameArt({
   frame,
@@ -64,7 +73,8 @@ export function BoardFrameArt({
   const docRef = useRef<Document | null>(null);
   const latest = useRef({ mode, onSelect, onPinPoint, onEditWords, onDropPhoto, onPlayLink });
   latest.current = { mode, onSelect, onPinPoint, onEditWords, onDropPhoto, onPlayLink };
-  const html = file?.content ? frameDocument(hydrateBoardHtml(file.content, files, pictureUrls, frame.path)) : "";
+  const html = file?.content ? frameDocument(hydrateBoardHtml(file.content, files, pictureUrls, frame.path), frame.kind) : "";
+  const { clear } = boardFrameFacts(frame);
   const openComments = useMemo(() => comments.filter((comment) => comment.kind === "comment" && comment.frame_id === frame.id), [comments, frame.id]);
 
   const measure = useCallback(() => {
@@ -190,6 +200,7 @@ export function BoardFrameArt({
       <button
         type="button"
         className={styles.frameLabel}
+        style={{ bottom: `calc(100% + ${6 / zoom}px)`, transform: `scale(${1 / zoom})`, maxWidth: Math.max(frame.width * zoom, 44) }}
         onClick={(event) => {
           event.stopPropagation();
           onSelect?.(frame, { selector: null, text: "", hasImage: false });
@@ -197,9 +208,9 @@ export function BoardFrameArt({
       >
         {frame.picked && <Icon name="check" size={13} bold />}
         <span className={styles.frameTitle}>{frame.title}</span>
-        {selected ? <small>{t("Selected")}</small> : frame.picked ? <small>{t("Picked")}</small> : null}
+        {selected && frame.width * zoom > 140 ? <small>{frameSizeWords(frame)}</small> : frame.picked && !selected ? <small>{t("Picked")}</small> : null}
       </button>
-      <div className={styles.frameBox}>
+      <div className={styles.frameBox} data-clear={clear || undefined}>
         {html ? (
           <iframe
             ref={iframeRef}

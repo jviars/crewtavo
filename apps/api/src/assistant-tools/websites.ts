@@ -20,6 +20,14 @@ const projectInput = z.uuid().optional().describe("The website project. Leave it
 const pageInput = z.string().trim().min(1).max(160);
 const htmlInput = z.string().min(20).max(200_000);
 
+/** How a website is put together. It comes with start_website's answer, when it's wanted, not in what every turn is told. */
+const HOW_IT_IS_BUILT = [
+  "Check website_live_slots, then write the shared stylesheet as a project file (site.css) and each page with put_website_page. Rebuild the look from design_memory: never copy the design's HTML wholesale. One shared header and footer, plain HTML and CSS, no framework, no build step. A typeface from design_guide only has to be named in font-family: its file is published with the site.",
+  "Live records go in with these exact elements: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>. Crewtavo fills them when it's published and keeps them current. Forms are never handwritten: use the quote or careers slot; booking is the book slot.",
+  "After the pages are written call check_website and fix every problem it names. A page is done only when it uses the design's colors and type, works at phone width, has real titles and links that exist, and says nothing invented.",
+  "Then link the website's own address (url here), not the board's, and tell the person to use the Publish button there when they're happy with it. You can't publish it.",
+];
+
 /** The website named or beside the chat; beside its board, the website built from it. */
 async function websiteProject(ctx: ToolContext, explicit?: string): Promise<DesignProject> {
   const project = await boardProject(ctx, explicit);
@@ -68,7 +76,7 @@ export async function checkWebsiteProject(ctx: ToolContext, projectId: string) {
 export const websiteTools = {
   start_website: tool({
     description:
-      "Start the website from a board's picked design, when the person asks to build one. The website is a project of its own with its own screen, where it's previewed and published; the board stays as it is, for anything else. Returns the website's id and address, the design to follow, and the design's pictures as this website's own references. Every page and file you write after it goes to the website.",
+      "Start the website from a board's picked design, only when the person asks for a website to be built, never for a card, a shirt, a sign or other design work. The website is a project of its own with its own screen, where it's previewed and published; the board stays as it is, for anything else. Returns the website's id and address, the design to follow, how a website here is built, and the design's pictures as this website's own references. Every page and file you write after it goes to the website.",
     input: z.object({
       project_id: z.uuid().optional().describe("The board with the picked design. Leave it out when this chat is beside it."),
       title: z.string().trim().min(1).max(160).optional().describe("The website's name, such as Riverbend Lawn website. Left out, it's named after the board."),
@@ -76,8 +84,8 @@ export const websiteTools = {
     beta: true,
     run: async (ctx, a) => {
       const asked = await boardProject(ctx, a.project_id);
-      if (!hasDesignMemory(asked.design_memory)) throw new Error("Pick one design direction first, then build the website from it.");
-      if (asked.kind === "website") return { project: { id: asked.id, title: asked.title, kind: "website" }, url: `/assistant/boards/${asked.id}`, design_memory: asked.design_memory };
+      if (!hasDesignMemory(asked.design_memory)) throw new Error("Pick one design first, then build the website from it.");
+      if (asked.kind === "website") return { project: { id: asked.id, title: asked.title, kind: "website" }, url: `/assistant/boards/${asked.id}`, design_memory: asked.design_memory, how: HOW_IT_IS_BUILT };
       const memory = designMemoryFrom(asked.design_memory)!;
       let id = await websiteFrom(ctx, asked.id);
       if (id) {
@@ -94,6 +102,7 @@ export const websiteTools = {
         design_memory: memory,
         design: { project_id: asked.id, path: memory.source?.path, title: memory.source?.title },
         ...(pictures.length ? { pictures } : {}),
+        how: HOW_IT_IS_BUILT,
       };
     },
   }),
@@ -120,7 +129,7 @@ export const websiteTools = {
 
   put_website_page: tool({
     description:
-      "Create or replace one real website page from the picked design memory. Write complete plain HTML with a shared header/footer and fixed live slots such as <crewtavo-services> where records belong. Link the shared stylesheet project file with <link rel=\"stylesheet\" href=\"site.css\">; publishing folds it in. Pictures and fonts use crewtavo:file/<file id>, never signed or outside addresses. Pages sit side by side; leave x and y out.",
+      "Create or replace one real website page from the picked design memory. Write complete plain HTML with a shared header/footer and, where records belong, the live slots Crewtavo fills: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>. Never handwrite a form, it would send nothing: use the quote form, book or careers slot. Link the shared stylesheet project file with <link rel=\"stylesheet\" href=\"site.css\">; publishing folds it in. Pictures and fonts use crewtavo:file/<file id>, never signed or outside addresses. Pages sit side by side; leave x and y out. Run check_website when the pages are written; the person publishes with the button on the website's own screen.",
     input: z.object({
       project_id: projectInput,
       path: boardPathInput.regex(/\.html?$/i, "Website pages end in .html."),

@@ -2,6 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import DOMPurify, { type Config, type DOMPurify as DOMPurifyInstance } from "dompurify";
 import { boardAddress, boardCssAddressAllowed, boardCssValueLoads, cleanBoardCss } from "@crewtavo/core/assistantBoard";
+import { DESIGN_FONT_PATH, designFontFaces, designFontsIn } from "@crewtavo/core/designFonts";
 import { supabase, supabaseUrl, unwrap, unwrapOne } from "@/lib/api";
 import { signedUrls } from "@/lib/files";
 import { useSession } from "@/lib/session";
@@ -241,14 +242,21 @@ function startTag(element: Element): string {
 /** Frame documents already drawn, by their HTML: the board reads its frames again every few seconds. */
 const drawn = new Map<string, string>();
 
+/** Where a design's typefaces load from: this Crewtavo itself, in full, since a frame's own address is no address at all. */
+const appOrigin = () => (typeof window === "undefined" ? "" : window.location.origin);
+export const designFontAt = (file: string) => `${appOrigin()}${DESIGN_FONT_PATH}${file}`;
+
 /**
  * HTML safe to draw in a locked frame: no network beyond the pictures and fonts Crewtavo stores.
  * The frame is cleaned with DOMPurify, then written into a document whose first element is the
  * content policy, so nothing in the frame (a comment, a tag before its head) can come before it.
- * Where the browser can't clean it, nothing of the frame is drawn.
+ * Where the browser can't clean it, nothing of the frame is drawn. The typefaces it names come from
+ * Crewtavo (core designFonts), except in an email, which is shown as a mail app will: without them.
  */
-export function frameDocument(html: string): string {
-  const known = drawn.get(html);
+export function frameDocument(html: string, kind?: string): string {
+  const typefaces = kind === "email" ? "" : designFontFaces(designFontsIn(html), designFontAt);
+  const key = typefaces + html;
+  const known = drawn.get(key);
   if (known !== undefined) return known;
   const storage = storageOrigin();
   const media = [`'self'`, `data:`, `blob:`, ...(storage ? [storage] : [])].join(" ");
@@ -257,14 +265,14 @@ export function frameDocument(html: string): string {
     "script-src 'none'",
     "style-src 'unsafe-inline'",
     `img-src ${media}`,
-    `font-src ${media}`,
+    `font-src ${media}${typefaces ? ` ${appOrigin()}` : ""}`,
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
   ].join("; ");
   // A piece written without a page of its own around it starts at the frame's edge: a browser's own margin showed as a white border along two sides.
   const edge = /<(?:html|body)\b/i.test(html) ? "" : "<style>body{margin:0}</style>";
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, "&quot;")}">${edge}`;
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${csp.replace(/"/g, "&quot;")}">${edge}${typefaces ? `<style>${typefaces}</style>` : ""}`;
   const purify = purifier();
   let out = `<!doctype html><html><head>${meta}</head><body></body></html>`;
   if (purify) {
@@ -276,6 +284,6 @@ export function frameDocument(html: string): string {
     }
   }
   if (drawn.size >= 24) drawn.delete(drawn.keys().next().value!);
-  drawn.set(html, out);
+  drawn.set(key, out);
   return out;
 }

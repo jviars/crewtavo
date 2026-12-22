@@ -109,3 +109,18 @@ describe("a drawn frame keeps the board's own photos", () => {
   });
 });
 
+describe("the typefaces a design names", () => {
+  const html = `<html><head><style>h1{font-family:Anton,sans-serif}</style></head><body><h1>Acme</h1></body></html>`;
+
+  it("come from Crewtavo itself, after the content policy, and nowhere else", () => {
+    const out = frameDocument(html);
+    expect(out).toContain(`url(${window.location.origin}/design-fonts/anton.woff2)`);
+    expect(parse(out).head.firstElementChild?.getAttribute("content")).toMatch(new RegExp(`font-src[^;]*${window.location.origin}`));
+    expect(frameDocument("<p>Plain</p>")).not.toContain("@font-face");
+  });
+
+  it("aren't in an email, which a mail app shows without them", () => {
+    expect(frameDocument(html, "email")).not.toContain("@font-face");
+    expect(frameDocument(html)).toContain("@font-face");
+  });
+});

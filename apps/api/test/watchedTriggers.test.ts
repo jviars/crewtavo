@@ -1,8 +1,9 @@
 /**
- * The two things a rule can start on that are about something not happening: a visit nobody has
- * started and a client nobody has answered (packages/core/src/automations.ts WATCHED). They're only
- * offered while Tavo's beta is on, and they tell the team, never the client. When they fire is the
- * database's (supabase/tests/watch_visits_and_messages_test.sql).
+ * The things a rule can start on that are about something not happening: a visit nobody has started,
+ * one still open past its booked time and a client nobody has answered (packages/core/src/automations.ts
+ * WATCHED). They're only offered while Tavo's beta is on, and they tell the team, never the client.
+ * When they fire is the database's (supabase/tests/watch_visits_and_messages_test.sql and
+ * watch_visit_running_long_test.sql).
  */
 import { TRIGGERS, actionsForTrigger, describeRuleSentence, triggerDef, validateRule, type Action, type Role } from "@crewtavo/core";
 import { installSpanish } from "@crewtavo/core/i18n/es";
@@ -22,7 +23,7 @@ const notify = await import("../src/lib/notify");
 const { executeRun } = await import("../src/services/automations");
 const { adminClient } = await import("../src/lib/supabase");
 
-const WATCHED = ["message.unanswered", "visit.not_started"];
+const WATCHED = ["message.unanswered", "visit.not_started", "visit.running_long"];
 const RULE = "5a1c2b3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
 /** Someone with the automations area. What's saved is kept in `saved`; `found` is the rule already there. */
@@ -54,10 +55,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("a visit nobody started and a client nobody answered", () => {
+describe("a visit nobody started, one running long and a client nobody answered", () => {
   it("are listed with when they fire and what fits them, only while the beta is on", async () => {
     const { triggers } = await options(person().ctx);
     expect(triggers.find((t: any) => t.trigger === "visit.not_started")).toMatchObject({ can_wait: true, record: "visit", only_actions: ["notify", "add_tag", "remove_tag", "create_task"], note: expect.stringMatching(/arrival window/) });
+    expect(triggers.find((t: any) => t.trigger === "visit.running_long")).toMatchObject({ can_wait: true, record: "visit", only_actions: ["notify", "add_tag", "remove_tag", "create_task"], note: expect.stringMatching(/forgets to tap Complete visit/) });
     expect(triggers.find((t: any) => t.trigger === "message.unanswered")).toMatchObject({ can_wait: true, record: "client", only_notify_roles: ["owner", "admin", "office", "estimator"], note: expect.stringMatching(/told at 8am/) });
     const off = (await options(person({ beta: false }).ctx)).triggers.map((t: any) => t.trigger);
     expect(off).toEqual(triggers.map((t: any) => t.trigger).filter((verb: string) => !WATCHED.includes(verb)));
@@ -70,6 +72,7 @@ describe("a visit nobody started and a client nobody answered", () => {
     expect(await watch(ctx, { trigger: "message.unanswered", delay_minutes: 60, what: "Tell me who is waiting" })).toMatchObject({ enabled: true, does: "When a client's message isn't answered, wait 1 hour: ask Tavo." });
     expect(saved).toEqual([expect.objectContaining({ trigger: "message.unanswered", delay_minutes: 60, enabled: true, actions: [{ type: "ask_tavo", prompt: "Tell me who is waiting", user_id: "user-1" }] })]);
     expect(await watch(ctx, { trigger: "visit.not_started", delay_minutes: 30, what: "Tell me which crew" })).toMatchObject({ does: "When a visit isn't marked started on time, wait 30 minutes: ask Tavo." });
+    expect(await watch(ctx, { trigger: "visit.running_long", delay_minutes: 15, what: "Tell me which crew, and whether their next visit will be late" })).toMatchObject({ does: "When a visit is still open past its booked time, wait 15 minutes: ask Tavo." });
   });
 
   it("start a notice to the team, and never anything that reaches the client or answers for them", async () => {
@@ -119,6 +122,7 @@ describe("a visit nobody started and a client nobody answered", () => {
       expect(es(def.hint!)).not.toBe(def.hint);
     }
     expect(describeRuleSentence({ trigger: "message.unanswered", delay_minutes: 60, conditions: [], actions: [tell as Action] }, es)).toMatch(/nadie responde el mensaje de un cliente/i);
+    expect(describeRuleSentence({ trigger: "visit.running_long", delay_minutes: 15, conditions: [], actions: [{ type: "ask_tavo", prompt: "Dime", user_id: "user-1" }] }, es)).toMatch(/^Cuando una visita sigue abierta después del tiempo reservado para ella/);
   });
 
   it("stop asking Tavo for someone who no longer answers clients", async () => {

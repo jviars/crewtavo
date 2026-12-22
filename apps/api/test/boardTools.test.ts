@@ -6,12 +6,14 @@
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import type { Env } from "../src/env";
+import { BOARD_SIZES } from "@crewtavo/core/assistantBoard";
 import { boardTools } from "../src/assistant-tools/boards";
 import { PROJECT_FILE_EDIT } from "../src/assistant-tools/projectFiles";
 import type { ToolContext } from "../src/assistant-tools/tool";
 import { memoryClient, memoryDb, type MemoryDb } from "./fixtures/memoryDb";
 
 const PROJECT = "11111111-1111-1111-1111-111111111111";
+const CARD = "00000000-0000-4000-8000-0000000000ca";
 const FRAME_A = "22222222-2222-2222-2222-222222222222";
 const FRAME_B = "33333333-3333-3333-3333-333333333333";
 
@@ -60,6 +62,8 @@ function boardWorld(): MemoryDb {
     // As the database does: a position, page or kind left out (null) is kept; a new frame goes right of its page's frames.
     const page = args.p_page ?? frame.page ?? "Main";
     const right = Math.max(0, ...frames.filter((row) => row !== frame && row.page === page).map((row) => row.x + row.width + 80));
+    const meta = { ...(frame.meta as object), ...((args.p_meta as object) ?? {}), ...(args.p_row ? { row: args.p_row } : {}) };
+    frame.meta = Object.fromEntries(Object.entries(meta).filter(([, value]) => value !== null));
     Object.assign(frame, { title: args.p_title, kind: args.p_kind ?? frame.kind ?? "design", page, x: args.p_x ?? frame.x ?? right, y: args.p_y ?? frame.y ?? 0, width: args.p_width, height: args.p_height });
     return { file, frame };
   };
@@ -149,6 +153,68 @@ describe("board tools", () => {
     ).rejects.toThrow(/width and height/);
   });
 
+  it("makes anything at its real size, and keeps what it's for", async () => {
+    const world = boardWorld();
+    const ctx = ctxFor(world);
+    const put = (input: Record<string, unknown>) => boardTools.put_board_frame.run(ctx, { project_id: PROJECT, title: "One", html: html('<h1 id="name">Acme</h1>'), ...input } as never) as Promise<{ frame: { width: number; height: number; kind: string; meta: unknown } }>;
+    expect((await put({ path: "shirt/back.html", row: "Crew shirt", size: "shirt_print" })).frame).toMatchObject({ width: 1200, height: 1600, meta: { row: "Crew shirt", inches: [12, 16], clear: true, web: false } });
+    // Printed at a size of its own: a hundred pixels an inch, and a wide one drawn smaller at its true inches.
+    expect((await put({ path: "label.html", row: "Label", inches: { width: 2.5, height: 1.25 } })).frame).toMatchObject({ width: 250, height: 125, meta: { inches: [2.5, 1.25], web: false } });
+    expect((await put({ path: "banner.html", row: "Banner", inches: { width: 120, height: 36 } })).frame).toMatchObject({ width: 2400, height: 720, meta: { inches: [120, 36] } });
+    // Only a page of a website says it's one.
+    expect((await put({ path: "home.html", row: "Home page", width: 1440, height: 3200, web_page: true })).frame.meta).toMatchObject({ web: true });
+    expect((await put({ path: "mug.html", row: "Mug", width: 1440, height: 1000 })).frame.meta).toMatchObject({ web: false });
+    await expect(put({ path: "both.html", size: "logo", inches: { width: 2, height: 2 } })).rejects.toThrow(/not both/);
+    // Drawn again with no size, or at the one it has, it stays what it was.
+    expect((await put({ path: "shirt/back.html", expected_version: 1 })).frame).toMatchObject({ width: 1200, height: 1600, meta: { row: "Crew shirt", inches: [12, 16], clear: true } });
+    expect((await put({ path: "shirt/back.html", expected_version: 2, width: 1200, height: 1600 })).frame.meta).toMatchObject({ inches: [12, 16] });
+    // Made something else, it loses what it no longer is.
+    expect((await put({ path: "shirt/back.html", expected_version: 3, size: "square_post" })).frame.meta).toEqual({ row: "Crew shirt", web: false });
+    // A page made longer is a page still, and artwork cut to another shape has nothing behind it still.
+    expect((await put({ path: "home.html", expected_version: 1, width: 1440, height: 4200 })).frame.meta).toMatchObject({ web: true });
+    expect((await put({ path: "home.html", expected_version: 2, width: 1080, height: 1080 })).frame.meta).toMatchObject({ web: false });
+    await put({ path: "home.html", expected_version: 3, width: 1440, height: 3200, web_page: true });
+    await put({ path: "logo.html", row: "Logo", size: "logo" });
+    expect((await put({ path: "logo.html", expected_version: 1, width: 900, height: 900 })).frame.meta).toMatchObject({ clear: true });
+    // An email is one from the start, so it's shown in the typefaces a mail app has.
+    expect((await put({ path: "spring.html", row: "Spring email", size: "email" })).frame.kind).toBe("email");
+    await expect(put({ path: "stripe.html", inches: { width: 240, height: 1 } })).rejects.toThrow(/too long and thin/);
+    const listed = (await boardTools.list_board_frames.run(ctx, { project_id: PROJECT })) as { frames: Array<Record<string, unknown>> };
+    expect(listed.frames.find((frame) => frame.path === "banner.html")).toMatchObject({ row: "Banner", inches: { width: 120, height: 36 } });
+    expect(listed.frames.find((frame) => frame.path === "home.html")).toMatchObject({ web_page: true });
+    expect(listed.frames[0]).not.toHaveProperty("meta");
+  });
+
+  it("resizes what's printed in inches too, so its label and print file are the new size", async () => {
+    const world = boardWorld();
+    const ctx = ctxFor(world);
+    await boardTools.put_board_frame.run(ctx, { project_id: PROJECT, path: "card.html", title: "Card", row: "Card", size: "business_card", html: html('<h1 id="name">Acme</h1>') } as never);
+    const card = world.tables.assistant_board_frames!.find((row) => row.path === "card.html")!;
+    card.id = CARD;
+    await boardTools.move_board_frame.run(ctx, { frame_id: CARD, width: 250, height: 250 } as never);
+    expect(card).toMatchObject({ width: 250, height: 250, meta: { row: "Card", inches: [2.5, 2.5] } });
+    await boardTools.move_board_frame.run(ctx, { frame_id: CARD, x: 40 } as never);
+    expect(card).toMatchObject({ x: 40, meta: { inches: [2.5, 2.5] } });
+  });
+
+  it("has a guide for each kind of thing, with sizes there are and typefaces that load", async () => {
+    const topics = boardTools.design_guide.input.shape.topic.unwrap().options;
+    expect(topics).toEqual(expect.arrayContaining(["shirt", "card", "sign", "logo", "invitation", "web_page"]));
+    for (const topic of topics) {
+      const told = (await boardTools.design_guide.run(ctxFor(boardWorld()), { topic })) as { guide: string[]; sizes?: string[]; typefaces: { families: string[] } };
+      expect(told.guide.length).toBeGreaterThan(1);
+      for (const size of told.sizes ?? []) {
+        const key = size.split(" ")[0] as keyof typeof BOARD_SIZES;
+        expect(Object.keys(BOARD_SIZES)).toContain(key);
+        // Only what's drawn for a website is given a size that offers building one: not an app's screen or a form.
+        if (topic !== "web_page") expect(BOARD_SIZES[key]).not.toMatchObject({ web: true });
+      }
+      expect(told.typefaces.families.some((family) => family.startsWith("Oswald"))).toBe(true);
+      // It's read before every design: long enough to help, short enough to be worth it.
+      expect(JSON.stringify(told).length).toBeLessThan(7000);
+    }
+  });
+
   it("replaces the frame at the same path instead of making a second one", async () => {
     const world = boardWorld();
     const ctx = ctxFor(world);
@@ -236,6 +302,8 @@ describe("board tools", () => {
     const input = boardTools.pick_board_design.input;
     const schema = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
     for (const field of ["role", "hex", "heading", "body", "family", "radius", "spacing", "voice", "decisions"]) expect(schema).toContain(`"${field}"`);
+    // A shirt or a sign has no corner rounding or spacing to write down.
+    expect(input.shape.design_memory.safeParse({ colors: [{ role: "ink", hex: "#f2b705" }], typography: { heading: { family: "Anton" }, body: { family: "Oswald" } }, shape: { layout: "two stacked words over a road line" }, tone: { voice: "plain" } }).success).toBe(true);
     const guessed = input.safeParse({ project_id: PROJECT, frame_id: FRAME_A, design_memory: { colors: { accent: "#f2b705" }, typography: { heading: "Arial", body: "Arial" }, shape: { radius: "6px", spacing: "wide" }, tone: "plain" } });
     expect(guessed.error?.issues.map((issue) => issue.path.join(".")).filter((path) => path.startsWith("design_memory"))).toEqual(["design_memory.colors", "design_memory.typography.heading", "design_memory.typography.body", "design_memory.tone"]);
   });

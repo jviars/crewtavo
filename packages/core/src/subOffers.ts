@@ -212,11 +212,12 @@ const shortDate = (date: string | null, country?: string | null) => (date ? date
 /**
  * The warning in words. For the sub: "Your workers' comp certificate on file ends before this job."
  * (mirrors private.sub_offer_warning_words()). For the office: "Their workers' comp certificate ends
- * Nov 1, before the last day of work (Nov 5)", its dates the way the business's `country` writes them.
+ * Nov 1, before the last day of work (Nov 5)", its dates the way the business's `country` writes them,
+ * in the app's language or the one `tr` speaks.
  */
-export function insuranceWarningText(item: InsuranceWarningItem, who: "office" | "sub", country?: string | null): string {
+export function insuranceWarningText(item: InsuranceWarningItem, who: "office" | "sub", country?: string | null, tr: Translate = t): string {
   // The sub's words mirror the database's, which write English; the office's are in the app's language.
-  const doc = documentWords(item.kind, who === "sub" ? translator("en") : t);
+  const doc = documentWords(item.kind, who === "sub" ? translator("en") : tr);
   const missing = item.requirement === "liability" ? "liability insurance" : "workers' comp certificate or exemption"; // i18n-ignore: the sub's words mirror the database's English
   if (who === "sub") {
     const words =
@@ -228,11 +229,11 @@ export function insuranceWarningText(item: InsuranceWarningItem, who: "office" |
   }
   const expires = shortDate(item.expires_on, country);
   const words =
-    item.problem === "missing" ? (item.requirement === "liability" ? t("No liability insurance on file.") : t("No workers' comp certificate or exemption on file."))
-    : item.problem === "expired" ? (item.expires_on ? t("Their {doc} ran out {date}.", { doc, date: expires }) : t("Their {doc} ran out.", { doc }))
-    : item.problem === "ends_before_work" ? t("Their {doc} ends {date}, before the last day of work ({work}).", { doc, date: expires, work: shortDate(item.work_until, country) })
-    : t("The {doc} they sent hasn't been checked yet.", { doc });
-  return item.waiting && item.problem !== "unverified" ? t("{words} They've sent a new one to check.", { words }) : words;
+    item.problem === "missing" ? (item.requirement === "liability" ? tr("No liability insurance on file.") : tr("No workers' comp certificate or exemption on file."))
+    : item.problem === "expired" ? (item.expires_on ? tr("Their {doc} ran out {date}.", { doc, date: expires }) : tr("Their {doc} ran out.", { doc }))
+    : item.problem === "ends_before_work" ? tr("Their {doc} ends {date}, before the last day of work ({work}).", { doc, date: expires, work: shortDate(item.work_until, country) })
+    : tr("The {doc} they sent hasn't been checked yet.", { doc });
+  return item.waiting && item.problem !== "unverified" ? tr("{words} They've sent a new one to check.", { words }) : words;
 }
 
 // ---------------------------------------------------------------------------------------------

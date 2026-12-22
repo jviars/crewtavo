@@ -16,6 +16,14 @@ describe("jpegPicturePdf", () => {
     expect(text).toContain("%%EOF");
   });
 
+  it("writes a page longer than 200 inches in bigger units, at its real size still", () => {
+    // A trailer's side, 240 by 36 inches.
+    const text = new TextDecoder("latin1").decode(jpegPicturePdf([{ jpeg, width: 4800, height: 720, pageWidth: 17280, pageHeight: 2592 }]));
+    expect(text.startsWith("%PDF-1.6")).toBe(true);
+    expect(text).toContain("/MediaBox [0 0 14400 2160] /UserUnit 1.2 ");
+    expect(text).toContain("14400 0 0 2160 0 0 cm");
+  });
+
   it("writes several pages in order", () => {
     const pdf = jpegPicturePdf([
       { jpeg, width: 300, height: 300, pageWidth: 200, pageHeight: 200 },

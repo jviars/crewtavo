@@ -21,7 +21,8 @@ import { asJson, dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { shareJpeg } from "../lib/shareImage";
 import { loadWebsiteLiveData, slotTranslator, websiteLiveDataJson, type WebsiteLiveData } from "./assistantWebsiteData";
-import { renderWebsiteFiles, websiteFileAllowed, type WebsiteFileOwner, type WebsiteRenderAsset, type WebsiteSnapshotFile } from "./assistantWebsiteRender";
+import { renderWebsiteFiles, websiteFileAllowed, websiteFontPath, type WebsiteFileOwner, type WebsiteRenderAsset, type WebsiteSnapshotFile } from "./assistantWebsiteRender";
+import { designFontBytes } from "./designFontFiles";
 import { railwayAccess } from "./railway";
 
 export interface WebsiteFileOut {
@@ -206,6 +207,11 @@ export async function buildWebsiteRelease(input: {
   for (const asset of assets.values()) {
     const file = prepared.get(asset.key)!;
     out.push({ path: file.path, bytes: file.bytes, contentType: websiteContentType(file.path) });
+  }
+  for (const file of new Set(rendered.pages.flatMap((page) => page.fonts))) {
+    // One that can't be read is left out: the page then shows the family named after it.
+    const bytes = await designFontBytes(file, input.appUrl);
+    if (bytes) out.push({ path: websiteFontPath(file), bytes, contentType: websiteContentType(file) });
   }
   if (origin) {
     out.push({ path: "sitemap.xml", bytes: textBytes(await sitemapXml(paths, origin)), contentType: "application/xml; charset=utf-8" });

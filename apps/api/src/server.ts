@@ -112,6 +112,11 @@ server.use("*", async (c, next) => {
   if (c.req.path.startsWith("/g/")) c.res.headers.set("X-Robots-Tag", "noindex");
   if (c.res.status !== 200) return;
   if (c.req.path.startsWith("/assets/")) c.res.headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  else if (c.req.path.startsWith("/design-fonts/")) {
+    // The typefaces of Tavo's designs (core designFonts): open to any page, since a locked preview has no address of its own to be allowed by.
+    c.res.headers.set("Cache-Control", "public, max-age=2592000");
+    c.res.headers.set("Access-Control-Allow-Origin", "*");
+  }
   else if (c.res.headers.get("content-type")?.includes("text/html")) c.res.headers.set("Cache-Control", "no-cache");
 });
 // A showcase's link, shared on Facebook, Nextdoor or in a text: the same page, with the showcase's
@@ -129,6 +134,7 @@ server.get(
 );
 server.use("/*", serveStatic({ root: staticDir }));
 server.all("/assets/*", (c) => c.text("Not found", 404, { "Cache-Control": "no-store" }));
+server.all("/design-fonts/*", (c) => c.text("Not found", 404, { "Cache-Control": "no-store" }));
 server.get("*", (c) => {
   if (!indexHtml) return c.text("The web app isn't built. Run npm run build:server.", 500);
   return c.html(indexHtml, 200, { "Cache-Control": "no-cache" });

@@ -33,6 +33,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EntityStatus, statusText } from "@/components/ui/StatusPill";
 import { Face } from "@/components/ui/Avatar";
 import { api, supabase, unwrap } from "@/lib/api";
+import { inMyLanguage } from "@/lib/errors";
 import { addDaysIso, addressLine, companyCountry, dateLocale, formatNumber, formatTime, todayIn } from "@/lib/format";
 import { useListAnimation } from "@/lib/motion";
 import { hasRole, useSession } from "@/lib/session";
@@ -1221,6 +1222,12 @@ const NOBODY: ReadonlyArray<RainDayMiss> = ["not_client_visit", "no_client"];
 /** The reasons that are the whole business's, not one visit's (core rainDay.ts): said once, above the list. */
 const EVERYONE: ReadonlyArray<RainDayMiss> = ["notices_off", "cant_send", "past"];
 
+/** What moving a day's visits did (POST /schedule/shift): how many moved, and the ones that couldn't, each with why. */
+interface Shifted {
+  moved: number;
+  not_moved?: Array<{ client: string | null; title: string; why: string }>;
+}
+
 function ShiftDialog({ defaultDate, crews, allCrews, onClose }: { defaultDate: string; crews: Array<{ id: string; name: string }>; allCrews: boolean; onClose: () => void }) {
   const session = useSession();
   const tz = session.company.timezone;
@@ -1240,15 +1247,40 @@ function ShiftDialog({ defaultDate, crews, allCrews, onClose }: { defaultDate: s
   const stops = ready ? preview.data?.visits : undefined;
   // How many move: none said while the list is still the last dates' (keepPreviousData).
   const moving = preview.isPlaceholderData ? undefined : stops?.length;
+  const movedText = (r: Shifted) => (r.moved ? t.plural(r.moved, { one: "Moved {count} visit to {day}", other: "Moved {count} visits to {day}" }, { day: label(toDate, { weekday: "short", month: "short", day: "numeric" }) }) : t("No open visits on that day"));
   const shift = useMutation({
-    meta: { inline: true, tone: "job", success: (r: { moved: number }) => (r.moved ? t.plural(r.moved, { one: "Moved {count} visit to {day}", other: "Moved {count} visits to {day}" }, { day: label(toDate, { weekday: "short", month: "short", day: "numeric" }) }) : t("No open visits on that day")) },
-    mutationFn: () => api.post<{ moved: number }>("/schedule/shift", { from_date: fromDate, to_date: toDate, crew_id: crewId || undefined }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["schedule"] });
+    // With some left behind the dialog stays open and names them, instead of a plain success.
+    meta: { inline: true, tone: "job", success: (r: Shifted) => (r.not_moved ? null : movedText(r)) },
+    mutationFn: () => api.post<Shifted>("/schedule/shift", { from_date: fromDate, to_date: toDate, crew_id: crewId || undefined }),
+    onSuccess: (r) => {
+      if (!r.not_moved) onClose();
+    },
+    // Stopped partway, some have moved too: what's on screen is read again either way.
+    onSettled: () => {
+      for (const key of ["schedule", "rain-day"]) queryClient.invalidateQueries({ queryKey: [key] });
       refreshJobs(queryClient);
-      onClose();
     },
   });
+  const left = shift.data?.not_moved;
+  if (left) {
+    return (
+      <Dialog open onClose={onClose} title={t("Rain day")} description={movedText(shift.data!)} size="lg">
+        <div className="dialog-body">
+          <p className="rain-lead" role="alert">{t.plural(left.length, { one: "{count} visit wasn't moved.", other: "{count} visits weren't moved." })}</p>
+          <InboxList label={t("Visits that didn't move")} className="rain-list">
+            {left.map((v, i) => (
+              <InboxRow key={i} avatar={false} title={v.client ?? visitTitleText(v.title)} subject={v.client ? visitTitleText(v.title) : undefined}>
+                <span className="rain-why">{inMyLanguage(v.why)}</span>
+              </InboxRow>
+            ))}
+          </InboxList>
+        </div>
+        <div className="form-actions">
+          <Button variant="primary" onClick={onClose}>{t("Done")}</Button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open onClose={onClose} title={t("Rain day")} description={t("Move all open visits to another day. Start times stay the same.")} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); shift.mutate(); }}>

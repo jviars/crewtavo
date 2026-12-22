@@ -76,12 +76,13 @@ const PLAN_NAME = { token: "plan.name", label: msg("Plan") };
 const planDate = (label: string) => [PLAN_NAME, { token: "plan.date", label }];
 
 /**
- * Something that hasn't happened (supabase/migrations/20261224110000_watch_visits_and_messages.sql):
- * a visit nobody has started, a client nobody has answered. The server looks each minute, once the
- * rule's own wait is up, and only while Tavo's beta is on. These tell the team, never the client: a
- * text that went back by itself would answer an out-of-office with every reply to it, and would count
- * as the answer, taking the conversation off the list of who's waiting with nobody having read it. A
- * note on the client would do the same, so that isn't offered either.
+ * Something that hasn't happened (supabase/migrations/20261224110000_watch_visits_and_messages.sql,
+ * 20261225090000_watch_visit_running_long.sql): a visit nobody has started, one still open past its
+ * booked time, a client nobody has answered. The server looks each minute, once the rule's own wait
+ * is up, and only while Tavo's beta is on. These tell the team, never the client: a text that went
+ * back by itself would answer an out-of-office with every reply to it, and would count as the answer,
+ * taking the conversation off the list of who's waiting with nobody having read it. A note on the
+ * client would do the same, so that isn't offered either.
  */
 const WATCHED: Pick<TriggerDef, "actions" | "delayable" | "beta"> = {
   actions: ["notify", "add_tag", "remove_tag", "create_task", "ask_tavo"], delayable: true, beta: true,
@@ -145,6 +146,10 @@ export const TRIGGERS: TriggerDef[] = [
   {
     ...WATCHED, verb: "visit.not_started", label: msg("A visit isn't marked started on time"), group: "Visits", subject: "visit",
     hint: msg("For visits with a set time. The wait is counted from that time, or from the end of the arrival window you give clients. A visit has started once someone taps Start visit or clocks in on it, so a crew that forgets to counts as late. You're told once a day for each visit. Nothing goes to the client."),
+  },
+  {
+    ...WATCHED, verb: "visit.running_long", label: msg("A visit is still open past its booked time"), group: "Visits", subject: "visit",
+    hint: msg("The booked length is counted from when someone taps Start visit or clocks in on it, breaks included, and the wait starts once it's up. An anytime visit goes by its recurring job's minutes per visit, and one with no length is left out. A crew that forgets to tap Complete visit counts too. You're told once for each visit, and once more if it's moved to another day and runs long there too. Nothing goes to the client."),
   },
   { verb: "visit.en_route", label: msg("A crew is on the way"), group: "Visits", subject: "visit", delayable: false },
   { verb: "visit.started", label: msg("A visit starts"), group: "Visits", subject: "visit", delayable: false },

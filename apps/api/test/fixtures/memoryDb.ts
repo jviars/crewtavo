@@ -57,6 +57,7 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
       const answer: any = Promise.resolve().then(async () => (run ? { data: await run(args, db), error: null } : { data: null, error: { message: `no function ${fn}` } }));
       answer.is = () => answer;
       answer.in = () => answer;
+      answer.order = () => answer;
       answer.limit = () => answer;
       answer.range = () => answer;
       return answer;

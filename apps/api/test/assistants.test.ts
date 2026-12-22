@@ -13,7 +13,15 @@ import { embedCode } from "@crewtavo/core/bookingEmbed";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import { TOOLS } from "../src/assistant-tools";
+import { deleteTools } from "../src/assistant-tools/deletes";
+import { equipmentTools } from "../src/assistant-tools/equipmentLogs";
+import { membershipTools } from "../src/assistant-tools/membershipChanges";
 import { pictureTools } from "../src/assistant-tools/pictures";
+import { snowTools } from "../src/assistant-tools/snow";
+import { subTools } from "../src/assistant-tools/subs";
+import { teamChatTools } from "../src/assistant-tools/teamChat";
+import { tripTools } from "../src/assistant-tools/trips";
+import { undoRouteTools } from "../src/assistant-tools/undoRoute";
 import type { Env } from "../src/env";
 import { ASSISTANT_NO_API, ASSISTANT_READ_ONLY, assistantClient, guardAssistant } from "../src/lib/assistants";
 import { gateway } from "../src/lib/gateway";
@@ -645,8 +653,9 @@ describe("the functions the assistant's tools call with the person's token", () 
   const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
   const dir = fileURLToPath(new URL("../src/assistant-tools", import.meta.url));
   // Called by the tools themselves, and by the two services they share with the office's screens.
-  // projectFiles.ts, boards.ts and pictures.ts are Tavo's chat-only project work, never the MCP tools this boundary is about.
-  const sources = [...readdirSync(dir).filter((f) => f.endsWith(".ts") && !["projectFiles.ts", "boards.ts", "pictures.ts"].includes(f)).map((f) => readFileSync(join(dir, f), "utf8")), read("../src/services/sales.ts")];
+  // What's only in Tavo's own chat, never among the MCP tools this boundary is about: its project work, and the work tools connected assistants don't get.
+  const chatOnly = ["projectFiles.ts", "boards.ts", "pictures.ts", "teamChat.ts", "equipmentLogs.ts", "trips.ts", "snow.ts", "membershipChanges.ts", "subs.ts", "undoRoute.ts", "deletes.ts"];
+  const sources = [...readdirSync(dir).filter((f) => f.endsWith(".ts") && !chatOnly.includes(f)).map((f) => readFileSync(join(dir, f), "utf8")), read("../src/services/sales.ts")];
   const called = [...new Set(sources.flatMap((source) => [...source.matchAll(/\b(?:ctx|s)\.db\s*\.rpc\(\s*"(\w+)"/g)].map((m) => m[1]!)))].sort();
   const test = read("../../../supabase/tests/assistants_off_everywhere_test.sql");
   const list = (name: string) => new RegExp(`^\\\\set ${name} '\\{([a-z_,]+)\\}'$`, "m").exec(test)![1]!.split(",");
@@ -654,7 +663,8 @@ describe("the functions the assistant's tools call with the person's token", () 
   it("are all in the database's test, which holds each to writing for its area or only reading", () => {
     expect(called).toContain("duplicate_quote");
     expect(called).toContain("quote_exact_sent");
-    expect(Object.keys(pictureTools).filter((name) => Object.hasOwn(TOOLS, name))).toEqual([]);
+    const kept = { ...pictureTools, ...teamChatTools, ...equipmentTools, ...tripTools, ...snowTools, ...membershipTools, ...subTools, ...undoRouteTools, ...deleteTools };
+    expect(Object.keys(kept).filter((name) => Object.hasOwn(TOOLS, name))).toEqual([]);
     expect([...list("writes"), ...list("reads")].sort()).toEqual(called);
   });
 

@@ -229,7 +229,7 @@ function CampaignReview({ changes, busy, onClose, onDecide }: { changes: ChatCha
           <img className={styles.campaignReviewPicture} src={piece.data.picture} alt={input.name ?? input.piece_path ?? ""} />
         )}
         {!piece.data?.picture && piece.data?.html && (
-          <iframe className={styles.campaignReviewFrame} sandbox="" title={input.subject ?? input.piece_path ?? ""} srcDoc={frameDocument(piece.data.html)} />
+          <iframe className={styles.campaignReviewFrame} sandbox="" title={input.subject ?? input.piece_path ?? ""} srcDoc={frameDocument(piece.data.html, change.tool === "send_campaign_email" ? "email" : undefined)} />
         )}
         {piece.isLoading && <p className={styles.campaignReviewLoading}>{t("Loading the piece…")}</p>}
         <dl className={styles.lines}>

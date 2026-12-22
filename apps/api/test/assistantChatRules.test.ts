@@ -39,10 +39,17 @@ describe("what the AI chat may do without asking", () => {
     for (const name of [...CHAT_REACHES_OUT, ...FULL_ACCESS_ASKS, "save_automation"]) expect(TOOLS[name]?.area, name).toBeTruthy();
     for (const level of ["ask", "changes", "areas"] as const) {
       expect(chatAlwaysAsks(level, "send_quote", {}), level).toBe(true);
+      // The team reads it as the person's own words.
+      expect(chatAlwaysAsks(level, "post_team_chat", { channel: "general", message: "We start at 7" }), level).toBe(true);
       expect(chatAlwaysAsks(level, "save_automation", { name: "Thanks", enabled: true }), level).toBe(true);
     }
     expect(chatAlwaysAsks("changes", "save_campaign", {})).toBe(false);
     expect(chatAlwaysAsks("changes", "save_automation", { name: "Thanks" })).toBe(false);
+    // A trip or a reading goes straight in; deleting a trip, or a cost with the work, is looked at first.
+    expect(chatAlwaysAsks("changes", "save_trip", { distance: 32 })).toBe(false);
+    expect(chatAlwaysAsks("changes", "save_trip", { trip_id: "t", delete: true })).toBe(true);
+    expect(chatAlwaysAsks("changes", "log_equipment", { kind: "reading", reading: 418 })).toBe(false);
+    expect(chatAlwaysAsks("changes", "log_equipment", { kind: "service", cost: 95 })).toBe(true);
   });
 
   it("knows which changes to the schedule clients may hear of, and which of them ask first", () => {
@@ -70,6 +77,11 @@ describe("what the AI chat may do without asking", () => {
     // Finishing a job may ask its client for a review.
     for (const status of ["completed", "requires_invoicing"]) expect(scheduleTells("update_job", { status })).toEqual({ verbs: ["job.completed"], asks: false });
     expect(scheduleTells("update_job", { status: "active" }).verbs).toEqual([]);
+    expect(scheduleTells("undo_route", { days: [] })).toEqual({ verbs: ["visit.rescheduled"], asks: true });
+    expect(scheduleTells("schedule_storm", { day: "tomorrow" })).toEqual({ verbs: ["snow.scheduled", "visit.scheduled"], asks: true });
+    expect(scheduleTells("change_membership", { change: "add to plan" }).verbs).toEqual(["membership.started", "job.created"]);
+    expect(scheduleTells("change_membership", { change: "end today" }).verbs).toEqual(["membership.ended"]);
+    expect(scheduleTells("change_membership", { change: "stop renewing" }).verbs).toEqual([]);
     // An invoice marked sent sets off the rules on one that's sent.
     expect(chatAlwaysAsks("changes", "update_invoice", { status: "sent" })).toBe(true);
     expect(chatAlwaysAsks("changes", "update_invoice", { status: "draft" })).toBe(false);
@@ -94,6 +106,17 @@ describe("what the AI chat may do without asking", () => {
       request_id: "6f1c1f8e-2a49-4b8e-9c58-3c8f5a1d2e01",
       approve: false,
     });
+  });
+
+  it("asks at every level before a plan starts billing by itself, and below Full access before what a storm bills changes", () => {
+    for (const change of ["add to plan", "renew again"]) for (const level of ["ask", "changes", "areas", "full"] as const) expect(chatAlwaysAsks(level, "change_membership", { change }), `${change} ${level}`).toBe(true);
+    for (const change of ["stop renewing", "end today"]) expect(chatAlwaysAsks("full", "change_membership", { change }), change).toBe(false);
+    const asks: Array<[string, unknown]> = [["schedule_storm", { day: "tomorrow" }], ["save_snowfall", { inches: 5 }], ["save_snow_customer", { stop: true }], ["save_snow_customer", { tell_client: true }], ["save_snow_customer", { storm_prices: [] }], ["save_snow_customer", { standard_prices: true }], ["mark_sub_paid", {}], ["offer_to_sub", { withdraw: true }]];
+    for (const [tool, input] of asks) {
+      expect(chatAlwaysAsks("changes", tool, input), `${tool} ${JSON.stringify(input)}`).toBe(true);
+      expect(chatAlwaysAsks("full", tool, input), tool).toBe(false);
+    }
+    expect(chatAlwaysAsks("changes", "save_snow_customer", { plow_at: 2 })).toBe(false);
   });
 
   it("at Full access, asks only before sending a campaign", () => {
@@ -149,7 +172,7 @@ describe("the tools the chat offers", () => {
     expect(beta).toContain("put_board_frame");
     expect(owner.map((d) => d.name)).not.toContain("create_board");
     // In Team chat a reply shows its words, steps, changes and files: what opens on Tavo's own screens isn't there.
-    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget", "list_ongoing_work", "save_ongoing_work", "watch_for", "finish_check", "email_me", "read_spreadsheet", "edit_spreadsheet", "make_picture"]));
+    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget", "list_ongoing_work", "save_ongoing_work", "watch_for", "finish_check", "email_me", "read_spreadsheet", "edit_spreadsheet", "make_picture", "read_team_chat"]));
     expect(["export_to_spreadsheet", "export_to_document", "export_to_pdf", "export_to_slides", "read_web_page", "search_clients", "ask_helper", "use_skill"].every(offeredInTeamChat)).toBe(true);
     // File search is Tavo's beta too: with the switch off, neither tool is offered to anyone.
     expect(beta).toEqual(expect.arrayContaining(["search_files", "read_stored_file"]));

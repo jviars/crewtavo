@@ -9,7 +9,7 @@
 import { ASSISTANT_TOOL_LABELS, CHANGE_CARD_WORDS } from "@crewtavo/core/assistantWords";
 import type { ChatChange, ChatStep } from "@crewtavo/core/assistantChat";
 import { english } from "@crewtavo/core/i18n";
-import { clockText, formatDate } from "@/lib/format";
+import { clockText, formatDate, formatMoneyCents } from "@/lib/format";
 import { t } from "@/lib/i18n";
 
 /** What it looked at or did ("Looked at a client"). */
@@ -51,12 +51,16 @@ function onePart(value: string): string {
   return value;
 }
 
-function oneLine(line: string): string {
+/** Fields that are always the card's own named parts, so a line with only one is named too ("Every months: 3"). */
+const ALWAYS_NAMED = new Set(["Repeat", "Lines", "Add lines", "Change lines", "Storm prices"]);
+
+/** `named`: nobody typed this value whole; Crewtavo built it from named parts. */
+function oneLine(line: string, named = false): string {
   const pieces = line.split(PARTS);
   const parts = pieces.filter((_, i) => i % 2 === 0);
-  const named = parts.map((part) => CAPTION.exec(part));
+  const captions = parts.map((part) => CAPTION.exec(part));
   // A line the card built from named parts: only when every part is named by a word the card uses, so a note somebody typed is left alone.
-  if (parts.length > 1 && named.every((m) => m && NAMES.has(m[1]!))) return pieces.map((piece, i) => (i % 2 ? piece : `${word(named[i / 2]![1]!)}: ${onePart(named[i / 2]![2]!)}`)).join("");
+  if ((named || parts.length > 1) && captions.every((m) => m && NAMES.has(m[1]!))) return pieces.map((piece, i) => (i % 2 ? piece : `${word(captions[i / 2]![1]!)}: ${onePart(captions[i / 2]![2]!)}`)).join("");
   return onePart(line);
 }
 
@@ -76,14 +80,26 @@ export function detailValue(key: string, value: string): string {
     const fields = /^(\d+) more fields$/.exec(value);
     if (fields) return t.plural(Number(fields[1]), { one: "{count} more field", other: "{count} more fields" }, { context: "tavo" });
   }
-  return value.split("\n").map(oneLine).join("\n");
+  if (key === "Weekday" || key === "From weekday") return t(value);
+  return value.split("\n").map((line) => oneLine(line, ALWAYS_NAMED.has(key))).join("\n");
 }
 
 /** Fields whose value is one of a tool's own words ("one_off"), not something somebody typed. */
 const CHOICES = /^(Kind|Type|Status|State|Job state|Billing mode|Pricing|Invoice schedule|Channel|Audience|Repeats|Priority)$/;
 
+/** A choice of a tool's own that needs more than its bare words: what happens to a plan, and whose snow is cleared first. */
+const CHOICE_WORDS: Record<string, () => string> = {
+  "Change: add to plan": () => t("Put on the plan", { context: "tavo" }),
+  "Change: stop renewing": () => t("Stop renewing it", { context: "tavo" }),
+  "Change: renew again": () => t("Renew it again", { context: "tavo" }),
+  "Change: end today": () => t("End it today", { context: "tavo" }),
+  "Priority: first": () => t("First priority"),
+  "Priority: normal": () => t("Normal priority"),
+  "Priority: after_the_others": () => t("After the others"),
+};
+
 /** Fields whose lines Crewtavo writes itself, days included, and nobody typed. */
-const WITH_DAYS = new Set(["Visit", "Plan", "Left alone", "Late for", "Expense", "Paid back"]);
+const WITH_DAYS = new Set(["Visit", "Plan", "Left alone", "Late for", "Expense", "Paid back", "Days", "Visits put back"]);
 
 /** One value as a person would write it: a date as a day, a time by the business's clock, a tool's own word as words. */
 function plainly(key: string, value: string): string {
@@ -99,6 +115,16 @@ function plainly(key: string, value: string): string {
   return value;
 }
 
+const DEPTH = /(?:^| · )Up to inches: (\d+(?:\.\d+)?)(?= · |$)/;
+const PRICE = /(?:^| · )Price: (\d+(?:\.\d+)?)(?= · |$)/;
+/** What a storm bills by its depth, as the rest of the card says it ("Up to 3 in: $125.00", "Anything deeper: $210.00"). */
+function stormPrice(line: string): string {
+  const price = PRICE.exec(line)?.[1];
+  if (!price) return onePart(line);
+  const upTo = DEPTH.exec(line)?.[1];
+  return `${upTo ? t("Up to {depth}", { depth: t("{amount} in", { amount: upTo, context: "snow" }) }) : t("Anything deeper")}: ${formatMoneyCents(Number(price))}`;
+}
+
 /**
  * A line on a change's card as the Tavo beta shows it: its name and its value, with dates, times and
  * lengths of time as they read anywhere else in the app ("Tue, Dec 22, 2026", "10:00 AM", "15 min").
@@ -107,6 +133,9 @@ export function detailLine(key: string, value: string): [name: string, value: st
   if (key === "Duration min" && /^\d+$/.test(value)) return [t("Duration", { context: "tavo" }), t("{count} min", { count: value })];
   // Later days of a job that takes several, which move along when one of them does (update_visit).
   if (key === "Shift series") return [t("Days after it", { context: "tavo" }), value === "No" ? t("Stay where they are", { context: "tavo" }) : t("Move along with it", { context: "tavo" })];
+  if (key === "Storm prices") return [detailName(key), value.split("\n").map(stormPrice).join("\n")];
+  const choice = CHOICE_WORDS[`${key}: ${value}`];
+  if (choice) return [detailName(key), choice()];
   // Lines Crewtavo writes with a day in them: a visit named by its title and its day, a route's days.
   if (WITH_DAYS.has(key)) return [detailName(key), detailValue(key, value).replace(/(^|\n| · |: )(\d{4}-\d\d-\d\d)(?= · |\n|$)/g, (_, before: string, day: string) => before + plainly(key, day))];
   const plain = plainly(key, value);

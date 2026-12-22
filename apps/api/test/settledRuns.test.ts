@@ -188,4 +188,10 @@ describe("what counts as settled", () => {
     expect(settledSkip(bill("sent"), "autopay.failed")).toBeNull();
     expect(settledSkip(bill("draft"), "autopay.failed")).toBeNull();
   });
+
+  it("says nothing about a visit running long once it's done or off the schedule, and still does while a crew is on it", () => {
+    const visit = (status: string) => ({ subject: "visit" as const, facts: { status }, visit: { status } }) as never;
+    for (const status of ["completed", "cancelled", "unscheduled"]) expect(settledSkip(visit(status), "visit.running_long")).toBe("The visit is done or is off the schedule");
+    for (const status of ["scheduled", "en_route", "in_progress"]) expect(settledSkip(visit(status), "visit.running_long")).toBeNull();
+  });
 });

@@ -6247,7 +6247,7 @@ isOneToOne: false
 { Args: { "p_approval": Json,"p_company": string,"p_expected_total"?: number,"p_option"?: string,"p_quote": string,"p_selected": (string)[] }; Returns: boolean
                            },
 "assistant_board_frame_change":
-{ Args: { "p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_height": number,"p_html": string,"p_kind": string,"p_page": string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string,"p_title": string,"p_width": number,"p_x": number,"p_y": number }; Returns: Json
+{ Args: { "p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_height": number,"p_html": string,"p_kind": string,"p_meta"?: Json,"p_page": string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_row"?: string,"p_run_id"?: string,"p_title": string,"p_width": number,"p_x": number,"p_y": number }; Returns: Json
                            },
 "assistant_bots":
 { Args: { "p_company_id": string }; Returns: {

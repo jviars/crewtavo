@@ -94,6 +94,12 @@ export const CHAT_REACHES_OUT: readonly string[] = [
   "send_quote", "send_invoice", "send_reminders", "send_campaign", "request_review", "request_referral", "reply_to_review", "create_social_post", "invite_person",
   "answer_change_request", "save_document_template", "save_contract_section", "save_booking_form",
   "send_campaign_post", "send_campaign_postcards", "send_campaign_email",
+  // The team reads it as the person's own words, and it can't be taken back once they have.
+  "post_team_chat",
+  // A sub hears at once: an offer, a change to one, one withdrawn, and their work marked paid.
+  "offer_to_sub", "mark_sub_paid",
+  // The crews and subs on it are told to go as it's made.
+  "schedule_storm",
 ];
 /** Of update_company_settings, what clients see: on every quote, invoice and email, and as where their replies go. */
 export const CLIENT_FACING_DETAILS: readonly string[] = ["name", "phone", "email", "website", "address"];
@@ -107,10 +113,18 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
   if (MEMORY_TOOLS.includes(tool)) return given.scope !== "personal";
   // A rule that asks Tavo runs an AI by itself, on the company's key, from then on. Stopping one doesn't.
   if (tool === WATCH_TOOL) return !ongoingRunsFreely(tool, input);
+  // A plan bills by itself from then on, and may charge a card the client saved.
+  if (tool === "change_membership" && (given.change === "add to plan" || given.change === "renew again")) return true;
   if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
   return (
     CHAT_REACHES_OUT.includes(tool) ||
     (tool === "save_automation" && given.enabled === true) ||
+    // Each is one part of a tool whose every day use goes ahead: deleting a trip, and recording what work on a machine cost.
+    (tool === "save_trip" && given.delete === true) ||
+    (tool === "log_equipment" && given.cost !== undefined) ||
+    // A storm's depth can change what visits already made will bill, and a snow customer's prices and messages act on every storm after.
+    tool === "save_snowfall" ||
+    (tool === "save_snow_customer" && (given.stop === true || given.tell_client === true || given.storm_prices !== undefined || given.standard_prices === true)) ||
     // Billing many jobs only makes drafts, unless it's told to send them too.
     (tool === "invoice_jobs" && given.send === true) ||
     // Nothing is emailed by it, but the business's own rules can answer an invoice that's marked sent.
@@ -134,8 +148,9 @@ export function scheduleTells(tool: string, input: unknown): { verbs: readonly s
   // A task or an event has no client, and one with no day yet isn't booked.
   if (tool === "create_visit") return { verbs: given.date && given.kind !== "task" && given.kind !== "event" ? ["visit.scheduled"] : [], asks: false };
   if (tool === "bulk_visits") return { verbs: ["visit.scheduled"], asks: true };
+  if (tool === "schedule_storm") return { verbs: ["snow.scheduled", "visit.scheduled"], asks: true };
   if (tool === "delete_visit") return { verbs: ["visit.cancelled"], asks: true };
-  if (tool === "rain_day" || tool === "move_visits" || tool === "organize_route") return { verbs: given.save === false ? [] : ["visit.rescheduled"], asks: true };
+  if (tool === "rain_day" || tool === "move_visits" || tool === "organize_route" || tool === "undo_route") return { verbs: given.save === false ? [] : ["visit.rescheduled"], asks: true };
   if (tool === "update_visit" || tool === "mark_my_visit") {
     if (given.status === "en_route") return { verbs: ["visit.en_route"], asks: true };
     if (given.status === "cancelled" || given.status === "unscheduled" || given.date === null) return { verbs: ["visit.cancelled"], asks: true };
@@ -144,6 +159,8 @@ export function scheduleTells(tool: string, input: unknown): { verbs: readonly s
     if (given.date !== undefined || given.start_time !== undefined) return { verbs: ["visit.scheduled", "visit.rescheduled"], asks: false };
   }
   if (tool === "update_job" && (given.status === "completed" || given.status === "requires_invoicing")) return { verbs: ["job.completed"], asks: false };
+  // Joining a plan makes its job, and ending one stops it. What a renewal sends comes later, from the hourly run.
+  if (tool === "change_membership") return { verbs: given.change === "add to plan" ? ["membership.started", "job.created"] : given.change === "end today" ? ["membership.ended"] : [], asks: true };
   return { verbs: [], asks: false };
 }
 
@@ -170,14 +187,14 @@ export function autoLevel(limit: AiLimit): ChatLevel | null {
 }
 
 /**
- * What gets a card on Auto too, whatever they wrote: what the public reads, who can get into the
- * business and what they can do there, rules that act by themselves from then on, the business's own
- * settings, and what can't be put back or comes in by the hundred. A campaign always asks everywhere
- * (chatAlwaysAsks).
+ * What gets a card on Auto too, whatever they wrote: what the public or the team reads, a price offered
+ * to a sub, a storm that sends crews out, a plan that bills by itself, who can get into the business and
+ * what they can do there, rules that act by themselves from then on, the business's own settings, and
+ * what can't be put back or comes in by the hundred. A campaign always asks everywhere (chatAlwaysAsks).
  */
 const AUTO_ASKS: { areas: readonly string[]; tools: readonly string[] } = {
   areas: ["team", "automations", "company"],
-  tools: ["create_social_post", "reply_to_review", "merge_clients", "import_clients", "import_schedule"],
+  tools: ["create_social_post", "reply_to_review", "merge_clients", "import_clients", "import_schedule", "post_team_chat", "offer_to_sub", "schedule_storm", "change_membership", "delete_draft", "delete_expense"],
 };
 
 /**

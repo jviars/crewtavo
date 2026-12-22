@@ -12,10 +12,15 @@ import { watchTools } from "../src/assistant-tools/automations";
 import { campaignTools } from "../src/assistant-tools/campaigns";
 import { memoryTools } from "../src/assistant-tools/memory";
 import { ongoingTools } from "../src/assistant-tools/ongoing";
+import { deleteTools } from "../src/assistant-tools/deletes";
+import { membershipTools } from "../src/assistant-tools/membershipChanges";
+import { snowTools } from "../src/assistant-tools/snow";
+import { subTools } from "../src/assistant-tools/subs";
+import { teamChatTools } from "../src/assistant-tools/teamChat";
 import type { AnyTool } from "../src/assistant-tools/tool";
 import { reviewAsk, saysFits, theirWords } from "../src/services/assistantAuto";
 
-const TOOLS: Record<string, AnyTool> = { ...SHARED, ...campaignTools, ...memoryTools, ...ongoingTools, ...watchTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED, ...campaignTools, ...memoryTools, ...ongoingTools, ...watchTools, ...teamChatTools, ...subTools, ...snowTools, ...membershipTools, ...deleteTools };
 const could = (level: ChatLevel | null, tool: string, input: unknown = {}) => {
   const t = TOOLS[tool]!;
   return autoCouldMake(level, { tool, area: t.area!, deleting: t.destructive === true, input });
@@ -34,10 +39,10 @@ describe("what Auto could make without a card", () => {
     }
   });
 
-  it("is never what the public reads, people's access, rules, settings, a campaign, or its own switch", () => {
+  it("is never what the public reads, people's access, rules, settings, a campaign, a post to the team, or its own switch", () => {
     const never = Object.entries(TOOLS).filter(([, t]) => ["team", "automations", "company", "memory", "ongoing"].includes(t.area ?? "")).map(([name]) => name);
     expect(never).toEqual(expect.arrayContaining(["invite_person", "change_role", "save_automation", "watch_for", "update_company_settings", "remember", "save_bot"]));
-    for (const tool of [...never, "send_campaign", "send_campaign_post", "send_campaign_postcards", "send_campaign_email", "create_social_post", "reply_to_review", "merge_clients", "import_clients", "import_schedule"]) {
+    for (const tool of [...never, "send_campaign", "send_campaign_post", "send_campaign_postcards", "send_campaign_email", "create_social_post", "reply_to_review", "merge_clients", "import_clients", "import_schedule", "post_team_chat", "offer_to_sub", "schedule_storm", "change_membership", "delete_draft", "delete_expense"]) {
       expect(ASSISTANT_TOOL_LABELS[tool], tool).toBeTruthy();
       for (const level of ["changes", "full", null] as const) expect(could(level, tool, { scope: "personal", enabled: false }), `${tool} ${level}`).toBe(false);
     }

@@ -689,7 +689,7 @@ select t1070.check(array(
   'apply_promo_code(text, uuid, text, uuid, uuid[])',
   'apply_quote_options(uuid, jsonb, text, uuid[], jsonb)', 'apply_referral_credit(uuid, uuid)', 'approve_autopay_charge(uuid)',
   -- Writing a board frame writes its project file first, under the same caller-side project rules.
-  'assistant_board_frame_change(uuid, text, text, text, text, double precision, double precision, integer, integer, text, integer, integer, integer, uuid, uuid, text, text)',
+  'assistant_board_frame_change(uuid, text, text, text, text, double precision, double precision, integer, integer, text, integer, integer, integer, uuid, uuid, text, text, text, jsonb)',
   -- A person's own bots and the last thing said in each (20261224070000): runs as the caller over their own chats,
   -- which member_companies keeps to the team, so a sub, who has none, gets nothing.
   'assistant_bots(uuid)',

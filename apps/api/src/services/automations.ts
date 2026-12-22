@@ -622,6 +622,8 @@ export function settledSkip(ctx: Pick<RunContext, "subject" | "facts" | "invoice
   }
   // The run was held up after it was queued: they got there, or it came off the schedule.
   if (trigger === "visit.not_started" && ctx.visit && !["scheduled", "en_route"].includes(ctx.visit.status)) return "The visit has started or is off the schedule";
+  // The same for one that was running long: it's done by now, or off the schedule. A crew can be on the clock on one nobody tapped Start on.
+  if (trigger === "visit.running_long" && ctx.visit && !["scheduled", "en_route", "in_progress"].includes(ctx.visit.status)) return "The visit is done or is off the schedule";
   return null;
 }
 

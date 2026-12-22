@@ -145,7 +145,7 @@ export const requestTools = {
   }),
   list_memberships: tool({
     description:
-      "Clients on the business's plans (memberships), soonest to end first: plan, renewal day or last day, and this term's visits (included, done, left, scheduled, next). Looks only: a plan is started, stopped or changed on the client's page.",
+      "Clients on the business's plans (memberships), soonest to end first: plan, renewal day or last day, and this term's visits (included, done, left, scheduled, next). Looks only: change_membership puts a client on a plan, stops its renewal or ends it.",
     input: z.object({
       status: z.enum(["active", "ended", "all"]).default("active"),
       client_id: z.uuid().optional(),

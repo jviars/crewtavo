@@ -333,7 +333,7 @@ export const scheduleTools = {
     },
   }),
   rain_day: tool({
-    description: "Move every open visit on one date to another, keeping their times, for the whole team or one crew. They leave their organized route, and weather holds are cleared. Each client is told ten minutes later that their visit moved, if the business has that message on (Settings → Client notifications).",
+    description: "Move every open visit on one date to another, keeping their times, for the whole team or one crew. They leave their organized route, and weather holds are cleared. Any that couldn't move are in not_moved, with why: name them. Each client is told ten minutes later that their visit moved, if the business has that message on (Settings → Client notifications).",
     input: z.object({ from_date: date, to_date: date, crew_id: z.uuid().optional(), ...companyArg }),
     area: "schedule",
     run: (ctx, a) => shiftDay(scopeOf(ctx), a),
@@ -348,7 +348,7 @@ export const scheduleTools = {
   }),
   bulk_visits: tool({
     description:
-      "On-demand work (storm cleanup, snow): one visit for each of these jobs on a date, with their usual crew or the one given. A job that already has a visit that day is left out and listed in skipped (create_visit adds a second one). Each client is told ten minutes later that it's booked, if the business has that message on (Settings → Client notifications). With the Snow app on, a storm is scheduled from its Snow page instead, by each customer's trigger, pushes and people.",
+      "On-demand work (storm cleanup, snow): one visit for each of these jobs on a date, with their usual crew or the one given. A job that already has a visit that day is left out and listed in skipped (create_visit adds a second one). Each client is told ten minutes later that it's booked, if the business has that message on (Settings → Client notifications). With the Snow app on, a storm is scheduled with schedule_storm instead, or from the Snow page if you don't have that tool, by each customer's trigger, pushes and people.",
     input: z.object({ job_ids: z.array(z.uuid()).min(1).max(500), date, crew_id: z.uuid().optional(), ...companyArg }),
     area: "schedule",
     run: async (ctx, a) => {
@@ -356,7 +356,7 @@ export const scheduleTools = {
       const snow = settings.snow_app?.enabled === true ? await rows(ctx.db.from("snow_sites").select("job_id").eq("company_id", ctx.companyId).in("job_id", a.job_ids)) : [];
       const made = await bulkVisits(scopeOf(ctx), { ...a, skip_booked: true });
       // Snow's own record of a storm (its pushes, prices and who goes) is only for what its page schedules.
-      return snow.length ? { ...made, note: `${snow.length} of these jobs are the Snow app's customers, and visits made here aren't in its storm log. If this is for snow, schedule the storm from the Snow page too: it counts a visit already there that day.` } : made;
+      return snow.length ? { ...made, note: `${snow.length} of these jobs are the Snow app's customers, and visits made here aren't in its storm log. If this is for snow, schedule the storm too (schedule_storm, or the Snow page): it counts a visit already there that day.` } : made;
     },
   }),
   list_change_requests: tool({

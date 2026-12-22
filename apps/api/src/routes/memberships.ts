@@ -6,15 +6,12 @@
  * to the database, which holds them to the office with Business setup.
  */
 import { OFFICE } from "@crewtavo/core";
-import { parseRule } from "@crewtavo/core/recurrence";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../env";
 import { requireCompany, requireUser } from "../lib/auth";
-import { HttpError, isoDate, must, param, readJson, uuid } from "../lib/http";
-import { adminClient } from "../lib/supabase";
-import { membershipError, membershipVisits } from "../services/memberships";
-import { msg } from "@crewtavo/core/i18n";
+import { isoDate, param, readJson, uuid } from "../lib/http";
+import { endMembership, enrollMembership, setMembershipRenews } from "../services/memberships";
 
 export const memberships = new Hono<AppEnv>();
 
@@ -34,62 +31,22 @@ const enrollBody = z.object({
   quote_id: uuid.nullish(),
 });
 
-/**
- * Puts a client on a plan: the membership and its job (enroll_membership), then the job's visits for
- * the year ahead, as the nightly run makes them. A plan paid by the term has its first invoice, a
- * draft to send or charge (`invoice_id`).
- */
+/** Puts a client on a plan, with its job, its visits and a term's first invoice (enrollMembership). */
 memberships.post("/memberships", requireUser, requireCompany(OFFICE, "invoices"), async (c) => {
-  const body = await readJson(c, enrollBody);
-  const rule = body.rule?.trim() || null;
-  if (rule) {
-    try {
-      parseRule(rule);
-    } catch (error) {
-      throw new HttpError(400, error instanceof Error ? error.message : msg("That schedule isn't one Crewtavo can repeat."));
-    }
-  }
-  const { data: id, error } = await c.var.db.rpc("enroll_membership", {
-    p_plan: body.plan_id,
-    p_client: body.client_id,
-    // Null for none: the function takes it as the client may have no property.
-    p_property: (body.property_id ?? null) as string,
-    p_starts_on: body.starts_on,
-    p_rule: rule ?? undefined,
-    p_active_months: body.active_months?.length ? [...new Set(body.active_months)].sort((a, b) => a - b) : undefined,
-    p_visit_start_time: body.visit_start_time ?? undefined,
-    p_visit_duration_min: body.visit_duration_min ?? undefined,
-    p_crew: body.crew_id ?? undefined,
-    p_quote: body.quote_id ?? undefined,
-  });
-  if (error) throw membershipError(error);
-  const membership = must(await c.var.db.from("client_memberships").select("id, job_id, billing").eq("company_id", c.var.companyId).eq("id", id as string).maybeSingle(), msg("Membership not found."));
-  const admin = adminClient(c.env);
-  const visits = rule ? await membershipVisits(admin, membership.job_id) : 0;
-  let invoiceId: string | null = null;
-  if (membership.billing === "term" && membership.job_id) {
-    const { data } = await c.var.db.from("invoices").select("id").eq("company_id", c.var.companyId).eq("job_id", membership.job_id).order("created_at", { ascending: false }).limit(1);
-    invoiceId = data?.[0]?.id ?? null;
-  }
-  return c.json({ id: membership.id, job_id: membership.job_id, invoice_id: invoiceId, visits }, 201);
+  const { visits_failed: _, ...made } = await enrollMembership({ db: c.var.db, companyId: c.var.companyId }, c.env, await readJson(c, enrollBody));
+  return c.json(made, 201);
 });
 
 /** Whether it starts another term when this one ends (Don't renew / Renew on the client's page). */
 memberships.post("/memberships/:id/renews", requireUser, requireCompany(OFFICE, "invoices"), async (c) => {
   const body = await readJson(c, z.object({ renews: z.boolean() }));
-  const { error } = await c.var.db.rpc("set_membership_renews", { p_membership: param(c, "id"), p_renews: body.renews });
-  if (error) throw membershipError(error);
+  await setMembershipRenews(c.var.db, param(c, "id"), body.renews);
   return c.json({ ok: true, renews: body.renews });
 });
 
-/**
- * Ends it today: the membership is cancelled and its job ends today, so its waiting visits after
- * today come off now. A month already started is still billed on its day.
- */
+/** Ends it today, and its waiting visits after today come off (endMembership). */
 memberships.post("/memberships/:id/end", requireUser, requireCompany(OFFICE, "invoices"), async (c) => {
   await readJson(c, z.object({}).default({}));
-  const { data: jobId, error } = await c.var.db.rpc("end_membership", { p_membership: param(c, "id") });
-  if (error) throw membershipError(error);
-  await membershipVisits(adminClient(c.env), (jobId as string | null) ?? null, true);
+  await endMembership(c.var.db, c.env, param(c, "id"));
   return c.json({ ok: true });
 });

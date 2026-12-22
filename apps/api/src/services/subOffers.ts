@@ -11,7 +11,9 @@
  * set up, with a link to the offer in My jobs; the office with the subs area hears each answer.
  */
 import { offerClosedMessage, type PayBasis, type SubOffer } from "@crewtavo/core";
+import type { Env } from "../env";
 import { dbError, HttpError, must } from "../lib/http";
+import { allow } from "../lib/limit";
 import type { Db } from "../lib/supabase";
 import { payById, type JobPayScope } from "./jobPay";
 
@@ -24,6 +26,11 @@ export interface OfferLine {
   rate: number;
   service_id?: string | null;
   pay_rate_id?: string | null;
+}
+
+/** Each offer that goes out tells the sub (by text too), so an office person sends at most 60 an hour, from the job's page and Tavo together. */
+export async function offerLimit(env: Env, userId: string) {
+  if (!(await allow(env, `sub-offer:${userId}`, 60, 3600))) throw new HttpError(429, "That's a lot of offers in an hour. Wait a while and try again.");
 }
 
 /** The pay, as the office person sees it, if it's a sub's: offers are only for subs. */

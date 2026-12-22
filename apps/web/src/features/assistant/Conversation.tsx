@@ -10,7 +10,7 @@ import { useOpenScreen } from "./boardLinks";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
-import { Composer, type ComposerMeta } from "./Composer";
+import { commandForSend, Composer, type ComposerMeta } from "./Composer";
 import { useLive } from "./motion";
 import { AgentDocks } from "./AgentDocks";
 import { ask, modelFor, useAnswering, useChatActions, useChatPrefs, useChatWeb, useDurableRun, useMessages, type AssistantOptions } from "./data";
@@ -144,9 +144,9 @@ export function Conversation({
     setAsking(null);
     return !turnedAway;
   };
-  // The board asks from its own buttons (Send to Tavo); the newest closure carries the chat it became.
+  // The board asks from its own buttons (Send to Tavo, /design for a blank board); the newest closure carries the chat it became.
   useEffect(() => {
-    onSendReady?.((text) => send(text));
+    onSendReady?.((text) => send(text, [], { mentions: [], ...commandForSend(text, undefined, false) }));
   });
 
   const threadActions: ThreadActions = {

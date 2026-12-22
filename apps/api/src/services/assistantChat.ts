@@ -69,6 +69,7 @@ import { marketingOn } from "@crewtavo/core/marketing";
 import { CARD_TOOL, CHECK_TOOL, ONGOING_TOOLS, ongoingRunsFreely, plainYes, WATCH_TOOL } from "@crewtavo/core/ongoing";
 import { builtInSkill } from "@crewtavo/core/assistantSkills";
 import { websiteOf } from "@crewtavo/core/website";
+import { chatPlainText } from "@crewtavo/core/chat";
 import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
@@ -597,7 +598,7 @@ const runsOnce = (name: string) => changesProject(name) || name === EMAIL_TOOL;
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, EMAIL_TOOL, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, EMAIL_TOOL, "ask_questions", "write_todos", "read_team_chat"]);
   return !notInTeamChat.has(name);
 }
 
@@ -742,7 +743,7 @@ const NAMED: Array<{ field: RegExp; table: string; columns: string; key?: string
   { field: /^(client|keep|merge|into|from_client|to_client)_ids?$/, table: "clients", columns: "id, display_name", name: (r) => String(r.display_name ?? "") },
   { field: /^(job_ids?|change_order_for)$/, table: "jobs", columns: "id, number, title", name: (r) => `Job #${r.number}${r.title ? ` · ${r.title}` : ""}` },
   { field: /^(remove_)?line_ids?$/, table: "job_line_items", columns: "id, name", name: (r) => String(r.name ?? "") },
-  { field: /^quote_ids?$/, table: "quotes", columns: "id, number, title", name: (r) => `Quote #${r.number}${r.title ? ` · ${r.title}` : ""}` },
+  { field: /^quote_ids?$/, table: "quotes", columns: "id, number, title, is_template", name: (r) => (r.is_template ? `Template · ${r.title}` : `Quote #${r.number}${r.title ? ` · ${r.title}` : ""}`) },
   { field: /^invoice_ids?$/, table: "invoices", columns: "id, number, subject", name: (r) => `Invoice #${r.number}${r.subject ? ` · ${r.subject}` : ""}` },
   { field: /^request_ids?$/, table: "requests", columns: "id, number, title", name: (r) => `Request #${r.number}${r.title ? ` · ${r.title}` : ""}` },
   { field: /^visit_ids?$/, table: "visits", columns: "id, title, scheduled_on", name: (r) => [r.title, r.scheduled_on].filter(Boolean).join(" · ") },
@@ -755,7 +756,11 @@ const NAMED: Array<{ field: RegExp; table: string; columns: string; key?: string
   { field: /^rule_ids?$/, table: "automation_rules", columns: "id, name", name: (r) => String(r.name ?? "") },
   { field: /^promo_code_ids?$/, table: "promo_codes", columns: "id, code", name: (r) => String(r.code ?? "") },
   { field: /^equipment_ids?$/, table: "equipment", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^sub_ids?$/, table: "subcontractors", columns: "id, name", name: (r) => String(r.name ?? "") },
+  { field: /^trip_ids?$/, table: "trips", columns: "id, trip_on, distance", name: (r) => [r.trip_on, r.distance].filter(Boolean).join(" · ") },
   { field: /^(guide|sop_page)_ids?$/, table: "sop_pages", columns: "id, title", name: (r) => String(r.title ?? "") },
+  { field: /^channel$/, table: "chat_channels", columns: "id, name, kind", name: (r) => (r.kind === "direct" ? "Direct conversation" : r.kind === "announcement" ? String(r.name ?? "") : `#${r.name}`) },
+  { field: /^thread_id$/, table: "chat_messages", columns: "id, body", name: (r) => chatPlainText(String(r.body ?? ""), () => "someone").slice(0, 80) || "A message" },
   { field: /^contact_ids?$/, table: "client_contacts", columns: "id, name, email", name: (r) => String(r.name || r.email || "") },
   { field: /^(expense|paid_back)_ids?$/, table: "expenses", columns: "id, vendor, category, amount, incurred_on", name: (r) => [r.vendor || r.category || "Expense", Number(r.amount).toFixed(2), r.incurred_on].join(" · ") },
 ];
@@ -990,17 +995,17 @@ const RICH_MARKDOWN = [
 ].join("\n");
 
 /**
- * Boards, only in the beta: how design work is made. A board is a project whose HTML files are shown
- * as locked artboards; directions sit side by side at real size, and picking one leaves typed design
- * memory for everything built afterwards.
+ * Boards, only in the beta: a place to design anything, whatever it ends up on. How each kind of
+ * thing is drawn well is looked up when it's needed (assistant-tools/designGuide.ts), and how a
+ * website is built comes with start_website's answer, so neither is told on every turn.
  */
 const ON_BOARDS = [
-  "For design work of any kind (a website, a flyer, a logo, a post, a sign, a truck), use a board. Make one with create_board if none is open, answer with its /assistant/boards/<id> link, and make directions as separate frames with put_board_frame: usually three genuinely different takes, side by side at real size. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
-  "When the person chooses a direction, call pick_board_design with typed design memory: colors by role, typography, shape and spacing, tone, asset paths, pages and decisions. The memory is what a later website, post, flyer or campaign starts from. Don't copy a direction's HTML wholesale into a website: rebuild it plainly from the memory.",
+  "You can design anything the person wants to see: a shirt, a business card, a truck door, a yard sign, a logo, an invitation, a menu, a poster, a post, a slide, an app screen, a web page. It's drawn on a board, a canvas that holds as many designs as they like at their real sizes. A design is finished work by itself: never treat it as a step towards a website, and don't bring a website up unless they did.",
+  "Use the board beside the chat, or make one with create_board. Read design_guide for the kind of thing first, then draw with put_board_frame. For something new, make two to four genuinely different directions in one row; for a change, change that design, or put a new take beside it; for the same look on something else, a new row. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
+  "When the person says which one they want, call pick_board_design with its design memory, so whatever comes after can match it. Someone who only wanted to look, or wants one thing changed, doesn't have to pick.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
-  "To build the website after a direction is picked, call start_website: the website is a project of its own, apart from the board, which stays for designing anything else. Never start one for a flyer, a post, a logo or other design work. Check website_live_slots, then write the shared stylesheet and font/picture references as project files and each page with put_website_page. Rebuild the pages from the typed design memory: never copy the direction HTML wholesale. Use one shared header and footer, plain HTML/CSS, no framework and no build step. Put live records where they belong with these exact elements: <crewtavo-services>, <crewtavo-reviews>, <crewtavo-areas>, <crewtavo-showcases>, <crewtavo-quote-form>, <crewtavo-book> and <crewtavo-careers>; Crewtavo fills them at publish time and keeps them current. Forms are never handwritten: use the quote or careers slots. Booking is the book slot.",
-  "After the pages are written call check_website and fix every problem it names, and link the website's own address from start_website, not the board's. A page is done only when it uses the pick's colors and type, works at phone width, has real titles and links that exist, and says nothing invented. Publishing is never something you do with a tool: when it is ready, tell the person to use the Publish button on the website's screen.",
+  "Only when they ask for a website to be built: start_website makes it from the picked design and says how it's put together. You never publish it; they do, with the Publish button on its own screen.",
 ].join("\n");
 
 /**
@@ -1056,7 +1061,7 @@ const LEVEL_NOTE: Record<ChatAccess["level"], string> = {
   ask: "Ask first: every change you make waits for their OK.",
   changes: "Make changes: changes run straight away, except deleting and anything with money (prices, quotes, invoices, payments, pay, promo codes), which waits for their OK." + ALWAYS_ASKS,
   areas: "Chosen areas: changes there run straight away; anything else waits for their OK." + ALWAYS_ASKS,
-  full: "Full access: your changes run straight away, deleting, money and sending included; only sending a campaign waits for their OK." + NEVER_TO_AI_ADDRESSES,
+  full: "Full access: your changes run straight away, deleting, money and sending included; only sending a campaign, and what bills by itself from then on (a client joining a plan, or a plan set to renew again), wait for their OK." + NEVER_TO_AI_ADDRESSES,
 };
 
 /** What the note says of the business, from its own records (routes/assistant.ts businessOf). */
@@ -2438,9 +2443,9 @@ export const WEB_STEPS: ReadonlySet<string> = new Set(["search_web", "read_web_p
 /**
  * Outside content: the web's, and the business's stored files (assistant-tools/storedFiles.ts),
  * which clients and strangers send in through booking-form and subcontractor upload links, and what
- * they write (assistant-tools/messages.ts).
+ * they write (assistant-tools/messages.ts). What teammates wrote counts too (assistant-tools/teamChat.ts).
  */
-const outside = (tool: string) => WEB_STEPS.has(tool) || STORED_FILE_STEPS.has(tool) || tool === "read_messages";
+const outside = (tool: string) => WEB_STEPS.has(tool) || STORED_FILE_STEPS.has(tool) || tool === "read_messages" || tool === "read_team_chat";
 /** Whether these steps, or the steps of a helper among them, brought outside content in. */
 const readOutside = (steps: ReadonlyArray<Pick<ChatStep, "tool" | "helper_steps">> | null | undefined): boolean =>
   (steps ?? []).some((s) => outside(s.tool) || readOutside(s.helper_steps));

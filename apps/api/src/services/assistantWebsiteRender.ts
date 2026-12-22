@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { parse, parseFragment, serialize } from "parse5";
 import type { DefaultTreeAdapterMap } from "parse5";
 import { embedCode } from "@crewtavo/core/bookingEmbed";
+import { designFontFaces, designFontsIn } from "@crewtavo/core/designFonts";
 import type { Translate } from "@crewtavo/core/i18n";
 import { TURNSTILE_SCRIPT } from "@crewtavo/core/websiteForms";
 import { validateWebsitePage, websiteLinkTarget, websitePageAddress } from "@crewtavo/core/assistantWebsite";
@@ -59,6 +60,8 @@ export interface WebsiteRenderResult {
   assets: WebsiteRenderAsset[];
   /** Each live slot kind found on the page and the stable record JSON it was filled with. */
   slots: Partial<Record<"services" | "reviews" | "areas" | "showcases" | "quote_form" | "book" | "careers", string>>;
+  /** The files of the typefaces the page uses from Crewtavo's own (core designFonts). */
+  fonts: string[];
 }
 
 const childrenOf = (node: Node): Node[] => ("childNodes" in node ? (node.childNodes as Node[]) : []);
@@ -419,13 +422,20 @@ export function renderWebsitePage(options: WebsiteRenderOptions): WebsiteRenderR
     appendToHead(document, `<meta property="og:title" content="${escapeHtml(title)}">${description ? `<meta property="og:description" content="${escapeHtml(description)}">` : ""}${pageUrl ? `<meta property="og:url" content="${escapeHtml(pageUrl)}">` : ""}`);
   }
 
+  // The typefaces it names that Crewtavo keeps (core designFonts): copied into a published site, so it never waits on another one for them.
+  const typefaces = designFontsIn(serialize(document));
+  if (typefaces.length) appendToHead(document, `<style data-crewtavo-typefaces="">${designFontFaces(typefaces, options.mode === "publish" ? (file) => `/${websiteFontPath(file)}` : undefined)}</style>`);
+
   const rendered = serialize(document);
   if (options.mode === "publish") {
     const check = validateWebsitePage(rendered, { appHost: hostOfUrl(options.appUrl) });
     if (!check.ok) throw new Error(`The page can't be published: ${check.problems.join(" ")}`);
   }
-  return { html: rendered, assets, slots };
+  return { html: rendered, assets, slots, fonts: typefaces.flatMap((font) => font.files.map(({ file }) => file)) };
 }
+
+/** Where a published site keeps one of Crewtavo's typefaces. */
+export const websiteFontPath = (file: string) => `assets/typefaces/${file}`;
 
 /** One page's rendered files are its HTML plus the assets it asked for. */
 export interface RenderedWebsitePage extends WebsiteRenderResult {

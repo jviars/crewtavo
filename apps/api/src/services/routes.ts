@@ -48,6 +48,17 @@ export interface CompanyClock {
 
 const STARTED = ["en_route", "in_progress", "completed"];
 
+/** What the database refuses about one visit: whose it is, or a value it can't have. */
+const ABOUT_ONE = new Set(["22023", "22P02", "23503", "23505", "23514", "42501", "P0002"]);
+/**
+ * Why a change to one of several visits was refused, for going on with the others and saying which
+ * wasn't changed. Null for anything else (the database out of reach, a fault): the next visit would
+ * meet it too, so the work stops there.
+ */
+export const whyRefused = (error: { message: string; code?: string }): string | null => (ABOUT_ONE.has(error.code ?? "") ? dbError(error).message : null);
+/** Said of a visit that's no longer as it was read, or that row-level security keeps from the person: the database answers the same for both. */
+export const NOT_AS_IT_WAS = msg("It changed just now, or it isn't yours to move.");
+
 /** A crew's visits on a day (crewId null: the visits with no crew), cancelled ones left out. */
 export async function loadDay(db: Db, companyId: string, crewId: string | null, date: string): Promise<DayVisit[]> {
   let query = db.from("visits").select(DAY_FIELDS).eq("company_id", companyId).eq("scheduled_on", date).neq("status", "cancelled");
@@ -445,7 +456,7 @@ export async function saveRoute(s: Scope, body: RouteDay & { by_hand?: boolean }
   const visits = await loadDay(s.db, s.companyId, crewId, body.date);
   const day = planDay(visits, company, body.date, { order: body.order });
   const previous = await saveDay(s.db, s.companyId, crewId, day, { byHand: Boolean(body.by_hand), userId: s.userId ?? null });
-  return { saved: previous.length, previous, miles_before: miles(day.milesBefore), miles_after: miles(day.milesAfter), warnings: day.warnings };
+  return { saved: previous.length, previous, now: day.changes, miles_before: miles(day.milesBefore), miles_after: miles(day.milesAfter), warnings: day.warnings };
 }
 
 // ---- Several days and crews at once, for AI assistants -------------------------------------------
@@ -594,20 +605,30 @@ export async function planRoutes(s: Scope, env: Env, ask: RoutesAsk, now = new D
   return out;
 }
 
-/** Save routes planned a moment ago (planRoutes; `byHand` when someone gave the order), each whole or not at all, and say which couldn't be. */
-export async function saveRoutes(s: Scope, planned: readonly PlannedRoute[], byHand = false): Promise<{ saved: PlannedRoute[]; failed: Array<{ date: string; crew: string; why: string }> }> {
+/** One crew's day as it was before its route was organized: only the visits that changed. */
+export interface DayBefore {
+  date: string;
+  crew_id: string | null;
+  visits: Previous;
+  /** What organizing gave them, so one somebody changed since can be told from one that's as it was left. */
+  now?: Previous;
+}
+
+/** Save routes planned a moment ago (planRoutes; `byHand` when someone gave the order), each whole or not at all, and say which couldn't be. `before` is what undoes them (planUndo). */
+export async function saveRoutes(s: Scope, planned: readonly PlannedRoute[], byHand = false): Promise<{ saved: PlannedRoute[]; before: DayBefore[]; failed: Array<{ date: string; crew: string; why: string }> }> {
   const saved: PlannedRoute[] = [];
+  const before: DayBefore[] = [];
   const failed: Array<{ date: string; crew: string; why: string }> = [];
   for (const route of planned) {
     try {
-      await saveDay(s.db, s.companyId, route.crew_id, route.plan, { byHand, userId: s.userId ?? null });
+      before.push({ date: route.date, crew_id: route.crew_id, visits: await saveDay(s.db, s.companyId, route.crew_id, route.plan, { byHand, userId: s.userId ?? null }), now: route.plan.changes });
       saved.push(route);
     } catch (error) {
       if (!(error instanceof HttpError)) console.error("Couldn't save one of several routes", error instanceof Error ? error.message : error);
       failed.push({ date: route.date, crew: route.crew, why: error instanceof HttpError ? error.message : "it couldn't be saved" });
     }
   }
-  return { saved, failed };
+  return { saved, before, failed };
 }
 
 /** The crews with open visits on these days that the person may plan, and how many have none: what to ask when nobody said which crew. */
@@ -620,21 +641,110 @@ export async function crewsWithVisits(s: Scope, from: string, to: string): Promi
   };
 }
 
+/**
+ * Puts one crew's day back as it was, visit by visit. Only one still waiting to be done, on that day
+ * and with that crew: the old time of one moved since would bring it back. One the database refuses
+ * doesn't hold up the rest.
+ */
+async function putBack(s: Scope, day: DayBefore): Promise<{ back: Set<string>; refused: Map<string, string>; stopped: HttpError | null }> {
+  const back = new Set<string>();
+  const refused = new Map<string, string>();
+  for (const { id, ...fields } of day.visits) {
+    let query = s.db.from("visits").update(fields).eq("id", id).eq("company_id", s.companyId).eq("status", "scheduled").eq("scheduled_on", day.date);
+    query = day.crew_id ? query.eq("crew_id", day.crew_id) : query.is("crew_id", null);
+    const { data, error } = await query.select("id");
+    const why = error && whyRefused(error);
+    if (error && !why) return { back, refused, stopped: dbError(error) };
+    if (why) refused.set(id, why);
+    else if (data?.length) back.add(id);
+  }
+  return { back, refused, stopped: null };
+}
+
 /** Undo Organize route: the visits' order and times as they were. The day is then left as it is. */
 export async function undoRoute(s: Scope, body: { date: string; crew_id?: string | null; visits: Previous }) {
   const crewId = body.crew_id ?? null;
   await mayRoute(s, crewId);
-  let restored = 0;
-  for (const { id, ...fields } of body.visits) {
-    // Only one still on this day: its old time would bring back a visit moved to another day since.
-    let query = s.db.from("visits").update(fields).eq("id", id).eq("company_id", s.companyId).eq("status", "scheduled").eq("scheduled_on", body.date);
-    query = crewId ? query.eq("crew_id", crewId) : query.is("crew_id", null);
-    const { data, error } = await query.select("id");
-    if (error) throw dbError(error);
-    restored += data?.length ?? 0;
+  const { back, refused, stopped } = await putBack(s, { date: body.date, crew_id: crewId, visits: body.visits });
+  // Marked for the ones that went back too, or automatic routes would organize the day again.
+  if (back.size || (!stopped && !refused.size)) await markDay(s.db, s.companyId, crewId, body.date, { byHand: true, userId: s.userId ?? null });
+  const trouble = stopped ?? (refused.size ? new HttpError(400, [...new Set(refused.values())].join(" ")) : null);
+  if (trouble) throw back.size ? new HttpError(trouble.status, `${back.size} of ${body.visits.length} visits went back as they were, and the rest didn't. ${trouble.message}`) : trouble;
+  return { restored: back.size };
+}
+
+/** Why a visit that isn't waiting to be done stays as it is: in English here, and on a card in the person's language. */
+export const STAYS: Record<string, string> = {
+  en_route: msg("the crew is on the way"), in_progress: msg("it's under way"), completed: msg("it's done"), cancelled: msg("it's cancelled"), unscheduled: msg("it has no date yet"),
+};
+
+/** A visit an undo puts back, or leaves: as it is now, and what it had before. */
+export interface UndoneVisit {
+  visit: DayVisit;
+  was: Previous[number];
+  /** Its client's set time goes back by an hour or more: they're told by the same rule as when it was organized. */
+  moved?: boolean;
+}
+export interface UndoPlan {
+  days: Array<{ date: string; crew_id: string | null; going: UndoneVisit[] }>;
+  left: Array<UndoneVisit & { date: string; crew_id: string | null; why: string }>;
+  /** Visits deleted since, or that the person can't see: there's no name to give them. */
+  gone: number;
+  nameOf: (crewId: string | null, t?: Translate) => string;
+}
+
+/**
+ * What putting organized days back would do, with everything checked and nothing changed: each visit
+ * still waiting, on its day and with its crew gets back the place and time it had; the rest are left,
+ * with why. One that's back already is in neither.
+ */
+export async function planUndo(s: Scope, asked: readonly DayBefore[], now = new Date()): Promise<UndoPlan> {
+  if (!DISPATCH.includes(s.role)) throw new HttpError(403, "Your role can't plan routes.");
+  const [company, theirs] = await Promise.all([companyClock(s), routesTheyPlan(s)]);
+  if (asked.some((day) => !plans(theirs, day.crew_id))) throw new HttpError(403, "You can plan your own crew's route. Pick your crew.");
+  const over = asked.filter((day) => day.date < localDate(now, company.tz)).map((day) => day.date);
+  if (over.length) throw new HttpError(400, `${[...new Set(over)].join(", ")} is over, so its route can't change. Nothing was put back: leave it out to put the other days back.`);
+  if (new Set(asked.map((day) => `${day.date}|${day.crew_id}`)).size < asked.length) throw new HttpError(400, "That's the same crew's day twice. Organized more than once, it goes back one time at a time, the last first.");
+  const ids = asked.flatMap((day) => day.visits.map((v) => v.id));
+  const found: RangeVisit[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    found.push(...(must(await s.db.from("visits").select(`${DAY_FIELDS}, crew_id, scheduled_on`).eq("company_id", s.companyId).in("id", ids.slice(i, i + 100))) as unknown as RangeVisit[]));
   }
-  await markDay(s.db, s.companyId, crewId, body.date, { byHand: true, userId: s.userId ?? null });
-  return { restored };
+  const crews = must(await s.db.from("crews").select("id, name").eq("company_id", s.companyId).order("name").order("id").limit(500));
+  const names = new Map(crews.map((c) => [c.id, c.name]));
+  const byId = new Map(found.map((v) => [v.id, v]));
+  const same = (a: string | null, b: string | null) => (a && b ? Date.parse(a) === Date.parse(b) : a === b);
+  const window = arrivalWindowMin(company.settings);
+  const out: UndoPlan = { days: [], left: [], gone: 0, nameOf: (crew, t = translator("en")) => (crew ? names.get(crew) ?? t("A crew") : t("No crew")) };
+  for (const { date, crew_id, visits } of asked) {
+    const going: UndoneVisit[] = [];
+    for (const was of visits) {
+      const visit = byId.get(was.id);
+      if (!visit) { out.gone++; continue; }
+      const why = STAYS[visit.status] ?? (visit.scheduled_on !== date ? msg("it's on another day now") : visit.crew_id !== crew_id ? msg("another crew has it now") : null);
+      if (why) { out.left.push({ visit, was, date, crew_id, why }); continue; }
+      if (visit.route_order === was.route_order && same(visit.starts_at, was.starts_at) && same(visit.ends_at, was.ends_at)) continue;
+      going.push({ visit, was, moved: movesForClient(visit, was.starts_at, window) });
+    }
+    if (going.length) out.days.push({ date, crew_id, going });
+  }
+  return out;
+}
+
+/** Put them back (planUndo), a day at a time, and say which visits didn't go back after all. With the database out of reach, the rest aren't tried. */
+export async function undoRoutes(s: Scope, plan: UndoPlan): Promise<{ back: number; failed: UndoPlan["left"] }> {
+  let back = 0;
+  const failed: UndoPlan["left"] = [];
+  let stopped: HttpError | null = null;
+  for (const { date, crew_id, going } of plan.days) {
+    const day: Awaited<ReturnType<typeof putBack>> = stopped ? { back: new Set(), refused: new Map(), stopped } : await putBack(s, { date, crew_id, visits: going.map((g) => g.was) });
+    stopped = day.stopped;
+    back += day.back.size;
+    // The visits are back either way: a day that isn't marked could only be organized again with others.
+    if (day.back.size) await markDay(s.db, s.companyId, crew_id, date, { byHand: true, userId: s.userId ?? null }).catch((error: unknown) => console.error("Couldn't mark a day's route as undone", error));
+    for (const g of going) if (!day.back.has(g.visit.id)) failed.push({ ...g, date, crew_id, why: day.refused.get(g.visit.id) ?? stopped?.message ?? "it changed a moment ago" });
+  }
+  return { back, failed };
 }
 
 type Place = { lat: number | null; lng: number | null } | null;
