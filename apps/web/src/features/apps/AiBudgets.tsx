@@ -63,7 +63,7 @@ export function AiBudgets() {
         })}
       </div>
       <p className={kit.note}>
-        {t("For each person in the role, in US dollars: what Claude or ChatGPT charge for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.")}
+        {t("For each person in the role, in US dollars: what each AI service charges for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.")}
       </p>
       <Fold summary={t("Each person this month")} note={spend.data ? t("{amount} in all", { amount: usd(total) }) : undefined}>
         {team.isPending || spend.isPending ? (

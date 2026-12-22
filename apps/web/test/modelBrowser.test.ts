@@ -1,7 +1,7 @@
 import type { ChatModel } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { modelGroups } from "../src/features/assistant/ModelBrowser";
-import { modelContext, modelFor, modelPrice, withRecent, type AssistantOptions, type ChatPrefs } from "../src/features/assistant/data";
+import { modelContext, modelFor, modelPrice, passWords, pickedOrUsual, recentModels, withRecent, type AssistantOptions, type ChatPrefs } from "../src/features/assistant/data";
 
 const model = (id: string, name: string, maker: string, price: ChatModel["price"] = { in: 1, out: 4 }): ChatModel => ({ id, service: "openrouter", name, about: "", maker, context: 200_000, price });
 // The most used first, as the server sends them.
@@ -29,7 +29,12 @@ describe("the model picker's list", () => {
     const covered: ChatModel = { ...model("vercel:zai/glm-5.3", "GLM 5.3", "Z.ai"), service: "vercel", pass: true };
     const paid: ChatModel = { ...model("vercel:acme/a", "Alpha", "Acme"), service: "vercel" };
     const groups = modelGroups([covered, paid, ...all], [], "");
-    expect(groups.slice(0, 2).map((g) => [g.title, g.models.map((m) => m.service)])).toEqual([["Covered by Token Pass", ["vercel"]], ["Most used this week", Array(8).fill("openrouter")]]);
+    // With every model allowed the business may have no Token Pass, and pays by the token: it only says it can.
+    expect(groups.slice(0, 2).map((g) => [g.title, g.models.map((m) => m.service)])).toEqual([["Token Pass can cover these", ["vercel"]], ["Most used this week", Array(8).fill("openrouter")]]);
+    // Kept to Token Pass, the server sends no price: there it does cover them.
+    const { price: _price, ...kept } = covered;
+    expect(modelGroups([kept], [], "")[0]!.title).toBe("Covered by Token Pass");
+    expect([passWords(covered), passWords({ ...covered, price: null }), passWords(kept), passWords(paid)]).toEqual(["Token Pass can cover it", "Token Pass can cover it", "Token Pass", ""]);
     // The same model on both stays two rows, one for each app.
     expect(groups.find((g) => g.title === "Acme")!.models.map((m) => m.id)).toEqual(["vercel:acme/a", "acme/a", "acme/c"]);
   });
@@ -51,12 +56,49 @@ describe("the model picker's list", () => {
   });
 
   it("asks with a model picked from the full list only while OpenRouter is still installed", () => {
-    const menu: ChatModel[] = [{ id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" }];
-    const options = { models: menu, model: "claude-sonnet-5-5", more_models: 380 } as AssistantOptions;
+    const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" };
+    // The menu has a few of each installed app's.
+    const menu = [claude, model("acme/a", "Alpha", "Acme", { in: 9, out: 9 })];
+    const options = { models: menu, model: "claude-sonnet-5-5", more_models: 380, model_apps: ["openrouter"] } as unknown as AssistantOptions;
     const picked = model("cord/m7", "Model 7", "Cord");
     const prefs: ChatPrefs = { model: "cord/m7", thinking: "standard", access: { level: "ask", areas: [] }, recent: withRecent([model("acme/a", "Alpha", "Acme")], picked) };
     expect(prefs.recent.map((m) => m.id)).toEqual(["cord/m7", "acme/a"]);
     expect(modelFor(prefs, options)?.id).toBe("cord/m7");
     expect(modelFor(prefs, { ...options, more_models: 0 })?.id).toBe("claude-sonnet-5-5");
+    // One the menu has too shows as it is now, at today's price.
+    expect(recentModels(prefs, options).map((m) => [m.id, m.price?.in])).toEqual([["cord/m7", 1], ["acme/a", 9]]);
+    // OpenRouter uninstalled and Vercel added: hundreds to browse again, and none of them that one.
+    const vercel = { ...model("vercel:zai/glm-5.3", "GLM 5.3", "Z.ai"), service: "vercel", pass: true } as ChatModel;
+    expect(modelFor(prefs, { ...options, models: [claude, vercel], model_apps: ["vercel"] })?.id).toBe("claude-sonnet-5-5");
+  });
+
+  it("keeps a model on the business's own computer picked while that computer is off", () => {
+    const claude: ChatModel = { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" };
+    const own: ChatModel = { id: "ollama:qwen3:8b", service: "ollama", name: "qwen3:8b", about: "" };
+    const prefs: ChatPrefs = { model: own.id, thinking: "standard", access: { level: "ask", areas: [] }, recent: [own] };
+    // Its list couldn't be read, so the menu has none of its models: the question still goes there, never to another AI.
+    const options = { models: [claude, model("acme/a", "Alpha", "Acme")], model: claude.id, more_models: 380, model_apps: ["openrouter", "ollama"] } as unknown as AssistantOptions;
+    expect(modelFor(prefs, options)).toEqual(own);
+    expect(modelFor(prefs, { ...options, model_apps: ["openrouter"] })?.id).toBe(claude.id);
+    // Nothing picked and no usual model: the chat shows the one it would ask, and Team chat, which can't, asks none.
+    const unread = { ...options, models: [model("acme/a", "Alpha", "Acme")], model: null };
+    const nothing = { ...prefs, model: null };
+    expect([modelFor(nothing, unread)?.id, pickedOrUsual(nothing, unread)]).toEqual(["acme/a", null]);
+  });
+
+  it("leaves a Vercel model picked before out once the company keeps to Token Pass and it isn't covered", () => {
+    const covered = { ...model("vercel:zai/glm-5.3", "GLM 5.3", "Z.ai"), service: "vercel", pass: true } as ChatModel;
+    const paid = { ...model("vercel:acme/a", "Alpha", "Acme"), service: "vercel" } as ChatModel;
+    const prefs: ChatPrefs = { model: paid.id, thinking: "standard", access: { level: "ask", areas: [] }, recent: [paid, covered] };
+    // OpenRouter is there as well, so there's still a full list to browse.
+    const options = (glm: ChatModel) => ({ models: [model("acme/a", "Alpha", "Acme"), glm], model: glm.id, more_models: 380 }) as AssistantOptions;
+    expect(modelFor(prefs, options(covered))?.id).toBe(paid.id);
+    const { price: _price, ...kept } = covered;
+    expect(recentModels(prefs, options(kept as ChatModel))).toEqual([kept]);
+    expect(modelFor(prefs, options(kept as ChatModel))?.id).toBe(covered.id);
+    // One picked while kept to Token Pass had no price; with every model allowed again it may bill credits, and says so.
+    const flash = { ...kept, id: "vercel:zai/glm-5.3-flash", name: "GLM 5.3 Flash" } as ChatModel;
+    const [now] = recentModels({ ...prefs, recent: [flash] }, options(covered));
+    expect([passWords(now!), modelPrice(now!)]).toEqual(["Token Pass can cover it", "Price varies"]);
   });
 });

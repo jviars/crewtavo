@@ -34,6 +34,8 @@ export interface AssistantOptions {
   model: string | null;
   /** How many models OpenRouter, Vercel AI Gateway and Ollama offer in all (useRouterModels), a search away; 0 when the menu has them all. */
   more_models?: number;
+  /** Which of those three are installed, their list read just now or not. */
+  model_apps?: Array<ChatModel["service"]>;
   areas: AssistantArea[];
   /** The person's role may search the web in the chat (the owners' setting, decision 8). */
   web_search?: boolean;
@@ -347,13 +349,42 @@ export function useChatPrefs() {
   return [prefs, update] as const;
 }
 
-/** The model to ask with: the one picked, while it's still offered (in the menu, or one of OpenRouter's the person picked while OpenRouter is installed), or the company's. */
-export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined) =>
+/** Vercel AI Gateway kept to Token Pass: its models have no price by the token. */
+export const keptToPass = (m: ChatModel) => Boolean(m.pass) && m.price === undefined;
+/** What Token Pass does for a model, for a line about it. With every model allowed the business may have no Token Pass, so it only can. */
+export const passWords = (m: ChatModel) => (!m.pass ? "" : keptToPass(m) ? "Token Pass" : t("Token Pass can cover it"));
+
+/**
+ * The models this person picked lately from the full list, as they're offered now. One is left out once its
+ * app is gone, or once Vercel is kept to Token Pass and it isn't covered (the menu then has every one that
+ * is): the API would refuse every question to it. One whose app only couldn't be asked for its list stays, so
+ * nobody's questions move from their own computer to another AI while it's off.
+ */
+export function recentModels(prefs: ChatPrefs, options: AssistantOptions | undefined): ChatModel[] {
+  if (!options?.more_models) return [];
+  const passOnly = options.models.some(keptToPass);
+  return prefs.recent.flatMap((m) => {
+    const now = options.models.find((o) => o.id === m.id);
+    if (now) return now;
+    if ((options.model_apps && !options.model_apps.includes(m.service)) || (m.service === "vercel" && passOnly)) return [];
+    // Picked while Vercel was kept to Token Pass, and every model is allowed now: it may bill credits again.
+    return keptToPass(m) && options.models.some((o) => o.service === "vercel") ? { ...m, price: null } : m;
+  });
+}
+
+/**
+ * The model picked, while it's still offered (in the menu, or past it: recentModels), or the company's. Null when
+ * there's neither, as while the company's own computer with Ollama is off: where the model isn't shown before
+ * asking (Team chat), nobody's words go to another AI for that, and the API says what's wrong.
+ */
+export const pickedOrUsual = (prefs: ChatPrefs, options: AssistantOptions | undefined) =>
   options?.models.find((m) => m.id === prefs.model) ??
-  (options?.more_models ? prefs.recent.find((m) => m.id === prefs.model) : undefined) ??
+  recentModels(prefs, options).find((m) => m.id === prefs.model) ??
   options?.models.find((m) => m.id === options.model) ??
-  options?.models[0] ??
   null;
+
+/** The model to ask with in the chat, which names it by the Send button: that one, or the first there is. */
+export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined) => pickedOrUsual(prefs, options) ?? options?.models[0] ?? null;
 
 /** What Tavo answers with when it's asked in Team chat (the API's routes/chatTavo.ts): what the person last picked here. */
 export interface TavoSettings {
@@ -366,7 +397,7 @@ export interface TavoSettings {
 export function useTavoSettings(enabled = true): TavoSettings {
   const [prefs] = useChatPrefs();
   const options = useAssistantOptions(enabled);
-  return { model: modelFor(prefs, options.data)?.id ?? null, thinking: prefs.thinking, access: prefs.access };
+  return { model: pickedOrUsual(prefs, options.data)?.id ?? null, thinking: prefs.thinking, access: prefs.access };
 }
 
 // Photos attached in this tab, by where they're stored: shown from the device, with no wait for a link.

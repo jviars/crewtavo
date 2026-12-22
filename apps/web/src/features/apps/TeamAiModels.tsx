@@ -15,7 +15,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { mergeSettings } from "@/lib/companySettings";
 import { useSession } from "@/lib/session";
-import { assistantKeys, modelContext, modelPrice, useAllModels } from "../assistant/data";
+import { assistantKeys, modelContext, modelPrice, passWords, useAllModels } from "../assistant/data";
 import { makerOf } from "../assistant/ModelBrowser";
 import styles from "../assistant/assistant.module.css";
 import { dotted, kit, Row } from "./PanelKit";
@@ -79,9 +79,11 @@ export function TeamAiModels() {
 
   const groupTitle = (title: string) => (title === "Chosen now" ? t("Chosen now") : title === "Other" ? t("Other") : title);
   const toggle = (id: string) => setChosen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const nameOf = (id: string) => all.find((m) => m.id === id)?.name ?? id;
+  // The same model can come through OpenRouter and Vercel both, billed differently, so theirs say which.
+  const nameWith = (m: ChatModel) => (m.service === "openrouter" || m.service === "vercel" ? `${m.name} · ${THROUGH[m.service]}` : m.name);
+  const nameOf = (id: string) => { const m = all.find((o) => o.id === id); return m ? nameWith(m) : id; };
   const listed = (list: string[]) => (list.length > 3 ? t("{list} and {count} more", { list: list.slice(0, 3).join(", "), count: list.length - 3 }) : list.join(", "));
-  const picked = saved ? saved.flatMap((id) => all.find((m) => m.id === id)?.name ?? []) : [];
+  const picked = saved ? saved.flatMap((id) => all.some((m) => m.id === id) ? nameOf(id) : []) : [];
   const change = (key: string, part: Partial<ChatAlias>) => setNames((was) => was.map((a) => (a.key === key ? { ...a, ...part } : a)));
   // Every maker's models, as the list above groups them, for the menu beside each name.
   const byMaker = useMemo(() => {
@@ -135,7 +137,7 @@ export function TeamAiModels() {
                     {a.model && !all.some((m) => m.id === a.model) && <option value={a.model}>{t("{model} (not offered now)", { model: a.model })}</option>}
                     {byMaker.map(([maker, list]) => (
                       <optgroup key={maker} label={maker === "Other" ? t("Other") : maker}>
-                        {list.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                        {list.map((m) => <option key={m.id} value={m.id}>{nameWith(m)}</option>)}
                       </optgroup>
                     ))}
                   </Select>
@@ -176,7 +178,7 @@ export function TeamAiModels() {
                           <input type="checkbox" checked={chosen.has(m.id)} onChange={() => toggle(m.id)} />
                           <span className={styles.modelName}>
                             <strong>{m.name}</strong>
-                            <span>{dotted(m.service === "openrouter" ? t("{maker} on OpenRouter", { maker: m.maker ?? t("Other") }) : m.service === "vercel" ? dotted(t("{maker} on Vercel AI Gateway", { maker: m.maker ?? t("Other") }), m.pass && "Token Pass") : m.about || t(THROUGH[m.service]), modelContext(m.context) && t("{tokens} context", { tokens: modelContext(m.context) }))}</span>
+                            <span>{dotted(m.service === "openrouter" ? t("{maker} on OpenRouter", { maker: m.maker ?? t("Other") }) : m.service === "vercel" ? dotted(t("{maker} on Vercel AI Gateway", { maker: m.maker ?? t("Other") }), passWords(m)) : m.about || t(THROUGH[m.service]), modelContext(m.context) && t("{tokens} context", { tokens: modelContext(m.context) }))}</span>
                           </span>
                           <span className={styles.modelPrice} data-free={Boolean(m.price && !m.price.in && !m.price.out) || undefined}>{modelPrice(m)}</span>
                         </label>

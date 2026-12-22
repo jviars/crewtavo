@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
-import { modelAbout, modelContext, modelPrice, useRouterModels } from "./data";
+import { keptToPass, modelAbout, modelContext, modelPrice, passWords, useRouterModels } from "./data";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
 
@@ -45,7 +45,7 @@ export function modelGroups(all: ChatModel[], recent: ChatModel[], query: string
   const again = recent.flatMap((m) => known.get(m.id) ?? []);
   if (again.length) groups.push({ title: t("Recent"), models: again, mixed: true });
   const covered = all.filter((m) => m.pass);
-  if (covered.length) groups.push({ title: t("Covered by Token Pass"), models: covered, mixed: true });
+  if (covered.length) groups.push({ title: covered.every(keptToPass) ? t("Covered by Token Pass") : t("Token Pass can cover these"), models: covered, mixed: true });
   // OpenRouter sends its own most used first.
   const routed = all.filter((m) => m.service === "openrouter");
   if (routed.length > POPULAR) groups.push({ title: t("Most used this week"), models: routed.slice(0, POPULAR), mixed: true });
@@ -123,7 +123,7 @@ export function ModelBrowser({ open, onClose, current, recent, onPick }: { open:
                 {group.models.map((model) => {
                   const index = at++;
                   // An Ollama model says its size and where it runs; OpenRouter's and Vercel's, who made it. Vercel's says so too: the same model can be on both.
-                  const sub = [model.service === "ollama" ? modelAbout(model.about) : group.mixed ? model.maker : null, model.service === "vercel" && (model.pass ? "Vercel Token Pass" : "Vercel"), modelContext(model.context) && t("{tokens} context", { tokens: modelContext(model.context) })].filter(Boolean).join(" · ");
+                  const sub = [model.service === "ollama" ? modelAbout(model.about) : group.mixed ? model.maker : null, model.service === "vercel" && "Vercel", passWords(model), modelContext(model.context) && t("{tokens} context", { tokens: modelContext(model.context) })].filter(Boolean).join(" · ");
                   return (
                     <button
                       key={`${group.title}-${model.id}`}

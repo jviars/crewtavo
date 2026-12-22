@@ -164,6 +164,18 @@ describe("the AI chat on an OpenRouter model", () => {
     expect(t.answer.text).toMatch(/Stopped/);
   });
 
+  it("doesn't shorten a short chat because the model's size isn't listed", async () => {
+    const env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    const nothing = { eq: () => nothing, in: () => nothing, order: () => nothing, limit: () => nothing, maybeSingle: async () => ({ data: null, error: null }), then: (done: (r: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(done) };
+    const beta = { from: (table: string) => ({ ...admin.from(table), select: () => nothing }) } as unknown as Turn["admin"];
+    const history = [1, 2, 3].flatMap((n) => [row({ id: `q${n}`, role: "user", reply_to: null, text: "Thanks.", state: "done" }), row({ id: `a${n}`, reply_to: `q${n}`, text: "Sure.", state: "done" })]);
+    state.replies = [{ body: { choices: [{ finish_reason: "stop", message: { content: "Hi." } }], usage: {} } }];
+    const base = turn([]);
+    await carryOn({ ...base, env, ctx: { ...base.ctx, env }, admin: beta, model: { ...base.model, context: 0 }, history: [...history, row({ id: "q4", role: "user", reply_to: null, text: "Hello" })], answer: row({ id: "a4", reply_to: "q4" }) });
+    // One ask, the question's own: no second, billed one to sum up the start of the chat.
+    expect(state.requests).toHaveLength(1);
+  });
+
   it("puts a note with no question before it in a message of its own", () => {
     expect(routerMessages([{ role: "assistant", content: "Hi" }, { role: "user", content: "Note", crewtavo_note: true }])).toEqual([{ role: "assistant", content: "Hi" }, { role: "user", content: "<crewtavo_note>\nNote\n</crewtavo_note>" }]);
   });

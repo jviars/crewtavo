@@ -70,7 +70,7 @@ export function OllamaPanel({ app, onSaved }: { app: AppRow; onSaved: () => void
         >
           <input className="input" type="password" autoComplete="off" spellCheck={false} placeholder={saved && saved.cloud === (where === "cloud") && where === "cloud" ? t("Paste a new key to replace it") : where === "cloud" ? t("Paste your key") : t("No key")} value={key} maxLength={500} onChange={(e) => { setKey(e.target.value); save.reset(); }} />
         </Field>
-        {save.error && <span className="field-error">{(save.error as Error).message}</span>}
+        {save.error && <span className="field-error" role="alert">{(save.error as Error).message}</span>}
         <div className={kit.actions}>
           <Button type="submit" variant="primary" loading={save.isPending} disabled={!ready}>{saved ? t("Save") : t("Connect")}</Button>
           {saved && app.account_label && <span className="muted small">{t("Saved: {label}.", { label: app.account_label })}</span>}

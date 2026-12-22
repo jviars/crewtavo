@@ -28,7 +28,7 @@ import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf }
 import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
-import { checkGatewayKey, gatewaySettings } from "../integrations/vercelGateway";
+import { checkGatewayKey, gatewaySettings, type GatewaySettings } from "../integrations/vercelGateway";
 import { checkOllama, forgetOllamaModels, isOllamaCloud, ollamaAddress, OLLAMA_CLOUD, ollamaHost, OllamaProblem, ollamaWords, type OllamaServer } from "../integrations/ollama";
 import { checkSearchKey, checkSearxng } from "../integrations/websearch";
 import { checkOpenRouterKey } from "../integrations/openrouter";
@@ -728,24 +728,50 @@ apps.put("/apps/vercel_gateway/setup", requireUser, requireCompany(ADMINS, "apps
   const body = await readJson(
     c,
     z.object({
-      pass_only: z.boolean(),
+      // Left out with a new key, the choice stays as it is saved: a colleague may have changed it since the page opened.
+      pass_only: z.boolean().optional(),
       api_key: z.string().trim().min(10, msg("That looks too short. Copy the whole key.")).max(500).regex(/^\S*$/, msg("Paste the key without spaces.")).optional(),
     }),
   );
   const admin = adminClient(c.env);
   const where = { company_id: c.var.companyId, provider: "vercel_gateway" };
-  if (!body.api_key) {
+  const answer = (settings: GatewaySettings, noPass = false) => c.json({ provider: "vercel_gateway", status: "connected", vercel_gateway: settings, ...(noPass ? { no_pass: true } : {}) });
+  /** What's saved now; null while the app isn't installed. */
+  const saved = async (): Promise<GatewaySettings | null> => {
     const { data: was, error } = await admin.from("integrations").select("status, settings").match(where).maybeSingle();
     if (error) throw dbError(error);
-    if (!was || was.status === "disconnected") throw new HttpError(400, msg("Paste your Vercel AI Gateway key first."));
-    const { scoped } = gatewaySettings(was.settings);
+    return was && was.status !== "disconnected" ? gatewaySettings(was.settings) : null;
+  };
+  if (!body.api_key) {
+    const was = await saved();
+    if (!was || body.pass_only === undefined) throw new HttpError(400, msg("Paste your Vercel AI Gateway key first."));
+    const { scoped } = was;
     if (scoped && !body.pass_only) throw new HttpError(400, msg("This key was made for Token Pass only. To use every model, paste a key without that limit."));
     await mustWrite(admin.from("integrations").update({ settings: asJson({ pass_only: body.pass_only, scoped }) }).match(where));
-    return c.json({ provider: "vercel_gateway", status: "connected", vercel_gateway: { pass_only: body.pass_only, scoped } });
+    // Keeping to Token Pass is how an owner stops the spending, so it's saved whatever Vercel says; with none to keep to, they're told.
+    const kept = body.pass_only && !scoped ? await loadSecret(c.env, admin, c.var.companyId, "vercel_gateway").catch(() => null) : null;
+    const now = kept?.api_key ? await checkGatewayKey(c.env, kept.api_key) : null;
+    return answer({ pass_only: body.pass_only, scoped }, now !== null && "noPass" in now && now.noPass);
   }
   const checked = await checkGatewayKey(c.env, body.api_key);
   if ("problem" in checked) throw new HttpError(400, checked.problem);
-  const settings = { pass_only: body.pass_only || checked.scoped, scoped: checked.scoped };
+  // Read after the check, which can take a while.
+  const was = await saved();
+  const passOnly = body.pass_only ?? was?.pass_only ?? false;
+  if (passOnly && checked.noPass) throw new HttpError(400, msg("This key's Vercel team has no active Token Pass. Subscribe in your Vercel dashboard, under AI Gateway, or choose every model."));
+  const settings = { pass_only: passOnly || checked.scoped, scoped: checked.scoped };
+  // The key is kept before the row says which it is (as Lob's is), so a failure partway leaves Apps describing
+  // the key that's there. Token Pass only goes first of all: the new key never answers under "every model".
+  const { error: placed } = await admin.from("integrations").upsert({ ...where, status: "disconnected" }, { onConflict: "company_id,provider", ignoreDuplicates: true });
+  if (placed) throw dbError(placed);
+  if (settings.pass_only) await mustWrite(admin.from("integrations").update({ settings: asJson({ pass_only: true, scoped: was?.scoped ?? false }) }).match(where));
+  try {
+    await saveSecret(c.env, admin, c.var.companyId, "vercel_gateway", { api_key: body.api_key });
+  } catch (error) {
+    // The old key is still the one there, so its choice goes back with it.
+    if (was && settings.pass_only) await noteFailedWrite(admin.from("integrations").update({ settings: asJson(was) }).match(where), "put back the Vercel AI Gateway choice after a key that couldn't be saved", { company_id: c.var.companyId });
+    throw error;
+  }
   const { error } = await admin.from("integrations").upsert({
     ...where,
     status: "connected",
@@ -756,8 +782,7 @@ apps.put("/apps/vercel_gateway/setup", requireUser, requireCompany(ADMINS, "apps
     last_error: null,
   });
   if (error) throw dbError(error);
-  await saveSecret(c.env, admin, c.var.companyId, "vercel_gateway", { api_key: body.api_key });
-  return c.json({ provider: "vercel_gateway", status: "connected", vercel_gateway: settings });
+  return answer(settings);
 });
 
 /**

@@ -18,7 +18,7 @@ import { formatDate } from "@/lib/format";
 import { msg, t } from "@/lib/i18n";
 import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { attach, contextWords, modelAbout, modelPrice, unattach, useAssistantCommands, useFileLinks, useMentionSuggestions, withRecent, type AssistantArea, type AssistantCommand, type AssistantOptions, type ChatPrefs, type MentionSuggestion } from "./data";
+import { attach, contextWords, modelAbout, modelPrice, passWords, recentModels, unattach, useAssistantCommands, useFileLinks, useMentionSuggestions, withRecent, type AssistantArea, type AssistantCommand, type AssistantOptions, type ChatPrefs, type MentionSuggestion } from "./data";
 import { ModelBrowser } from "./ModelBrowser";
 import { dropWalk, leftWalk, newTalk, siteWalk, typingWay, useTalkPhase, walkGoes, type LeftWalk } from "./talk";
 import { LeftWalkPanel, TypingBar, WalkIntro, WalkPanel } from "./TalkBar";
@@ -858,7 +858,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
   };
   const more = options.more_models ?? 0;
   const few = (service: ChatModel["service"], most: number) =>
-    [...(more ? prefs.recent : []), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
+    [...recentModels(prefs, options), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
   const routed = few("openrouter", ROUTED_IN_MENU);
   // All the server sent: kept to Token Pass, that's every one it covers.
   const viaVercel = few("vercel", Math.max(ROUTED_IN_MENU, options.models.filter((m) => m.service === "vercel").length));
@@ -877,7 +877,7 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
     { separator: true },
     { heading: "Vercel AI Gateway" },
-    ...viaVercel.map((m) => pick(m, [m.maker, m.pass && "Token Pass", modelPrice(m)].filter(Boolean).join(" · "))),
+    ...viaVercel.map((m) => pick(m, [m.maker, passWords(m), modelPrice(m)].filter(Boolean).join(" · "))),
   ];
   // The person's own ChatGPT plan: theirs, so after the company's, under its own heading.
   const plan = group("plan", t("Your ChatGPT plan"));

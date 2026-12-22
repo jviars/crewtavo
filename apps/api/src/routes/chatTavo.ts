@@ -32,9 +32,9 @@ import { IN_CHANNEL } from "../lib/chatThreads";
 import { dbError, HttpError, must, readJson, uuid } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { adminClient, type Db } from "../lib/supabase";
-import { carryOn, chatModels, decide, questionNote, type MessageRow as AnswerRow } from "../services/assistantChat";
+import { carryOn, decide, questionNote, type MessageRow as AnswerRow } from "../services/assistantChat";
 import { chatFolder } from "../services/chatFolder";
-import { hold, letGo, modelOf, NOTHING_WAITING, prepare, stopAnswer, turnFor, upTo, type Prepared } from "./assistant";
+import { hold, letGo, modelOf, NOTHING_WAITING, prepare, stopAnswer, turnFor, upTo, webOf, type Prepared } from "./assistant";
 import type { Turn } from "../services/assistantChat";
 import { loadPeople, MESSAGE_COLUMNS, requireOn, shapeMessages, tavoSettings, type ChatMessageOut, type MessageRow, type TavoSettings } from "./chat";
 
@@ -131,7 +131,7 @@ async function answer(c: Context<AppEnv>, asked: ChatMessageOut, settings: TavoS
     const thread = await threadOf(c.var.db, companyId, asked, p.company.timezone);
     const tools = tavoBeta(c.env);
     const note = [
-      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null, locale: c.var.locale, ...(tools ? { web: webIn(c, p) } : {}) }),
+      questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null, locale: c.var.locale, ...(tools ? { web: webOf(p) } : {}) }),
       ...chatNote(p.name || "the person", place, tools),
     ].join("\n");
     const chat = await p.admin.from("assistant_chats").insert({ company_id: companyId, user_id: userId, title: `Team chat: ${place.title}`.slice(0, 80), chat_message: reply.id }).select("id").single();
@@ -513,7 +513,7 @@ chatTavo.post("/chat/tavo/:id/decide", requireUser, requireCompany(), async (c) 
   if (answer.state !== "waiting" || !answer.current) throw new HttpError(409, NOTHING_WAITING);
   const p = inChat(await prepare(c, body.settings ?? tavoSettings.parse({}), true));
   // It carries on with the service that asked: its record of the conversation is in that service's shape.
-  const model = modelOf(chatModels(c.env, p.services).models, answer.model, p.model);
+  const model = modelOf(c.env, p, answer.model);
   if (!p.services[model.service]) throw new HttpError(409, ASKER_GONE);
   const stopped = hold(chatId);
   try {

@@ -126,7 +126,7 @@ export interface ChatModel {
   service: ChatService;
   name: string;
   about: string;
-  /** OpenRouter's and Vercel AI Gateway's models, which come from many makers: who made it, how much conversation it takes (tokens), and its price in US dollars per million tokens read and written (null where OpenRouter picks the model, and the price with it). */
+  /** OpenRouter's and Vercel AI Gateway's models, which come from many makers: who made it, how much conversation it takes (tokens), and its price in US dollars per million tokens read and written (null where OpenRouter picks the model, and the price with it; left out where nothing is billed by the token, as with Vercel kept to Token Pass). */
   maker?: string;
   context?: number;
   price?: { in: number; out: number } | null;
