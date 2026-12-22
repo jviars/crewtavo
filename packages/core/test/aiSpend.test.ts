@@ -11,6 +11,16 @@ describe("what an AI answer costs", () => {
     expect(aiCost("claude-sonnet-5-5", tokens({ cached: 1_000_000, cacheWrite: 1_000_000 }))).toBeCloseTo(0.1 + 2.5);
   });
 
+  it("prices a Claude model newer than the table as the newest listed of its kind, and anything else unknown as the dearest", () => {
+    expect(priceOf("claude-opus-5-6")).toEqual(priceOf("claude-opus-5-5"));
+    expect(priceOf("claude-sonnet-5-7")).toBe(priceOf("claude-sonnet-5-6"));
+    expect(priceOf("claude-sonnet-6")).toBe(priceOf("claude-sonnet-5-6"));
+    expect(priceOf("claude-haiku-6-1-20270301")).toBe(priceOf("claude-haiku-5-5"));
+    // An older one than those listed may have cost more, and a kind nobody has heard of could cost anything.
+    expect(priceOf("claude-opus-4-1")).toBe(priceOf("gpt-6-astra"));
+    expect(priceOf("claude-epic-1")).toBe(priceOf("gpt-6-astra"));
+  });
+
   it("charges the long-prompt price past its threshold", () => {
     expect(aiCost("claude-haiku-5-5", tokens({ input: 100_000, output: 1_000_000 }))).toBeCloseTo(0.01 + 0.5);
     expect(aiCost("claude-haiku-5-5", tokens({ input: 60_000, cached: 50_000, output: 1_000_000 }))).toBeCloseTo(0.03 + 0.0025 + 2.5);

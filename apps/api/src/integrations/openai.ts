@@ -7,6 +7,7 @@
  * Nothing here logs or returns a key or a token: a problem carries only what OpenAI called it.
  */
 import { serviceUrl, type Env } from "../env";
+import { keptList } from "../lib/keptList";
 
 export const OPENAI_API = "https://api.openai.com/v1";
 /** An API key's calls go to Lookalyke's fake while LOOKALYKE_URL is set. A ChatGPT plan's stay with OpenAI: the fake has no ChatGPT sign-in to issue its tokens. */
@@ -424,6 +425,14 @@ export async function listKeyModels(env: Pick<Env, "LOOKALYKE_URL">, apiKey: str
     .slice(0, 200)
     .map((m) => ({ slug: m.id, display_name: m.id }));
 }
+
+const keyLists = keptList<OpenAiModel[]>();
+
+/** The same, from the last hour's reading: what the chat's menu goes by, so a new model is in it without anyone pressing Check for new models. Null when it can't be read, and the list saved with the key stands. */
+export const keyModelsNow = (env: Pick<Env, "LOOKALYKE_URL">, apiKey: string): Promise<OpenAiModel[] | null> => keyLists.get(`${keyApi(env)} ${apiKey}`, () => listKeyModels(env, apiKey));
+
+/** For tests: forget the kept lists. */
+export const forgetKeyModels = () => keyLists.forget();
 
 /** The models a ChatGPT plan offers here, in OpenAI's order: the ones marked for listing, by the name OpenAI shows. */
 export async function listPlanModels(accessToken: string): Promise<OpenAiModel[]> {

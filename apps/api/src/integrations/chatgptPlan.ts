@@ -17,6 +17,7 @@ import type { Env } from "../env";
 import { decryptJson, encryptJson, fromBase64Url, randomId, toBase64Url } from "../lib/crypto";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { HttpError } from "../lib/http";
+import { keptList } from "../lib/keptList";
 import type { Db } from "../lib/supabase";
 import { listPlanModels, OpenAiProblem, pickModel, type OpenAiModel } from "./openai";
 import { msg } from "@crewtavo/core/i18n";
@@ -635,6 +636,16 @@ export async function refreshPlanModels(env: Env, admin: Db, person: Person): Pr
   const { error } = await loose(admin).from("chatgpt_plans").update({ models, model, ...(model !== row.model ? { unsupported: [] } : {}) }).match(who(person));
   if (error) throw new Error(`Couldn't save the ChatGPT plan's models: ${error.message}`);
   return { ...row, models, model, unsupported: model !== row.model ? [] : row.unsupported };
+}
+
+const plansRead = keptList<true>(24 * 60 * 60_000);
+
+/** Reads a plan's models again once a day, behind whatever its person is doing, so a new one is in their menu without them asking. One that fails is left as it was. */
+export function keepPlanModels(env: Env, admin: Db, person: Person): void {
+  void plansRead.get(`${person.companyId} ${person.userId}`, async () => {
+    await refreshPlanModels(env, admin, person);
+    return true;
+  });
 }
 
 export async function choosePlanModel(env: Env, admin: Db, person: Person, model: string): Promise<void> {

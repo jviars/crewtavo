@@ -134,6 +134,8 @@ export interface ChatModel {
   cant?: Array<"photos" | "pdfs">;
   /** A name the company gave a model (an alias, "alias:<key>"): the real model behind it. The chat shows only the name. */
   target?: { id: string; name: string };
+  /** The ids of the models it took over from (an earlier Sonnet, for Sonnet): somebody who had picked one of those is on this one now. */
+  replaces?: string[];
 }
 
 /** Ollama's models are kept as "ollama:" and the name Ollama gives them ("ollama:qwen3:8b"), since those names look like anyone's. */
@@ -261,13 +263,36 @@ export function chatAliases(assistants: { aliases?: unknown } | null | undefined
     .slice(0, CHAT_ALIASES_MOST);
 }
 
-/** The Claude models it offers, best first. ChatGPT's come from the company's key (Apps → ChatGPT). */
+/** The kinds of Claude model it offers, best first, and what each is for in the menu. */
+export const CLAUDE_LINES = [
+  { line: "opus", about: msg("Best for big jobs: quotes, reports, setting things up") },
+  { line: "sonnet", about: msg("Quick and capable, for most asks") },
+  { line: "haiku", about: msg("Fastest, for quick look-ups") },
+] as const;
+const claudeModel = (at: number, id: string, name: string, replaces?: string[]): ChatModel => ({ id, service: "claude", name, about: CLAUDE_LINES[at]!.about, ...(replaces ? { replaces } : {}) });
+/**
+ * The Claude models this version of Crewtavo was made with. The menu goes by Anthropic's own list for
+ * the key (the API's integrations/claudeModels.ts) and by these only when that can't be read.
+ * ChatGPT's come from the company's key (Apps → ChatGPT).
+ */
 export const CLAUDE_CHAT_MODELS: readonly ChatModel[] = [
-  { id: "claude-opus-5-5", service: "claude", name: "Opus 5.5", about: msg("Best for big jobs: quotes, reports, setting things up") },
-  { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: msg("Quick and capable, for most asks") },
-  { id: "claude-haiku-5-5", service: "claude", name: "Haiku 5.5", about: msg("Fastest, for quick look-ups") },
+  claudeModel(0, "claude-opus-5-6", "Opus 5.6", ["claude-opus-5-5"]),
+  claudeModel(1, "claude-sonnet-5-6", "Sonnet 5.6", ["claude-sonnet-5-5"]),
+  claudeModel(2, "claude-haiku-5-5", "Haiku 5.5"),
 ];
-export const DEFAULT_CLAUDE_CHAT_MODEL = "claude-sonnet-5-5";
+/** Those before them that still answer, for a chat, a company's list or a name of its own that has one. */
+export const EARLIER_CLAUDE_CHAT_MODELS: readonly ChatModel[] = [claudeModel(0, "claude-opus-5-5", "Opus 5.5"), claudeModel(1, "claude-sonnet-5-5", "Sonnet 5.5")];
+export const DEFAULT_CLAUDE_CHAT_MODEL = "claude-sonnet-5-6";
+
+/** What to call the model an answer was written by, once the menu no longer has it: "claude-sonnet-5-5" is Sonnet 5.5. Any other is called by its id. */
+export function modelNameOf(id: string): string {
+  const claude = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?=-|$)/.exec(id);
+  return claude ? `${claude[1]![0]!.toUpperCase()}${claude[1]!.slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}` : id;
+}
+
+/** The model a person picked, among those offered now: that one, or the one that took over from it. */
+export const pickedModel = (offered: readonly ChatModel[], id: string | null | undefined): ChatModel | undefined =>
+  id ? (offered.find((m) => m.id === id) ?? offered.find((m) => m.replaces?.includes(id))) : undefined;
 
 /** What the person had open when they asked ("Job #1042 · Smith roof repair"). */
 export type ChatContextKind = "job" | "client" | "quote" | "invoice" | "request";

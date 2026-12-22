@@ -5,7 +5,7 @@
  */
 import { msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
-import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, runEnded, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
+import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, pickedModel, runEnded, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
@@ -347,9 +347,9 @@ export function useChatPrefs() {
   return [prefs, update] as const;
 }
 
-/** The model to ask with: the one picked, while it's still offered (in the menu, or one of OpenRouter's the person picked while OpenRouter is installed), or the company's. */
+/** The model to ask with: the one picked, while it's still offered (in the menu, itself or as the newer one that took over from it, or one of OpenRouter's the person picked while OpenRouter is installed), or the company's. */
 export const modelFor = (prefs: ChatPrefs, options: AssistantOptions | undefined) =>
-  options?.models.find((m) => m.id === prefs.model) ??
+  pickedModel(options?.models ?? [], prefs.model) ??
   (options?.more_models ? prefs.recent.find((m) => m.id === prefs.model) : undefined) ??
   options?.models.find((m) => m.id === options.model) ??
   options?.models[0] ??

@@ -4,7 +4,7 @@
  * wants an OK for, and, under the last one, asking again and the tries it has had (2 / 2).
  */
 import { markdownToGuide } from "@crewtavo/core/markdown";
-import { answerHeading, answerPieces, answerTurns, chatFileKind, citationOrder, runEnded, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestion, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
+import { answerHeading, answerPieces, answerTurns, chatFileKind, citationOrder, modelNameOf, runEnded, type ChatChange, type ChatFile, type ChatMessage, type ChatModel, type ChatQuestion, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BrandMark } from "@/components/shell/BrandMark";
@@ -203,7 +203,7 @@ function Answer({ answer, whole, ends, question, tries, last, busy, models, acti
   const words = pieces.words;
   const at = tries.indexOf(whole);
   // An answer records the real model; the menu may offer it under the company's name for it.
-  const model = models.find((m) => m.id === answer.model || m.target?.id === answer.model)?.name ?? answer.model;
+  const model = models.find((m) => m.id === answer.model || m.target?.id === answer.model)?.name ?? (answer.model && modelNameOf(answer.model));
   const onLink = useAppLinks();
 
   return (

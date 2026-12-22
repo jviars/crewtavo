@@ -18,8 +18,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { areasForRole, ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS, assistantAreaLabel, isMoneyArea, LEVEL_SUMMARY, PERMISSIONS, ROLE_LABELS, type AiLimit, type AssistantAccess, type AssistantArea, type Permission, type Role } from "@crewtavo/core";
 import {
   CHAT_LEVELS_UNDER,
-  CLAUDE_CHAT_MODELS,
-  DEFAULT_CLAUDE_CHAT_MODEL,
   OLLAMA_MODEL,
   PLAN_MODEL,
   chatAlwaysAsks,
@@ -82,8 +80,9 @@ import { watchTools, watchDetails, watchReceipt } from "../assistant-tools/autom
 import { forecastTools } from "../assistant-tools/weather";
 import { formatter } from "@crewtavo/core/format";
 import { tavoBeta, type Env } from "../env";
-import { loadPlan, notePlanUnsupported, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
-import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
+import { keepPlanModels, loadPlan, notePlanUnsupported, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
+import { BUILT_IN_CLAUDE, claudeModels, claudeNow, type ClaudeModels } from "../integrations/claudeModels";
+import { keyModelsNow, OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
 import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer, type RouterModel } from "../integrations/openrouter";
 import { CATALOG, type AppId } from "../integrations/registry";
@@ -220,7 +219,8 @@ function TOOLS(): Record<string, AnyTool> {
 // ---------------------------------------------------------------------------------------------
 
 export interface ChatServices {
-  claude: { apiKey: string } | null;
+  /** The company's Claude key, and the models it offers (integrations/claudeModels.ts); without them, those this version was made with. */
+  claude: { apiKey: string; models?: ClaudeModels } | null;
   chatgpt: { apiKey: string; settings: OpenAiSettings } | null;
   /** The company's OpenRouter key (Apps → OpenRouter), and the models it reaches, the most used first; empty when the list couldn't be read. */
   openrouter: { apiKey: string; models: RouterModel[] } | null;
@@ -230,6 +230,8 @@ export interface ChatServices {
   preferred: "claude" | "chatgpt";
   /** The models an owner or admin keeps everyone's chats to (Settings → AI assistants); null for every model. OpenRouter's and Ollama's lists above are already kept to them. */
   only: readonly string[] | null;
+  /** Every model the company has chosen by name, even while its choice isn't being kept to (`all`), so one that isn't the newest is still there to see and untick. */
+  chosen?: readonly string[];
   /** The company's own names for models; with any, they're all the chat offers, and `only` is the models behind them. */
   aliases: ChatAlias[];
   /** The person's own ChatGPT plan, while it's connected and the company lets them use it: its models are offered beside the company's, whatever the company chose for those. */
@@ -274,25 +276,33 @@ export async function chatServices(env: Env, admin: Db, companyId: string, all =
       ? { person, models: planRow.models, model: planRow.model, unsupported: planRow.unsupported }
       : null;
   const chosen = (company.data?.settings as { assistants?: { models?: unknown; aliases?: unknown } } | null)?.assistants;
-  const aliases = all ? [] : chatAliases(chosen);
-  const only = all ? null : aliases.length ? [...new Set(aliases.map((a) => a.model))] : chatModelsAllowed(chosen);
-  const kept = (id: string) => !only || only.includes(id);
-  const [routed, local] = await Promise.all([
+  const claudeKey = own ?? env.ANTHROPIC_API_KEY ?? null;
+  const [claude, routed, local, openaiNow] = await Promise.all([
+    claudeKey ? claudeModels(env, claudeKey) : null,
     router ? openRouterModels(env).catch(() => []) : [],
     ollamaAt ? ollamaModels(env, ollamaAt).catch(() => []) : [],
+    openai ? keyModelsNow(env, openai) : null,
   ]);
+  if (plan) keepPlanModels(env, admin, plan.person);
+  // A Claude model chosen by name that Anthropic has since retired is the newest of its kind now.
+  const now = (id: string) => (claude ? claudeNow(claude, id) : id);
+  const named = chatAliases(chosen).map((a) => ({ ...a, model: now(a.model) }));
+  const listed = [...new Set((named.length ? named.map((a) => a.model) : (chatModelsAllowed(chosen) ?? [])).map(now))];
+  const aliases = all ? [] : named;
+  const only = all || !listed.length ? null : listed;
+  const kept = (id: string) => !only || only.includes(id);
   const openrouter = router ? { apiKey: router, models: routed.filter((m) => kept(m.id)) } : null;
   const ollama = ollamaAt ? { ...ollamaAt, models: local.filter((m) => kept(OLLAMA_MODEL + m.name)) } : null;
-  const claudeKey = own ?? env.ANTHROPIC_API_KEY ?? null;
   let chatgpt: ChatServices["chatgpt"] = null;
   if (openai) {
     const { data } = await admin.from("integrations").select("settings").eq("company_id", companyId).eq("provider", "chatgpt").maybeSingle();
-    chatgpt = { apiKey: openai, settings: (data?.settings ?? {}) as OpenAiSettings };
+    const settings = (data?.settings ?? {}) as OpenAiSettings;
+    chatgpt = { apiKey: openai, settings: openaiNow?.length ? { ...settings, models: openaiNow } : settings };
   }
   let preferred: ChatServices["preferred"] = openai && !own ? "chatgpt" : "claude";
   if (own && openai) preferred = aiChoice(company.data?.settings) ?? "claude";
   if (!claudeKey) preferred = "chatgpt";
-  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, ollama, preferred, only, aliases, plan };
+  return { claude: claudeKey ? { apiKey: claudeKey, ...(claude ? { models: claude } : {}) } : null, chatgpt, openrouter, ollama, preferred, only, chosen: listed, aliases, plan };
 }
 
 /** How many of OpenRouter's and of Ollama's models sit in the model menu itself: the first of each list. The rest are a search away (GET /assistant/models). */
@@ -328,9 +338,15 @@ function realModelFor(env: Env, services: ChatServices, id: string): ChatModel |
     const listed = services.plan?.models.find((m) => PLAN_MODEL + m.slug === id);
     return listed ? planChatModel(listed) : null;
   }
-  if (services.only && !services.only.includes(id)) return null;
   const listed = realModels(env, services).models.find((m) => m.id === id);
   if (listed) return listed;
+  if (services.claude) {
+    // One that isn't in the menu anymore (a page left open since before the newest came out): as it was asked while it's served, else the one that took over.
+    const { newest, earlier } = services.claude.models ?? BUILT_IN_CLAUDE;
+    const known = [earlier.find((m) => m.id === id), newest.find((m) => m.replaces?.includes(id))].find((m) => m && (!services.only || services.only.includes(m.id)));
+    if (known) return known;
+  }
+  if (services.only && !services.only.includes(id)) return null;
   if (isOllamaModel(id)) {
     if (!services.ollama) return null;
     const known = services.ollama.models.find((m) => OLLAMA_MODEL + m.name === id);
@@ -373,8 +389,11 @@ function realModels(env: Env, services: ChatServices): { models: ChatModel[]; mo
   const models: ChatModel[] = [];
   let claudeDefault: string | null = null;
   if (services.claude) {
-    models.push(...CLAUDE_CHAT_MODELS);
-    claudeDefault = DEFAULT_CLAUDE_CHAT_MODEL;
+    const { newest, earlier, usual } = services.claude.models ?? BUILT_IN_CLAUDE;
+    // Beside the newest of its kind, one before it that chats start on or the company chose by name.
+    const still = (m: ChatModel) => m.id === usual || services.chosen?.includes(m.id) || services.only?.includes(m.id);
+    for (const m of newest) models.push(m, ...earlier.filter((e) => m.replaces?.includes(e.id) && still(e)));
+    claudeDefault = usual;
     // A server set to a model of its own (AI_MODEL) offers it too, and starts with it.
     if (env.AI_MODEL) {
       if (!models.some((m) => m.id === env.AI_MODEL)) models.push({ id: env.AI_MODEL, service: "claude", name: env.AI_MODEL, about: msg("The model this server is set to") });
@@ -386,7 +405,9 @@ function realModels(env: Env, services: ChatServices): { models: ChatModel[]; mo
     const { settings } = services.chatgpt;
     const listed = settings.models ?? [];
     chatgptDefault = pickModel(env, listed, settings.model) ?? settings.model ?? null;
-    const ids = [...new Set([chatgptDefault, ...listed.map((m) => m.slug)].filter((id): id is string => Boolean(id)))].slice(0, 6);
+    // A dated copy of a model that's listed by its own name ("gpt-6.1-sol-2026-11-04") would take a new model's place.
+    const own = listed.map((m) => m.slug).filter((slug, _, all) => !all.includes(slug.replace(/-\d{4}-\d{2}-\d{2}$/, "")) || !/-\d{4}-\d{2}-\d{2}$/.test(slug));
+    const ids = [...new Set([chatgptDefault, ...own].filter((id): id is string => Boolean(id)))].slice(0, 6);
     for (const id of ids) models.push({ id, service: "chatgpt", name: listed.find((m) => m.slug === id)?.display_name || id, about: "" });
   }
   models.push(...(services.openrouter?.models ?? []).slice(0, ROUTER_SHORTLIST).map(routerChatModel));
@@ -2548,6 +2569,8 @@ function problemWords(error: unknown, turn: Turn): string {
   if (error instanceof Anthropic.AuthenticationError) return "The Claude key on the Apps page didn't work. Check that it was copied correctly.";
   if (error instanceof Anthropic.PermissionDeniedError || error instanceof Anthropic.NotFoundError) return `The Claude key can't use ${model.name}. Pick another model.`;
   if (error instanceof Anthropic.RateLimitError) return BUSY;
+  // Anthropic keeps some of its newest models from an account set to keep nothing (zero data retention), and says so with a 400.
+  if (error instanceof Anthropic.BadRequestError && /data retention/i.test(error.message)) return `Anthropic doesn't offer ${model.name} to an account set to keep no data. Pick another model.`;
   if (error instanceof Anthropic.APIError) return HAD_A_PROBLEM;
   if (model.service === "plan") {
     if (error instanceof PlanTrouble) return error.kind === "sign_in" ? msg("Your ChatGPT sign-in has ended. Sign in again under Apps → ChatGPT, or pick another model.") : msg("Your ChatGPT plan couldn't be reached just now. Try again in a moment, or pick another model.");

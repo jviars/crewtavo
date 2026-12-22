@@ -6,7 +6,7 @@
  * The API holds the menu, the full list and every question to it, owners' included
  * (services/assistantChat.ts).
  */
-import { CHAT_ALIASES_MOST, chatAliases, chatModelsAllowed, type ChatAlias, type ChatModel } from "@crewtavo/core/assistantChat";
+import { CHAT_ALIASES_MOST, chatAliases, chatModelsAllowed, modelNameOf, type ChatAlias, type ChatModel } from "@crewtavo/core/assistantChat";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -79,7 +79,7 @@ export function TeamAiModels() {
 
   const groupTitle = (title: string) => (title === "Chosen now" ? t("Chosen now") : title === "Other" ? t("Other") : title);
   const toggle = (id: string) => setChosen((was) => { const next = new Set(was); if (!next.delete(id)) next.add(id); return next; });
-  const nameOf = (id: string) => all.find((m) => m.id === id)?.name ?? id;
+  const nameOf = (id: string) => all.find((m) => m.id === id)?.name ?? modelNameOf(id);
   const listed = (list: string[]) => (list.length > 3 ? t("{list} and {count} more", { list: list.slice(0, 3).join(", "), count: list.length - 3 }) : list.join(", "));
   const picked = saved ? saved.flatMap((id) => all.find((m) => m.id === id)?.name ?? []) : [];
   const change = (key: string, part: Partial<ChatAlias>) => setNames((was) => was.map((a) => (a.key === key ? { ...a, ...part } : a)));

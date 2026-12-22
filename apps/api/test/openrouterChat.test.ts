@@ -176,7 +176,7 @@ describe("OpenRouter's models", () => {
     const services = { claude: { apiKey: "k" }, chatgpt: null, openrouter: { apiKey: "o", models: many }, preferred: "claude" as const, ollama: null, only: null, aliases: [], plan: null };
     const offered = chatModels(env, services);
     expect(offered.models.filter((m) => m.service === "openrouter").map((m) => m.id)).toEqual(["acme/m0", "acme/m1", "acme/m2", "acme/m3"]);
-    expect(offered.model).toBe("claude-sonnet-5-5");
+    expect(offered.model).toBe("claude-sonnet-5-6");
     expect(chatModelFor(env, services, "acme/m8")).toMatchObject({ id: "acme/m8", service: "openrouter", name: "M8", maker: "Acme", price: { in: 1, out: 4 } });
     expect(chatModelFor(env, services, "acme/unknown")).toBeNull();
     expect(chatModelFor(env, { ...services, openrouter: null }, "acme/m8")).toBeNull();

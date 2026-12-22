@@ -25,10 +25,12 @@ interface Price {
 }
 
 // Claude: Anthropic's model prices (a 5-minute cache write costs 1.25× input). OpenAI:
-// developers.openai.com/api/docs/pricing, standard tier. Checked 2026-12-03.
+// developers.openai.com/api/docs/pricing, standard tier. Checked 2026-12-03; Claude's 2026-12-21.
 export const AI_PRICES: Record<string, Price> = {
   "claude-fable-5-2": { input: 8, cached: 0.2, output: 40 },
+  "claude-opus-5-6": { input: 4, cached: 0.2, output: 20 },
   "claude-opus-5-5": { input: 4, cached: 0.2, output: 20 },
+  "claude-sonnet-5-6": { input: 2, cached: 0.1, output: 10 },
   "claude-sonnet-5-5": { input: 2, cached: 0.1, output: 10 },
   "claude-haiku-5-5": { input: 0.1, cached: 0.01, output: 0.5, long: { over: 100_000, input: 0.5, cached: 0.05, output: 2.5 } },
   "gpt-6-astra": { input: 10, cached: 1, output: 50, long: { over: 272_000, input: 20, cached: 2, output: 75 } },
@@ -38,15 +40,31 @@ export const AI_PRICES: Record<string, Price> = {
 };
 
 // shortcut: a model not in the table (a newer one, or a dated name of one) is priced as the dearest
-// one listed, so a budget never runs long; add it to AI_PRICES when it's offered.
+// one listed, so a budget never runs long; add it to AI_PRICES when it's offered. A Claude model
+// newer than those listed is in the menu before it's in the table (the menu goes by Anthropic's own
+// list), so it's priced as the newest listed of its kind: a new Sonnet costs about what the last did.
 const DEAREST = AI_PRICES["gpt-6-astra"]!;
+
+/** A Claude model's kind and version, to tell a newer one: "claude-sonnet-5-6" is sonnet, 5.06. */
+function claudeVersion(model: string): { line: string; version: number } | null {
+  const m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?=-|$)/.exec(model);
+  return m ? { line: m[1]!, version: Number(m[2]) + Number(m[3] ?? 0) / 100 } : null;
+}
+const NEWEST_CLAUDE = new Map<string, { version: number; price: Price }>();
+for (const [model, price] of Object.entries(AI_PRICES)) {
+  const claude = claudeVersion(model);
+  if (claude && claude.version > (NEWEST_CLAUDE.get(claude.line)?.version ?? 0)) NEWEST_CLAUDE.set(claude.line, { version: claude.version, price });
+}
 
 /** The price list a model's name falls under: its own, or the longest listed name it starts with ("gpt-6.1-sol-2026-11-04"). */
 export function priceOf(model: string): Price {
   const name = Object.keys(AI_PRICES)
     .filter((k) => model === k || model.startsWith(`${k}-`))
     .sort((a, b) => b.length - a.length)[0];
-  return name ? AI_PRICES[name]! : DEAREST;
+  if (name) return AI_PRICES[name]!;
+  const claude = claudeVersion(model);
+  const newest = claude && NEWEST_CLAUDE.get(claude.line);
+  return newest && claude.version > newest.version ? newest.price : DEAREST;
 }
 
 /** What one answer cost, in US dollars. */
