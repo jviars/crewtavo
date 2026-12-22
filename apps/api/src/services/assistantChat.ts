@@ -925,8 +925,8 @@ const APPROVED: AssistantAccess = { level: "full", areas: [] };
 const LOOK_ONLY = "Look only is on in this chat, so nothing was changed. If the person wants it changed, they can choose Ask first or more in the menu beside the message box.";
 /** A tool the person's role isn't offered (toolsFor), which the AI named anyway: it doesn't run. */
 export const NOT_OFFERED = "That isn't one of the tools here: the person's role can't do that in Crewtavo, so it wasn't done.";
-/** A tool call whose arguments weren't readable JSON: nothing ran, and the model is told to write them again. */
-export const MALFORMED_ARGS = "The tool call's arguments weren't readable JSON, so nothing ran. Make the call again with valid JSON.";
+/** A tool call whose arguments weren't a readable JSON object: nothing ran, and the model is told to write them again. */
+export const MALFORMED_ARGS = "The tool call's arguments weren't readable as a JSON object, so nothing ran. Make the call again with valid JSON. If you made it through use_tool, put everything the tool takes inside `arguments`, with only the tool's name beside it.";
 const COMPANY_LOOK_ONLY = "Here the AI can only look things up, not make changes: the company keeps it to that, for everyone or for the person's role. An owner or admin can change this in Crewtavo, under Settings → AI assistants.";
 const SKIPPED = "The person chose not to make this change, so it wasn't made.";
 const STOPPED = "The person stopped the answer before this ran, so it wasn't done.";
@@ -1259,7 +1259,7 @@ interface Call {
   id: string;
   name: string;
   input: unknown;
-  /** The service wrote arguments that weren't readable JSON: the call is answered with MALFORMED_ARGS and never runs. */
+  /** The service wrote arguments that weren't a readable JSON object: the call is answered with MALFORMED_ARGS and never runs. */
   malformed?: boolean;
 }
 /** A round that stopped for an OK: every call it made, in order, and what those that ran returned. */
@@ -1996,7 +1996,7 @@ export async function carryOn(turn: Turn): Promise<void> {
         turn.answer.parts.push(...out.parts);
         if (out.stop === "refused") return await fail(turn, DECLINED);
         if (!out.calls.length) {
-          const empty = !out.parts.some((part) => part.type === "text" && part.text.trim());
+          const empty = Boolean(out.unfinished) || !hasWords(out.parts);
           if (turn.run?.noteState && (out.stop === "cut_off" || empty)) {
             const count = (turn.run.state?.empty_cutoffs ?? 0) + 1;
             turn.run.state = { ...(turn.run.state ?? {}), empty_cutoffs: count };
@@ -2021,6 +2021,7 @@ export async function carryOn(turn: Turn): Promise<void> {
             if (turn.history.length > historyCount) continue;
           }
           if (out.stop === "cut_off") turn.answer.text += `\n\n_${CUT_OFF}_`;
+          else if (out.unfinished === "reading") turn.answer.text = `${turn.answer.text.trim()}\n\n_${STOPPED_AT_MOST}_`.trim();
           return await finish(turn, "done");
         }
         if (out.stop === "cut_off") return await fail(turn, CUT_OFF);
@@ -2861,6 +2862,8 @@ interface StepResult {
   parts: ChatPart[];
   calls: Call[];
   stop: "end" | "tools" | "refused" | "cut_off";
+  /** It read about tools and then came to nothing, whatever it said on the way (lookingUp): its last reply was empty, or it was still reading at the most times. */
+  unfinished?: "empty" | "reading";
 }
 
 interface Provider {
@@ -2872,6 +2875,9 @@ interface Provider {
   note(text: string): unknown;
   said(text: string): unknown;
 }
+
+/** Whether a reply says anything to the person. */
+const hasWords = (parts: ChatPart[]): boolean => parts.some((part) => part.type === "text" && part.text.trim());
 
 const providerOf = (service: ChatModel["service"]): Provider => PROVIDERS[service];
 const provider = (turn: Turn): Provider => providerOf(turn.model.service);
@@ -3381,14 +3387,15 @@ function conversation(service: Provider, rows: MessageRow[], model: ChatModel, f
 
 const EFFORT: Record<ChatThinking, "low" | "medium" | "high"> = { off: "low", standard: "medium", extended: "high" };
 
-/** A service's tool arguments, read as JSON where it writes them as text. Anything unreadable marks the call, which never runs. */
+/** A service's tool arguments, read as JSON where it writes them as text; none at all is a call without any. Anything but an object (unreadable, a list, JSON written as text twice) marks the call, which never runs. */
 function toolArguments(raw: unknown): { input: unknown; malformed?: boolean } {
-  if (typeof raw !== "string") return { input: raw ?? {} };
   try {
-    return { input: JSON.parse(raw || "{}") };
+    const input: unknown = (typeof raw === "string" ? JSON.parse(raw || "{}") : raw) ?? {};
+    if (typeof input === "object" && !Array.isArray(input)) return { input };
   } catch {
-    return { input: {}, malformed: true };
+    // Not JSON: marked below.
   }
+  return { input: {}, malformed: true };
 }
 
 /** A fingerprint of the key this turn's service answers with, kept with each piece of thinking: its native record goes back only to the same model on the same key. */
@@ -4196,7 +4203,7 @@ const completionsProvider = (serving: (turn: Turn) => Completions | Promise<Comp
       entries: [
         {
           role: "assistant",
-          content: text || (calls.length ? null : ""),
+          content: text || (calls.length && !cutOff ? null : ""),
           ...(calls.length && !cutOff ? { tool_calls: message.tool_calls!.filter((call) => call.id && call.function?.name) } : {}),
           ...(Array.isArray(message.reasoning_details) && message.reasoning_details.length ? { reasoning_details: message.reasoning_details } : {}),
         },
@@ -4337,12 +4344,17 @@ function onTheirComputer(turn: Turn): boolean {
   return Boolean(service) && !isOllamaCloud(service!) && !service!.models.find((m) => m.name === turn.model.id.slice(OLLAMA_MODEL.length))?.remote;
 }
 
-/** A call through use_tool as the tool it names, with that tool's arguments: what runs, and what the conversation keeps. */
+/**
+ * A call through use_tool as the tool it names, with that tool's arguments: what runs, and what the
+ * conversation keeps. Arguments written beside the name aren't guessed at, and the call never runs:
+ * without them many tools would do something nobody asked for (stop the asker's own clock, not Sam's).
+ */
 function theToolItself(call: Call): Call {
   if (call.name !== USE_TOOL) return call;
   const use = call.input as { name?: unknown; arguments?: unknown } | null;
+  const beside = Object.keys(use ?? {}).some((key) => key !== "name" && key !== "arguments");
   // Most write the arguments out as text, as they're asked to; some give them as they are.
-  const args = typeof use?.arguments === "string" ? toolArguments(use.arguments) : { input: use?.arguments ?? {} };
+  const args = beside ? { input: {}, malformed: true } : toolArguments(use?.arguments);
   // A name no service would take back in a conversation isn't kept as one.
   const name = typeof use?.name === "string" && /^[\w-]{1,64}$/.test(use.name) ? use.name : USE_TOOL;
   return { id: call.id, name, input: args.input, ...(call.malformed || args.malformed ? { malformed: true } : {}) };
@@ -4494,8 +4506,10 @@ const lookingUp = (service: Provider): Provider => ({
       entries.push(...out.entries, ...service.results(about.map((c) => ({ id: c.id, ok: true, text: toolHelp(c.input, toolsOffered(turn)) }))));
       // What's kept for later, and for another service, is the real calls: looking tools up is this step's own business.
       parts.push(...out.parts.flatMap((part): ChatPart[] => (part.type !== "tool-call" ? [part] : part.name === TOOL_HELP ? [] : [{ type: "tool-call", ...(calls.find((c) => c.id === part.id) ?? part) }])));
-      if (about.length && !calls.length && ++helps < MOST_HELPS && !turn.stopped?.aborted) continue;
-      return { ...out, entries, parts, calls, stop: out.stop === "tools" && !calls.length ? "end" : out.stop };
+      // Handed to another server, which asks this round again: nothing more is asked, or charged, here.
+      if (about.length && !calls.length && ++helps < MOST_HELPS && !turn.stopped?.aborted && !runHalt(turn)) continue;
+      const unfinished = calls.length || !helps ? undefined : about.length && helps >= MOST_HELPS ? "reading" : hasWords(out.parts) ? undefined : "empty";
+      return { ...out, entries, parts, calls, stop: out.stop === "tools" && !calls.length ? "end" : out.stop, ...(unfinished ? { unfinished } : {}) };
     }
   },
 });

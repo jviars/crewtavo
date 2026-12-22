@@ -5,7 +5,7 @@
  * same card (and passes the same second look on Auto), and that a refusal for too many is asked
  * again. The tools are the real ones; the services are scripted.
  */
-import { LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { LEVEL_PERMISSIONS, type Role } from "@crewtavo/core";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import type { ChatEvent } from "@crewtavo/core/assistantChat";
@@ -16,7 +16,7 @@ vi.mock("../src/lib/supabase", async (original) => {
   const client = () => memoryClient(() => state.db, { sub: "00000000-0000-4000-8000-00000000000a", role: "authenticated" });
   return { ...(await original<typeof import("../src/lib/supabase")>()), adminClient: client, userClient: client, aiChatClient: client };
 });
-const { carryOn, promptPrefixChars, toolsOffered } = await import("../src/services/assistantChat");
+const { carryOn, MALFORMED_ARGS, promptPrefixChars, toolsOffered } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Message = Turn["answer"];
 
@@ -27,17 +27,17 @@ const NORTH = "00000000-0000-4000-8000-0000000000e1";
 const message = (fields: Row): Row => ({ chat_id: BOT, role: "assistant", reply_to: null, current: true, text: "", files: [], mentions: [], context: null, note: null, steps: [], changes: [], questions: [], thought: null, state: "done", model: "acme/quick-1", transcript: [], parts: [], pending: null, compaction: null, created_at: "2026-12-21T15:00:00Z", ...fields });
 
 /** The person writes `text` in the bot's conversation, answered by the service with the scripted replies. */
-async function write(service: "openrouter" | "vercel" | "chatgpt", text: string, replies: typeof state.replies, { beta = true, auto = false, ...over }: Partial<Turn> & { beta?: boolean; auto?: boolean } = {}) {
+async function write(service: "openrouter" | "vercel" | "chatgpt", text: string, replies: typeof state.replies, { beta = true, auto = false, role = "owner", clocks = [], ...over }: Partial<Turn> & { beta?: boolean; auto?: boolean; role?: Role; clocks?: Row[] } = {}) {
   const env = { SUPABASE_URL: "https://example.supabase.co", ...(beta ? { CREWTAVO_TAVO_BETA: "1" } : {}) } as Env;
   const question = message({ id: "00000000-0000-4000-8000-000000000001", role: "user", text, note: "It's Monday." });
   const answer = message({ id: "00000000-0000-4000-8000-000000000002", reply_to: question.id, state: "working" });
   state.db = memoryDb({
     companies: [{ id: CO, name: "Green Yards", timezone: "America/Chicago", settings: {}, address: {} }],
-    memberships: [{ company_id: CO, user_id: ME, role: "owner", role_id: null, custom_role: null, active: true }],
+    memberships: [{ company_id: CO, user_id: ME, role, role_id: null, custom_role: null, active: true }],
     profiles: [{ user_id: ME, full_name: "Ora Owner", locale: "en" }],
     crews: [{ id: NORTH, company_id: CO, name: "North crew", color: "#123456", active: true, crew_members: [] }],
     assistant_chats: [{ id: BOT, bot_id: BOT, company_id: CO, user_id: ME, title: "Tavo", bot_look: "tavo", bot_about: "", bot_auto: auto, quiet: false, web: false }],
-    assistant_messages: [question, answer], assistant_call_ledger: [], assistant_scheduled_prompts: [], assistant_memories: [], assistant_runs: [], ai_usage: [],
+    assistant_messages: [question, answer], assistant_call_ledger: [], assistant_scheduled_prompts: [], assistant_memories: [], assistant_runs: [], ai_usage: [], time_entries: clocks,
   });
   state.replies = replies;
   state.requests = [];
@@ -45,7 +45,7 @@ async function write(service: "openrouter" | "vercel" | "chatgpt", text: string,
   const model = service === "openrouter" ? { id: "acme/quick-1", service, name: "Quick 1", about: "" } : service === "vercel" ? { id: "vercel:zai/glm-5.3", service, name: "GLM 5.3", about: "" } : { id: "gpt-6.1-sol", service, name: "GPT 6.1", about: "" };
   const turn = {
     env, admin: db,
-    ctx: { env, db, userId: ME, companyId: CO, timezone: "America/Chicago", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner], ...(beta ? { chatMemory: { chatId: BOT }, chatOngoing: { bot: BOT } } : {}) },
+    ctx: { env, db, userId: ME, companyId: CO, timezone: "America/Chicago", access: null, role, permissions: [...LEVEL_PERMISSIONS[role]], ...(beta ? { chatMemory: { chatId: BOT }, chatOngoing: { bot: BOT } } : {}) },
     access: { level: "ask", areas: [] }, readOnly: false, locale: "en", model, thinking: "off",
     services: { claude: null, chatgpt: { apiKey: "sk", settings: {} }, openrouter: { apiKey: "or", models: [{ id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: null, photos: false, files: false }] }, vercel: { apiKey: "vck", passOnly: true, models: [{ id: "zai/glm-5.3", name: "GLM 5.3", maker: "Z.ai", context: 200_000, price: { in: 1, out: 4 }, efforts: null, photos: false, files: false, pass: true }] }, preferred: "chatgpt", ollama: null, only: null, aliases: [], plan: null },
     history: [question] as unknown as Message[], answer: { ...answer } as unknown as Message, emit: (_event: ChatEvent) => undefined, ...over,
@@ -59,6 +59,15 @@ const routerSays = (content: string) => ({ body: { choices: [{ finish_reason: "s
 const openaiUses = (name: string, args: unknown) => ({ body: { status: "completed", output: [{ type: "function_call", id: "fc", call_id: `call_${++n}`, name, arguments: JSON.stringify(args) }] } });
 const openaiSays = (text: string) => ({ body: { status: "completed", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text }] }] } });
 const names = (request: Record<string, any>): string[] => (request.tools ?? []).map((t: { name?: string; function?: { name: string } }) => t.function?.name ?? t.name);
+/** What the model was told its last call came to. */
+const told = (request: Record<string, any>): string => request.messages.filter((m: { role: string }) => m.role === "tool").at(-1).content;
+const readsAbout = (content: string | null = null) => {
+  const reply = routerUses(["tool_help", { names: ["save_crew"] }]);
+  reply.body.choices[0]!.message.content = content as null;
+  return reply;
+};
+/** A run, as the beta answers in: an empty reply is asked again there. */
+const aRun = (over: Row = {}) => ({ run: { id: "00000000-0000-4000-8000-0000000000f1", durableIdentity: true, state: {}, noteState: async () => undefined, noteCost: async () => undefined, noteRound: async () => undefined, ...over } }) as unknown as Partial<Turn>;
 const crew = (over: Row = {}) => ({ crew_id: NORTH, name: "North route", change_summary: "Rename North crew", ...over });
 
 beforeEach(() => {
@@ -120,6 +129,77 @@ describe("Tavo's tools on another AI service", () => {
     expect(state.db.tables.crews![0]!.name).toBe("North crew");
     expect(turn.answer.parts!.flatMap((p) => (p.type === "tool-call" ? [p.name] : []))).toEqual(["save_crew", "use_tool", "use_tool"]);
     expect(state.requests[1]!.messages.filter((m: { role: string }) => m.role === "tool")).toHaveLength(3);
+  });
+
+  it("run nothing when what they take is written anywhere but inside the arguments, and say so", async () => {
+    // Clocking out takes nothing it must have: without the person it was given, it would stop the asker's own clock.
+    const SAM = "00000000-0000-4000-8000-0000000000aa";
+    const clocks = () => [ME, SAM].map((user_id, i) => ({ id: `t${i}`, company_id: CO, user_id, category: "visit", visit_id: null, started_at: "2026-12-22T14:00:00Z", ended_at: null }));
+    const sam = { user_id: SAM, change_summary: "Clock Sam out" };
+    const wrong: unknown[] = [{ name: "clock_out", ...sam }, { name: "clock_out", arguments: null, ...sam }, { name: "clock_out", arguments: "", ...sam }, { name: "clock_out", arguments: "{}", ...sam }, { name: "clock_out", arguments: [sam] }, { name: "clock_out", arguments: JSON.stringify(JSON.stringify(sam)) }, { name: "clock_out", arguments: 7 }];
+    for (const service of ["vercel", "openrouter"] as const) for (const level of ["ask", "full"] as const) for (const use of wrong) {
+      const turn = await write(service, "Clock Sam out", [routerUses(["use_tool", use]), routerSays("I couldn't.")], { clocks: clocks(), access: { level, areas: [] } });
+      expect(turn.answer).toMatchObject({ state: "done", text: "I couldn't.", changes: [] });
+      expect(state.db.tables.time_entries!.map((t) => t.ended_at)).toEqual([null, null]);
+      expect(told(state.requests[1]!)).toBe(MALFORMED_ARGS);
+      expect(turn.answer.parts!.find((p) => p.type === "tool-call")).toMatchObject({ name: "clock_out", input: {}, malformed: true });
+    }
+    const chatgpt = await write("chatgpt", "Clock Sam out", [openaiUses("use_tool", wrong[0]), openaiSays("I couldn't.")], { clocks: clocks(), access: { level: "full", areas: [] } });
+    expect(chatgpt.answer).toMatchObject({ state: "done", changes: [] });
+    expect(state.db.tables.time_entries!.map((t) => t.ended_at)).toEqual([null, null]);
+    expect(state.requests[1]!.input.at(-1).output).toBe(MALFORMED_ARGS);
+    // Written as it's asked to be, as text or as it is, it does what was asked.
+    for (const args of [JSON.stringify(sam), sam]) {
+      await write("vercel", "Clock Sam out", [routerUses(["use_tool", { name: "clock_out", arguments: args }]), routerSays("Done.")], { clocks: clocks(), access: { level: "full", areas: [] } });
+      expect(state.db.tables.time_entries!.map((t) => Boolean(t.ended_at))).toEqual([false, true]);
+    }
+    // A tool that needs nothing may be called with only its name.
+    for (const use of [{ name: "list_crews" }, { name: "list_crews", arguments: "" }, { name: "list_crews", arguments: null }]) {
+      await write("vercel", "Which crews?", [routerUses(["use_tool", use]), routerSays("North crew.")]);
+      expect(told(state.requests[1]!)).toContain("North crew");
+    }
+    // The same goes for a tool that's given whole: JSON written as text twice isn't run as if it asked for nothing.
+    await write("vercel", "Which jobs are done?", [routerUses(["list_jobs", JSON.stringify(JSON.stringify({ status: "completed" }))]), routerSays("I couldn't look.")]);
+    expect(told(state.requests[1]!)).toBe(MALFORMED_ARGS);
+  });
+
+  it("don't end the answer on the words before a look-up that came to nothing", async () => {
+    const turn = await write("vercel", "Rename North crew", [readsAbout("Let me check how."), routerSays(""), routerSays("It needs a new name.")], aRun());
+    expect(state.requests).toHaveLength(3);
+    expect(turn.answer).toMatchObject({ state: "done", text: "Let me check how.\n\nIt needs a new name." });
+    // Words after the look-up are the answer, as they were.
+    const answered = await write("vercel", "Rename North crew", [readsAbout("Let me check how."), routerSays("It needs a new name.")], aRun());
+    expect(state.requests).toHaveLength(2);
+    expect(answered.answer.state).toBe("done");
+    // Only ever reading: a run asks again and then says it stopped, and an answer with no run says so at once.
+    const reading = await write("vercel", "Hello", Array.from({ length: 18 }, () => readsAbout("Let me check.")), aRun());
+    expect(state.requests).toHaveLength(18);
+    expect(reading.answer.state).toBe("failed");
+    const plain = await write("vercel", "Hello", Array.from({ length: 6 }, () => readsAbout()), { beta: false });
+    expect(plain.answer.state).toBe("done");
+    expect(plain.answer.text).toContain("more steps than I take in one go");
+  });
+
+  it("aren't read about any further once the run is another server's", async () => {
+    const handoff = new AbortController();
+    const reply = readsAbout();
+    const turn = await write("vercel", "Hello", [{ get body() { handoff.abort(); return reply.body; } }, readsAbout(), readsAbout()], aRun({ handoff: handoff.signal }));
+    expect(state.requests).toHaveLength(1);
+    expect(turn.answer.state).toBe("working");
+  });
+
+  it("leave no empty message behind when a call is cut off before it was finished", async () => {
+    const cut = routerUses(["use_tool", '{"name": "save_cr']);
+    cut.body.choices[0]!.finish_reason = "length";
+    await write("vercel", "Rename North crew", [cut, routerSays("Here it is.")], aRun());
+    expect(state.requests[1]!.messages.filter((m: { role: string }) => m.role === "assistant")).toEqual([{ role: "assistant", content: "" }]);
+  });
+
+  it("are never more than OpenAI's and Google's models take, whoever asks and from wherever", async () => {
+    for (const service of ["openrouter", "vercel"] as const) for (const beta of [true, false]) for (const role of Object.keys(LEVEL_PERMISSIONS) as Role[]) for (const where of [{}, { teamChat: true }, { plan: true }, { helper: true, plan: true }]) {
+      await write(service, "Hello", [routerSays("Hi.")], { beta, role, ...where });
+      expect(names(state.requests[0]!).length, `${role} on ${service}, beta ${beta}, ${JSON.stringify(where)}`).toBeLessThanOrEqual(128);
+    }
   });
 
   it("stop being read about after a few times, rather than going on for ever", async () => {

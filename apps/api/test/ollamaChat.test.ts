@@ -21,7 +21,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
-const { carryOn, chatModelFor, chatModels, browsableModels, serviceOf, sniffedType } = await import("../src/services/assistantChat");
+const { carryOn, chatModelFor, chatModels, browsableModels, MALFORMED_ARGS, serviceOf, sniffedType } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
 
@@ -139,6 +139,13 @@ describe("the AI chat on an Ollama model", () => {
     expect(third!.messages.at(-1)).toEqual({ role: "tool", tool_name: "use_tool", content: expect.stringContaining("Smith roof repair") });
     expect(t.answer).toMatchObject({ state: "done", text: "One job is open: Smith roof repair." });
     expect(state.used).toHaveLength(3);
+  });
+
+  it("runs nothing for a model on their own computer that writes a tool's arguments beside its name", async () => {
+    state.replies = [{ body: { message: { content: "", tool_calls: [{ function: { name: "use_tool", arguments: { name: "list_jobs", status: "open" } } }] }, done_reason: "stop" } }, { body: { message: { content: "I couldn't look." }, done_reason: "stop" } }];
+    await carryOn(turn([], {}, "http://localhost:11434"));
+    expect(state.ran).toEqual([]);
+    expect(state.requests[1]!.messages.at(-1)).toEqual({ role: "tool", tool_name: "use_tool", content: MALFORMED_ARGS });
   });
 
   it("waits for an OK before a change, then makes it and tells the model by the tool's name", async () => {
