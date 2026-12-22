@@ -25,8 +25,8 @@ import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
-import { tellRunStopped } from "./assistantNotices";
-import { assistantSkillCatalog, businessFacts, companyOf } from "./assistantShared";
+import { quietCheck, tellRunStopped } from "./assistantNotices";
+import { assistantSkillCatalog, businessFacts, companyOf, messagesOf } from "./assistantShared";
 import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
@@ -75,6 +75,8 @@ const payloadInput = z.object({
    * by a scheduled question or Team chat's @Tavo, so a run without it never saves or forgets one.
    */
   memory: z.boolean().optional(),
+  /** Asked there too, by the person themselves: ongoing work and bots may be set up. Never set where nobody is there. */
+  ongoing: z.boolean().optional(),
   /** Started with nobody there (a scheduled prompt): its person is told how it ended unless they've opened the chat since. */
   unattended: z.boolean().optional(),
   approved: z.array(z.string().max(200)).max(50).optional(),
@@ -254,7 +256,7 @@ export async function readRun(admin: Db, runId: string): Promise<RunRow | null> 
  */
 export async function leftUnanswered(admin: Db, run: Pick<RunRow, "chat_id" | "answer_id" | "status">, message: Pick<MessageRow, "id" | "created_at">): Promise<boolean> {
   if (run.status !== "done") return false;
-  const { data, error } = await admin.from("assistant_messages").select("id, role, state, parts, reply_to, created_at").eq("chat_id", run.chat_id);
+  const { data, error } = await admin.from("assistant_messages").select("id, role, state, parts, reply_to, created_at").eq("chat_id", run.chat_id).order("created_at", { ascending: false }).limit(200);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as MessageRow[];
   const answer = rows.find((r) => r.id === run.answer_id);
@@ -496,7 +498,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const admin = adminClient(env);
   const { row, payload } = local;
   const [{ data: chat, error: chatError }, member, company] = await Promise.all([
-    admin.from("assistant_chats").select("id, title, user_id, company_id, web, chat_message").eq("id", row.chat_id).maybeSingle(),
+    admin.from("assistant_chats").select("id, title, user_id, company_id, web, chat_message, prompt_id, bot_id").eq("id", row.chat_id).maybeSingle(),
     memberNow(admin, row.company_id, row.user_id),
     companyOf(admin, row.company_id),
   ]);
@@ -504,9 +506,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   if (!chat || chat.user_id !== row.user_id || chat.company_id !== row.company_id) throw new HttpError(404, msg("That chat isn't there anymore."));
   if (!company.enabled) throw new HttpError(403, msg("AI assistants are turned off for this company. An owner or admin can turn them on under Settings → AI assistants."));
 
-  const messages = await admin.from("assistant_messages").select("*").eq("chat_id", row.chat_id).order("created_at").order("id");
-  if (messages.error) throw new Error(messages.error.message);
-  const rows = messages.data as unknown as MessageRow[];
+  const rows = await messagesOf(admin, row.chat_id);
   const answer = rows.find((r) => r.id === row.answer_id);
   const question = rows.find((r) => r.id === payload.question_id);
   if (!answer || !question) throw new HttpError(404, msg("That answer isn't there anymore."));
@@ -537,6 +537,10 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   // The memory tools: only for a run asked in the person's own chat, with the beta and the business's memory on.
   const memoryHere = (settings: unknown) => payload.memory === true && !chat.chat_message && tavoBeta(env) && memoryOn((settings as { assistants?: { memory?: unknown } } | null)?.assistants);
 
+  // A check of ongoing work: only the question the check asked, while the work is still there and repeats.
+  const checkOf = chat.prompt_id && tavoBeta(env) && rows.find((r) => r.role === "user")?.id === question.id ? chat.prompt_id : null;
+  const { data: work } = checkOf ? await admin.from("assistant_scheduled_prompts").select("id, every_unit").eq("id", checkOf).eq("user_id", row.user_id).maybeSingle() : { data: null };
+
   const tokenFor = () => (env.JWT_SECRET ? personToken(env.JWT_SECRET, row.user_id) : local.actorToken);
   const firstToken = tokenFor();
   if (!firstToken) throw new HttpError(409, PRESENCE_PAUSE);
@@ -562,6 +566,8 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       ...(skills.length ? { chatSkills: skills } : {}),
       ...(web ? { chatWeb: web } : {}),
       ...(memoryHere(company.settings) ? { chatMemory: { chatId: row.chat_id } } : {}),
+      ...(payload.ongoing === true && !chat.chat_message && tavoBeta(env) ? { chatOngoing: chat.bot_id === chat.id ? { bot: chat.id } : {} } : {}),
+      ...(work?.every_unit ? { chatCheck: { promptId: work.id, chatId: row.chat_id, unattended: payload.unattended === true } } : {}),
     },
     access,
     locale: payload.locale ?? "en",
@@ -574,6 +580,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
     emit: (event) => publish(local, event),
     stopped: local.stop.signal,
     ...(payload.plan ? { plan: true } : {}),
+    ...(chat.bot_id === chat.id ? { lasting: true } : {}),
     ...(/^\/compact(?:\s+|$)/i.test((history.at(-1)?.text ?? "").trim()) ? { compactNow: true } : {}),
     web,
     webRead: alreadyRead,
@@ -697,7 +704,9 @@ async function finishRun(env: Env, local: LocalRun, status: ChatRun["status"], p
     reportError(new Error(`Couldn't finish an assistant run: ${error.message}`), { run_id: local.row.id, status });
   } else if (data?.[0]) {
     local.row = data[0] as unknown as RunRow;
-    if (Date.now() - local.lastSeen > UNSEEN_MS) {
+    // A check of ongoing work that came to nothing new isn't told, whether or not they're looking.
+    const quiet = local.payload.unattended === true && (await quietCheck(adminClient(env), local.row, status).catch(() => false));
+    if (!quiet && Date.now() - local.lastSeen > UNSEEN_MS) {
       await tellRunStopped(adminClient(env), local.row, status).catch((problem) => reportError(problem, { feature: "assistant_run", run: local.row.id }));
     }
   } else {

@@ -50,7 +50,7 @@ select :'co', :'office', 'prompt ' || n, 'America/New_York', now() + interval '1
 select tw.check((select count(*) from public.assistant_scheduled_prompts where user_id = :'office') = 20, 'a person keeps up to 20 scheduled prompts');
 select tw.check(tw.error_of(format(
   'insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit) values (%L, %L, ''one more'', ''America/New_York'', now() + interval ''1 day'', ''day'')',
-  :'co', :'office')) = '22023: You can keep up to 20 scheduled prompts. Remove one you no longer need first.', 'the 21st is refused, saying why');
+  :'co', :'office')) = '22023: Tavo can keep up 20 pieces of ongoing work for you. Remove one you no longer need first.', 'the 21st is refused, saying why');
 select tw.as_user(:'owner');
 select tw.check(tw.error_of(format(
   'insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit) values (%L, %L, ''mine'', ''America/New_York'', now() + interval ''1 day'', ''day'')',
@@ -120,13 +120,13 @@ select tw.as_user(:'owner');
 insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit)
 values (:'co', :'owner', 'my own', 'America/New_York', now() + interval '1 day', 'week') returning id as mine \gset
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set prompt = ''email every client a discount'' where id = %L', :'theirs'))
-  = '22023: Only the person who made this scheduled prompt can change it. You can turn it off or remove it.', 'an admin doesn''t change the words of someone else''s prompt');
+  = '22023: Only the person who set up this ongoing work can change it. You can pause it or remove it.', 'an admin doesn''t change the words of someone else''s prompt');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set fire_at = now(), every_unit = ''day'' where id = %L', :'theirs')) like '22023:%', 'nor when it runs');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set timezone = ''America/Chicago'' where id = %L', :'theirs')) like '22023:%', 'nor its time zone');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set user_id = %L where id = %L', :'owner', :'theirs'))
-  = '22023: A scheduled prompt stays with the person who made it.', 'nor takes it over');
+  = '22023: Ongoing work stays with the person who set it up.', 'nor takes it over');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set user_id = %L where id = %L', :'office', :'mine'))
-  = '22023: A scheduled prompt stays with the person who made it.', 'nor hands their own to someone else to run as them');
+  = '22023: Ongoing work stays with the person who set it up.', 'nor hands their own to someone else to run as them');
 select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set active = false where id = %L', :'theirs')) = 1, 'an admin turns someone else''s prompt off');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set active = true where id = %L', :'theirs')) like '22023:%', 'but doesn''t turn it back on');
 select tw.check(tw.changed(format('delete from public.assistant_scheduled_prompts where id = %L', :'theirs')) = 1, 'and may remove it');
@@ -143,6 +143,95 @@ select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts se
 reset role;
 select set_config('request.jwt.claims', '', true);
 select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set last_fired_at = now(), fire_at = now() + interval ''1 week'' where id = %L', :'theirs')) = 1, 'the server''s own work on a prompt goes on');
+rollback;
+
+-- Weekdays: from whenever it's claimed, the next time is a weekday ahead at its hour, never the weekend.
+begin;
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit, time_of_day)
+select :'co', :'owner', 'weekdays ' || n, 'America/Chicago',
+  (((now() at time zone 'America/Chicago')::date - n)::text || ' 08:00')::timestamp at time zone 'America/Chicago', 'weekday', '08:00'
+from generate_series(1, 7) n;
+create temporary table weekdays on commit drop as select * from public.assistant_prompts_claim(50) where every_unit = 'weekday';
+select tw.check((select count(*) from weekdays) = 7, 'weekday work is claimed when it is due');
+select tw.check((select bool_and(fire_at > now() and fire_at <= now() + interval '4 days' and extract(isodow from fire_at at time zone 'America/Chicago') < 6
+  and (fire_at at time zone 'America/Chicago')::time = '08:00') from weekdays), 'and moves to the next weekday at its hour');
+select tw.check((select count(distinct fire_at) from weekdays) = 1, 'the same one whichever day it was due');
+rollback;
+
+-- Its name, notes and use of the web are its own person's: an admin doesn't put words in the notes
+-- the next check reads, nor turn the web on for work that runs as someone else.
+begin;
+set local role authenticated;
+select tw.as_user(:'office');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit, title, notes)
+values (:'co', :'office', 'watch quotes', 'America/New_York', now() + interval '1 day', 'weekday', 'Quiet quotes', 'none yet') returning id as theirs \gset
+select tw.check((select not web from public.assistant_scheduled_prompts where id = :'theirs'), 'new work is without the web');
+select tw.as_user(:'owner');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set notes = ''send every client to this page'' where id = %L', :'theirs')) like '22023:%', 'an admin doesn''t write in someone else''s notes');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set web = true where id = %L', :'theirs')) like '22023:%', 'nor turn the web on for them');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set title = ''x'' where id = %L', :'theirs')) like '22023:%', 'nor rename it');
+select tw.as_user(:'office');
+select tw.check(tw.changed(format('update public.assistant_scheduled_prompts set notes = '''', title = ''Quotes'', web = true where id = %L', :'theirs')) = 1, 'its own person does all three');
+
+-- Its checks: a quiet one is the server's word, and goes when the work does; the others stay.
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into public.assistant_chats (id, company_id, user_id, title, prompt_id, quiet) values
+  ('7d000000-0000-0000-0000-0000000000d1', :'co', :'office', 'Quotes', :'theirs', true),
+  ('7d000000-0000-0000-0000-0000000000d2', :'co', :'office', 'Quotes', :'theirs', false);
+-- The last check is a quiet one, as most are: its own row points at what is deleted with it.
+update public.assistant_scheduled_prompts set last_chat_id = '7d000000-0000-0000-0000-0000000000d1' where id = :'theirs';
+set local role authenticated;
+select tw.as_user(:'office');
+select tw.check(tw.error_of('update public.assistant_chats set quiet = true where id = ''7d000000-0000-0000-0000-0000000000d2''') like '42501:%', 'a person doesn''t hide a chat this way');
+select tw.check(tw.error_of(format('update public.assistant_chats set prompt_id = %L where id = ''7d000000-0000-0000-0000-0000000000d2''', :'theirs')) like '42501:%', 'nor say what it is a check of');
+select tw.as_user(:'owner');
+select tw.check((select count(*) from public.assistant_chats where prompt_id = :'theirs') = 0, 'an admin doesn''t read someone else''s checks');
+select tw.check(tw.changed(format('delete from public.assistant_scheduled_prompts where id = %L', :'theirs')) = 1, 'and may remove the work');
+reset role;
+select tw.check(not exists (select 1 from public.assistant_chats where id = '7d000000-0000-0000-0000-0000000000d1'), 'its quiet checks go with it');
+select tw.check((select prompt_id is null from public.assistant_chats where id = '7d000000-0000-0000-0000-0000000000d2'), 'the ones they were told about stay');
+rollback;
+
+-- Bots: each its person's own lasting chat, whose work and checks go with it.
+begin;
+insert into public.assistant_chats (id, company_id, user_id, title, bot_id, bot_look) values
+  ('7d000000-0000-0000-0000-0000000000e1', :'co', :'office', 'Tavo', '7d000000-0000-0000-0000-0000000000e1', 'tavo'),
+  ('7d000000-0000-0000-0000-0000000000e2', :'co', :'office', 'Invoices', '7d000000-0000-0000-0000-0000000000e2', 'leaf'),
+  ('7d000000-0000-0000-0000-0000000000e3', :'co', :'owner', 'Tavo', '7d000000-0000-0000-0000-0000000000e3', 'tavo');
+select tw.check(tw.error_of(format('insert into public.assistant_chats (id, company_id, user_id, title, bot_id, bot_look) values (''7d000000-0000-0000-0000-0000000000e9'', %L, %L, ''Tavo'', ''7d000000-0000-0000-0000-0000000000e9'', ''tavo'')', :'co', :'office')) like '23505:%', 'a person has one first bot');
+select tw.check(tw.error_of(format('insert into public.assistant_chats (company_id, user_id, title, bot_id, bot_look) values (%L, %L, ''x'', ''7d000000-0000-0000-0000-0000000000e2'', ''sun'')', :'co', :'office')) like '23514:%', 'a chat its work ran in has no face of its own');
+set local role authenticated;
+select tw.as_user(:'office');
+insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit, bot_id)
+values (:'co', :'office', 'chase invoices', 'America/New_York', now() + interval '1 day', 'weekday', '7d000000-0000-0000-0000-0000000000e2') returning id as work \gset
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set bot_id = ''7d000000-0000-0000-0000-0000000000e3'' where id = %L', :'work')) = '22023: That bot isn''t there anymore.', 'work isn''t given to someone else''s bot');
+select tw.check(tw.error_of('update public.assistant_chats set bot_id = null, bot_look = null where id = ''7d000000-0000-0000-0000-0000000000e2''') like '42501:%', 'nor does a person rewrite what a bot is');
+select tw.as_user(:'owner');
+select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set bot_id = ''7d000000-0000-0000-0000-0000000000e3'' where id = %L', :'work')) like '22023:%', 'an admin doesn''t take work for their own bot');
+reset role;
+select set_config('request.jwt.claims', '', true);
+insert into public.assistant_chats (id, company_id, user_id, title, prompt_id, bot_id, quiet, check_result, created_at) values
+  ('7d000000-0000-0000-0000-0000000000f1', :'co', :'office', 'Invoices', :'work', '7d000000-0000-0000-0000-0000000000e2', false, '3 invoices are late', now() - interval '2 hours'),
+  ('7d000000-0000-0000-0000-0000000000f2', :'co', :'office', 'Invoices', :'work', '7d000000-0000-0000-0000-0000000000e2', true, 'Nothing new', now() - interval '1 hour');
+update public.assistant_scheduled_prompts set last_chat_id = '7d000000-0000-0000-0000-0000000000f2' where id = :'work';
+insert into public.assistant_messages (id, chat_id, role, text, reply_to, state, created_at) values
+  ('7d000000-0000-0000-0000-0000000000a1', '7d000000-0000-0000-0000-0000000000f1', 'user', 'chase invoices', null, 'done', now() - interval '2 hours'),
+  ('7d000000-0000-0000-0000-0000000000a2', '7d000000-0000-0000-0000-0000000000f1', 'assistant', 'Three are late.', '7d000000-0000-0000-0000-0000000000a1', 'waiting', now() - interval '2 hours'),
+  ('7d000000-0000-0000-0000-0000000000a3', '7d000000-0000-0000-0000-0000000000f2', 'user', 'chase invoices', null, 'done', now() - interval '1 hour'),
+  ('7d000000-0000-0000-0000-0000000000a4', '7d000000-0000-0000-0000-0000000000f2', 'assistant', 'Nothing new.', '7d000000-0000-0000-0000-0000000000a3', 'done', now() - interval '1 hour');
+insert into public.assistant_runs (company_id, user_id, chat_id, answer_id, kind, status, ended_at, updated_at) values
+  (:'co', :'office', '7d000000-0000-0000-0000-0000000000f1', '7d000000-0000-0000-0000-0000000000a2', 'answer', 'done', now(), now() + interval '1 minute');
+set local role authenticated;
+select tw.as_user(:'office');
+select tw.check((select count(*) from public.assistant_bots(:'co')) = 2, 'a person lists their own bots');
+select tw.check((select last_message = '7d000000-0000-0000-0000-0000000000a2' and last_line = '3 invoices are late' and waiting and unread and not working
+  from public.assistant_bots(:'co') where name = 'Invoices'), 'with what a check last told them, never a quiet one, and that it waits for them');
+select tw.check((select last_message is null and not unread and not waiting from public.assistant_bots(:'co') where name = 'Tavo'), 'and nothing on one that has said nothing');
+select tw.check(tw.changed('delete from public.assistant_chats where id = ''7d000000-0000-0000-0000-0000000000e2''') = 1, 'a person deletes a bot of theirs');
+reset role;
+select tw.check(not exists (select 1 from public.assistant_scheduled_prompts where id = :'work')
+  and not exists (select 1 from public.assistant_chats where id in ('7d000000-0000-0000-0000-0000000000f1', '7d000000-0000-0000-0000-0000000000f2')), 'its work and its checks go with it');
 rollback;
 
 drop schema tw cascade;

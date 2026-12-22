@@ -86,9 +86,9 @@ function Boards() {
       <Dialog open={making} onClose={() => setMaking(false)} title={t("New board")} description={t("Give the work a name the team will know it by.")}>
         <form className="dialog-body" onSubmit={submit}>
           <Field label={t("Board name")}>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Riverbend website")} />
+            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required autoFocus placeholder={t("Riverbend website")} />
           </Field>
-          <div className="dialog-actions">
+          <div className="form-actions">
             <Button type="button" onClick={() => setMaking(false)}>{t("Cancel")}</Button>
             <Button type="submit" variant="primary" loading={create.isPending}>{t("Make the board")}</Button>
           </div>

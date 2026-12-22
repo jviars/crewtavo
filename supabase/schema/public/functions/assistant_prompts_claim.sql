@@ -9,6 +9,7 @@ declare
   v_base date;
   v_step interval;
   v_steps integer;
+  v_day date;
   v_next timestamptz;
   v_claimed public.assistant_scheduled_prompts;
 begin
@@ -25,12 +26,13 @@ begin
     else
       begin
         v_base := (v_due.fire_at at time zone v_due.timezone)::date;
-        v_step := case v_due.every_unit when 'day' then interval '1 day' when 'week' then interval '1 week' else interval '1 month' end;
+        v_step := case v_due.every_unit when 'week' then interval '1 week' when 'month' then interval '1 month' else interval '1 day' end;
         -- Each step counted from when it was due (base + n steps), not from the step before.
         v_steps := 1;
         loop
-          v_next := ((v_base + v_steps * v_step)::date::text || ' ' || v_due.time_of_day::text)::timestamp at time zone v_due.timezone;
-          exit when v_next > now() or v_steps >= 4000;
+          v_day := (v_base + v_steps * v_step)::date;
+          v_next := (v_day::text || ' ' || v_due.time_of_day::text)::timestamp at time zone v_due.timezone;
+          exit when v_steps >= 4000 or (v_next > now() and (v_due.every_unit <> 'weekday' or extract(isodow from v_day) < 6));
           v_steps := v_steps + 1;
         end loop;
       exception when others then

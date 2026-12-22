@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
 import { setLanguageChoice } from "@crewtavo/core/i18n";
 import { encryptJson } from "../src/lib/crypto";
+import { HttpError } from "../src/lib/http";
 import { questionNote } from "../src/services/assistantChat";
 
 // The AI features in the person's language. Stand-ins for the signed-in person's Supabase client and the service-role client: tables of rows
@@ -324,6 +325,37 @@ describe("Translate on someone's words", () => {
     await addKeys();
     state.full = /^ai:person:/;
     expect((await post("/ai/translate/read", { text: "Hola" })).status).toBe(429);
+    expect(state.completions).toEqual([]);
+  });
+
+  it("is a subcontractor's too, up to a day's worth, and the only AI they have", async () => {
+    await addKeys();
+    state.tables.memberships![0]!.role = "subcontractor";
+    expect(await (await get("/ai/ready")).json()).toEqual({ ready: true });
+    state.reply = '{"text": "Close the gate when you leave."}';
+    expect(await (await post("/ai/translate/read", { text: "Cierra el portón al salir." })).json()).toEqual({ text: "Close the gate when you leave.", same: false });
+    expect(state.rpcs.filter((r) => r.fn === "rate_limit_hit").map((r) => String(r.args.p_key).split(":").slice(0, 2).join(":"))).toEqual(["ai:sub", "ai:person", "ai:company"]);
+
+    state.full = /^ai:sub:/;
+    const spent = await post("/ai/translate/read", { text: "Cierra el portón al salir." });
+    expect(spent.status).toBe(429);
+    expect(((await spent.json()) as { error: string }).error).toContain("all the translations for today");
+    expect(state.completions).toHaveLength(1);
+
+    // Why it couldn't is the office's to know: keys, models, budgets.
+    state.full = null;
+    state.reply = () => {
+      throw new HttpError(502, "The OpenAI key can't use that model. Pick another model under Apps → ChatGPT.");
+    };
+    const failed = await post("/ai/translate/read", { text: "Cierra el portón al salir." });
+    expect(failed.status).toBe(502);
+    expect(((await failed.json()) as { error: string }).error).toBe("Translating isn't working right now. Try again later, or ask the office.");
+    state.completions = [];
+
+    for (const [path, body] of [["/ai/rewrite", { text: "hi there" }], ["/ai/translate", { text: "Hello", to: "es" }], ["/kb/ask", { question: "How deep is mulch?" }], ["/assistant/ask", { text: "hi" }], ["/assistant/bots", {}]] as const) {
+      expect((await post(path, body)).status, path).toBe(403);
+    }
+    expect((await get("/assistant/bots")).status).toBe(403);
     expect(state.completions).toEqual([]);
   });
 });

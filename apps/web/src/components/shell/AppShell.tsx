@@ -21,6 +21,7 @@ import { TaskIsland } from "../ui/TaskIsland";
 import { topLayerProps, useSpace, useTopLayer } from "../ui/topLayer";
 import { CommandPalette, openPalette } from "./CommandPalette";
 import { useChatBadge, useChatLive } from "@/features/chat/data";
+import { useBotsUnread } from "@/features/assistant/botsData";
 import { useAssistantOffered } from "@/features/assistant/data";
 import { WalkPill } from "@/features/assistant/TalkBar";
 import { useWaitingCount } from "@/features/messages/done";
@@ -177,8 +178,8 @@ function useAssistantPanel(sub: boolean, pathname: string) {
     shown.current = pathname;
     if (phone()) setOpen(false);
   }, [pathname]);
-  // Offered once the business has an AI connected and the assistant on; its own page has no need of it.
-  const offered = available && !/^\/assistant(\/|$)/.test(pathname);
+  // Offered once the business has an AI connected and the assistant on; its own page has no need of it, nor has Tavo Bot.
+  const offered = available && !/^\/(assistant|bots)(\/|$)/.test(pathname);
   return { offered, open: offered && open, set };
 }
 
@@ -206,6 +207,7 @@ export function AppShell() {
   const typing = useTyping();
   const counts = useNavCounts();
   const chat = useChatBadge();
+  const botsUnread = useBotsUnread();
   const waiting = useWaitingCount().data ?? 0;
   const theme = useTheme();
   useChatLive();
@@ -350,6 +352,7 @@ export function AppShell() {
     if (item.to === "/invoices" && counts.data?.overdue) return <span key={counts.data.overdue} className="nav-count nav-count-alert" aria-label={t.plural(counts.data.overdue, { one: "{count} past due", other: "{count} past due" })}>{counts.data.overdue}</span>;
     if (item.to === "/chat" && chat.mentions) return <span key={chat.mentions} className="nav-count nav-count-alert" aria-label={t.plural(chat.mentions, { one: "{count} mention", other: "{count} mentions" })}>{chat.mentions}</span>;
     if (item.to === "/chat" && chat.unread) return <span className="nav-dot" role="img" aria-label={t("New messages")} />;
+    if (item.to === "/bots" && botsUnread) return <span className="nav-dot" role="img" aria-label={t("New messages")} />;
     return null;
   };
   // A section stays highlighted on its related screens (Settings while in Automations, and so on).
@@ -570,8 +573,8 @@ function Screen() {
   const [crossFaded] = useState(transitioning);
   // Team chat fills the screen edge to edge, like a messaging app (its settings are a normal page),
   // and so does the website's editor.
-  // Screens that fill the space under the top bar themselves: team chat, the website, and Measure's map.
-  const flush = (/^\/chat(\/|$)/.test(location.pathname) && !location.pathname.startsWith("/chat/settings")) || /^\/(website|measure)\/?$/.test(location.pathname) || /^\/assistant(\/|$)/.test(location.pathname);
+  // Screens that fill the space under the top bar themselves: team chat, the website, Measure's map, and Tavo's conversations.
+  const flush = (/^\/chat(\/|$)/.test(location.pathname) && !location.pathname.startsWith("/chat/settings")) || /^\/(website|measure)\/?$/.test(location.pathname) || (/^\/(assistant|bots)(\/|$)/.test(location.pathname) && !/^\/assistant\/boards\/?$/.test(location.pathname));
   return (
     <main className={flush ? "content content-flush" : "content"} data-crossfade={crossFaded || undefined}>
       {/* A sub opening any other screen by its address (or Home) lands on My day. */}

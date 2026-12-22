@@ -123,6 +123,25 @@ export async function countAiAsk(env: Env, companyId: string, userId: string | n
   }
 }
 
+/** The most a subcontractor may have translated in a day, on the business's AI: every note on a few jobs, and then some. */
+export const SUB_TRANSLATIONS_A_DAY = 40;
+
+/** Counts one translation a subcontractor asked for: against their day, and then as anyone's ask. Translate is the only AI a sub has. */
+export async function countSubTranslation(env: Env, companyId: string, userId: string): Promise<void> {
+  if (!(await allow(env, `ai:sub:${companyId}:${userId}`, SUB_TRANSLATIONS_A_DAY, 86_400))) {
+    throw new HttpError(429, msg("That's all the translations for today. Try again tomorrow, or ask the office."));
+  }
+  await countAiAsk(env, companyId, userId);
+}
+
+/**
+ * What a subcontractor is told when the AI couldn't: why is about the business's keys, models and
+ * budgets, which are for the office to see and set right.
+ */
+export function subAiProblem(error: unknown): unknown {
+  return error instanceof HttpError ? new HttpError(error.status, msg("Translating isn't working right now. Try again later, or ask the office.")) : error;
+}
+
 /** How many receipts and supplier invoices one person may have read in an hour, and everyone at one company between them. */
 export const RECEIPT_READS_PER_PERSON = 60;
 export const RECEIPT_READS_PER_COMPANY = 300;

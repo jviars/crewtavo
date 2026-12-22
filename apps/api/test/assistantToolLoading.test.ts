@@ -145,7 +145,11 @@ describe("what an ask to Claude carries, with the Tavo beta on", () => {
   });
 
   it("names only real tools as always loaded, so a renamed one can't drop out unseen", () => {
-    const offered = new Set(toolsOffered(turn(true)).map((d) => d.name));
+    // As a check of ongoing work, the one place finish_check is offered.
+    const t = turn(true);
+    t.ctx.chatCheck = { promptId: "p1", chatId: "c1", unattended: true };
+    t.ctx.chatOngoing = {};
+    const offered = new Set(toolsOffered(t).map((d) => d.name));
     expect([...CLAUDE_LOADED_TOOLS].filter((name) => !offered.has(name))).toEqual([]);
   });
 

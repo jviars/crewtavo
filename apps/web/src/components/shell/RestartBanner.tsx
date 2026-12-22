@@ -2,7 +2,9 @@
  * While Crewtavo restarts (a deploy, or Railway bringing it back), the proxy in front of it answers
  * 502, 503 or 504 (isRestarting). Rather than every card shimmering and then failing on its own, one
  * banner says so, counts down, loads what's on the screen again, and says when it's back. A request
- * that gets no answer at all (status 0) is the offline pill's to explain, not this banner's.
+ * that gets no answer at all (status 0) is the offline pill's to explain, not this banner's. Nor is
+ * a query with `meta.asked`: the AI's own failures are 502s too, it says why where it was asked, and
+ * trying again by itself would ask (and pay) again.
  */
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -48,7 +50,7 @@ export function RestartBanner() {
     let scheduled: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       scheduled = undefined;
-      for (const q of cache.getAll()) if (q.isActive() && isRestartError(lastError(q))) waitingFor.current.add(q.queryHash);
+      for (const q of cache.getAll()) if (q.isActive() && !q.meta?.asked && isRestartError(lastError(q))) waitingFor.current.add(q.queryHash);
       let waiting = 0;
       let recovered = 0;
       for (const hash of waitingFor.current) {

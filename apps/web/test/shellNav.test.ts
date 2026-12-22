@@ -39,6 +39,23 @@ describe("the Assistant link", () => {
   });
 });
 
+describe("the Tavo Bot link", () => {
+  const bots = NAV_GROUPS.flat().find((i) => i.to === "/bots")!;
+  const withBeta = (role: Role, settings: Record<string, unknown> = {}) => ({ ...person(role, [], settings), config: { features: { tavoBeta: true } } }) as unknown as Parameters<typeof navVisible>[0];
+
+  it("is a section of its own right after the Assistant, only while the Tavo beta is on", () => {
+    const all = NAV_GROUPS.flat().map((i) => i.to);
+    expect(all.indexOf("/bots")).toBe(all.indexOf("/assistant") + 1);
+    expect(navVisible(withBeta("owner"), bots)).toBe(true);
+    expect(navVisible(person("owner"), bots)).toBe(false);
+  });
+
+  it("isn't there for a subcontractor, or a role AI is turned off for", () => {
+    expect(navVisible(withBeta("subcontractor"), bots)).toBe(false);
+    expect(navVisible(withBeta("field_crew", { assistants: { roles: { field_crew: "off" } } }), bots)).toBe(false);
+  });
+});
+
 describe("keyboard shortcuts", () => {
   it("go to a screen after G, by the key search shows beside it", () => {
     const owner = person("owner");

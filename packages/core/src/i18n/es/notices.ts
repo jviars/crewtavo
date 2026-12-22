@@ -724,6 +724,12 @@ export const SERVER_NOTICES: readonly NoticeGroup[] = [
       ["Tavo has a question: {chat}", "Tavo tiene una pregunta: {chat}"],
       ["Tavo couldn't finish: {chat}", "Tavo no pudo terminar: {chat}"],
       ["Tavo is waiting for you: {chat}", "Tavo te está esperando: {chat}"],
+      // From one of their bots (Tavo Bot), by its name.
+      ["Message from {bot}", "Mensaje de {bot}"],
+      ["Question from {bot}", "Pregunta de {bot}"],
+      ["Needs your OK: {bot}", "Necesita tu visto bueno: {bot}"],
+      ["Couldn't finish: {bot}", "No pudo terminar: {bot}"],
+      ["Waiting for you: {bot}", "Te está esperando: {bot}"],
     ],
     bodies: [
       ["Open the chat to see how far it got.", "Abre el chat para ver hasta dónde llegó."],

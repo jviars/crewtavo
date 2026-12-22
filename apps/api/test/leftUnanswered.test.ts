@@ -10,7 +10,12 @@ const at = (s: number) => `2026-12-21T16:00:${String(s).padStart(2, "0")}+00:00`
 const user = (id: string, s: number): Row => ({ id, role: "user", state: "done", parts: [], reply_to: null, created_at: at(s) });
 const answer = (over: Row = {}): Row => ({ id: "a1", role: "assistant", state: "done", parts: [], reply_to: "q1", created_at: at(1), ...over });
 const run = { chat_id: "c1", answer_id: "a1", status: "done" as const };
-const db = (rows: Row[]) => ({ from: () => ({ select: () => ({ eq: async () => ({ data: rows, error: null }) }) }) }) as never;
+/** The chat's messages, newest first, as leftUnanswered asks for them. */
+const db = (rows: Row[]) => {
+  const newest = [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const read = { select: () => read, eq: () => read, order: () => read, limit: async (most: number) => ({ data: newest.slice(0, most), error: null }) };
+  return { from: () => read } as never;
+};
 const left = (rows: Row[], id: string, over: Partial<Record<"status", "done" | "failed" | "stopped" | "running" | "paused">> = {}) => leftUnanswered(db(rows), { ...run, ...over } as never, rows.find((r) => r.id === id) as never);
 
 describe("a message sent as a run ended", () => {

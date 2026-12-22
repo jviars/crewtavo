@@ -64,7 +64,7 @@
 .fine { margin: 8px 0 0; font-size: var(--fs-12); color: var(--text-3); text-align: center; }
 
 /* The person's message: a soft bubble on the right. */
-.question { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 0 26px; }
+.question { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin: 0 0 var(--bubble-gap, 26px); }
 /* What went with a question, over its words: photos, then files as team chat's cards. */
 .sent { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 78%; }
 .sentPhotos { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -72,12 +72,13 @@
 .sentPhotos img { display: block; max-width: min(320px, 60vw); max-height: 320px; min-width: 96px; min-height: 96px; object-fit: cover; }
 .sentPhotos[data-many] button { width: 132px; height: 132px; }
 .sentPhotos[data-many] img { width: 100%; height: 100%; }
-.bubble { max-width: 78%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--fill-2); font-size: var(--fs-15, 15px); line-height: 1.5; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* On Tavo Bot these take the bot's own color (bots.module.css). */
+.bubble { max-width: 78%; padding: 10px 16px; border-radius: var(--bubble-radius, 20px 20px 6px 20px); background: var(--bubble, var(--fill-2)); font-size: var(--fs-15, 15px); line-height: 1.5; color: var(--bubble-ink, var(--ink)); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* A long one folded to its start (the Tavo beta), fading out over the last line, with the rest one press away. */
 .folded { max-height: calc(8 * 1.5em); overflow: hidden; mask-image: linear-gradient(#000 calc(100% - 2.5em), transparent); }
-.unfold { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-13); font-weight: 600; color: var(--text-2); cursor: pointer; }
-.unfold:hover { color: var(--ink); }
+.unfold { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-13); font-weight: 600; color: var(--bubble-ink, var(--text-2)); cursor: pointer; }
+.unfold:hover { color: var(--bubble-ink, var(--ink)); }
 .unfold[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 /* Crewtavo's answer: no bubble, the mark on the left. */
@@ -294,6 +295,16 @@
 .pillInner[data-level="full"] { color: var(--warning); }
 .send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; margin-left: 4px; padding: 0; border: 0; border-radius: var(--radius-pill); background: var(--fill-3); color: var(--quiet); cursor: default; }
 .send[data-ready] { background: var(--solid); color: var(--on-solid); cursor: pointer; }
+/* One line, as a messaging app's (Tavo Bot): + , the words, then the microphone and Send. What's attached goes over it. */
+.composer[data-texting] { display: flex; flex-wrap: wrap; align-items: flex-end; padding: 6px; }
+.composer[data-texting] > :not(textarea, .composerBar) { flex: 1 0 100%; box-sizing: border-box; }
+.composer[data-texting] > input[type="file"] { display: none; }
+.composer[data-texting] > textarea { order: 2; flex: 1; width: auto; min-width: 0; min-height: 40px; padding: 9px 8px; }
+.composer[data-texting] > .composerBar { display: contents; }
+.composer[data-texting] > .composerBar > * { order: 3; }
+.composer[data-texting] > .composerBar > :first-child { order: 1; }
+.composer[data-texting] > .composerBar > .grow { display: none; }
+.composer[data-texting] :is(.attach, .send) { width: 40px; height: 40px; }
 @container composer-bar (max-width: 400px) {
   .pill { padding: 0 8px; }
   .pillInner > svg:last-child { display: none; }

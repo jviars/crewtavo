@@ -11,14 +11,14 @@ begin
     return new;
   end if;
   if new.user_id is distinct from old.user_id or new.company_id is distinct from old.company_id then
-    raise exception 'A scheduled prompt stays with the person who made it.' using errcode = '22023';
+    raise exception 'Ongoing work stays with the person who set it up.' using errcode = '22023';
   end if;
   if old.user_id <> v_me and (
     (new.active and not old.active)
-    or (new.prompt, new.timezone, new.fire_at, new.every_unit, new.time_of_day, new.last_fired_at, new.last_chat_id)
-       is distinct from (old.prompt, old.timezone, old.fire_at, old.every_unit, old.time_of_day, old.last_fired_at, old.last_chat_id)
+    or (new.prompt, new.timezone, new.fire_at, new.every_unit, new.time_of_day, new.last_fired_at, new.last_chat_id, new.title, new.notes, new.web, new.bot_id)
+       is distinct from (old.prompt, old.timezone, old.fire_at, old.every_unit, old.time_of_day, old.last_fired_at, old.last_chat_id, old.title, old.notes, old.web, old.bot_id)
   ) then
-    raise exception 'Only the person who made this scheduled prompt can change it. You can turn it off or remove it.' using errcode = '22023';
+    raise exception 'Only the person who set up this ongoing work can change it. You can pause it or remove it.' using errcode = '22023';
   end if;
   return new;
 end $$;

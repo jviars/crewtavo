@@ -182,6 +182,7 @@ export function Composer({
   placeholder = t("Ask Tavo"),
   autoFocus,
   keep,
+  texting = false,
 }: {
   options: AssistantOptions;
   prefs: ChatPrefs;
@@ -205,6 +206,8 @@ export function Composer({
   tag?: { label: string; onDrop: () => void } | null;
   placeholder?: string;
   autoFocus?: boolean;
+  /** One rounded line, as a messaging app's (Tavo Bot): nothing to pick, since a bot's model and what it may do are settled for it. */
+  texting?: boolean;
   /** Where what's typed and attached is kept for the tab (sessionStorage), so it's still there after another screen. */
   keep?: string;
 }) {
@@ -472,6 +475,7 @@ export function Composer({
     <div
       ref={root}
       className={styles.composer}
+      data-texting={texting || undefined}
       data-over={over || undefined}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
@@ -601,8 +605,8 @@ export function Composer({
             <Icon name="plus" size={18} />
           </button>
         )}
-        <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />
-        {web && (
+        {!texting && <AccessPicker options={options} prefs={prefs} setPrefs={setPrefs} />}
+        {web && !texting && (
           <button
             type="button"
             className={`${styles.pill} ${styles.pillWeb}`}
@@ -619,7 +623,7 @@ export function Composer({
           </button>
         )}
         <span className={styles.grow} />
-        <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />
+        {!texting && <ModelPicker options={options} prefs={prefs} setPrefs={setPrefs} model={model} />}
         {micWay && (
           <button ref={mic} type="button" className={styles.attach} onClick={() => void typing.start("typing", micWay, { userId, companyId: company.id })} disabled={walking} aria-label={t("Type by voice")} title={t("Type by voice")}>
             <Icon name="microphone" size={18} />

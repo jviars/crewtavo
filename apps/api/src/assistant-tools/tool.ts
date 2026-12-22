@@ -73,6 +73,10 @@ export interface ToolContext {
    * words other people wrote.
    */
   chatMemory?: { chatId: string };
+  /** In the person's own Tavo chat, with its beta on: ongoing work and bots (ongoing.ts) may be listed and set up, and which bot this is when it's a bot's conversation. Never set where nobody is there, nor for Team chat, a helper or an assistant from outside. */
+  chatOngoing?: { bot?: string };
+  /** This answer is a check of ongoing work: what finish_check (ongoing.ts) writes to, and whether its person is away. */
+  chatCheck?: { promptId: string; chatId: string; unattended: boolean };
 }
 
 /**

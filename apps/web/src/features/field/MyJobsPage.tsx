@@ -24,6 +24,7 @@ import { ApiError } from "@/lib/errors";
 import { companyCountry, dateIn, formatDate, formatDateTime, formatMoneyCents, formatTime, moneyCurrency } from "@/lib/format";
 import { isSub, useSession, type SubLogin } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { Translatable } from "@/lib/translateMessage";
 import { quantityWords } from "../subs/pay";
 import { answeredToast, answerState, missingOfferNote, myJobSections, offerCardLine, paidTotalNote, totalsWords } from "./myJobs";
 import { answerOffer, useMyJobs, useMyPayTotals, useOfferCompany } from "./myJobsData";
@@ -245,7 +246,7 @@ function OfferCard({ offer: o, focused }: { offer: SubOffer; focused: boolean })
             ))}
           </Fact>
         )}
-        <Fact label={t("Notes from the office")} wide>{o.notes && <span className="pre-wrap">{o.notes}</span>}</Fact>
+        <Fact label={t("Notes from the office")} wide>{o.notes && <Translatable words={o.notes}>{(words) => <span className="pre-wrap">{words}</span>}</Translatable>}</Fact>
       </Facts>
 
       <div className="offer-price">

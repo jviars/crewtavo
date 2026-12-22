@@ -35,6 +35,8 @@ declare module "@tanstack/react-query" {
     queryMeta: {
       /** Don't toast when a background refresh of this query fails. */
       silent?: boolean;
+      /** An ask of the AI someone tapped for, counted and paid for: only they ask it again (RestartBanner). */
+      asked?: boolean;
     };
   }
 }

@@ -39,9 +39,9 @@ export function PinDialog({
     <Dialog open={open} onClose={onClose} title={kind === "sticky" ? t("Add a sticky note") : t("Add a comment")} description={where}>
       <form className="dialog-body" onSubmit={submit}>
         <Field label={kind === "sticky" ? t("Note") : t("Comment")}>
-          <textarea value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={2000} required autoFocus placeholder={kind === "sticky" ? t("What should whoever works here remember?") : t("What should change here?")} />
+          <textarea className="textarea" value={body} onChange={(event) => setBody(event.target.value)} rows={4} maxLength={2000} required autoFocus placeholder={kind === "sticky" ? t("What should whoever works here remember?") : t("What should change here?")} />
         </Field>
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" loading={saving}>{kind === "sticky" ? t("Put it on the board") : t("Pin the comment")}</Button>
         </div>
@@ -74,9 +74,9 @@ export function WordEditDialog({
     <Dialog open={Boolean(edit)} onClose={onClose} title={t("Change the words")} description={edit ? t("On {selector}. Saved as a new version, so Undo can bring the old words back.", { selector: edit.selector }) : undefined}>
       <form className="dialog-body" onSubmit={submit}>
         <Field label={t("Words")}>
-          <textarea value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={2000} required autoFocus />
+          <textarea className="textarea" value={text} onChange={(event) => setText(event.target.value)} rows={4} maxLength={2000} required autoFocus />
         </Field>
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" variant="primary" loading={saving}>{t("Save the words")}</Button>
         </div>
@@ -201,7 +201,7 @@ export function ExportDialog({
             <span>{t("Every frame on this page, each as a page of the PDF")}</span>
           </label>
         )}
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="button" variant="primary" icon="download" loading={busy} disabled={!frameTitle && !(format === "pdf" && all)} onClick={() => onExport(format, format === "pdf" && all)}>
             {t("Export")}

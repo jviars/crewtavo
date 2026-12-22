@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reachablePaths } from "../src/components/shell/reach";
 import { SCREENS, screensReached } from "../src/routes";
 
-const person = (role: string, settings: Record<string, unknown> = {}, permissions: string[] = []) =>
-  ({ role, permissions, company: { settings, country: "US" }, config: { singleCompany: true, platform: "railway", features: {} } }) as unknown as Parameters<typeof reachablePaths>[0];
+const person = (role: string, settings: Record<string, unknown> = {}, permissions: string[] = [], features: Record<string, boolean> = {}) =>
+  ({ role, permissions, company: { settings, country: "US" }, config: { singleCompany: true, platform: "railway", features } }) as unknown as Parameters<typeof reachablePaths>[0];
 const on = (...apps: string[]) => Object.fromEntries(apps.map((app) => [app, { enabled: true }]));
 const reached = (session: Parameters<typeof reachablePaths>[0]) => screensReached(reachablePaths(session));
 
@@ -29,6 +29,9 @@ describe("the screens a person's navigation leads to", () => {
     for (const app of apps) expect(bare, app).not.toContain(app);
     expect(reached(person("owner", on("team_chat", "paving_app", "roofing_app", "snow_app", "inventory_app", "marketing", "website")))).toEqual(expect.arrayContaining(apps));
     expect(reached(person("field_crew"))).not.toContain("myTruck");
+    // Tavo Bot, with the Tavo beta on.
+    expect(bare).not.toContain("bots");
+    expect(reached(person("owner", {}, [], { tavoBeta: true }))).toContain("bots");
     expect(reached(person("field_crew", on("inventory_app")))).toContain("myTruck");
   });
 
@@ -36,7 +39,7 @@ describe("the screens a person's navigation leads to", () => {
     const all = SCREENS;
     expect(all.length).toBeGreaterThan(50);
     const everything = on("team_chat", "drive", "paving_app", "roofing_app", "snow_app", "inventory_app", "marketing", "website", "careers");
-    const someone = new Set([...reached(person("owner", everything)), ...reached(person("field_crew", everything)), ...reached(person("subcontractor", everything))]);
+    const someone = new Set([...reached(person("owner", everything, [], { tavoBeta: true })), ...reached(person("field_crew", everything)), ...reached(person("subcontractor", everything))]);
     expect(all.filter((screen) => !someone.has(screen as never))).toEqual([]);
   });
 });

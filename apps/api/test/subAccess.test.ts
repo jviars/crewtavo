@@ -214,9 +214,12 @@ const as = (who: string, path: string, init: { method?: string; body?: unknown; 
 
 /**
  * What a sub may reach: their own account (not a company's), My day and their visits' status and
- * notes, push, their own photo, and their own job offers. Everything else answers 403.
+ * notes, push, their own photo, their own job offers, and Translate on what the office writes them,
+ * the only AI they have. Everything else answers 403.
  */
 const SUB_ROUTES = new Set([
+  "GET /api/ai/ready",
+  "POST /api/ai/translate/read",
   "GET /api/me",
   "PATCH /api/me",
   "GET /api/push/key",

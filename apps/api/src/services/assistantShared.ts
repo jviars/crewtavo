@@ -9,7 +9,7 @@ import type { Env } from "../env";
 import { dbError, HttpError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { serverTwilio } from "../lib/twilio";
-import { appsOn, type BusinessFacts, type NoteMemory } from "./assistantChat";
+import { appsOn, type BusinessFacts, type MessageRow, type NoteMemory } from "./assistantChat";
 
 export interface AssistantCompany {
   name: string;
@@ -22,6 +22,20 @@ export interface AssistantCompany {
   readOnly: boolean;
   /** How far it may go for each role (core assistants.ts AiLimit). */
   limitFor: (role: Role) => AiLimit;
+}
+
+/** How many rows the database sends at most in one read (PGRST_DB_MAX_ROWS). */
+const PAGE_ROWS = 1000;
+
+/** Every message of a chat, oldest first, a page at a time: a bot's one lasting conversation can pass what one read returns, and the newest would be the ones left out. */
+export async function messagesOf(admin: Db, chatId: string): Promise<MessageRow[]> {
+  const rows: MessageRow[] = [];
+  for (;;) {
+    const { data, error } = await admin.from("assistant_messages").select("*").eq("chat_id", chatId).order("created_at").order("id").range(rows.length, rows.length + PAGE_ROWS - 1);
+    if (error) throw dbError(error);
+    rows.push(...(data as unknown as MessageRow[]));
+    if (data.length < PAGE_ROWS) return rows;
+  }
 }
 
 export async function companyOf(admin: Db, companyId: string): Promise<AssistantCompany> {
@@ -75,6 +89,18 @@ export async function memoriesFor(db: Db, companyId: string): Promise<NoteMemory
   const { data, error } = await db.from("assistant_memories").select("id, text, personal, created_at").eq("company_id", companyId).order("created_at", { ascending: false }).limit(MEMORIES_MOST * 2);
   if (error) throw dbError(error);
   return data ?? [];
+}
+
+/** The same for work done with nobody there (a check of ongoing work), read by the server: the business's, and that one person's own. */
+export async function memoriesOf(admin: Db, companyId: string, userId: string): Promise<NoteMemory[]> {
+  const read = (personal: boolean) => {
+    const query = admin.from("assistant_memories").select("id, text, personal, created_at").eq("company_id", companyId).eq("personal", personal);
+    return (personal ? query.eq("user_id", userId) : query).order("created_at", { ascending: false }).limit(MEMORIES_MOST);
+  };
+  const [shared, own] = await Promise.all([read(false), read(true)]);
+  if (shared.error) throw dbError(shared.error);
+  if (own.error) throw dbError(own.error);
+  return [...shared.data, ...own.data];
 }
 
 /**

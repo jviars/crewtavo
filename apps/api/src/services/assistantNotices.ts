@@ -11,6 +11,7 @@
  */
 import { answerPieces, type ChatChange, type ChatRun } from "@crewtavo/core/assistantChat";
 import { translator, type Translate } from "@crewtavo/core/i18n";
+import { botPath } from "@crewtavo/core/ongoing";
 import { noteFailedWrite } from "../lib/dbWrite";
 import type { Db } from "../lib/supabase";
 import { awaitsDecision, type MessageRow } from "./assistantChat";
@@ -45,34 +46,83 @@ function changeLine(change: ChatChange, t: Translate): string {
   return title ? `${t(change.label)}: ${title}` : t(change.label);
 }
 
+/** What an answer waits for, in a line: its question, or the changes it asks an OK for. Empty when it waits for nothing. */
+export function whatWaits(answer: MessageRow, t: Translate): string {
+  if (!awaitsDecision(answer)) return "";
+  const asked = (answer.questions ?? []).filter((q) => q.state === "waiting");
+  // An OK and a question can't both be waiting: Tavo asks in a step of its own.
+  if (asked.length) return plainAnswer(asked.map((q) => q.question).join(" "));
+  const changes = answer.changes.filter((c) => c.state === "waiting").map((c) => changeLine(c, t));
+  return plainAnswer(changes.slice(0, 3).join(" · "));
+}
+
+const oneName = (name: string) => name.replace(/\s+/g, " ").trim().slice(0, 120) || "Chat";
+
+/** The same from a bot, which speaks for itself: a message from it, by its name. */
+function botNotice(status: ChatRun["status"], answer: MessageRow | null, bot: string, t: Translate): { title: string; body: string | null } | null {
+  if (status === "paused") return { title: `Waiting for you: ${bot}`, body: "Open the chat and it carries on." };
+  if (status === "failed") return { title: `Couldn't finish: ${bot}`, body: "Open the chat to see how far it got." };
+  if (status !== "done" || !answer) return null;
+  if (!awaitsDecision(answer)) return { title: `Message from ${bot}`, body: plainAnswer(answerPieces(answer).words) || null };
+  return { title: (answer.questions ?? []).some((q) => q.state === "waiting") ? `Question from ${bot}` : `Needs your OK: ${bot}`, body: whatWaits(answer, t) || null };
+}
+
 /** What a run that has stopped has to say to its person, or null when there's nothing to tell (they stopped it themselves). */
 export function runNotice(status: ChatRun["status"], answer: MessageRow | null, chatTitle: string, t: Translate = translator("en")): { title: string; body: string | null } | null {
-  const chat = chatTitle.replace(/\s+/g, " ").trim().slice(0, 120) || "Chat";
+  const chat = oneName(chatTitle);
   if (status === "paused") return { title: `Tavo is waiting for you: ${chat}`, body: "Open the chat and it carries on." };
   if (status === "failed") return { title: `Tavo couldn't finish: ${chat}`, body: "Open the chat to see how far it got." };
   if (status !== "done" || !answer) return null;
   if (awaitsDecision(answer)) {
-    const asked = (answer.questions ?? []).filter((q) => q.state === "waiting");
-    // An OK and a question can't both be waiting: Tavo asks in a step of its own.
-    if (asked.length) return { title: `Tavo has a question: ${chat}`, body: plainAnswer(asked.map((q) => q.question).join(" ")) || null };
-    const changes = answer.changes.filter((c) => c.state === "waiting").map((c) => changeLine(c, t));
-    return { title: `Tavo needs your OK: ${chat}`, body: plainAnswer(changes.slice(0, 3).join(" · ")) || null };
+    const question = (answer.questions ?? []).some((q) => q.state === "waiting");
+    return { title: question ? `Tavo has a question: ${chat}` : `Tavo needs your OK: ${chat}`, body: whatWaits(answer, t) || null };
   }
   return { title: `Tavo finished: ${chat}`, body: plainAnswer(answerPieces(answer).words) || null };
 }
 
+/**
+ * Whether what stopped was a quiet check of ongoing work: Tavo said nothing in it needs its person
+ * (finish_check), and it did simply finish. One that needs an OK or an answer, that failed, or that
+ * waits for them isn't quiet whatever Tavo said of it, and shows in its bot's conversation. A check that
+ * finished without finish_check gets the start of its answer as its line, so the bots' list says something.
+ */
+export async function quietCheck(admin: Db, run: { id: string; chat_id: string; answer_id: string }, status: ChatRun["status"]): Promise<boolean> {
+  const { data: chat } = await admin.from("assistant_chats").select("quiet, prompt_id, check_result").eq("id", run.chat_id).maybeSingle();
+  if (!chat || (!chat.quiet && (!chat.prompt_id || chat.check_result))) return false;
+  if (status === "done") {
+    const { data: answer } = await admin.from("assistant_messages").select("*").eq("id", run.answer_id).maybeSingle();
+    if (answer && !awaitsDecision(answer as unknown as MessageRow)) {
+      if (chat.quiet) return true;
+      const line = plainAnswer(answerPieces(answer as unknown as MessageRow).words, 160);
+      if (line) await noteFailedWrite(admin.from("assistant_chats").update({ check_result: line }).eq("id", run.chat_id), "write down what came of a check", { run_id: run.id });
+    }
+  }
+  if (!chat.quiet) return false;
+  await noteFailedWrite(admin.from("assistant_chats").update({ quiet: false }).eq("id", run.chat_id), "show a check in its bot's conversation", { run_id: run.id });
+  return false;
+}
+
+/** Where the bell takes them: the chat itself, or, for a bot's own chat or a check of its work, that bot's conversation. */
+export const noticeLink = (chat: { id: string; bot_id: string | null }) => (chat.bot_id ? botPath(chat.bot_id, chat.id) : `/assistant/${chat.id}`);
+
 /** Puts it on their bell. It never holds up or fails the run it's about. */
 export async function tellRunStopped(admin: Db, run: { id: string; company_id: string; user_id: string; chat_id: string; answer_id: string; payload?: unknown }, status: ChatRun["status"]): Promise<void> {
   const [chat, answer] = await Promise.all([
-    admin.from("assistant_chats").select("title").eq("id", run.chat_id).maybeSingle(),
+    admin.from("assistant_chats").select("id, title, check_result, bot_id").eq("id", run.chat_id).maybeSingle(),
     admin.from("assistant_messages").select("*").eq("id", run.answer_id).maybeSingle(),
   ]);
   // The chat was deleted meanwhile, or can't be read: there's nothing to open.
   if (chat.error || answer.error || !chat.data) return;
-  const notice = runNotice(status, answer.data as unknown as MessageRow | null, chat.data.title ?? "", translator((run.payload as { locale?: string | null } | undefined)?.locale));
+  const t = translator((run.payload as { locale?: string | null } | undefined)?.locale);
+  const said = answer.data as unknown as MessageRow | null;
+  // A check is named for its work, and what it says comes from the bot that keeps that up.
+  const bot = chat.data.bot_id && chat.data.bot_id !== run.chat_id ? (await admin.from("assistant_chats").select("title").eq("id", chat.data.bot_id).maybeSingle()).data?.title : chat.data.title;
+  const notice = chat.data.bot_id ? botNotice(status, said, oneName(bot ?? ""), t) : runNotice(status, said, chat.data.title ?? "", t);
   if (!notice) return;
+  // A check of ongoing work says what came of it in a line of its own, better than the start of its answer does.
+  if (status === "done" && chat.data.check_result && answer.data && !awaitsDecision(answer.data as unknown as MessageRow)) notice.body = plainAnswer(chat.data.check_result);
   await noteFailedWrite(
-    admin.from("notifications").insert({ company_id: run.company_id, user_id: run.user_id, kind: "tavo", title: notice.title, body: notice.body, link: `/assistant/${run.chat_id}` }),
+    admin.from("notifications").insert({ company_id: run.company_id, user_id: run.user_id, kind: "tavo", title: notice.title, body: notice.body, link: noticeLink(chat.data) }),
     "tell someone Tavo has stopped working in their chat",
     { run_id: run.id },
   );

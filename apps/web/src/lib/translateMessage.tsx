@@ -7,9 +7,12 @@
  * Where a message looks like it's in the other language (looksLike), "See translation" waits under
  * it, as messaging apps do; anywhere else in chat, Translate is in the message's menu. Nothing is
  * saved: a translation is kept for the visit, and asked for again after an edit.
+ *
+ * Notes about a job have it under them too (Translatable), on the screens a crew and a subcontractor
+ * work from and where the office reads what they wrote. It's the only AI a subcontractor has.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { api } from "./api";
 import { errorMessage } from "./errors";
@@ -77,6 +80,13 @@ export const otherLanguage = (text: string | null | undefined) => {
   return language !== null && language !== getLocale();
 };
 
+/**
+ * Whether to offer it under a note, which has no menu to find it in: where it looks like the other
+ * language, and, to someone reading in Spanish, where it doesn't say. Offices write short
+ * ("Lock gate after. Call Dana first"), and what a Spanish screen shows of theirs is mostly English.
+ */
+export const noteToTranslate = (text: string) => otherLanguage(text) || (getLocale() !== "en" && looksLike(text) === null && (text.match(/\p{L}{2,}/gu)?.length ?? 0) > 2);
+
 export interface Translation {
   /** The translation to show in place of the words, while it's showing. */
   text: string | null;
@@ -105,6 +115,8 @@ export function useTranslation(id: string, words: string | null | undefined): Tr
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    // Nor by the banner for a restart (RestartBanner): the AI failing looks like one to it.
+    meta: { asked: true },
   });
   const same = asked.data?.same === true;
   return {
@@ -112,7 +124,8 @@ export function useTranslation(id: string, words: string | null | undefined): Tr
     showing,
     show: () => setShowing(true),
     hide: () => setShowing(false),
-    loading: showing && asked.isFetching,
+    // Waiting for a connection counts too: there's nothing to show yet.
+    loading: showing && (asked.isFetching || asked.isPending),
     error: showing ? (asked.error as Error | null) : null,
     same: showing && same,
     retry: () => void asked.refetch(),
@@ -165,5 +178,17 @@ export function TranslationLine({ translation, offer, className }: { translation
       {t("Translated by AI")} ·{" "}
       <button type="button" className="link-btn" onClick={translation.hide}>{t("Show original")}</button>
     </span>
+  );
+}
+
+/** Something the office, a client or a crew wrote about a job, as `children` shows it, with See translation under it. */
+export function Translatable({ words, children }: { words: string; children: (words: string) => ReactNode }) {
+  const ready = useAiReady();
+  const translation = useTranslation(`words:${words}`, words);
+  return (
+    <>
+      {children(translation.text ?? words)}
+      <TranslationLine translation={translation} offer={ready && noteToTranslate(words)} />
+    </>
   );
 }

@@ -1,13 +1,11 @@
 /**
- * Settings → AI assistants: Tavo's skills, slash commands, scheduled prompts and memory. Skills are open SKILL.md text — the
+ * Settings → AI assistants: Tavo's skills, slash commands and memory. Skills are open SKILL.md text — the
  * five Crewtavo ships with, company ones owners and admins write or import, and each person's own —
  * and commands are short prompt templates with a plan/helper switch. Both are material Tavo may read,
  * never permissions, as the database policies enforce.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
-import { addDays, localDate, zonedTimeToUtc } from "@crewtavo/core/time";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { BUILT_IN_SKILLS } from "@crewtavo/core/assistantSkills";
 import { MEMORY_CHARS, memoryOn } from "@crewtavo/core/assistantChat";
 import { Button, cx } from "@/components/ui/Button";
@@ -20,11 +18,25 @@ import { EmptyState } from "@/components/ui/States";
 import { api, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { mergeSettings } from "@/lib/companySettings";
-import { can, hasRole, useSession } from "@/lib/session";
+import { hasRole, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { t } from "@/lib/i18n";
 import { SwitchRow } from "./SettingsKit";
 import styles from "./settings.module.css";
+
+/** Whether a skill, command or memory is the whole company's or one person's own. */
+function WhoFor({ label = t("Who uses it"), personal, onChange }: { label?: string; personal: boolean; onChange: (personal: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <span id={id}>{label}</span>
+      <div className="segmented" role="group" aria-labelledby={id} style={{ justifySelf: "start" }}>
+        <button type="button" aria-pressed={!personal} onClick={() => onChange(false)}>{t("Everyone at the company")}</button>
+        <button type="button" aria-pressed={personal} onClick={() => onChange(true)}>{t("Only me")}</button>
+      </div>
+    </div>
+  );
+}
 
 interface SkillRow {
   id: string;
@@ -258,12 +270,7 @@ function SkillDialog({ row, admin, onClose, onSaved }: { row: SkillRow | null; a
     <Dialog open onClose={onClose} title={row ? t("Edit skill") : t("New skill")} size="lg">
       <form className="dialog-body" onSubmit={submit}>
         {admin && (
-          <Field label={t("Who uses it")}>
-            <div className="radio-row">
-              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
-              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
-            </div>
-          </Field>
+          <WhoFor personal={personal} onChange={setPersonal} />
         )}
         <Field label={t("Name")} requiredMessage={t("Name the skill.") }>
           <input className="input" name="name" required maxLength={80} defaultValue={row?.name ?? ""} placeholder={t("Riverbend voice")} />
@@ -272,11 +279,11 @@ function SkillDialog({ row, admin, onClose, onSaved }: { row: SkillRow | null; a
           <input className="input" name="description" required maxLength={400} defaultValue={row?.description ?? ""} placeholder={t("Writing in the company's voice")} />
         </Field>
         <Field label={t("SKILL.md")} hint={t("Markdown in the open skill format. Plain markdown is given a frontmatter name and description for you.")} requiredMessage={t("Write what the skill teaches.") }>
-          <textarea className="input" name="body" required rows={12} defaultValue={row?.body ?? ""} placeholder={t("# Voice\n\nWrite plainly, locally and never overpromise…")} />
+          <textarea className="textarea" name="body" required rows={12} defaultValue={row?.body ?? ""} placeholder={t("# Voice\n\nWrite plainly, locally and never overpromise…")} />
         </Field>
         <label className="switch-row"><input type="checkbox" className="switch" name="only_when_asked" defaultChecked={row?.only_when_asked ?? false} />{t("Only load it when someone asks for it by name")}</label>
         <FormError error={save.error instanceof Error ? save.error.message : null} />
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add skill")}</Button>
         </div>
@@ -361,7 +368,7 @@ function ImportSkillDialog({ admin, initialSource = "", onClose, onSaved }: { ad
           </div>
           <pre className={styles.skillPreview}>{preview.skill.body}</pre>
           <FormError error={save.error instanceof Error ? save.error.message : null} />
-          <div className="dialog-actions">
+          <div className="form-actions">
             <Button variant="ghost" type="button" onClick={() => setPreview(null)}>{t("Back")}</Button>
             <Button type="button" loading={save.isPending} disabled={Boolean(preview.existing && !preview.changed)} onClick={() => save.mutate()}>
               {preview.existing ? t("Update skill") : t("Turn on skill")}
@@ -371,12 +378,7 @@ function ImportSkillDialog({ admin, initialSource = "", onClose, onSaved }: { ad
       ) : (
         <form className="dialog-body" onSubmit={submit}>
           {admin && (
-            <Field label={t("Who uses it")}>
-              <div className="radio-row">
-                <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
-                <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
-              </div>
-            </Field>
+            <WhoFor personal={personal} onChange={setPersonal} />
           )}
           <Field label={t("GitHub link")} optional>
             <input className="input" name="source" type="url" maxLength={500} value={source} onChange={(e) => { setSource(e.target.value); setMarkdown(""); }} placeholder="https://github.com/pbakaus/impeccable" />
@@ -392,7 +394,7 @@ function ImportSkillDialog({ admin, initialSource = "", onClose, onSaved }: { ad
           />
           <Button type="button" variant="ghost" icon="upload" onClick={() => folder.current?.click()}>{t("Choose a skill folder")}</Button>
           <FormError error={read.error instanceof Error ? read.error.message : null} />
-          <div className="dialog-actions">
+          <div className="form-actions">
             <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
             <Button type="submit" loading={read.isPending} disabled={!source.trim() && !markdown}>{t("Read skill")}</Button>
           </div>
@@ -524,12 +526,7 @@ function CommandDialog({ row, admin, onClose, onSaved }: { row: CommandRow | nul
     <Dialog open onClose={onClose} title={row ? t("Edit command") : t("New command")} size="lg">
       <form className="dialog-body" onSubmit={submit}>
         {admin && (
-          <Field label={t("Who uses it")}>
-            <div className="radio-row">
-              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the company")}</label>
-              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only me")}</label>
-            </div>
-          </Field>
+          <WhoFor personal={personal} onChange={setPersonal} />
         )}
         <Field label={t("Command")} hint={t("Short lowercase words or hyphens. Someone types this after the slash.")} requiredMessage={t("Name the command.") }>
           <input className="input" name="name" required maxLength={40} pattern="[A-Za-z0-9-]+" defaultValue={row?.name ?? ""} placeholder={t("follow-up")} />
@@ -538,221 +535,14 @@ function CommandDialog({ row, admin, onClose, onSaved }: { row: CommandRow | nul
           <input className="input" name="description" required maxLength={200} defaultValue={row?.description ?? ""} placeholder={t("Write the follow-up after a quote")} />
         </Field>
         <Field label={t("Instructions")} hint={t("Write $ARGUMENTS where the words after the command belong.")} requiredMessage={t("Write the instructions.") }>
-          <textarea className="input" name="template" required rows={9} maxLength={8000} defaultValue={row?.template ?? ""} placeholder={t("Write a short follow-up for this quote:\n\n$ARGUMENTS")} />
+          <textarea className="textarea" name="template" required rows={9} maxLength={8000} defaultValue={row?.template ?? ""} placeholder={t("Write a short follow-up for this quote:\n\n$ARGUMENTS")} />
         </Field>
         <label className="switch-row"><input type="checkbox" className="switch" name="plan" defaultChecked={row?.plan ?? false} />{t("Run it as a plan first")}</label>
         <label className="switch-row"><input type="checkbox" className="switch" name="helper" defaultChecked={row?.helper ?? false} />{t("Use a helper for the looking-up part")}</label>
         <FormError error={save.error instanceof Error ? save.error.message : null} />
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add command")}</Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Scheduled prompts
-// ---------------------------------------------------------------------------------------------
-
-interface PromptRow {
-  id: string;
-  user_id: string;
-  prompt: string;
-  timezone: string;
-  fire_at: string;
-  every_unit: "day" | "week" | "month" | null;
-  time_of_day: string;
-  active: boolean;
-  last_fired_at: string | null;
-  last_chat_id: string | null;
-}
-
-function usePromptRows() {
-  const session = useSession();
-  return useQuery({
-    queryKey: ["assistant-prompts", session.company.id],
-    queryFn: async () =>
-      unwrap(
-        await supabase()
-          .from("assistant_scheduled_prompts")
-          .select("id, user_id, prompt, timezone, fire_at, every_unit, time_of_day, active, last_fired_at, last_chat_id")
-          .eq("company_id", session.company.id)
-          .order("created_at", { ascending: false })
-          .limit(100),
-      ) as PromptRow[],
-  });
-}
-
-/** When a prompt goes off, in words: "every week at 8:00 AM", or "once, Tue Apr 7, 8:00 AM". */
-function promptSchedule(row: PromptRow): string {
-  const time = row.time_of_day.slice(0, 5);
-  if (row.every_unit === "day") return t("Every day at {time}", { time });
-  if (row.every_unit === "week") return t("Every week at {time}", { time });
-  if (row.every_unit === "month") return t("Every month at {time}", { time });
-  return t("Once, {when}", { when: new Date(row.fire_at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) });
-}
-
-/**
- * Whether this person may move a prompt's switch. A prompt runs with its own person's access, so an
- * owner or admin (who sees everyone's, to stop one left running) only turns someone else's off; the
- * database holds the same rule.
- */
-export function promptSwitch(row: Pick<PromptRow, "user_id" | "active">, me: string, admin: boolean): boolean {
-  return row.user_id === me || (admin && row.active);
-}
-
-export function AssistantPromptsSettings() {
-  const session = useSession();
-  const queryClient = useQueryClient();
-  const rows = usePromptRows();
-  const admin = hasRole(session, "admin");
-  const [editing, setEditing] = useState<PromptRow | "new" | null>(null);
-  const invalidate = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["assistant-prompts", session.company.id] });
-  };
-  const saveRow = useMutation({
-    mutationFn: async ({ id, patch }: { id: string; patch: Partial<Pick<PromptRow, "active">> }) => {
-      unwrap(await supabase().from("assistant_scheduled_prompts").update(patch).eq("id", id));
-    },
-    onSuccess: invalidate,
-    onError: (error: Error) => toast.error(errorMessage(error)),
-  });
-  const remove = useMutation({
-    mutationFn: async (row: PromptRow) => {
-      unwrap(await supabase().from("assistant_scheduled_prompts").delete().eq("id", row.id));
-    },
-    onSuccess: async () => {
-      toast.success(t("The scheduled prompt was removed"));
-      await invalidate();
-    },
-    onError: (error: Error) => toast.error(errorMessage(error)),
-  });
-  if (!session.config?.features?.tavoBeta) return null;
-  return (
-    <Section level={3} title={t("Scheduled prompts")} action={<Button size="sm" icon="plus" onClick={() => setEditing("new")}>{t("New scheduled prompt")}</Button>}>
-      <div className="set-stack">
-        <p className="set-note">{t("A scheduled prompt asks Tavo on its own, in a chat of its own. It runs unattended, so everything it would change waits for your OK.")}</p>
-        {can(session, "automations") && hasRole(session, "admin", "office") && (
-          <p className="set-note">{t("To have Tavo start when something happens, like a request coming in, add Ask Tavo to a rule.")} <Link to="/automations/new">{t("New rule")}</Link></p>
-        )}
-        {rows.isSuccess && rows.data.length === 0 && <EmptyState inline title={t("No scheduled prompts")} action={<Button onClick={() => setEditing("new")}>{t("Schedule your first prompt")}</Button>} />}
-        {(rows.data ?? []).map((row) => {
-          const canChange = row.user_id === session.userId || admin;
-          return (
-            <div className="set-row" key={row.id}>
-              <span className={styles.skillIcon}><Icon name="clock" size={17} /></span>
-              <div className={styles.toolRowText}>
-                <span className="set-row-label">{row.prompt.length > 90 ? `${row.prompt.slice(0, 90)}…` : row.prompt}</span>
-                <span className="set-row-hint">
-                  {promptSchedule(row)}
-                  {row.last_chat_id && <> · <Link to={`/assistant/${row.last_chat_id}`}>{t("Last chat")}</Link></>}
-                </span>
-              </div>
-              <input
-                type="checkbox"
-                className="switch"
-                checked={row.active}
-                disabled={!promptSwitch(row, session.userId, admin) || saveRow.isPending}
-                aria-label={t("This prompt runs")}
-                onChange={(e) => saveRow.mutate({ id: row.id, patch: { active: e.target.checked } })}
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="trash"
-                disabled={!canChange || remove.isPending}
-                aria-label={t("Remove this prompt")}
-                onClick={async () => {
-                  if (await confirm({ title: t("Remove this scheduled prompt?"), body: t("It won't run again. Chats it already made stay as they are."), confirmLabel: t("Remove") })) remove.mutate(row);
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-      {editing === "new" && <PromptDialog onClose={() => setEditing(null)} onSaved={invalidate} />}
-    </Section>
-  );
-}
-
-function PromptDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => Promise<void> }) {
-  const { company, userId } = useSession();
-  const queryClient = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: async (input: { prompt: string; every_unit: "day" | "week" | "month" | null; time: string; date: string }) => {
-      const timezone = company.timezone || "America/Chicago";
-      // The first fire: a repeating prompt at its next clock time; a one-time one on its day.
-      let fireAt: Date;
-      if (input.every_unit) {
-        const today = localDate(new Date(), timezone);
-        let at = zonedTimeToUtc(today, input.time, timezone);
-        if (at.getTime() <= Date.now() + 60_000) {
-          const next = input.every_unit === "day" ? addDays(today, 1) : input.every_unit === "week" ? addDays(today, 7) : addDays(today, 30);
-          at = zonedTimeToUtc(next, input.time, timezone);
-        }
-        fireAt = at;
-      } else {
-        fireAt = zonedTimeToUtc(input.date, input.time, timezone);
-        if (fireAt.getTime() <= Date.now()) throw new Error(t("Pick a time in the future."));
-      }
-      unwrap(await supabase().from("assistant_scheduled_prompts").insert({
-        company_id: company.id,
-        user_id: userId,
-        prompt: input.prompt,
-        timezone,
-        fire_at: fireAt.toISOString(),
-        every_unit: input.every_unit,
-        time_of_day: `${input.time}:00`,
-      }));
-    },
-    onSuccess: async () => {
-      toast.success(t("The prompt is scheduled"));
-      await queryClient.invalidateQueries({ queryKey: ["assistant-prompts", company.id] });
-      await onSaved();
-      onClose();
-    },
-    onError: (error: Error) => setError(error.message),
-  });
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError(null);
-    const data = new FormData(e.currentTarget);
-    const prompt = String(data.get("prompt") ?? "").trim();
-    const repeat = String(data.get("repeat") ?? "once");
-    const time = String(data.get("time") ?? "08:00");
-    const date = String(data.get("date") ?? "");
-    if (!prompt) return setError(t("Write what Tavo should do."));
-    if (repeat === "once" && !date) return setError(t("Pick its day."));
-    save.mutate({ prompt, every_unit: repeat === "once" ? null : (repeat as "day" | "week" | "month"), time, date });
-  };
-  const tomorrow = addDays(localDate(new Date(), company.timezone || "America/Chicago"), 1);
-  return (
-    <Dialog open title={t("New scheduled prompt")} onClose={onClose}>
-      <form className="dialog-stack" onSubmit={submit}>
-        <Field label={t("What should Tavo do?")} hint={t("Written the way you'd ask it in chat. It runs unattended, so changes wait for your OK.")}>
-          <textarea name="prompt" rows={3} maxLength={4000} required autoFocus placeholder={t("Draft this week's spring-aeration push on the campaign board")} />
-        </Field>
-        <Field label={t("How often")}>
-          <select name="repeat" defaultValue="week">
-            <option value="once">{t("Just once")}</option>
-            <option value="day">{t("Every day")}</option>
-            <option value="week">{t("Every week")}</option>
-            <option value="month">{t("Every month")}</option>
-          </select>
-        </Field>
-        <Field label={t("At what time")}>
-          <input name="time" type="time" defaultValue="08:00" required />
-        </Field>
-        <Field label={t("On which day")} hint={t("Only for one that runs once.")}>
-          <input name="date" type="date" min={tomorrow} defaultValue={tomorrow} />
-        </Field>
-        <FormError error={error} />
-        <div className="dialog-actions">
-          <Button type="button" variant="ghost" onClick={onClose}>{t("Cancel")}</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending}>{save.isPending ? t("Scheduling…") : t("Schedule it")}</Button>
         </div>
       </form>
     </Dialog>
@@ -949,22 +739,17 @@ function MemoryDialog({ row, admin, onClose, onSaved }: { row: MemoryRow | null;
     <Dialog open onClose={onClose} title={row ? t("Edit memory") : t("New memory")}>
       <form className="dialog-body" onSubmit={submit}>
         {!row && admin && (
-          <Field label={t("Who reads it")}>
-            <div className="radio-row">
-              <label className="radio"><input type="radio" name="scope" checked={personal} onChange={() => setPersonal(true)} />{t("Only you")}</label>
-              <label className="radio"><input type="radio" name="scope" checked={!personal} onChange={() => setPersonal(false)} />{t("Everyone at the business")}</label>
-            </div>
-          </Field>
+          <WhoFor label={t("Who reads it")} personal={personal} onChange={setPersonal} />
         )}
         <Field
           label={t("Memory")}
           hint={personal ? t("Only you, in your own chats with Tavo.") : t("Everyone at the business reads it, whatever their role.")}
           requiredMessage={t("Write what Tavo should remember.")}
         >
-          <textarea className="input" name="text" required rows={3} maxLength={MEMORY_CHARS} defaultValue={row?.text ?? ""} placeholder={t("Give times in 24-hour format.")} />
+          <textarea className="textarea" name="text" required rows={3} maxLength={MEMORY_CHARS} defaultValue={row?.text ?? ""} placeholder={t("Give times in 24-hour format.")} />
         </Field>
         <FormError error={save.error ? errorMessage(save.error) : null} />
-        <div className="dialog-actions">
+        <div className="form-actions">
           <Button variant="ghost" type="button" onClick={onClose}>{t("Cancel")}</Button>
           <Button type="submit" loading={save.isPending}>{row ? t("Save") : t("Add memory")}</Button>
         </div>

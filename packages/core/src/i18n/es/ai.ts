@@ -16,6 +16,8 @@ export default {
   "See translation": "Ver traducción",
   "Translating…": "Traduciendo…",
   "Couldn't translate it. {reason}": "No se pudo traducir. {reason}",
+  "Translating isn't working right now. Try again later, or ask the office.": "La traducción no funciona en este momento. Inténtalo más tarde o pregunta a la oficina.",
+  "That's all the translations for today. Try again tomorrow, or ask the office.": "Ya usaste todas las traducciones de hoy. Inténtalo mañana o pregunta a la oficina.",
   "It's already in your language.": "Ya está en tu idioma.",
   "Translated by AI": "Traducido con IA",
   "Show original": "Ver original",

@@ -686,6 +686,9 @@ select t1070.check(array(
   'apply_quote_options(uuid, jsonb, text, uuid[], jsonb)', 'apply_referral_credit(uuid, uuid)', 'approve_autopay_charge(uuid)',
   -- Writing a board frame writes its project file first, under the same caller-side project rules.
   'assistant_board_frame_change(uuid, text, text, text, text, double precision, double precision, integer, integer, text, integer, integer, integer, uuid, uuid, text, text)',
+  -- A person's own bots and the last thing said in each (20261224070000): runs as the caller over their own chats,
+  -- which member_companies keeps to the team, so a sub, who has none, gets nothing.
+  'assistant_bots(uuid)',
   -- Writing Tavo's scratch-project files (20261221100000): runs as the caller over projects and files
   -- member_companies keeps to the team, so a sub has no project the function can touch.
   'assistant_project_file_change(uuid, text, text, text, text, integer, integer, integer, uuid, uuid, text, text)',

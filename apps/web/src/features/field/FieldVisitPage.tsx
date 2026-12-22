@@ -42,6 +42,7 @@ import { FIELD_SCOPE } from "@/lib/offline";
 import { addVisitPhoto, phonePhotos, removePhonePhoto, subscribePhonePhotos, type PhonePhoto } from "@/lib/offlinePhotos";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { Translatable } from "@/lib/translateMessage";
 import { visitTitleText } from "@/lib/visitText";
 import { inTrashWords } from "../drive/trash";
 import { ShareToggle, shareToggleState } from "../marketing/ShareToggle";
@@ -318,15 +319,15 @@ export function FieldVisitPage() {
               {codes.alarm_code && <div><dt>{t("Alarm")}</dt><dd>{codes.alarm_code}</dd></div>}
             </dl>
           )}
-          {codes?.instructions && <p className="visit-site-note pre-wrap">{codes.instructions}</p>}
-          {v.property?.notes && <p className="visit-site-note pre-wrap">{v.property.notes}</p>}
+          {codes?.instructions && <Translatable words={codes.instructions}>{(words) => <p className="visit-site-note pre-wrap">{words}</p>}</Translatable>}
+          {v.property?.notes && <Translatable words={v.property.notes}>{(words) => <p className="visit-site-note pre-wrap">{words}</p>}</Translatable>}
           {v.hold_reason && <div className="visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
         </section>
 
         {(v.job?.instructions || v.request?.details) && (
           <Section title={t("Instructions")} className="visit-instructions">
-            {v.job?.instructions && <Note text={v.job.instructions} />}
-            {v.request?.details && <p className="pre-wrap">{v.request.details}</p>}
+            {v.job?.instructions && <div><Translatable words={v.job.instructions}>{(words) => <Note text={words} />}</Translatable></div>}
+            {v.request?.details && <div><Translatable words={v.request.details}>{(words) => <p className="pre-wrap">{words}</p>}</Translatable></div>}
           </Section>
         )}
         {/* Autopay bills the visit itself; with no signal, whether it does may not be on the phone. */}

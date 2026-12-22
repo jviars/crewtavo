@@ -215,7 +215,7 @@ function ZoneDialog({ zone, zones, crews, crewZones, count, onClose, onSaved }: 
           ) : <span className="muted small">{t("Add crews in Settings → Crews first.")}</span>}
         </div>
         <Field label={t(words.codesLabel)} optional hint={t("Whole {codes}, or the start of one for a wider area, {example}.", { codes: t(words.codes), example: t(words.serviceExample) })}>
-          <textarea className="input" rows={2} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={t(words.placeholder)} />
+          <textarea className="textarea" rows={2} value={zips} onChange={(e) => setZips(e.target.value)} placeholder={t(words.placeholder)} />
         </Field>
         <div className="field">
           <div className="row-between wrap">

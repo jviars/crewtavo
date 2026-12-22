@@ -1,7 +1,7 @@
 /** Which language someone's words look like, to offer See translation under them (lib/translateMessage.tsx). */
 import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { afterEach, describe, expect, it } from "vitest";
-import { looksLike, otherLanguage } from "../src/lib/translateMessage";
+import { looksLike, noteToTranslate, otherLanguage } from "../src/lib/translateMessage";
 
 afterEach(() => {
   setLocale("en");
@@ -35,5 +35,15 @@ describe("a message's language", () => {
     setLocale("es");
     expect(otherLanguage("On my way, be there at 3")).toBe(true);
     expect(otherLanguage("Voy en camino")).toBe(false);
+  });
+
+  it("offers one under an office's short notes to someone reading in Spanish, whose language can't be told", () => {
+    expect(noteToTranslate("Lock gate after. Call Dana first")).toBe(false);
+    expect(noteToTranslate("Cierra el portón al salir, por favor")).toBe(true);
+    setLanguageChoice(true);
+    setLocale("es");
+    expect(noteToTranslate("Lock gate after. Call Dana first")).toBe(true);
+    expect(noteToTranslate("Cierra el portón al salir, por favor")).toBe(false);
+    for (const words of ["Dana Reed", "Lot 14", "804-555-0100"]) expect(noteToTranslate(words), words).toBe(false);
   });
 });

@@ -230,14 +230,14 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "automation_action": number | null,"automation_run_id": number | null,"chat_message": string | null,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
+                    "automation_action": number | null,"automation_run_id": number | null,"bot_about": string,"bot_id": string | null,"bot_look": string | null,"bot_seen_at": string | null,"chat_message": string | null,"check_result": string,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"prompt_id": string | null,"quiet": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "automation_action"?: number | null,"automation_run_id"?: number | null,"chat_message"?: string | null,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "automation_action"?: number | null,"automation_run_id"?: number | null,"chat_message"?: string | null,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
@@ -245,6 +245,12 @@ isOneToOne: false
       columns: ["automation_run_id"]
 isOneToOne: false
       referencedRelation: "automation_runs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_chats_bot_id_fkey"
+      columns: ["bot_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "assistant_chats_chat_message_fkey"
@@ -257,6 +263,12 @@ isOneToOne: false
       columns: ["company_id"]
 isOneToOne: false
       referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "assistant_chats_prompt_id_fkey"
+      columns: ["prompt_id"]
+isOneToOne: false
+      referencedRelation: "assistant_scheduled_prompts"
       referencedColumns: ["id"]
     }
                   ]
@@ -482,17 +494,23 @@ isOneToOne: false
                   ]
                 },"assistant_scheduled_prompts": {
                   Row: {
-                    "active": boolean,"company_id": string,"created_at": string,"every_unit": string | null,"fire_at": string,"id": string,"last_chat_id": string | null,"last_fired_at": string | null,"prompt": string,"time_of_day": string,"timezone": string,"updated_at": string,"user_id": string
+                    "active": boolean,"bot_id": string | null,"company_id": string,"created_at": string,"every_unit": string | null,"fire_at": string,"id": string,"last_chat_id": string | null,"last_fired_at": string | null,"notes": string,"prompt": string,"time_of_day": string,"timezone": string,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"company_id": string,"created_at"?: string,"every_unit"?: string | null,"fire_at": string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"prompt": string,"time_of_day"?: string,"timezone": string,"updated_at"?: string,"user_id": string
+                    "active"?: boolean,"bot_id"?: string | null,"company_id": string,"created_at"?: string,"every_unit"?: string | null,"fire_at": string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"notes"?: string,"prompt": string,"time_of_day"?: string,"timezone": string,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "active"?: boolean,"company_id"?: string,"created_at"?: string,"every_unit"?: string | null,"fire_at"?: string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"prompt"?: string,"time_of_day"?: string,"timezone"?: string,"updated_at"?: string,"user_id"?: string
+                    "active"?: boolean,"bot_id"?: string | null,"company_id"?: string,"created_at"?: string,"every_unit"?: string | null,"fire_at"?: string,"id"?: string,"last_chat_id"?: string | null,"last_fired_at"?: string | null,"notes"?: string,"prompt"?: string,"time_of_day"?: string,"timezone"?: string,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "assistant_scheduled_prompts_bot_id_fkey"
+      columns: ["bot_id"]
+isOneToOne: false
+      referencedRelation: "assistant_chats"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "assistant_scheduled_prompts_company_id_fkey"
       columns: ["company_id"]
 isOneToOne: false
@@ -6199,6 +6217,11 @@ isOneToOne: false
 "assistant_board_frame_change":
 { Args: { "p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_expected_version"?: number,"p_height": number,"p_html": string,"p_kind": string,"p_page": string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string,"p_title": string,"p_width": number,"p_x": number,"p_y": number }; Returns: Json
                            },
+"assistant_bots":
+{ Args: { "p_company_id": string }; Returns: {
+              "created_at": string,"id": string,"last_at": string,"last_line": string,"last_message": string,"look": string,"name": string,"unread": boolean,"waiting": boolean,"working": boolean
+            }[]
+                           },
 "assistant_project_file_change":
 { Args: { "p_action": string,"p_actor_kind"?: string,"p_added"?: number,"p_answer_id"?: string,"p_call_id"?: string,"p_content"?: string,"p_expected_version"?: number,"p_new_path"?: string,"p_path": string,"p_project_id": string,"p_removed"?: number,"p_run_id"?: string }; Returns: Json
                            },
@@ -6208,6 +6231,7 @@ isOneToOne: false
 "assistant_prompts_claim":
 { Args: { "p_limit"?: number }; Returns: {
               "active": boolean,
+"bot_id": string | null,
 "company_id": string,
 "created_at": string,
 "every_unit": string | null,
@@ -6215,11 +6239,14 @@ isOneToOne: false
 "id": string,
 "last_chat_id": string | null,
 "last_fired_at": string | null,
+"notes": string,
 "prompt": string,
 "time_of_day": string,
 "timezone": string,
+"title": string,
 "updated_at": string,
-"user_id": string
+"user_id": string,
+"web": boolean
             }[]
                           SetofOptions: {
         from: "*"

@@ -91,6 +91,8 @@ const ICONS = {
   messages: "chat-text",
   /** AI only: asking the knowledge base, writing with AI, finding paving on the map. */
   sparkle: "sparkle",
+  /** Tavo Bot. */
+  bot: "robot",
   bell: "bell",
   help: "question",
   settings: "gear-six",

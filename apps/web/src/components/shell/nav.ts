@@ -19,6 +19,7 @@ export interface NavItem {
   countries?: string[]; // only for a business in one of these countries (companies.country, core countries.ts businessCountry)
   foot?: boolean; // kept at the sidebar's foot, in view however long the list is (Settings is in the account menu)
   go?: string; // G then this key opens it from anywhere (shown in search beside it)
+  beta?: boolean; // only while the server's Tavo beta is on
   ai?: boolean; // the Assistant: listed once the business has an AI for it (features/assistant useAssistantOffered), and not for a role AI is off for (Settings → AI assistants)
 }
 
@@ -37,6 +38,7 @@ export const NAV_GROUPS: NavItem[][] = [
     { to: "/schedule", label: msg("Schedule"), icon: "calendar", go: "S", keywords: "calendar visits appointments dispatch route crews tasks" },
     { to: "/chat", label: msg("Team chat"), icon: "chat", feature: "team_chat", go: "T", keywords: "chat channels messages talk team crew announcements" },
     { to: "/assistant", label: msg("Assistant"), icon: "sparkle", keywords: "ai chat claude chatgpt ask assistant help me", ai: true },
+    { to: "/bots", label: msg("Tavo Bot"), icon: "bot", keywords: "ai agent bots remind watch follow up every day ongoing work automatic", ai: true, beta: true },
   ],
   [
     { to: "/clients", label: msg("Clients"), icon: "clients", go: "C", keywords: "customers contacts properties addresses client hub portal" },
@@ -192,11 +194,12 @@ export function saveFoldedGroups(userId: string, folded: string[]) {
 
 /** Whether a person sees a navigation item. */
 export function navVisible(
-  session: { role: string; permissions: readonly string[]; company?: { settings?: Record<string, unknown> | null; country?: string | null; timezone?: string | null } },
+  session: { role: string; permissions: readonly string[]; company?: { settings?: Record<string, unknown> | null; country?: string | null; timezone?: string | null }; config?: { features?: { tavoBeta?: boolean } } },
   item: NavItem,
 ): boolean {
   // A sub sees only what's listed for them by name: everything else is the team's.
   if (session.role === "subcontractor") return Boolean(item.only?.includes("subcontractor"));
+  if (item.beta && session.config?.features?.tavoBeta !== true) return false;
   if (item.feature && !featureOn(session.company?.settings, item.feature)) return false;
   if (item.countries && !item.countries.includes(businessCountry(session.company))) return false;
   if (item.ai && isRole(session.role) && aiLimitFor(session.company?.settings?.assistants as { roles?: unknown } | undefined, session.role) === "off") return false;

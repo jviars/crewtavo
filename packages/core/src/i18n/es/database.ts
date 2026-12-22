@@ -82,10 +82,10 @@ export default {
   "That file is deleted. Write it again instead.": "Ese archivo está eliminado. Escríbelo de nuevo en su lugar.",
   "A move needs a new path.": "Un movimiento necesita una ruta nueva.",
 
-  // private.assistant_scheduled_prompts_cap and _who_changes: Tavo's scheduled prompts (Settings → Tavo)
-  "You can keep up to 20 scheduled prompts. Remove one you no longer need first.": "Puedes tener hasta 20 prompts programados. Quita primero uno que ya no necesites.",
-  "A scheduled prompt stays with the person who made it.": "Un prompt programado se queda con la persona que lo creó.",
-  "Only the person who made this scheduled prompt can change it. You can turn it off or remove it.": "Solo la persona que creó este prompt programado puede cambiarlo. Puedes apagarlo o quitarlo.",
+  // private.assistant_scheduled_prompts_cap and _who_changes: Tavo's ongoing work (Tavo Bot)
+  "Tavo can keep up 20 pieces of ongoing work for you. Remove one you no longer need first.": "Tavo puede llevar hasta 20 encargos tuyos. Quita primero uno que ya no necesites.",
+  "Ongoing work stays with the person who set it up.": "Un encargo se queda con la persona que lo creó.",
+  "Only the person who set up this ongoing work can change it. You can pause it or remove it.": "Solo la persona que creó este encargo puede cambiarlo. Puedes pausarlo o quitarlo.",
 
   // Drive and plans: plan_files_fill, plan_files_place, drive_folders_guard, drive_trash_*, drive_restore,
   // trash_delete_forever, drive_list, applicant_files_guard, stored_path_guard

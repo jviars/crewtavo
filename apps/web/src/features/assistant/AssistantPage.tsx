@@ -83,7 +83,7 @@ export function AssistantPage() {
 
 const HISTORY_SHOWN = "crewtavo.assistant.history-shown";
 
-const STARTERS: Array<{ text: string; area: string; icon: IconName } & Pick<NavItem, "roles" | "perm">> = [
+const STARTERS: Array<{ text: string; area: string; icon: IconName; } & Pick<NavItem, "roles" | "perm">> = [
   { text: msg("Who's on tomorrow's schedule, and who still has room?"), area: msg("Schedule"), icon: "calendar" },
   { text: msg("Which invoices are more than 30 days late?"), area: msg("Invoices"), icon: "invoice", roles: ["admin", "office"], perm: "invoices" },
   { text: msg("Which quotes went out over a week ago with no answer yet?"), area: msg("Quotes"), icon: "quote", roles: ["admin", "office", "estimator"], perm: "sales" },

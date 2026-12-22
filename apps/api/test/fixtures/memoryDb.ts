@@ -101,6 +101,8 @@ export function memoryClient(source: MemoryDb | (() => MemoryDb), who: Row | (()
         eq: (column: string, value: unknown) => (filters.push((row) => row[column] === value), builder),
         neq: (column: string, value: unknown) => (filters.push((row) => row[column] !== value), builder),
         in: (column: string, values: unknown[]) => (filters.push((row) => values.includes(row[column])), builder),
+        // like(column, "start%"): only a pattern that ends in its one %.
+        like: (column: string, pattern: string) => (filters.push((row) => String(row[column] ?? "").startsWith(pattern.slice(0, -1))), builder),
         is: (column: string, value: unknown) => (filters.push((row) => (row[column] ?? null) === value), builder),
         gt: (column: string, value: any) => (filters.push((row) => row[column] > value), builder),
         gte: (column: string, value: any) => (filters.push((row) => row[column] != null && row[column] >= value), builder),

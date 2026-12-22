@@ -13,6 +13,17 @@ CREATE TABLE public.assistant_chats (
     compaction jsonb,
     automation_run_id bigint,
     automation_action smallint,
+    prompt_id uuid,
+    check_result text DEFAULT ''::text NOT NULL,
+    quiet boolean DEFAULT false NOT NULL,
+    bot_id uuid,
+    bot_look text,
+    bot_about text DEFAULT ''::text NOT NULL,
+    bot_seen_at timestamp with time zone,
+    CONSTRAINT assistant_chats_bot_about_check CHECK ((length(bot_about) <= 1000)),
+    CONSTRAINT assistant_chats_bot_check CHECK ((COALESCE((bot_id = id), false) = (bot_look IS NOT NULL))),
+    CONSTRAINT assistant_chats_bot_look_check CHECK ((bot_look = ANY (ARRAY['tavo'::text, 'leaf'::text, 'drop'::text, 'sun'::text, 'stone'::text, 'flower'::text, 'cloud'::text, 'acorn'::text]))),
+    CONSTRAINT assistant_chats_check_result_check CHECK ((length(check_result) <= 300)),
     CONSTRAINT assistant_chats_title_check CHECK ((length(title) <= 120))
 );
 
@@ -22,25 +33,51 @@ COMMENT ON COLUMN public.assistant_chats.compaction IS 'The chat''s shortened be
 
 COMMENT ON COLUMN public.assistant_chats.automation_run_id IS 'The automation run that started this chat (its Ask Tavo action), so trying the run again never asks twice.';
 
+COMMENT ON COLUMN public.assistant_chats.prompt_id IS 'The ongoing work this chat is a check of (assistant_scheduled_prompts, a repeating one).';
+
+COMMENT ON COLUMN public.assistant_chats.check_result IS 'What came of the check, in one line, as Tavo put it.';
+
+COMMENT ON COLUMN public.assistant_chats.quiet IS 'A check with nothing new: its person wasn''t told, and its bot''s conversation leaves it out.';
+
+COMMENT ON COLUMN public.assistant_chats.bot_id IS 'The bot this chat belongs to: its own id for the bot''s lasting chat, and that chat''s id for one its ongoing work ran in.';
+
+COMMENT ON COLUMN public.assistant_chats.bot_look IS 'A bot''s face. Every person''s first bot is tavo.';
+
+COMMENT ON COLUMN public.assistant_chats.bot_about IS 'What a bot looks after, as it was told.';
+
+COMMENT ON COLUMN public.assistant_chats.bot_seen_at IS 'When its person last had the bot''s conversation open.';
+
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_pkey PRIMARY KEY (id);
 
 CREATE UNIQUE INDEX assistant_chats_automation_idx ON public.assistant_chats USING btree (automation_run_id, automation_action) WHERE (automation_run_id IS NOT NULL);
 
+CREATE INDEX assistant_chats_bot_idx ON public.assistant_chats USING btree (bot_id, created_at DESC) WHERE (bot_id IS NOT NULL);
+
 CREATE INDEX assistant_chats_chat_message_idx ON public.assistant_chats USING btree (chat_message) WHERE (chat_message IS NOT NULL);
 
 CREATE INDEX assistant_chats_company_idx ON public.assistant_chats USING btree (company_id);
 
+CREATE UNIQUE INDEX assistant_chats_first_bot_idx ON public.assistant_chats USING btree (user_id, company_id) WHERE (bot_look = 'tavo'::text);
+
 CREATE INDEX assistant_chats_owner_idx ON public.assistant_chats USING btree (user_id, company_id, updated_at DESC);
+
+CREATE INDEX assistant_chats_prompt_idx ON public.assistant_chats USING btree (prompt_id, created_at DESC) WHERE (prompt_id IS NOT NULL);
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_automation_run_id_fkey FOREIGN KEY (automation_run_id) REFERENCES public.automation_runs(id) ON DELETE SET NULL;
+
+ALTER TABLE ONLY public.assistant_chats
+    ADD CONSTRAINT assistant_chats_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES public.assistant_chats(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_chat_message_fkey FOREIGN KEY (company_id, chat_message) REFERENCES public.chat_messages(company_id, id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY public.assistant_chats
+    ADD CONSTRAINT assistant_chats_prompt_id_fkey FOREIGN KEY (prompt_id) REFERENCES public.assistant_scheduled_prompts(id) ON DELETE SET NULL;
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;

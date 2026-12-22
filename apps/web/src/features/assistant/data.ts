@@ -189,6 +189,8 @@ export function useChats() {
           .eq("company_id", company.id)
           // Tavo's answers in Team chat are kept there, not listed here.
           .is("chat_message", null)
+          // Nor a bot's conversation and its checks: those are Tavo Bot's (BotsPage).
+          .is("bot_id", null)
           .order("pinned", { ascending: false })
           .order("updated_at", { ascending: false })
           .limit(300),
@@ -219,8 +221,11 @@ export const MESSAGE_FIELDS: Record<keyof Required<ChatMessage>, true> = {
   changes: true, questions: true, thought: true, state: true, model: true, sources: true, created_at: true,
 };
 
-/** A chat's messages oldest first. Left alone while an answer streams into them (see `ask`). */
-export function useMessages(chatId: string | null) {
+/**
+ * A chat's messages oldest first. Left alone while an answer streams into them (see `ask`). `newest`
+ * reads only that many of the last ones: a bot's one lasting conversation goes on for years.
+ */
+export function useMessages(chatId: string | null, newest = 1000) {
   const { company } = useSession();
   return useQuery({
     queryKey: assistantKeys.messages(company.id, chatId ?? ""),
@@ -231,14 +236,17 @@ export function useMessages(chatId: string | null) {
     // connection dropped while the server carried on) is read again until it's done, for as long as one takes.
     refetchInterval: (query) => (chatId && !answering.has(chatId) && query.state.data?.some((m) => m.state === "working" && Date.now() - Date.parse(m.created_at) < 15 * 60_000) ? 3000 : false),
     queryFn: async () =>
-      unwrap(
-        await supabase()
-          .from("assistant_messages")
-          .select(Object.keys(MESSAGE_FIELDS).join(", "))
-          .eq("chat_id", chatId!)
-          .order("created_at")
-          .order("id"),
-      ) as unknown as ChatMessage[],
+      (
+        unwrap(
+          await supabase()
+            .from("assistant_messages")
+            .select(Object.keys(MESSAGE_FIELDS).join(", "))
+            .eq("chat_id", chatId!)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(newest),
+        ) as unknown as ChatMessage[]
+      ).reverse(),
   });
 }
 
@@ -279,8 +287,11 @@ const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((l) => l());
 const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
 
+/** Whether this tab is writing an answer into a chat now: its messages are left alone until it's done. */
+export const isAnswering = (chatId: string) => answering.has(chatId);
+
 export function useAnswering(chatId: string | null) {
-  return useSyncExternalStore(subscribe, () => (chatId ? answering.has(chatId) : false));
+  return useSyncExternalStore(subscribe, () => (chatId ? answering.has(chatId) : false), () => false);
 }
 
 // What went wrong with an answer, said while it streamed (it isn't saved: a reload shows it stopped).

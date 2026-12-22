@@ -20,8 +20,8 @@ describe("the scheduler's minute for scheduled prompts", () => {
     const world = memoryDb({ assistant_scheduled_prompts: [{ id: "p1", company_id: "co1", user_id: "u1", prompt: "weekly push", timezone: "America/Chicago", fire_at: "2026-01-01T13:00:00Z", every_unit: "week", active: true }] });
     world.rpc.assistant_prompts_claim = () => [world.tables.assistant_scheduled_prompts![0]];
     current.db = memoryClient(world);
-    expect(await fireDuePrompts(env())).toEqual({ fired: 0, dropped: 0 });
-    expect(await fireDuePrompts(env({ CREWTAVO_TAVO_BETA: "0" }))).toEqual({ fired: 0, dropped: 0 });
+    expect(await fireDuePrompts(env())).toEqual({ fired: 0, dropped: 0, waiting: 0 });
+    expect(await fireDuePrompts(env({ CREWTAVO_TAVO_BETA: "0" }))).toEqual({ fired: 0, dropped: 0, waiting: 0 });
     expect(world.rpcs.map((call) => call.fn)).not.toContain("assistant_prompts_claim");
     expect(world.tables.assistant_chats ?? []).toHaveLength(0);
   });
@@ -30,7 +30,7 @@ describe("the scheduler's minute for scheduled prompts", () => {
     const world = memoryDb();
     world.rpc.assistant_prompts_claim = () => [];
     current.db = memoryClient(world);
-    expect(await fireDuePrompts(env({ CREWTAVO_TAVO_BETA: "1" }))).toEqual({ fired: 0, dropped: 0 });
+    expect(await fireDuePrompts(env({ CREWTAVO_TAVO_BETA: "1" }))).toEqual({ fired: 0, dropped: 0, waiting: 0 });
     expect(world.rpcs.map((call) => call.fn)).toContain("assistant_prompts_claim");
   });
 });

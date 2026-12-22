@@ -37,6 +37,7 @@ import {
   MEMORY_NOTE_CHARS,
   MEMORY_TOOLS,
   modelTakes,
+  ONGOING_AREA,
   runsWithoutAsking,
   SENT_STEP,
   type ChatAccess,
@@ -57,6 +58,7 @@ import {
   type ChatThinking,
 } from "@crewtavo/core/assistantChat";
 import { marketingOn } from "@crewtavo/core/marketing";
+import { CHECK_TOOL, ONGOING_TOOLS, ongoingRunsFreely } from "@crewtavo/core/ongoing";
 import { builtInSkill } from "@crewtavo/core/assistantSkills";
 import { websiteOf } from "@crewtavo/core/website";
 import { z } from "zod";
@@ -72,6 +74,7 @@ import { websiteTools } from "../assistant-tools/websites";
 import { campaignTools } from "../assistant-tools/campaigns";
 import { STORED_FILE_STEPS, storedFileTools } from "../assistant-tools/storedFiles";
 import { COMPANY_NEEDS_ADMIN, memoryById, memoryReaders, memoryText, memoryTools } from "../assistant-tools/memory";
+import { ongoingDetails, ongoingTools } from "../assistant-tools/ongoing";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
 import { formatter } from "@crewtavo/core/format";
@@ -206,7 +209,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -443,8 +446,8 @@ export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions" | "env">)
   let defs = byAreas.get(key);
   // The chat's own photo tool is everyone's: a photo goes where the person may file one, which a crew lead may
   // anywhere and field crew on the visits and jobs they see (private.may_file_under), whatever their areas.
-  // So is its memory: every role keeps its own (toolsOffered keeps it to the person's own chat).
-  const allowed = (area: AnyTool["area"]) => !area || area === MEMORY_AREA || areas.includes(area);
+  // So are its memory and its ongoing work: every role keeps its own (toolsOffered keeps them to the person's own chat).
+  const allowed = (area: AnyTool["area"]) => !area || area === MEMORY_AREA || area === ONGOING_AREA || areas.includes(area);
   if (!defs) byAreas.set(key, (defs = chatToolDefs().filter((d) => (beta || !TOOLS()[d.name]!.beta) && (allowed(TOOLS()[d.name]!.area) || Object.hasOwn(chatFileTools, d.name)))));
   return defs;
 }
@@ -468,9 +471,10 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
 
 /**
  * The tools this turn is offered: the person's own (toolsFor) with the web tools kept to the ones
- * its service uses, and the memory tools only in the person's own chat (ctx.chatMemory). One list
- * per combination of role, web use and memory, always in the same order, so the services keep each
- * cached between asks and the tools never change mid-answer.
+ * its service uses, the memory tools only in the person's own chat (ctx.chatMemory), setting up
+ * ongoing work only there too (ctx.chatOngoing), and finish_check only in a check of it
+ * (ctx.chatCheck). One list per combination of role, web use and those, always in the same order, so
+ * the services keep each cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
 // A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again). So does a picture, which is paid for each time.
@@ -481,11 +485,11 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
  * What Tavo isn't offered in Team chat: a project, board, website or campaign opens on Tavo's own
  * screens, and a question card or a to-do list is answered and shown only in Tavo's own chat. A
  * reply there shows its words, its steps, the changes waiting for an OK, and the files it made. Nor
- * is memory: what's remembered comes only from the person's own chat (ctx.chatMemory).
+ * are memory and ongoing work: both come only from the person's own chat (ctx.chatMemory, chatOngoing).
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, CHECK_TOOL, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
@@ -501,14 +505,16 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
     if (turn.helper) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
     return out;
   };
-  const memory = Boolean(turn.ctx.chatMemory);
-  if (!base.some((d) => Object.hasOwn(webTools, d.name) || (!memory && MEMORY_TOOLS.includes(d.name)))) return filterMode(base);
+  // The tools this chat has no use for: its memory, ongoing work, or the end of a check it isn't.
+  const { chatMemory, chatOngoing, chatCheck } = turn.ctx;
+  const notHere = [...(chatMemory ? [] : MEMORY_TOOLS), ...(chatOngoing ? [] : ONGOING_TOOLS), ...(chatCheck ? [] : [CHECK_TOOL])];
+  if (!base.some((d) => Object.hasOwn(webTools, d.name) || notHere.includes(d.name))) return filterMode(base);
   const wanted = webToolsWanted(turn);
-  const key = `${memory ? "memory" : "no-memory"}:${[...wanted].sort().join(",")}`;
+  const key = `${notHere.join(",")}:${[...wanted].sort().join(",")}`;
   let forBase = offeredCache.get(base);
   if (!forBase) offeredCache.set(base, (forBase = new Map()));
   let defs = forBase.get(key);
-  if (!defs) forBase.set(key, (defs = base.filter((d) => (!Object.hasOwn(webTools, d.name) || wanted.has(d.name)) && (memory || !MEMORY_TOOLS.includes(d.name)))));
+  if (!defs) forBase.set(key, (defs = base.filter((d) => (!Object.hasOwn(webTools, d.name) || wanted.has(d.name)) && !notHere.includes(d.name))));
   return filterMode(defs);
 }
 
@@ -875,6 +881,10 @@ const ON_BOARDS = [
   "The first real page belongs beside the picked direction; leave x and y out so it lands there. After the pages are written call check_website and fix every problem it names. A page is done only when it uses the pick's colors and type, works at phone width, has real titles and links that exist, and says nothing invented. Publishing is never something you do with a tool: when it is ready, tell the person to use the Publish button on the website workspace.",
 ].join("\n");
 
+/** Work that carries on between chats (assistant-tools/ongoing.ts), only in the beta and never in Team chat. */
+const ON_GOING =
+  "You can keep work going between chats. When the person wants something watched, chased or done regularly (\"every morning\", \"keep after my unpaid invoices\", \"let me know if a quote goes quiet\"), set it up with save_ongoing_work: they OK it once, and from then on you check by yourself and tell them only when something needs them, as a message in Tavo Bot. There they have bots of yours, each one lasting conversation they text like a coworker; there's no form for any of it, so whatever they want set up, changed, paused or removed, you do. Never say you'll keep an eye on something, remind them or check back later unless it's saved that way.";
+
 /**
  * The web, only while the switch is on and the chat may use it (its pill, the person's role): how
  * and when to search, how a page is cited, and the standing warning that what a page says is
@@ -899,7 +909,7 @@ const PLAN_MODE = [
  */
 export function systemFor(turn: Pick<Turn, "env" | "teamChat">): string {
   if (!tavoBeta(turn.env)) return SYSTEM_CLASSIC;
-  return turn.teamChat ? SYSTEM : `${SYSTEM}\n\n${RICH_MARKDOWN}\n\n${ON_BOARDS}`;
+  return turn.teamChat ? SYSTEM : `${SYSTEM}\n\n${RICH_MARKDOWN}\n\n${ON_BOARDS}\n\n${ON_GOING}`;
 }
 
 /** Told with the levels that change things on its own (core chatAlwaysAsks). */
@@ -1206,6 +1216,8 @@ export interface Turn {
   plan?: boolean;
   /** /compact: shorten the beginning now rather than waiting for the window to fill. */
   compactNow?: boolean;
+  /** A bot's one lasting conversation, never started afresh: its beginning is shortened long before the window fills (LASTING_TOKENS). */
+  lasting?: boolean;
   /** A read-only helper's own turn: one level deep, with nothing that changes even project files. */
   helper?: boolean;
   /** Asked in Team chat (routes/chatTavo.ts): nothing that needs Tavo's own screens to show or answer. */
@@ -1616,7 +1628,9 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       const repeated = turn.run ? await changeAlreadyRan(turn, call) : false;
       // Forget names only a memory's id: which kind it is, read above, decides whether it asks.
       const input = memoryScope ? { ...((call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>), scope: memoryScope } : call.input;
-      const mustAsk = turn.web?.read === true || turn.webRead === true || chatAlwaysAsks(turn.access.level, call.name, input) || !runsWithoutAsking(turn.access, t.area, t.destructive === true);
+      // Of ongoing work, what can only make it do less, or say what to call it and remember, is done as it's asked for.
+      const freely = t.area === ONGOING_AREA && ongoingRunsFreely(call.name, input);
+      const mustAsk = turn.web?.read === true || turn.webRead === true || chatAlwaysAsks(turn.access.level, call.name, input) || !(freely || runsWithoutAsking(turn.access, t.area, t.destructive === true));
       if (mustAsk || repeated) {
         // Pinned into the call itself before its card is made: the saved call is what runs after
         // the OK. One that can't be pinned as it would run (its piece gone, its board not found)
@@ -1636,7 +1650,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
           waiting.push(change);
         }
       } else {
-        results[call.id] = await journaledStep(turn, call, autoAccess(turn.access));
+        results[call.id] = await journaledStep(turn, call, freely ? APPROVED : autoAccess(turn.access));
       }
     } else {
       results[call.id] = await (helping.get(call.id) ?? journaledStep(turn, call, APPROVED));
@@ -1951,8 +1965,8 @@ interface HelperPage {
 async function runHelper(parent: Turn, task: string): Promise<{ answer: string; steps: ChatStep[]; pages: HelperPage[] }> {
   const service = provider(parent);
   const answer: MessageRow = { ...parent.answer, text: "", steps: [], changes: [], questions: [], thought: null, transcript: [], parts: [], pending: null, sources: [] };
-  // Never the parent's memory tools either: a helper's work is never what a memory is saved from.
-  const { chatMemory: _memory, ...ctx } = parent.ctx;
+  // Never the parent's memory or ongoing work either: a helper's work is never what a memory is saved from.
+  const { chatMemory: _memory, chatOngoing: _ongoing, chatCheck: _check, ...ctx } = parent.ctx;
   const helper: Turn = { ...parent, ctx, answer, plan: true, helper: true, emit: () => undefined };
   const transcript: unknown[] = [
     service.note(
@@ -2062,13 +2076,17 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   if (parsed?.success && parsed.data && typeof parsed.data === "object") {
     for (const [key, value] of Object.entries(parsed.data as Record<string, unknown>)) if (!(key in args) && value === true) args[key] = value;
   }
-  const details = MEMORY_TOOLS.includes(call.name) ? await memoryDetails(turn, call.name, asked) : changeDetails(args, await namesFor(turn.ctx.db, args));
+  const details = MEMORY_TOOLS.includes(call.name)
+    ? await memoryDetails(turn, call.name, asked)
+    : t?.area === ONGOING_AREA
+    ? await ongoingDetails(turn.ctx, call.name, asked, turn.locale)
+    : changeDetails(args, await namesFor(turn.ctx.db, args));
   // Its words and audience were saved in an earlier step, unasked: the card shows what goes out, not only the campaign's name.
   if (call.name === "send_campaign" && typeof given.campaign_id === "string") details.push(...(await campaignWords(turn.ctx.db, turn.ctx.companyId, given.campaign_id)));
   // A campaign send's exact arguments ride with the change: the review walks the person through
   // what goes out — the piece, its words, who it reaches and when — before the one OK covers it.
   const input = ["send_campaign_post", "send_campaign_postcards", "send_campaign_email"].includes(call.name) ? ({ ...asked } as Record<string, unknown>) : undefined;
-  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting", ...(input ? { input } : {}) };
+  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting", ...writtenBy(turn), ...(input ? { input } : {}) };
 }
 
 /**
@@ -2614,15 +2632,24 @@ function roughPromptTokens(turn: Turn, compaction: ChatCompaction | null, prefix
   let chars = prefix + (compaction?.text.length ?? 0);
   const questions = turn.history.filter((r) => r.role === "user");
   const through = compaction ? questions.findIndex((q) => q.id === compaction.through_id) : -1;
-  questions.forEach((q, i) => {
-    if (through >= 0 && i <= through) return;
-    chars += q.text.length + (q.note?.length ?? 0) + (q.files ?? []).reduce((n, f) => n + Math.min(f.size, MOST_BYTES_SHOWN), 0);
-    const answer = turn.history.find((r) => r.reply_to === q.id && r.current);
-    if (answer) chars += answer.text.length + partLength(answer.parts);
-  });
+  chars += exchangeChars(turn, through >= 0 ? questions.slice(through + 1) : questions);
   chars += partLength(turn.answer.parts) + turn.answer.text.length;
   return Math.ceil(chars / 3.5);
 }
+
+/** How long questions and their answers are, as they'd be sent. */
+const exchangeChars = (turn: Turn, questions: MessageRow[]): number =>
+  questions.reduce((sum, q) => {
+    const answer = turn.history.find((r) => r.reply_to === q.id && r.current);
+    return sum + q.text.length + (q.note?.length ?? 0) + (q.files ?? []).reduce((n, f) => n + Math.min(f.size, MOST_BYTES_SHOWN), 0) + (answer ? answer.text.length + partLength(answer.parts) : 0);
+  }, 0);
+
+/**
+ * How much of a bot's conversation goes back whole, past its last exchanges, before it's shortened:
+ * it's one chat for months, and every message in it is paid for again with each new one. Counted
+ * over what would be shortened alone, so one long recent answer doesn't set it off every time.
+ */
+const LASTING_TOKENS = 20_000;
 
 const COMPACTION_INSTRUCTIONS = [
   "Shorten this earlier part of a working chat so the work can carry on without the original messages.",
@@ -2718,7 +2745,8 @@ async function claudeCompaction(turn: Turn, service: Provider, rows: MessageRow[
 }
 
 /**
- * The chat's shortened beginning, making it first when about 15% of the model's window is still free.
+ * The chat's shortened beginning, making it first when about 15% of the model's window is still free
+ * (much sooner in a bot's lasting conversation).
  * Recent exchanges stay exactly as they were; the rest becomes plain text under Tavo's headings (or
  * Claude's signed block beside it on Claude). A failure to shorten never fails the answer itself.
  */
@@ -2731,9 +2759,10 @@ async function compactionFor(turn: Turn, service: Provider, files: Map<string, S
   // answer's first step, or just after a shortening) the tools are counted as big as they are.
   const counted = turn.promptTokens ?? 0;
   const size = counted ? Math.max(counted, roughPromptTokens(turn, existing, GUESSED_PREFIX_CHARS)) : roughPromptTokens(turn, existing, promptPrefixChars(turn));
-  if (!turn.compactNow && size < window * 0.85) return existing;
+  const full = turn.compactNow || size >= window * 0.85;
+  if (!full && (!turn.lasting || counted)) return existing;
   const range = compactionRange(turn.history, existing, turn.answer);
-  if (!range) return existing;
+  if (!range || (!full && exchangeChars(turn, range.questions) / 3.5 < LASTING_TOKENS)) return existing;
   turn.compacting = true;
   try {
     let made: ChatCompaction | null = null;
@@ -2884,7 +2913,7 @@ const claudeTool = (d: ToolDef, held = false) => ({ name: d.name, description: d
  * one invoice no longer reads the instructions for boards, websites and payroll first.
  */
 export const CLAUDE_LOADED_TOOLS: ReadonlySet<string> = new Set([
-  "read_tool_result", "write_todos", "ask_questions", "ask_helper", "use_skill", "read_crewtavo_docs", "remember", "forget",
+  "read_tool_result", "write_todos", "ask_questions", "ask_helper", "use_skill", "read_crewtavo_docs", "remember", "forget", CHECK_TOOL, ...ONGOING_TOOLS,
   "attach_chat_photo", "search_files", "read_stored_file", "list_files", "read_file",
   "business_summary", "search_clients", "get_client", "list_requests", "list_jobs", "get_job", "get_schedule", "list_quotes", "get_quote", "list_invoices", "get_invoice", "list_team",
 ]);

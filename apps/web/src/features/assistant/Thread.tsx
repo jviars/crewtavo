@@ -38,19 +38,32 @@ export interface ThreadActions {
 /** An answer still marked as being written this long after it began, and not being written here, was cut off (the server restarted, say): it shows as stopped, with Ask again. */
 const STALE_MS = 10 * 60_000;
 
+/** One question, the tries its answer has had, and the one that shows, in the stretches it was written in. */
+export interface Exchange {
+  question: ChatMessage;
+  tries: ChatMessage[];
+  turns: ReturnType<typeof answerTurns>;
+  shown: ChatMessage | undefined;
+}
+
+export function exchangesOf(messages: ChatMessage[], rich: boolean): Exchange[] {
+  const asked = messages.filter((m) => m.role === "user").map((question) => {
+    const tries = messages.filter((m) => m.reply_to === question.id);
+    const shown = tries.find((a) => a.current) ?? tries.at(-1);
+    return { question, tries, turns: shown ? (rich ? answerTurns(shown) : [{ sent: [], answer: shown }]) : [], shown };
+  });
+  // Sent while Tavo worked and taken into that answer: shown in it, where it came in, not after it.
+  const taken = new Set(asked.flatMap((e) => e.turns.flatMap((turn) => turn.sent)));
+  return asked.filter((e) => !taken.has(e.question.id));
+}
+
+/** An answer still marked as being written that nothing is writing any more. */
+export const isStale = (answer: ChatMessage, busy: boolean) => answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
+
 export function Thread({ messages, models, busy, actions, chatId, run, planning = false, children }: { messages: ChatMessage[]; models: ChatModel[]; busy: boolean; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; planning?: boolean; children?: ReactNode }) {
   const rich = useSession().config?.features?.tavoBeta === true;
   const worked = useWorked(chatId ?? null, planning);
-  const exchanges = useMemo(() => {
-    const asked = messages.filter((m) => m.role === "user").map((question) => {
-      const tries = messages.filter((m) => m.reply_to === question.id);
-      const shown = tries.find((a) => a.current) ?? tries.at(-1);
-      return { question, tries, turns: shown ? (rich ? answerTurns(shown) : [{ sent: [], answer: shown }]) : [], shown };
-    });
-    // Sent while Tavo worked and taken into that answer: shown in it, where it came in, not after it.
-    const taken = new Set(asked.flatMap((e) => e.turns.flatMap((turn) => turn.sent)));
-    return asked.filter((e) => !taken.has(e.question.id));
-  }, [messages, rich]);
+  const exchanges = useMemo(() => exchangesOf(messages, rich), [messages, rich]);
   return (
     <>
       {exchanges.map(({ question, tries, turns, shown }, i) => {
@@ -78,7 +91,7 @@ export function Thread({ messages, models, busy, actions, chatId, run, planning 
   );
 }
 
-function Question({ message }: { message: ChatMessage }) {
+export function Question({ message }: { message: ChatMessage }) {
   return (
     <div className={styles.question}>
       <SentFiles files={message.files ?? []} />
@@ -177,7 +190,7 @@ export function workedFor(ms: number): string {
  */
 function Answer({ answer, whole, ends, question, tries, last, busy, models, actions, chatId, run, worked, planning }: { answer: ChatMessage; whole: ChatMessage; ends: boolean; question: ChatMessage; tries: ChatMessage[]; last: boolean; busy: boolean; models: ChatModel[]; actions: ThreadActions; chatId?: string | null; run?: ChatRun | null; worked?: Worked; planning?: boolean }) {
   const failure = useFailure(answer.id);
-  const stale = answer.state === "working" && !busy && Date.now() - Date.parse(answer.created_at) > STALE_MS;
+  const stale = isStale(answer, busy);
   const working = answer.state === "working" && !stale;
   const waiting = answer.changes.filter((c) => c.state === "waiting");
   const settled = answer.changes.filter((c) => c.state !== "waiting");
@@ -276,7 +289,7 @@ function Answer({ answer, whole, ends, question, tries, last, busy, models, acti
 }
 
 /** The questions it asked on the way, each with what the person picked or typed. While they wait, they're in the card over the message box. */
-function Asked({ questions }: { questions: ChatQuestion[] }) {
+export function Asked({ questions }: { questions: ChatQuestion[] }) {
   const settled = questions.filter((q) => q.state !== "waiting");
   if (!settled.length) return null;
   return (
@@ -296,7 +309,7 @@ function Asked({ questions }: { questions: ChatQuestion[] }) {
  * to, the site's name, opening the page in a new tab. Only while it was being written does it not
  * show: the links may still be coming.
  */
-function Sources({ answer, words }: { answer: ChatMessage; words: string }) {
+export function Sources({ answer, words }: { answer: ChatMessage; words: string }) {
   const sources = answer.sources ?? [];
   if (!sources.length || answer.state === "working") return null;
   const ordered = citationOrder(words, sources);
@@ -419,7 +432,7 @@ function StepNote({ text }: { text: string }) {
 }
 
 /** What an answer is doing now: something that takes a while, else the step it just finished, else thinking. */
-function useDoingNow(answer: ChatMessage): string {
+export function useDoingNow(answer: ChatMessage): string {
   // A sheet's rows or a page's markup take a while to write, and a helper to come back: that's said, not "Thinking".
   const doing = useDoing(answer.id);
   const last = answer.steps.at(-1);
@@ -485,7 +498,7 @@ const changeIcon = (tool: string): IconName =>
   /^(delete|remove|archive|cancel)_/.test(tool) || tool === "forget" ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
 
 /** Changes waiting for the person's OK: the one boxed thing in a conversation. */
-function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {
+export function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {
   const beta = useSession().config?.features?.tavoBeta === true;
   const [picked, setPicked] = useState(() => new Set(changes.map((c) => c.id)));
   const several = changes.length > 1;
@@ -550,7 +563,7 @@ function Long({ text }: { text: string }) {
   );
 }
 
-function Settled({ change, rich }: { change: ChatChange; rich: boolean }) {
+export function Settled({ change, rich }: { change: ChatChange; rich: boolean }) {
   // What it was (Crewtavo's name for it), then its own words for it. With the Tavo beta one that was made
   // says so ("Saved to memory"), where its card's name for it read as something still to do.
   const name = rich && change.state === "done" ? doneWords(change) : changeWords(change);

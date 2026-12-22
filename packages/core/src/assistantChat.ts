@@ -47,8 +47,13 @@ export const CHAT_LEVELS_UNDER: Record<AiLimit, readonly ChatLevel[]> = {
  * for an OK (chatAlwaysAsks).
  */
 export const MEMORY_AREA = "memory";
-/** What a tool in Tavo's chat changes: one of the areas, or its memory. */
-export type ChatArea = AssistantArea | typeof MEMORY_AREA;
+/**
+ * The work Tavo keeps up between chats (core ongoing.ts): like its memory, only in Tavo's own chat and
+ * every role's own. What starts by itself from then on always waits for an OK, Full access too.
+ */
+export const ONGOING_AREA = "ongoing";
+/** What a tool in Tavo's chat changes: one of the areas, its memory, or its ongoing work. */
+export type ChatArea = AssistantArea | typeof MEMORY_AREA | typeof ONGOING_AREA;
 /** The tools that change Tavo's memory. */
 export const MEMORY_TOOLS: readonly string[] = ["remember", "forget"];
 /** The longest one memory may be, as the database holds it. */
@@ -67,6 +72,7 @@ export function memoryOn(assistants: { memory?: unknown } | null | undefined): b
 export function runsWithoutAsking(access: ChatAccess, area: ChatArea, deleting = false): boolean {
   // The person's own memory runs at any level that changes things on its own, whichever areas they picked.
   if (area === MEMORY_AREA) return !deleting && (access.level === "full" || access.level === "changes" || access.level === "areas");
+  if (area === ONGOING_AREA) return false;
   if (access.level === "full") return true;
   if (access.level === "changes") return !deleting && !isMoneyArea(area);
   if (access.level === "areas") return !deleting && access.areas.includes(area);
@@ -312,6 +318,8 @@ export interface ChatChange {
   state: "waiting" | "done" | "skipped" | "failed";
   /** Why it failed, when it did. */
   note?: string;
+  /** How much of the answer was written when it was asked for, as a step's (ChatStep.at): a skipped one leaves no step. */
+  at?: number;
   /** The arguments a campaign send would run with, so the review can show exactly what goes out (only those tools carry one). */
   input?: Record<string, unknown>;
 }
@@ -467,7 +475,7 @@ export interface ChatRun {
 export const SENT_STEP = "read_sent_message";
 
 /** Steps that only keep the books: what's written before one of these can be the answer itself, so they don't fold it away. */
-const BOOKKEEPING_STEPS = new Set(["write_todos", "remember", "forget", "compact_chat"]);
+export const BOOKKEEPING_STEPS = new Set(["write_todos", "remember", "forget", "compact_chat"]);
 
 /**
  * An answer's own words apart from what was said on the way. While it works, everything it writes

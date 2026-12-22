@@ -26,10 +26,10 @@ export function flipSidebar(closed: boolean): boolean {
 /**
  * The Assistant's own page has its earlier chats down its left, a sidebar of its own: arriving there
  * closes the main one to its icons. The « still opens it for that visit, and what was chosen for
- * every other screen is left as it was. Not the assistant docked beside a record, which AppShell
+ * every other screen is left as it was. The same on Tavo Bot, with its bots down its left. Not the assistant docked beside a record, which AppShell
  * handles itself.
  */
-export const startsClosed = (pathname: string) => /^\/assistant(\/|$)/.test(pathname);
+export const startsClosed = (pathname: string) => /^\/(assistant|bots)(\/|$)/.test(pathname);
 
 /**
  * Measure is a map tool: there the sidebar is always its icons (features.css, wherever the page is

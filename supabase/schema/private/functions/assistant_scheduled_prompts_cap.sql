@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION private.assistant_scheduled_prompts_cap() RETURNS tri
 begin
   perform pg_advisory_xact_lock(hashtextextended('assistant-prompts:' || new.company_id::text || ':' || new.user_id::text, 0));
   if (select count(*) from public.assistant_scheduled_prompts p where p.company_id = new.company_id and p.user_id = new.user_id) >= 20 then
-    raise exception 'You can keep up to 20 scheduled prompts. Remove one you no longer need first.' using errcode = '22023';
+    raise exception 'Tavo can keep up 20 pieces of ongoing work for you. Remove one you no longer need first.' using errcode = '22023';
   end if;
   return new;
 end $$;

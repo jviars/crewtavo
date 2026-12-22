@@ -20,6 +20,7 @@ import { supabase, unwrap, unwrapOne } from "@/lib/api";
 import { addressLine, dateLocale, formatTime } from "@/lib/format";
 import { visitPlace } from "@/lib/maps";
 import { can, hasRole, useSession } from "@/lib/session";
+import { Translatable } from "@/lib/translateMessage";
 import { visitNotesText, visitTitleText } from "@/lib/visitText";
 import { useVisitExtraScope } from "../field/FieldExtras";
 import { usePendingChanges } from "./changeRequests";
@@ -181,7 +182,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
                 <>
                   <Icon name="note" size={16} />
                   <div className="stack-sm">
-                    {v.notes && <span className="pre-wrap">{visitNotesText(v.notes)}</span>}
+                    {v.notes && <Translatable words={visitNotesText(v.notes)}>{(words) => <span className="pre-wrap">{words}</span>}</Translatable>}
                     {v.job?.instructions && <Note className="muted" text={v.job.instructions} />}
                     {!v.job && v.request?.details && <span className="pre-wrap muted">{v.request.details}</span>}
                   </div>

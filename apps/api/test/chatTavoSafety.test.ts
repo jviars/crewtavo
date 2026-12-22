@@ -610,6 +610,43 @@ describe("Tavo's memory in the person's own chat", () => {
   });
 });
 
+describe("a message to one of their bots (Tavo Bot)", () => {
+  const BOT = "00000000-0000-4000-8000-0000000000d7";
+  const beta = { ...env, CREWTAVO_TAVO_BETA: "1" } as Env;
+  const say = (who: Person) => app.request("/api/assistant/ask", { method: "POST", headers: as(who), body: JSON.stringify({ chat_id: BOT, text: "Leave Birch Lane alone", model: "gpt-made-up", thinking: "extended", access: { level: "full", areas: [] }, web: false }) }, beta);
+  beforeEach(() => {
+    state.seq = 2_000 + Math.floor(Math.random() * 1_000) * 10;
+    state.tables.assistant_chats = [{ id: BOT, bot_id: BOT, bot_look: "leaf", bot_about: "Late invoices", title: "Invoices", user_id: PEOPLE.owner, company_id: CO, web: true, chat_message: null, created_at: "2026-12-20T10:00:00.000Z" }];
+    state.tables.assistant_scheduled_prompts = [];
+  });
+
+  it("is answered on the company's model with every change held for an OK, whatever the page sent, and told who it is", async () => {
+    const res = await say("owner");
+    expect(res.status).toBe(200);
+    res.body?.cancel().catch(() => undefined);
+    expect(rows("assistant_runs")[0]!.payload).toMatchObject({ access: { level: "ask", areas: [] }, thinking: "standard", web: true, ongoing: true });
+    expect((rows("assistant_runs")[0]!.payload as Row).model).not.toBe("gpt-made-up");
+    expect(rows("assistant_messages").find((m) => m.role === "user")!.note).toMatch(/You're "Invoices", one of their bots.*\nWhat you look after: Late invoices/s);
+    await vi.waitFor(() => expect(turns()).toHaveLength(1));
+    expect(turns()[0]).toMatchObject({ lasting: true, ctx: { chatOngoing: { bot: BOT } } });
+  });
+
+  it("is nobody else's to send", async () => {
+    expect((await say("admin")).status).toBeGreaterThanOrEqual(400);
+    expect(rows("assistant_runs") ?? []).toHaveLength(0);
+  });
+
+  it("isn't there for a subcontractor, nor with the beta off", async () => {
+    for (const [who, at] of [["subcontractor", beta], ["owner", env]] as const) {
+      for (const [method, path] of [["GET", "bots"], ["POST", "bots"], ["POST", `bots/${BOT}/seen`]] as const) {
+        const res = await app.request(`/api/assistant/${path}`, { method, headers: as(who), ...(method === "POST" ? { body: "{}" } : {}) }, at);
+        // A subcontractor is turned away before that: the assistant isn't theirs at all.
+        expect(res.status, `${who} ${method} ${path}`).toBe(who === "subcontractor" ? 403 : 404);
+      }
+    }
+  });
+});
+
 describe("Tavo's memory when a question is OK'd or asked again", () => {
   const CHAT = "00000000-0000-4000-8000-0000000000f1";
   const QUESTION = "00000000-0000-4000-8000-0000000000f2";

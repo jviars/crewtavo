@@ -14,18 +14,31 @@ CREATE TABLE public.assistant_scheduled_prompts (
     last_chat_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    title text DEFAULT ''::text NOT NULL,
+    notes text DEFAULT ''::text NOT NULL,
+    web boolean DEFAULT false NOT NULL,
+    bot_id uuid,
     CONSTRAINT assistant_scheduled_prompts_check CHECK (((active = false) OR (every_unit IS NOT NULL) OR (fire_at IS NOT NULL))),
-    CONSTRAINT assistant_scheduled_prompts_every_unit_check CHECK (((every_unit IS NULL) OR (every_unit = ANY (ARRAY['day'::text, 'week'::text, 'month'::text])))),
+    CONSTRAINT assistant_scheduled_prompts_every_unit_check CHECK (((every_unit IS NULL) OR (every_unit = ANY (ARRAY['day'::text, 'weekday'::text, 'week'::text, 'month'::text])))),
+    CONSTRAINT assistant_scheduled_prompts_notes_check CHECK ((length(notes) <= 4000)),
     CONSTRAINT assistant_scheduled_prompts_prompt_check CHECK (((length(prompt) >= 1) AND (length(prompt) <= 4000))),
-    CONSTRAINT assistant_scheduled_prompts_timezone_check CHECK (((length(timezone) >= 2) AND (length(timezone) <= 60)))
+    CONSTRAINT assistant_scheduled_prompts_timezone_check CHECK (((length(timezone) >= 2) AND (length(timezone) <= 60))),
+    CONSTRAINT assistant_scheduled_prompts_title_check CHECK ((length(title) <= 80))
 );
+
+COMMENT ON COLUMN public.assistant_scheduled_prompts.bot_id IS 'The bot that keeps it up. Null for one scheduled before there were bots: its person''s first bot takes it.';
 
 ALTER TABLE ONLY public.assistant_scheduled_prompts
     ADD CONSTRAINT assistant_scheduled_prompts_pkey PRIMARY KEY (id);
 
+CREATE INDEX assistant_scheduled_prompts_bot_idx ON public.assistant_scheduled_prompts USING btree (bot_id) WHERE (bot_id IS NOT NULL);
+
 CREATE INDEX assistant_scheduled_prompts_company_idx ON public.assistant_scheduled_prompts USING btree (company_id, created_at DESC);
 
 CREATE INDEX assistant_scheduled_prompts_due_idx ON public.assistant_scheduled_prompts USING btree (fire_at) WHERE active;
+
+ALTER TABLE ONLY public.assistant_scheduled_prompts
+    ADD CONSTRAINT assistant_scheduled_prompts_bot_id_fkey FOREIGN KEY (bot_id) REFERENCES public.assistant_chats(id) ON DELETE CASCADE;
 
 ALTER TABLE ONLY public.assistant_scheduled_prompts
     ADD CONSTRAINT assistant_scheduled_prompts_company_id_fkey FOREIGN KEY (company_id) REFERENCES public.companies(id) ON DELETE CASCADE;
@@ -39,6 +52,10 @@ ALTER TABLE ONLY public.assistant_scheduled_prompts
 CREATE TRIGGER assistant_scheduled_prompts_a_who_changes BEFORE UPDATE ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_who_changes();
 
 CREATE TRIGGER assistant_scheduled_prompts_cap BEFORE INSERT ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_cap();
+
+CREATE TRIGGER assistant_scheduled_prompts_own_bot BEFORE INSERT OR UPDATE OF bot_id ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_own_bot();
+
+CREATE TRIGGER assistant_scheduled_prompts_quiet_checks AFTER DELETE ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_quiet_checks();
 
 CREATE TRIGGER assistant_scheduled_prompts_timezone BEFORE INSERT OR UPDATE OF timezone ON public.assistant_scheduled_prompts FOR EACH ROW EXECUTE FUNCTION private.assistant_scheduled_prompts_timezone();
 

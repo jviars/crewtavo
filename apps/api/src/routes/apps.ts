@@ -1,5 +1,5 @@
 /** Apps page: catalog with status, OAuth connect/callback/disconnect, API keys, and AI helpers. */
-import { ADMINS, weatherSourceOf, type Role } from "@crewtavo/core";
+import { ADMINS, weatherSourceOf, WITH_SUBS, type Role } from "@crewtavo/core";
 import { phoneDisplay } from "@crewtavo/core/phone";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { formatter } from "@crewtavo/core/format";
@@ -22,7 +22,7 @@ import { checkTwilio, companyTwilio, forgetTwilio, serverTwilio, setSmsWebhook, 
 import { deleteQuoWebhook, forgetQuo, type QuoSettings } from "../lib/quo";
 import { quoState } from "./quo";
 import { adminClient, type Db } from "../lib/supabase";
-import { aiAvailable, aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, teamPlans, type OpenAiSettings } from "../services/ai";
+import { aiAvailable, aiChoice, askerOf, checkAnthropicKey, complete, countAiAsk, countSubTranslation, subAiProblem, teamPlans, type OpenAiSettings } from "../services/ai";
 import { analyticsSettings } from "../services/analytics";
 import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf } from "../integrations/abcSupply";
 import { describeAccount, retryAccounting } from "../integrations/accounting";
@@ -1105,9 +1105,10 @@ apps.post("/ai/translate", requireUser, requireCompany(), async (c) => {
 
 /**
  * Whether this person has an AI to ask (their own ChatGPT plan, the company's key, or the server's):
- * the app offers what needs one, like Translate on a message, only then.
+ * the app offers what needs one, like Translate on a message, only then. A subcontractor asks for
+ * Translate, the one thing of the AI's they have.
  */
-apps.get("/ai/ready", requireUser, requireCompany(), async (c) => c.json({ ready: await aiAvailable(c.env, adminClient(c.env), askerOf(c)) }));
+apps.get("/ai/ready", requireUser, requireCompany(WITH_SUBS), async (c) => c.json({ ready: await aiAvailable(c.env, adminClient(c.env), askerOf(c)) }));
 
 /** What a translated chat message must keep exactly: whom it mentions (core chat.ts's tokens) and @everyone. */
 const mentionsOf = (text: string) => (text.match(/<@&?[A-Za-z0-9_-]+>|@everyone/g) ?? []).sort();
@@ -1116,12 +1117,13 @@ const mentionsOf = (text: string) => (text.match(/<@&?[A-Za-z0-9_-]+>|@everyone/
  * Someone's words in the language the reader uses Crewtavo in: a chat message, a client's text.
  * Only for reading: nothing is saved or sent, and the words are ones the person already has on
  * their screen. Whatever the language switch says, since an office in English reading a crew
- * member's Spanish needs it too. `same` when the words were in that language already.
+ * member's Spanish needs it too. `same` when the words were in that language already. The only
+ * route of the AI's a subcontractor may use, for what the office writes them about a job.
  */
-apps.post("/ai/translate/read", requireUser, requireCompany(), async (c) => {
+apps.post("/ai/translate/read", requireUser, requireCompany(WITH_SUBS), async (c) => {
   const body = await readJson(c, z.object({ text: z.string().trim().min(1).max(8000) }));
   const into = c.var.locale === "es" ? "Spanish" : "English";
-  await countAiAsk(c.env, c.var.companyId, c.var.userId);
+  await (c.var.role === "subcontractor" ? countSubTranslation : countAiAsk)(c.env, c.var.companyId, c.var.userId);
   const reply = await complete(c.env, {
     asker: askerOf(c),
     system:
@@ -1134,6 +1136,8 @@ apps.post("/ai/translate/read", requireUser, requireCompany(), async (c) => {
     prompt: `Message:\n${body.text}`,
     effort: "low",
     maxTokens: 4000,
+  }).catch((error: unknown) => {
+    throw c.var.role === "subcontractor" ? subAiProblem(error) : error;
   });
   const match = reply.match(/\{[\s\S]*\}/);
   let parsed: { text?: unknown; same?: unknown };
