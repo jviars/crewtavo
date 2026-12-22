@@ -759,7 +759,7 @@ export function SchedulePage() {
           compact && <span key="when" className="sched-meta-when" aria-hidden="true">{v.starts_at ? timeOf(v.starts_at) : t("Anytime")}</span>,
           !(compact && v.status === "scheduled") && <EntityStatus key="status" kind="visit" status={v.status} />,
           compact?.off && <span key="off" className="il-note" data-tone="warning">{t("No map location yet")}</span>,
-          missed.has(v.id) && <span key="missed" className="il-note" data-tone="warning"><Icon name="alert" size={13} />{t("Couldn't do it")}</span>,
+          missed.has(v.id) && <span key="missed" className="il-note sched-meta-miss" data-tone="warning"><Icon name="alert" size={13} />{t("Couldn't do it")}</span>,
           changes.has(v.id) && <span key="asked" className="il-note"><Icon name="refresh" size={13} />{t("Change requested")}</span>,
           v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={weatherRisksText(v.hold_reason)}><Icon name="cloud" size={13} />{weatherRiskText(v.hold_reason.split(";")[0]!)}</span>,
           crew && <span key="crew" className="sched-meta-crew">{swatch(crew.color)}<span>{crew.name}</span></span>,

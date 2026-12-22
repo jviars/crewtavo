@@ -2758,6 +2758,9 @@ body.is-dragging-visit, body.is-dragging-visit * { cursor: grabbing !important; 
 .sched-meta-crew { display: inline-flex; align-items: center; gap: 6px; }
 /* The crew keeps its whole name (up to half the line); who's on it gives way first. */
 .il-meta > .sched-meta-crew { flex: 0 0 auto; max-width: 50%; }
+/* That the crew couldn't do it is said whole: the crew's name gives way to it. */
+.il-meta > .sched-meta-miss { flex: none; }
+.il-meta > .sched-meta-miss ~ .sched-meta-crew { flex: 0 1 auto; }
 /* Beside the map: the time first on the quiet line, whole, a shade darker. */
 .il-meta > .sched-meta-when { flex: none; color: var(--text-2); font-weight: 500; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
