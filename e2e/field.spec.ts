@@ -88,6 +88,9 @@ test("a crew member is told once what's saved about where they are, and the date
   must(await admin.from("worker_notices").delete().eq("company_id", data.id).eq("user_id", employee).select("notice"), "clearing the notice");
 
   const page = await as("employee", PHONE);
+  // Signing in landed them on My day (auth.setup.ts), so the saved sign-in remembers the notice as seen on this phone too.
+  await page.goto("/manifest.webmanifest");
+  await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key.startsWith("crewtavo-location-notice:")) localStorage.removeItem(key); });
   await page.goto("/field");
   const notice = page.getByRole("dialog", { name: "Before Crewtavo uses your location" });
   await expect(notice).toBeVisible();

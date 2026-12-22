@@ -742,6 +742,8 @@ select t1070.check(array(
   'collected_by_day(uuid, date, date)', 'company_basics(uuid)',
   -- The company's settings (20261123100100_prices_and_settings_for_the_office.sql): for someone on the team only, none for a sub (company_basics is theirs).
   'company_settings(uuid)',
+  -- Who's waiting on an answer in Messages, and since when: runs as the caller over the clients and messages they can already read, so none for a sub.
+  'conversations_waiting_since(uuid)',
   'convert_quote_to_job(uuid)', 'count_stock(uuid, jsonb, text)',
   'create_company(text, text, text)', 'create_invoice_for_job(uuid, text, numeric, date)', 'dashboard(uuid)',
   -- Deleting a time entry with a reason (20261113001800): runs as the caller, so a sub deletes no more this way than with a plain delete.

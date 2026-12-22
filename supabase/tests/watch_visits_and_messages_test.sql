@@ -79,6 +79,8 @@ insert into public.visits (company_id, job_id, title, scheduled_on, starts_at) v
 insert into public.visit_misses (company_id, visit_id, reason) values (:'co', :'reported', 'no_access');
 update public.visits set starts_at = :'nine'::timestamptz + interval '4 hours' where id = :'moved';
 select count(*) as runs_before from public.automation_runs \gset
+-- Runs with no timeline line behind them that other rules had already: the tests before this one leave some.
+select count(*) as others_before from public.automation_runs x join public.automation_rules r on r.id = x.rule_id where r.trigger not in ('visit.not_started', 'message.unanswered') and x.activity_id is null \gset
 select count(*) as events_before from public.activity \gset
 
 \o
@@ -198,7 +200,7 @@ select twv.check(twv.told(:'hour', :'eve') = 1 and twv.told(:'later', :'eve') = 
 \o
 \echo 'Everything else'
 \o /dev/null
-select twv.check((select count(*) = 0 from public.automation_runs x join public.automation_rules r on r.id = x.rule_id where r.trigger not in ('visit.not_started', 'message.unanswered') and x.activity_id is null), 'every other rule is still queued only by what''s on the timeline');
+select twv.check((select count(*) = :others_before from public.automation_runs x join public.automation_rules r on r.id = x.rule_id where r.trigger not in ('visit.not_started', 'message.unanswered') and x.activity_id is null), 'every other rule is still queued only by what''s on the timeline');
 select twv.check(not has_function_privilege('authenticated', 'public.emit_watch_events(timestamptz)', 'execute') and not has_function_privilege('anon', 'public.emit_watch_events(timestamptz)', 'execute')
   and not has_function_privilege('anon', 'public.conversations_waiting_since(uuid)', 'execute'), 'only the server looks, and only someone signed in asks who waits');
 
