@@ -39,6 +39,7 @@ import {
   modelTakes,
   ONGOING_AREA,
   runsWithoutAsking,
+  FULL_ACCESS_ASKS,
   SENT_STEP,
   type ChatAccess,
   type ChatChange,
@@ -58,7 +59,7 @@ import {
   type ChatThinking,
 } from "@crewtavo/core/assistantChat";
 import { marketingOn } from "@crewtavo/core/marketing";
-import { CHECK_TOOL, ONGOING_TOOLS, ongoingRunsFreely } from "@crewtavo/core/ongoing";
+import { CARD_TOOL, CHECK_TOOL, ONGOING_TOOLS, ongoingRunsFreely, plainYes, WATCH_TOOL } from "@crewtavo/core/ongoing";
 import { builtInSkill } from "@crewtavo/core/assistantSkills";
 import { websiteOf } from "@crewtavo/core/website";
 import { z } from "zod";
@@ -74,9 +75,11 @@ import { websiteTools } from "../assistant-tools/websites";
 import { campaignTools } from "../assistant-tools/campaigns";
 import { STORED_FILE_STEPS, storedFileTools } from "../assistant-tools/storedFiles";
 import { COMPANY_NEEDS_ADMIN, memoryById, memoryReaders, memoryText, memoryTools } from "../assistant-tools/memory";
-import { ongoingDetails, ongoingTools } from "../assistant-tools/ongoing";
+import { isOwnWork, ongoingDetails, ongoingReceipt, ongoingTools } from "../assistant-tools/ongoing";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
+import { watchTools, watchDetails, watchReceipt } from "../assistant-tools/automations";
+import { forecastTools } from "../assistant-tools/weather";
 import { formatter } from "@crewtavo/core/format";
 import { tavoBeta, type Env } from "../env";
 import { loadPlan, notePlanUnsupported, planAccess, PlanTrouble, USAGE_URL, type Person } from "../integrations/chatgptPlan";
@@ -90,7 +93,7 @@ import { msg } from "@crewtavo/core/i18n";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
-import { noteFailedWrite } from "../lib/dbWrite";
+import { mustWrite, noteFailedWrite } from "../lib/dbWrite";
 import type { Db } from "../lib/supabase";
 import { aiChoice, BUSY, claudeApi, companyAnthropicKey, CUT_OFF, DECLINED, HAD_A_PROBLEM, mayUsePlan, type OpenAiSettings } from "./ai";
 import { keyFingerprint, resultParts, ROUTER_NOTE, serviceEntries } from "./chatParts";
@@ -209,7 +212,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -472,8 +475,8 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
 /**
  * The tools this turn is offered: the person's own (toolsFor) with the web tools kept to the ones
  * its service uses, the memory tools only in the person's own chat (ctx.chatMemory), setting up
- * ongoing work only there too (ctx.chatOngoing), and finish_check only in a check of it
- * (ctx.chatCheck). One list per combination of role, web use and those, always in the same order, so
+ * ongoing work only there too (ctx.chatOngoing), answering a card only in a bot's own conversation,
+ * and finish_check only in a check (ctx.chatCheck). One list per combination of role, web use and those, always in the same order, so
  * the services keep each cached between asks and the tools never change mid-answer.
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
@@ -489,7 +492,7 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, CHECK_TOOL, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
@@ -499,7 +502,7 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
     let out = defs;
     if (turn.teamChat) out = out.filter((d) => offeredInTeamChat(d.name));
     // Plan mode reads and plans only: nothing that changes Crewtavo's records or a project file is even offered.
-    if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name));
+    if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && d.name !== CARD_TOOL);
     // A helper is one level deep and read-only in this phase: no helper of its own, no questions to
     // the person, and no project writes (the parent makes every change with its own OK cards).
     if (turn.helper) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
@@ -507,7 +510,7 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
   };
   // The tools this chat has no use for: its memory, ongoing work, or the end of a check it isn't.
   const { chatMemory, chatOngoing, chatCheck } = turn.ctx;
-  const notHere = [...(chatMemory ? [] : MEMORY_TOOLS), ...(chatOngoing ? [] : ONGOING_TOOLS), ...(chatCheck ? [] : [CHECK_TOOL])];
+  const notHere = [...(chatMemory ? [] : MEMORY_TOOLS), ...(chatOngoing ? [] : [...ONGOING_TOOLS, WATCH_TOOL]), ...(chatOngoing?.bot ? [] : [CARD_TOOL]), ...(chatCheck ? [] : [CHECK_TOOL])];
   if (!base.some((d) => Object.hasOwn(webTools, d.name) || notHere.includes(d.name))) return filterMode(base);
   const wanted = webToolsWanted(turn);
   const key = `${notHere.join(",")}:${[...wanted].sort().join(",")}`;
@@ -576,7 +579,7 @@ const TO_DO: Record<string, string> = {
   Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock", Counted: "Count",
   Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Forgot: "Forget", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
   Made: "Make", Mailed: "Mail", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
-  Saved: "Save", Scheduled: "Schedule", Sent: "Send", Shared: "Share", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
+  Saved: "Save", Scheduled: "Schedule", Sent: "Send", Shared: "Share", Started: "Start", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
 };
 export function changeLabel(tool: string): string {
   const done = ASSISTANT_TOOL_LABELS[tool] ?? tool;
@@ -758,6 +761,7 @@ async function runTool(turn: Turn, name: string, input: unknown, access: Assista
         ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn), chatPictures: () => picturesIn(turn) }),
         ...(turn.ctx.chatProject ? { chatProject: { ...turn.ctx.chatProject, ...(callId ? { callId } : {}) } } : {}),
         ...(turn.helper ? {} : { chatHelper: (task: string) => runHelper(turn, task) }),
+        ...(turn.ctx.chatOngoing?.bot ? { chatCards: (id: string, ok: boolean) => answerCard(turn, id, ok) } : {}),
         chatSkill: (key: string) => loadChatSkill(turn, key),
       },
       parsed.data,
@@ -806,6 +810,8 @@ const COMPANY_LOOK_ONLY = "Here the AI can only look things up, not make changes
 const SKIPPED = "The person chose not to make this change, so it wasn't made.";
 const STOPPED = "The person stopped the answer before this ran, so it wasn't done.";
 const MOVED_ON = "The person asked something else instead of OKing this change, so it wasn't made.";
+/** In a bot's conversation a card stays open when they write something else: what the round it waited in is told instead of a result. */
+const NOT_YET = "Not made yet. Its card is still open in the conversation, and they wrote something else before answering it. Don't propose the same change again: a later note says which cards are still open and what became of the others.";
 
 // ---------------------------------------------------------------------------------------------
 // What the AI is told
@@ -863,7 +869,7 @@ const SYSTEM = [
 const RICH_MARKDOWN = [
   "Put code someone is meant to paste in a fenced block with its language (```html, ```sql and so on). When a diagram or chart makes an answer clearer, use a fenced block. A diagram is ```mermaid followed by Mermaid; keep it small, and don't use click lines, links, scripts or HTML.",
   "A chart is ```chart followed by JSON only, in this shape: {\"type\":\"bar|line|area|pie\",\"title\":\"Revenue by month\",\"x\":\"month\",\"y\":[\"revenue\"],\"labels\":{\"revenue\":\"Revenue\"},\"format\":\"money|number|percent\",\"data\":[{\"month\":\"Jan\",\"revenue\":1200}]}. Use letters and underscores for x and y keys, numbers as numbers, one y field for a pie, at most 24 rows. Money is in the business's currency; a percent is the number someone reads (12 means 12%). Never write JavaScript, expressions or comments in the JSON. Use a table instead when the exact rows matter more than the shape.",
-  "When someone will want to try other numbers (mulch for a bed, a job's price at other margins), add a calculator: ```calculator followed by JSON only, in this shape: {\"title\":\"Mulch\",\"inputs\":[{\"key\":\"area\",\"label\":\"Bed area\",\"unit\":\"sq ft\",\"value\":400},{\"key\":\"price\",\"label\":\"Mulch\",\"options\":[{\"label\":\"Hardwood\",\"value\":42}]}],\"results\":[{\"key\":\"yards\",\"label\":\"Cubic yards\",\"formula\":\"ceil(area * 0.25 / 27)\",\"digits\":0},{\"label\":\"Price\",\"formula\":\"yards * price\",\"format\":\"money\"}],\"note\":\"3 inches deep.\"}. A formula reads the inputs and the results above it by key, with + - * / ** ( ) min max round ceil floor sqrt abs and nothing else; format is number, money or percent (12 means 12%). Put the result they want most last. Take prices and rates from their own records and say where each came from; one you assumed is an input they can change.",
+  "When someone will want to try other numbers (mulch for a bed, a job's price at other margins), add a calculator: ```calculator followed by JSON only, in this shape: {\"title\":\"Mulch\",\"inputs\":[{\"key\":\"area\",\"label\":\"Bed area\",\"unit\":\"sq ft\",\"value\":400},{\"key\":\"price\",\"label\":\"Mulch\",\"options\":[{\"label\":\"Hardwood\",\"value\":42}]}],\"results\":[{\"key\":\"yards\",\"label\":\"Cubic yards\",\"formula\":\"ceil(area * 0.25 / 27)\",\"digits\":0},{\"label\":\"Price\",\"formula\":\"yards * price\",\"format\":\"money\"}],\"note\":\"3 inches deep.\"}. A formula reads the inputs and the results above it by key, with + - * / ** ( ) min max round ceil floor sqrt abs and nothing else; format is number, money or percent (12 means 12%). Put the result they want most last. Take prices and rates from their own records and say where each came from; one you assumed is an input they can change. The calculator shows what it comes to, so don't work an example out in your own words.",
   "To show where visits or properties are (a day's route, a client's lots), add a map: ```map followed by JSON only: {\"title\":\"Monday's route\",\"route\":true,\"stops\":[{\"visit\":\"<visit id>\",\"label\":\"7:00 AM, Stone base\"},{\"property\":\"<property id>\",\"label\":\"Oak St lot\"}]}. Use real ids you looked up, in order, at most 50; the map finds each address itself, so never write coordinates. route true is for stops driven in that order. Places that aren't their visits or properties can't go on it.",
 ].join("\n");
 
@@ -883,7 +889,7 @@ const ON_BOARDS = [
 
 /** Work that carries on between chats (assistant-tools/ongoing.ts), only in the beta and never in Team chat. */
 const ON_GOING =
-  "You can keep work going between chats. When the person wants something watched, chased or done regularly (\"every morning\", \"keep after my unpaid invoices\", \"let me know if a quote goes quiet\"), set it up with save_ongoing_work: they OK it once, and from then on you check by yourself and tell them only when something needs them, as a message in Tavo Bot. There they have bots of yours, each one lasting conversation they text like a coworker; there's no form for any of it, so whatever they want set up, changed, paused or removed, you do. Never say you'll keep an eye on something, remind them or check back later unless it's saved that way.";
+  "You can keep work going between chats. When the person wants something watched, chased or done regularly (\"every morning\", \"keep after my unpaid invoices\", \"let me know if a quote goes quiet\"), set it up with save_ongoing_work: from then on you check by yourself and tell them only when something needs them, as a message in Tavo Bot. A reminder at a time (\"remind me at 3 to call Dana\") is the same tool, every once, and arrives on that minute. To be told as something happens to a record (\"when a quote is approved\"), it's watch_for. In Tavo Bot they have bots of yours, each one lasting conversation they text like a coworker; there's no form for any of it, so whatever they want set up, changed, paused or removed, you do. Never say you'll keep an eye on something, remind them or check back later unless it's saved that way.";
 
 /**
  * The web, only while the switch is on and the chat may use it (its pill, the person's role): how
@@ -1126,6 +1132,8 @@ interface Call {
 interface Pending {
   calls: Call[];
   results: Record<string, ToolRun>;
+  /** In a bot's conversation, which has gone on past it (setAside): the calls are only those whose cards are still open, and the round itself is over. */
+  aside?: boolean;
 }
 
 /** A chat's shortened beginning (assistant_chats.compaction): what the beginning became, and how far it reaches. */
@@ -1159,7 +1167,11 @@ export interface ChatRunState {
   todos?: ChatTodo[];
   /** Empty or cut-off model rounds in a row: three stop the run. */
   empty_cutoffs?: number;
+  /** A bot's cards whose message is still to be written (HELD). */
+  held?: HeldCard[];
 }
+/** A change that will wait for an OK under the message its bot is about to write. */
+export interface HeldCard { call: Call; change: ChatChange }
 
 /**
  * What makes an answer a resumable run rather than a request's own work. The runner
@@ -1218,6 +1230,12 @@ export interface Turn {
   compactNow?: boolean;
   /** A bot's one lasting conversation, never started afresh: its beginning is shortened long before the window fills (LASTING_TOKENS). */
   lasting?: boolean;
+  /** The answer whose card their message was a yes to, once it has been taken as one: the same yes isn't one to another's (whyNotYes). */
+  yesTo?: string;
+  /** The answer is a message from a bot, in its conversation or a check of its work: its cards go under its words (HELD). */
+  fromBot?: boolean;
+  /** Its cards held so far, where no run keeps them (ChatRunState). */
+  held?: HeldCard[];
   /** A read-only helper's own turn: one level deep, with nothing that changes even project files. */
   helper?: boolean;
   /** Asked in Team chat (routes/chatTavo.ts): nothing that needs Tavo's own screens to show or answer. */
@@ -1566,11 +1584,28 @@ function helpersTogether(turn: Turn, calls: Call[], initial: Record<string, Tool
 }
 
 /**
+ * What a bot is told of a change it asked an OK for without a word to its person. Its card goes under
+ * the message it writes next: some models give back what they write before a tool call only as a
+ * summary among their thinking, so words written first would never be shown, and what a check found
+ * would be told nowhere.
+ */
+const HELD =
+  "Its card is ready and goes right under your message, where one tap or a yes makes it; until then it isn't made. Now write that message, whole: what you found, with names and figures, then what the card would do. Don't call this again for the same thing, or ask in words whether you should.";
+
+const heldCards = (turn: Turn): HeldCard[] => turn.run?.state?.held ?? turn.held ?? [];
+async function holdCards(turn: Turn, held: HeldCard[]): Promise<void> {
+  turn.held = held;
+  if (!turn.run?.noteState) return;
+  turn.run.state = { ...(turn.run.state ?? {}), held };
+  await turn.run.noteState({ held });
+}
+
+/**
  * The calls of one model round, in order. A change that must wait isn't run; every other result is
  * journaled as soon as it comes back, and the round's pending state is saved after each one, so a
  * server stopped between two of them leaves the answer resumable exactly here.
  */
-async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, ToolRun>): Promise<{ results: Record<string, ToolRun>; waiting: ChatChange[]; questions: ChatQuestion[] }> {
+async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, ToolRun>, spoke: boolean): Promise<{ results: Record<string, ToolRun>; waiting: ChatChange[]; questions: ChatQuestion[] }> {
   const results: Record<string, ToolRun> = { ...initial };
   const waiting: ChatChange[] = [];
   const questions: ChatQuestion[] = [];
@@ -1607,6 +1642,9 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       if (!parsed.success) {
         results[call.id] = { ok: false, text: `Invalid arguments. ${parsed.error.issues.map((i) => `${i.path.length ? i.path.join(".") : "arguments"}: ${i.message}`).slice(0, 10).join("; ")}` };
         await journalSkipped(turn, call, results[call.id]!);
+      } else if (heldCards(turn).length) {
+        results[call.id] = { ok: false, text: "Not asked: a card of yours is about to go under your message. Ask it in that message instead." };
+        await journalSkipped(turn, call, results[call.id]!);
       } else {
         if (!turn.answer.questions?.some((q) => q.call_id === call.id)) {
           const boardId = parsed.data.questions.some((q) => q.on_board) ? await boardForQuestion(turn) : undefined;
@@ -1628,9 +1666,16 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       const repeated = turn.run ? await changeAlreadyRan(turn, call) : false;
       // Forget names only a memory's id: which kind it is, read above, decides whether it asks.
       const input = memoryScope ? { ...((call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>), scope: memoryScope } : call.input;
-      // Of ongoing work, what can only make it do less, or say what to call it and remember, is done as it's asked for.
-      const freely = t.area === ONGOING_AREA && ongoingRunsFreely(call.name, input);
-      const mustAsk = turn.web?.read === true || turn.webRead === true || chatAlwaysAsks(turn.access.level, call.name, input) || !(freely || runsWithoutAsking(turn.access, t.area, t.destructive === true));
+      // In a bot's own conversation, setting up their own work and remembering what they said is done as
+      // they ask for it; anywhere else, only what makes ongoing work do less.
+      const inBot = Boolean(turn.ctx.chatOngoing?.bot);
+      const ownWork = (t.area === ONGOING_AREA || call.name === WATCH_TOOL) && ongoingRunsFreely(call.name, input, inBot) && (await isOwnWork(turn.ctx, input));
+      const freely = ownWork || (inBot && call.name === "remember" && memoryScope === "personal");
+      // A bot's conversation never ends, so one search in it would have it ask before every reminder for
+      // months. Its own work only looks and writes back here, so what was read before this question
+      // doesn't make it ask; something read for this one does.
+      const outsideIn = ownWork && inBot ? readJustNow(turn) : turn.web?.read === true || turn.webRead === true;
+      const mustAsk = outsideIn || chatAlwaysAsks(turn.access.level, call.name, input) || !(freely || runsWithoutAsking(turn.access, t.area, t.destructive === true));
       if (mustAsk || repeated) {
         // Pinned into the call itself before its card is made: the saved call is what runs after
         // the OK. One that can't be pinned as it would run (its piece gone, its board not found)
@@ -1647,10 +1692,15 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
           call.input = pinned.input;
           const change = await changeOf(turn, call);
           if (repeated) change.details = [["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."], ...change.details];
-          waiting.push(change);
+          const held = heldCards(turn);
+          if (turn.fromBot && !waiting.length && !questions.length && (held.length || !spoke)) {
+            await holdCards(turn, [...held.filter((card) => card.call.id !== call.id), { call, change }]);
+            results[call.id] = { ok: true, text: HELD };
+          } else waiting.push(change);
         }
       } else {
         results[call.id] = await journaledStep(turn, call, freely ? APPROVED : autoAccess(turn.access));
+        if (freely && inBot) await leaveReceipt(turn, call, results[call.id]!);
       }
     } else {
       results[call.id] = await (helping.get(call.id) ?? journaledStep(turn, call, APPROVED));
@@ -1810,7 +1860,7 @@ export async function carryOn(turn: Turn): Promise<void> {
       const initial = resume?.results ?? {};
       resume = null;
       if (turn.run) turn.run.inCalls = true;
-      const { results, waiting, questions } = await completeCalls(turn, out.calls, initial).finally(() => {
+      const { results, waiting, questions } = await completeCalls(turn, out.calls, initial, turn.answer.text.length > said).finally(() => {
         if (turn.run) turn.run.inCalls = false;
       });
       if (runHalt(turn) === "handoff") return await suspendRun(turn, "handoff");
@@ -1823,6 +1873,7 @@ export async function carryOn(turn: Turn): Promise<void> {
       }
       const questionPending = out.calls.some((call) => call.name === "ask_questions" && !results[call.id]);
       if (waiting.length || questions.length || questionPending) {
+        await replaceOlder(turn, out.calls.filter((call) => waiting.some((change) => change.id === call.id)));
         await save(turn, { changes: [...turn.answer.changes, ...waiting], questions: [...(turn.answer.questions ?? []), ...questions], pending: { calls: out.calls, results }, state: "waiting" });
         turn.emit({ type: "done", answer: messageView(turn.answer) });
         return;
@@ -2065,6 +2116,13 @@ export async function pinnedInput(ctx: ToolContext, name: string, input: unknown
   return { ...given, ...(await t.pin(ctx, parsed.data)) };
 }
 
+/** Whether moving a visit moves later days with it: only another date for one day of a job that takes several. */
+async function movesLaterDays(ctx: ToolContext, asked: Record<string, unknown>): Promise<boolean> {
+  if (!asked.date || typeof asked.visit_id !== "string") return false;
+  const { data, error } = await ctx.db.from("visits").select("series_id").eq("id", asked.visit_id).maybeSingle();
+  return Boolean(error || data?.series_id);
+}
+
 async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   const given = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
   const summary = typeof given[CHANGE_SUMMARY] === "string" && given[CHANGE_SUMMARY].trim() ? given[CHANGE_SUMMARY].trim().slice(0, 300) : changeLabel(call.name);
@@ -2076,17 +2134,20 @@ async function changeOf(turn: Turn, call: Call): Promise<ChatChange> {
   if (parsed?.success && parsed.data && typeof parsed.data === "object") {
     for (const [key, value] of Object.entries(parsed.data as Record<string, unknown>)) if (!(key in args) && value === true) args[key] = value;
   }
+  if (call.name === "update_visit" && args.shift_series !== undefined && !(await movesLaterDays(turn.ctx, asked))) delete args.shift_series;
   const details = MEMORY_TOOLS.includes(call.name)
     ? await memoryDetails(turn, call.name, asked)
     : t?.area === ONGOING_AREA
     ? await ongoingDetails(turn.ctx, call.name, asked, turn.locale)
+    : call.name === WATCH_TOOL
+    ? await watchDetails(turn.ctx, asked, turn.locale)
     : changeDetails(args, await namesFor(turn.ctx.db, args));
   // Its words and audience were saved in an earlier step, unasked: the card shows what goes out, not only the campaign's name.
   if (call.name === "send_campaign" && typeof given.campaign_id === "string") details.push(...(await campaignWords(turn.ctx.db, turn.ctx.companyId, given.campaign_id)));
   // A campaign send's exact arguments ride with the change: the review walks the person through
   // what goes out — the piece, its words, who it reaches and when — before the one OK covers it.
   const input = ["send_campaign_post", "send_campaign_postcards", "send_campaign_email"].includes(call.name) ? ({ ...asked } as Record<string, unknown>) : undefined;
-  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting", ...writtenBy(turn), ...(input ? { input } : {}) };
+  return { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details, state: "waiting", ...(turn.webRead || turn.web?.read ? { outside: true as const } : {}), ...writtenBy(turn), ...(input ? { input } : {}) };
 }
 
 /**
@@ -2162,8 +2223,21 @@ const readOutside = (steps: ReadonlyArray<Pick<ChatStep, "tool" | "helper_steps"
  * What it changes then waits for an OK (decision 7), whether or not the web is on for this question,
  * since what it read is still in what Tavo is given.
  */
-export function webAlreadyRead(history: ReadonlyArray<Pick<MessageRow, "role" | "steps">>, answer: Pick<MessageRow, "steps">): boolean {
-  return [...history.filter((r) => r.role === "assistant"), answer].some((r) => readOutside(r.steps));
+export function webAlreadyRead(history: ReadonlyArray<Pick<MessageRow, "role" | "steps"> & Partial<Pick<MessageRow, "note">>>, answer: Pick<MessageRow, "steps">): boolean {
+  return [...history.filter((r) => r.role === "assistant"), answer].some((r) => readOutside(r.steps)) || history.some((r) => r.role === "user" && r.note?.includes(FROM_OUTSIDE));
+}
+
+/** In a bot's note, after what a check said that had read the web or a stored file: its words may carry some of it into this conversation (webAlreadyRead). */
+export const FROM_OUTSIDE = "(That check read web pages or files people sent in, so what's in it may come from them.)";
+/** Whether outside content came in with this question: this answer read it, or a check it's the first to be told of did. */
+const readJustNow = (turn: Pick<Turn, "answer" | "history">): boolean => readOutside(turn.answer.steps) || turn.history.filter((r) => r.role === "user").at(-1)?.note?.includes(FROM_OUTSIDE) === true;
+/** Whether an answer read the web or a stored file. */
+export const readFromOutside = (answer: Pick<MessageRow, "steps">): boolean => readOutside(answer.steps);
+
+/** A bot's conversation from where it was last shortened: what came before is no longer in what it's given, only a summary of it. */
+export function sinceShortened(history: MessageRow[], compaction: { through_id?: string } | null): MessageRow[] {
+  const at = compaction ? history.findIndex((r) => r.id === compaction.through_id) : -1;
+  return at < 0 ? history : history.slice(at + 1).filter((r) => r.reply_to !== compaction!.through_id);
 }
 
 /**
@@ -2216,12 +2290,13 @@ export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = 
         const run = turn.readOnly ? { ok: false, text: COMPANY_LOOK_ONLY } : await journaledStep(turn, call, APPROVED);
         results[call.id] = run;
         if (turn.readOnly) await journalSkipped(turn, call, run);
-        if (change) Object.assign(change, run.ok ? { state: "done" } : { state: "failed", note: run.text.slice(0, 300) });
+        if (change) Object.assign(change, outcomeOf(run));
       } else {
         results[call.id] = halted ? { ok: false, text: STOPPED } : { ok: true, text: carry ? SKIPPED : MOVED_ON };
         await journalSkipped(turn, call, results[call.id]!);
         if (change) change.state = "skipped";
       }
+      if (change && tavoBeta(turn.env)) change.settled_at = new Date().toISOString();
     }
   } finally {
     if (turn.run) turn.run.inCalls = false;
@@ -2241,9 +2316,221 @@ export async function decide(turn: Turn, approved: ReadonlySet<string>, carry = 
   await carryOn(turn);
 }
 
+/** What became of a change, as a bot is told of it. */
+export const became = (change: Pick<ChatChange, "state" | "why">): string =>
+  change.state === "done" ? "they OKed it, and it was done"
+  : change.state === "failed" ? "they OKed it, but it failed"
+  : change.state === "waiting" ? "not answered yet, its card is still open"
+  : change.why === "replaced" ? "a newer card took its place"
+  : change.why === "expired" ? "nobody answered its card, so it closed and nothing was made"
+  : "they said no";
+
+const outcomeOf = (run: ToolRun): Partial<ChatChange> => (run.ok ? { state: "done" } : { state: "failed", note: run.text.slice(0, 300) });
+
+// ---------------------------------------------------------------------------------------------
+// Cards in a bot's conversation, which stay open while it goes on
+// ---------------------------------------------------------------------------------------------
+
+/** A change still open in a bot's conversation or one of its checks: the answer it's under, and the call it would run. */
+export interface OpenCard {
+  answer: MessageRow;
+  call: Call;
+  change: ChatChange;
+}
+
+const cardsOn = (answer: MessageRow): OpenCard[] =>
+  (answer.pending?.calls ?? []).flatMap((call) => {
+    const change = answer.changes.find((c) => c.id === call.id && c.state === "waiting");
+    return change ? [{ answer, call, change }] : [];
+  });
+
+/** How many of a bot's newest checks are looked through for a card still open. */
+const CHECKS_LOOKED_THROUGH = 100;
+
+/** Every card still open in a bot's conversation and its checks, oldest first. */
+export async function openCards(admin: Db, botId: string, userId: string): Promise<OpenCard[]> {
+  const chats = await admin.from("assistant_chats").select("id").eq("bot_id", botId).eq("user_id", userId).neq("id", botId).eq("quiet", false).order("created_at", { ascending: false }).limit(CHECKS_LOOKED_THROUGH);
+  if (chats.error) throw new Error(chats.error.message);
+  const { data, error } = await admin.from("assistant_messages").select("*").in("chat_id", [botId, ...chats.data.map((c) => c.id)]).eq("state", "waiting").eq("current", true).order("created_at").order("id");
+  if (error) throw new Error(error.message);
+  return (data as unknown as MessageRow[]).flatMap(cardsOn);
+}
+
+/**
+ * The conversation goes on past an answer whose cards nobody has answered: its round is ended with
+ * that said in place of their results, so it reads whole from here on, and the cards stay open under
+ * it. A question it asked is closed, as in any chat: what they wrote is the answer to it.
+ */
+export async function setAside(admin: Db, answer: MessageRow): Promise<void> {
+  const pending = answer.pending;
+  if (!pending || pending.aside) return;
+  const open = cardsOn(answer).map((card) => card.call);
+  const questions = (answer.questions ?? []).map((q) => (q.state === "waiting" ? { ...q, state: "skipped" as const } : q));
+  const results: Record<string, ToolRun> = { ...pending.results };
+  for (const call of pending.calls) {
+    if (call.name === "ask_questions") results[call.id] ??= { ok: true, text: JSON.stringify({ answered: questions.filter((q) => q.call_id === call.id).map((q) => ({ question: q.question, skipped: true })) }) };
+    else results[call.id] ??= { ok: true, text: open.includes(call) ? NOT_YET : MOVED_ON };
+  }
+  const fields = {
+    questions,
+    transcript: [...answer.transcript, ...providerOf(serviceOf(answer.model)).results(pending.calls.map((c) => ({ id: c.id, ...results[c.id]! })))],
+    parts: [...answer.parts, ...resultParts(pending.calls, results)],
+    pending: open.length ? { calls: open, results: {}, aside: true } : null,
+    state: open.length ? ("waiting" as const) : ("done" as const),
+  };
+  await mustWrite(admin.from("assistant_messages").update(fields as never).eq("id", answer.id).eq("state", "waiting"));
+  Object.assign(answer, fields);
+}
+
+/** Writes what became of some of an answer's cards. It's read again first: another of them may have been answered meanwhile. */
+async function writeSettled(admin: Db, answer: MessageRow, decided: Map<string, Partial<ChatChange>>): Promise<void> {
+  const { data, error } = await admin.from("assistant_messages").select("changes, pending").eq("id", answer.id).maybeSingle();
+  if (error || !data) throw new Error(error?.message ?? "That answer isn't there anymore.");
+  const now = data as unknown as Pick<MessageRow, "changes" | "pending">;
+  const settled_at = new Date().toISOString();
+  // Answered in two places at once: what has been settled stays so, unless this one is the change having been made.
+  for (const c of now.changes) if (c.state !== "waiting" && decided.get(c.id)?.state !== "done") decided.delete(c.id);
+  const calls = (now.pending?.calls ?? []).filter((call) => !decided.has(call.id));
+  const fields = {
+    changes: now.changes.map((c) => (decided.has(c.id) ? { ...c, ...decided.get(c.id), settled_at } : c)),
+    steps: answer.steps,
+    pending: calls.length ? { calls, results: {}, aside: true } : null,
+    state: calls.length ? ("waiting" as const) : ("done" as const),
+  };
+  await mustWrite(admin.from("assistant_messages").update(fields as never).eq("id", answer.id));
+  Object.assign(answer, fields);
+}
+
+/** Closes an answer's open cards, or some of them, with nothing made. `why` when it wasn't its person who said no. */
+export async function closeCards(admin: Db, answer: MessageRow, why?: ChatChange["why"], only?: ReadonlySet<string>): Promise<void> {
+  await setAside(admin, answer);
+  let closing = cardsOn(answer).filter((card) => !only || only.has(card.call.id));
+  if (!closing.length) return;
+  // One being made this moment stays with whoever is making it: a change starts, or is skipped, never both.
+  const ids = closing.map((card) => card.call.id);
+  await mustWrite(admin.from("assistant_call_ledger").update({ state: "skipped", ok: true, result: SKIPPED, updated_at: new Date().toISOString() }).eq("answer_id", answer.id).in("call_id", ids).eq("state", "planned"));
+  const made = await admin.from("assistant_call_ledger").select("call_id").eq("answer_id", answer.id).in("call_id", ids).in("state", ["started", "done", "failed", "unknown"]);
+  if (made.error) throw new Error(made.error.message);
+  closing = closing.filter((card) => !made.data.some((row) => row.call_id === card.call.id));
+  if (closing.length) await writeSettled(admin, answer, new Map(closing.map((card) => [card.call.id, { state: "skipped", ...(why ? { why } : {}) }])));
+}
+
+/** A card nobody has answered in this long closes: what it would do may no longer be right. */
+export const CARD_EXPIRES_MS = 7 * 86_400_000;
+
+/** Closes the cards of these answers that have waited too long, when the conversation goes on or a check of the bot's work is due. */
+export async function expireCards(admin: Db, answers: Iterable<MessageRow>): Promise<void> {
+  for (const answer of new Set(answers)) if (Date.now() - Date.parse(answer.created_at) > CARD_EXPIRES_MS) await closeCards(admin, answer, "expired");
+}
+
+/**
+ * Makes a change whose card is OK'd after the conversation went on, exactly as the card showed it.
+ * The journal lets each start once, whoever presses or writes yes, on however many servers.
+ */
+export async function makeCard(turn: Turn, card: OpenCard): Promise<ToolRun> {
+  await setAside(turn.admin, card.answer);
+  // The card's own answer keeps the step, and its own journal says whether it has run.
+  const its: Turn = { ...turn, answer: card.answer, emit: () => undefined, run: { id: turn.run?.id ?? "", durableIdentity: turn.run?.durableIdentity ?? false } };
+  const run = turn.readOnly ? { ok: false, text: COMPANY_LOOK_ONLY } : await journaledStep(its, card.call, APPROVED);
+  await writeSettled(turn.admin, card.answer, new Map([[card.call.id, outcomeOf(run)]]));
+  return run;
+}
+
+/** Said of several at once ("send both", "todos"). */
+const ALL_OF_THEM = /\b(both|all|todos|todas|ambos|ambas|los dos|las dos)\b/i;
+
+/**
+ * Why what they wrote can't be taken as the OK on a card, or null when it can. The AI says which card
+ * they mean; that they said yes at all is read here from their own words, so nothing it has read can
+ * talk it into approving something. A card made once something from outside was in the conversation
+ * may be that something's idea, so it takes its button. So does whatever else can't be settled this way.
+ */
+export function whyNotYes(turn: Pick<Turn, "history" | "yesTo">, card: OpenCard, open: readonly OpenCard[]): string | null {
+  const press = "Nothing was made, and its card is still open: tell them to press Approve on it";
+  const last = turn.history.filter((r) => r.role === "user").at(-1);
+  const said = last?.text ?? "";
+  if (FULL_ACCESS_ASKS.includes(card.call.name)) return `${press}, where they can go over what goes out.`;
+  if (card.change.outside) return `${press}, since you proposed it after reading something from the web or a file.`;
+  if (!plainYes(said)) return `Their message isn't a plain yes. ${press} if they want it as it is; if they want it different, take it back (ok false) and make the change they described.`;
+  // A yes is to what was there when they wrote it, and one yes is to one message's cards.
+  const seen = open.filter((c) => c.answer.created_at < last!.created_at);
+  if (!seen.includes(card)) return `That card came after their message. ${press}.`;
+  const meant = turn.yesTo ?? seen.at(-1)!.answer.id;
+  if (meant !== card.answer.id && !ALL_OF_THEM.test(said)) return `More than one card is open and theirs reads as a yes to the newest one. ${press} if they meant this one.`;
+  return null;
+}
+
+/** answer_card (assistant-tools/ongoing.ts): what they wrote settles a card, made or taken back. */
+async function answerCard(turn: Turn, id: string, ok: boolean): Promise<Record<string, unknown>> {
+  const open = await openCards(turn.admin, turn.ctx.chatOngoing!.bot!, turn.ctx.userId);
+  const card = open.find((c) => c.call.id === id);
+  if (!card) throw new Error("There's no open card by that id: it has been answered, or a newer one took its place.");
+  if (!ok) {
+    await closeCards(turn.admin, card.answer, undefined, new Set([id]));
+    return { taken_back: card.change.summary };
+  }
+  const refused = whyNotYes(turn, card, open);
+  if (refused) throw new Error(refused);
+  turn.yesTo = card.answer.id;
+  const run = await makeCard(turn, card);
+  if (!run.ok) throw new Error(run.text);
+  return { made: card.change.summary, result: run.text };
+}
+
+/** Tools that make something new each time: two cards of one are two things. */
+const MAKES_NEW = /^(create|add|log|record)_/;
+
+const idsIn = (input: unknown): Set<string> => {
+  const { company_id: _company, ...given } = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  return new Set(JSON.stringify(given).match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g) ?? []);
+};
+const fieldsIn = (input: unknown): string[] => Object.keys((input && typeof input === "object" ? input : {}) as object).filter((key) => key !== CHANGE_SUMMARY && key !== "company_id");
+
+/**
+ * Whether a new card takes an older one's place: the same thing sent about a record they share, or
+ * the same change with everything the old one set. A change to something else about it stands beside it.
+ */
+export function takesPlaceOf(newer: Pick<Call, "name" | "input">, older: Pick<Call, "name" | "input">): boolean {
+  if (newer.name !== older.name || MAKES_NEW.test(newer.name)) return false;
+  const [now, was] = [idsIn(newer.input), idsIn(older.input)];
+  if (now.size || was.size) {
+    if (![...now].some((id) => was.has(id))) return false;
+    if (/^(send|request)_/.test(newer.name)) return true;
+  }
+  const given = new Set(fieldsIn(newer.input));
+  return fieldsIn(older.input).every((field) => given.has(field));
+}
+
+/** Two open cards never send the same thing: new ones in a bot's conversation, or in a check of its work, close the older ones they replace. */
+async function replaceOlder(turn: Turn, calls: Call[]): Promise<void> {
+  const bot = turn.ctx.chatOngoing?.bot ?? turn.ctx.chatCheck?.bot;
+  if (!bot || !calls.length) return;
+  for (const card of await openCards(turn.admin, bot, turn.ctx.userId)) {
+    if (card.answer.id !== turn.answer.id && calls.some((call) => takesPlaceOf(call, card.call))) await closeCards(turn.admin, card.answer, "replaced", new Set([card.call.id]));
+  }
+}
+
+/** What was set up without a card is shown as done under the answer, in Crewtavo's words and not the AI's. */
+async function leaveReceipt(turn: Turn, call: Call, run: ToolRun): Promise<void> {
+  if (!run.ok || turn.answer.changes.some((c) => c.id === call.id)) return;
+  const given = (call.input ?? {}) as Record<string, unknown>;
+  const saved = /"id":\s*"([0-9a-f-]{36})"/.exec(run.text)?.[1];
+  const summary = call.name === "remember" ? memoryText(String(given.text ?? "")) : call.name === "save_ongoing_work" && saved ? await ongoingReceipt(turn.ctx, saved, turn.locale) : call.name === WATCH_TOOL ? await watchReceipt(turn.ctx, given.rule_id, turn.locale) : null;
+  // Two goes at the same thing in one answer read as one.
+  if (!summary || turn.answer.changes.some((c) => c.tool === call.name && c.state === "done" && c.summary === summary)) return;
+  turn.answer.changes = [...turn.answer.changes, { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details: [], state: "done", ...writtenBy(turn) }];
+}
+
 async function finish(turn: Turn, state: "done") {
   turn.answer.text = turn.answer.text.trim();
-  await save(turn, { state, pending: null });
+  const held = turn.stopped?.aborted ? [] : heldCards(turn);
+  if (held.length) {
+    const calls = held.map((card) => card.call);
+    await replaceOlder(turn, calls);
+    // As an answer the conversation has gone on past (setAside): its round is over, and its cards are open.
+    await save(turn, { state: "waiting", changes: [...turn.answer.changes, ...held.map((card) => card.change)], pending: { calls, results: {}, aside: true } });
+    await holdCards(turn, []);
+  } else await save(turn, { state, pending: null });
   turn.emit({ type: "done", answer: messageView(turn.answer) });
 }
 
@@ -2321,7 +2608,8 @@ interface Provider {
   said(text: string): unknown;
 }
 
-const provider = (turn: Turn): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA, plan: PLAN })[turn.model.service];
+const providerOf = (service: ChatModel["service"]): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA, plan: PLAN })[service];
+const provider = (turn: Turn): Provider => providerOf(turn.model.service);
 
 // ---------------------------------------------------------------------------------------------
 // Photos and files sent with a question
@@ -2473,6 +2761,9 @@ function withoutOtherThinking(service: ChatModel["service"], transcript: unknown
 /** The key of a transcript's entry standing for a message sent while the answer worked, by its id: its words and files are read from its own row as it goes out (withSent). */
 const SENT_ENTRY = "crewtavo_sent";
 
+/** Whether an answer is over, so what it did goes back into the conversation whole. One set aside is, though its cards are still open. */
+const ended = (answer: Pick<MessageRow, "state" | "pending">): boolean => answer.state === "done" || answer.pending?.aside === true;
+
 /** The messages an answer took while it worked, by id. */
 export const sentIn = (answer: Pick<MessageRow, "parts">): string[] => (answer.parts ?? []).flatMap((part) => (part.type === "sent" ? [part.id] : []));
 
@@ -2482,12 +2773,15 @@ export const sentIn = (answer: Pick<MessageRow, "parts">): string[] => (answer.p
  * was sent to it stands on its own again.
  */
 function exchangesOf(rows: MessageRow[], answering?: MessageRow): MessageRow[] {
-  const taken = new Set([...rows.filter((r) => r.role === "assistant" && r.current && r.state === "done"), ...(answering ? [answering] : [])].flatMap(sentIn));
+  const taken = new Set([...rows.filter((r) => r.role === "assistant" && r.current && ended(r)), ...(answering ? [answering] : [])].flatMap(sentIn));
   return rows.filter((r) => r.role === "user" && !taken.has(r.id));
 }
 
+/** What stands for a message with no words and no files: they pressed Approve on a card, and its note says which (routes/assistant.ts decide). */
+const PRESSED = "(Pressed Approve.)";
+
 /** A question as it goes out: what was typed, what went with it, and Crewtavo's note. */
-const asAsked = (service: Provider, q: MessageRow, files: Map<string, Sent>): unknown[] => [service.user(q.text, files.get(q.id)), ...(q.note ? [service.note(q.note)] : [])];
+const asAsked = (service: Provider, q: MessageRow, files: Map<string, Sent>): unknown[] => [service.user(q.text || (q.files?.length ? "" : PRESSED), files.get(q.id)), ...(q.note ? [service.note(q.note)] : [])];
 
 /** An answer's transcript with each message it took while it worked in its place. */
 function withSent(service: Provider, transcript: unknown[], rows: MessageRow[], files: Map<string, Sent>): unknown[] {
@@ -2512,9 +2806,9 @@ function doneBeforeFailing(answer: MessageRow): string | null {
 /** An answer as it goes back into the conversation, exactly as the writing service kept it where it can be, or converted from its neutral pieces where it can't. */
 function entriesForAnswer(service: Provider, rows: MessageRow[], answer: MessageRow | undefined, files: Map<string, Sent>, model: ChatModel, key: string): unknown[] {
   const by = answer ? serviceOf(answer.model) : null;
-  const same = answer && answer.state === "done" && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
+  const same = answer && ended(answer) && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
   if (same) return withSent(service, answer!.model === model.id ? answer!.transcript : withoutOtherThinking(model.service, answer!.transcript), rows, files);
-  if (answer && answer.state === "done" && answer.parts.length) {
+  if (answer && ended(answer) && answer.parts.length) {
     // Converted a stretch at a time, with what was sent between them in its place.
     const out: unknown[] = [];
     let stretch: ChatPart[] = [];
@@ -2670,9 +2964,9 @@ function compactionMaterial(rows: MessageRow[], questions: MessageRow[], existin
     const answer = rows.find((r) => r.reply_to === q.id && r.current);
     const calls = (answer?.parts ?? []).filter((p): p is Extract<ChatPart, { type: "tool-call" }> => p.type === "tool-call").map((p) => `${p.name} ${JSON.stringify(p.input ?? {}).slice(0, 500)}`);
     const waiting = (answer?.changes ?? []).filter((c) => c.state === "waiting").map((c) => c.summary);
-    const sent = answer?.state === "done" ? sentIn(answer).flatMap((id) => rows.find((r) => r.id === id)?.text ?? []) : [];
+    const sent = answer && ended(answer) ? sentIn(answer).flatMap((id) => rows.find((r) => r.id === id)?.text ?? []) : [];
     pieces.push([
-      `Person: ${q.text.slice(0, 3000)}`,
+      `Person: ${q.text.slice(0, 3000) || (q.files?.length ? "(sent files only)" : PRESSED)}`,
       q.files?.length ? `Attached: ${q.files.map((f) => f.name).join(", ")}` : "",
       ...sent.map((text) => `Person, while Tavo worked on it: ${text.slice(0, 3000)}`),
       answer?.text ? `Tavo said: ${answer.text.slice(0, 5000)}` : "",
@@ -2704,6 +2998,10 @@ async function claudeCompaction(turn: Turn, service: Provider, rows: MessageRow[
   else if (existing) entries.push(service.note(`Crewtavo: the earlier part of this chat was already shortened. Carry this summary forward:\n${existing.text}`));
   for (const q of range.questions) entries.push(...entriesForExchange(service, rows, q, files, turn.model, key, true));
   const client = new Anthropic({ apiKey: turn.services.claude.apiKey, baseURL: claudeApi(turn.env), maxRetries: 1 });
+  // While what the last answers cached is still kept, the messages folded away are read from it for a
+  // tenth of the price or less. Once it's gone, asking for the cache would only pay to write them there.
+  const before = rows.filter((r) => r.role === "user").at(-2)?.created_at;
+  const warm = Boolean(turn.promptTokens) || (before !== undefined && Date.now() - Date.parse(before) < CLAUDE_CACHE_MS);
   const summarize = async (ask: ClaudeAsk) => {
     const stream = client.beta.messages.stream(
       {
@@ -2712,8 +3010,10 @@ async function claudeCompaction(turn: Turn, service: Provider, rows: MessageRow[
         system: ask.system,
         messages: ask.messages as Anthropic.Beta.BetaMessageParam[],
         tools: ask.tools,
+        ...claudeThinks(turn),
+        ...(warm ? { cache_control: { type: "ephemeral" as const } } : {}),
         compaction: { type: "summarize", instructions: COMPACTION_INSTRUCTIONS },
-        betas: ["compact-2026-09-04"],
+        betas: ["thinking-binding-controls-2026-08-01", "compact-2026-09-04"],
       },
       { signal: turn.stopped },
     );
@@ -2721,7 +3021,7 @@ async function claudeCompaction(turn: Turn, service: Provider, rows: MessageRow[
     return stream.finalMessage();
   };
   try {
-    // Asked with the same tools and instructions as the answers are, so what they cached is read here too.
+    // Asked with the same tools, instructions and thinking as the answers are: a cached conversation is only read by an ask that matches it.
     const ask = claudeAsk(turn, entries);
     let message: Anthropic.Beta.BetaMessage;
     try {
@@ -2907,15 +3207,15 @@ const claudeTool = (d: ToolDef, held = false) => ({ name: d.name, description: d
 /**
  * The tools Claude always has in front of it, with the Tavo beta on: what an answer needs whatever
  * it's about (reading a long result on, its to-dos, asking the person, a helper, skills, the help
- * pages, memory, the chat's own files) and the look-ups most questions begin with. Together about
- * 18,000 of an owner's 215,000 characters of tools. Every other tool is sent held back
+ * pages, memory, the chat's own files, its ongoing work) and the look-ups most questions begin with. Together about
+ * 26,000 of an owner's 230,000 characters of tools. Every other tool is sent held back
  * (defer_loading) and enters the conversation only when Claude searches for it, so a question about
  * one invoice no longer reads the instructions for boards, websites and payroll first.
  */
 export const CLAUDE_LOADED_TOOLS: ReadonlySet<string> = new Set([
-  "read_tool_result", "write_todos", "ask_questions", "ask_helper", "use_skill", "read_crewtavo_docs", "remember", "forget", CHECK_TOOL, ...ONGOING_TOOLS,
+  "read_tool_result", "write_todos", "ask_questions", "ask_helper", "use_skill", "read_crewtavo_docs", "remember", "forget", CHECK_TOOL, CARD_TOOL, ...ONGOING_TOOLS, WATCH_TOOL, "automation_options",
   "attach_chat_photo", "search_files", "read_stored_file", "list_files", "read_file",
-  "business_summary", "search_clients", "get_client", "list_requests", "list_jobs", "get_job", "get_schedule", "list_quotes", "get_quote", "list_invoices", "get_invoice", "list_team",
+  "business_summary", "search_clients", "get_client", "list_requests", "list_jobs", "get_job", "get_schedule", "get_forecast", "list_quotes", "get_quote", "list_invoices", "get_invoice", "list_team",
 ]);
 
 /** With fewer tools than this to hold back there is nothing worth a search: the list goes whole. */
@@ -3067,6 +3367,14 @@ const CLAUDE_WEB_TOOLS = [
   { type: "web_fetch_20250910", name: "web_fetch", max_uses: 8, citations: { enabled: true } },
 ] as unknown as Anthropic.Beta.BetaTool[];
 
+/** How hard Claude thinks and what comes of its earlier thinking, the same on every ask of a chat: a change of either loses the conversation it has cached. */
+const claudeThinks = (turn: Pick<Turn, "thinking">) => ({
+  output_config: { effort: EFFORT[turn.thinking] },
+  thinking: { type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } } as Anthropic.Beta.BetaThinkingConfigParam,
+});
+/** How long Claude keeps a conversation it has cached, from when it was last read. */
+const CLAUDE_CACHE_MS = 5 * 60_000;
+
 const CLAUDE: Provider = {
   async step(turn, messages, write, think, closing = false) {
     const client = new Anthropic({ apiKey: turn.services.claude!.apiKey, baseURL: claudeApi(turn.env), maxRetries: 2 });
@@ -3081,12 +3389,11 @@ const CLAUDE: Provider = {
       tools: ask.tools,
       ...(closing ? { tool_choice: { type: "none" as const } } : {}),
       messages: msgs as Anthropic.Beta.BetaMessageParam[],
-      output_config: { effort: EFFORT[turn.thinking] },
       // A saved chat goes back with the thinking of its earlier answers, which Claude ties to the
       // instructions, tools and messages it was written under. A release that rewords a tool, or an
       // answer that was asked again, changes those: that thinking is then left out rather than the
       // whole ask refused. Its thinking comes summarized, for the page to show folded.
-      thinking: { type: "adaptive", display: "summarized", block_binding: { prefix_mismatch_behavior: "drop_block" } } as Anthropic.Beta.BetaThinkingConfigParam,
+      ...claudeThinks(turn),
       // The tools, the instructions and the conversation so far are read from the cache on the next ask.
       cache_control: { type: "ephemeral" },
       // If a request is declined, the API retries it on Anthropic's recommended fallback model.

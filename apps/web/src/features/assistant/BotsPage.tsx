@@ -91,7 +91,7 @@ function Bots() {
     }
   };
 
-  if (options.error) return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
+  if (options.error && !options.data) return <ErrorState error={options.error} onRetry={() => void options.refetch()} />;
   if (options.data?.off_reason) return <div className={styles.off}><Off options={options.data} /></div>;
   return (
     <div ref={layout} className={styles.layout} data-view={botId ? "channel" : "list"}>
@@ -164,8 +164,8 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
     return !turnedAway;
   };
   const decide = (chatId: string) => (answer: ChatMessage, approve: string[], answers: Record<string, ChatQuestionReply> = {}) => {
-    if (!model) return;
-    void ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, answers, model: model.id, ...settings }, { chatId, onError: (m) => toast.error(m) });
+    if (!model) return Promise.resolve();
+    return ask(queryClient, company.id, `/assistant/answers/${answer.id}/decide`, { approve, answers, model: model.id, ...settings }, { chatId, onError: (m) => toast.error(m) });
   };
 
   const exchanges = useMemo(() => exchangesOf(messages, true), [messages]);
@@ -260,7 +260,7 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
                 </p>
               )}
               {item.exchange ? (
-                <Said exchange={item.exchange} messages={messages} busy={busy} run={i === items.length - 1 || !items.slice(i + 1).some((later) => later.exchange) ? run : null} chatId={bot.id} onDecide={decide(bot.id)} />
+                <Said exchange={item.exchange} messages={messages} busy={busy} run={item.exchange === exchanges.at(-1) ? run : null} last={item.exchange === exchanges.at(-1)} chatId={bot.id} onDecide={decide(bot.id)} />
               ) : (
                 <Check check={item.check} onDecide={decide(item.check.id)} />
               )}
@@ -322,10 +322,10 @@ function Follow({ chatId }: { chatId: string }) {
   return null;
 }
 
-type Decide = (answer: ChatMessage, approve: string[]) => void;
+type Decide = (answer: ChatMessage, approve: string[]) => Promise<void>;
 
-/** Something the person wrote, and what the bot said and did for it. */
-function Said({ exchange, messages, busy, run, chatId, onDecide }: { exchange: Exchange; messages: ChatMessage[]; busy: boolean; run: ChatRun | null; chatId: string; onDecide: Decide }) {
+/** Something the person wrote, and what the bot said and did for it. `last` is the exchange the conversation is at. */
+function Said({ exchange, messages, busy, run, last, chatId, onDecide }: { exchange: Exchange; messages: ChatMessage[]; busy: boolean; run: ChatRun | null; last: boolean; chatId: string; onDecide: Decide }) {
   const { question, turns, shown } = exchange;
   return (
     <>
@@ -336,7 +336,7 @@ function Said({ exchange, messages, busy, run, chatId, onDecide }: { exchange: E
             const message = messages.find((m) => m.id === id);
             return message && <Question key={id} message={message} />;
           })}
-          <Reply answer={turn.answer} whole={shown} ends={n === turns.length - 1} said={bubblesOf(turn.answer)} busy={busy} run={run} chatId={chatId} onDecide={onDecide} />
+          <Reply answer={turn.answer} whole={shown} ends={n === turns.length - 1} said={bubblesOf(turn.answer)} busy={busy} run={run} chatId={chatId} onDecide={onDecide} wentOn={!last} />
         </div>
       ))}
     </>
@@ -354,8 +354,18 @@ function Check({ check, onDecide }: { check: BotCheck; onDecide: Decide }) {
 /** Words with a table, a chart, a drawing or code in them take the whole width; others only what they need. */
 const WIDE = /^\s*(```|\|)/m;
 
-/** One answer from the bot, or one stretch of it: what it `said`, a bubble each, and under them what it made and what it wants an OK for. */
-function Reply({ answer, whole, ends, said, busy, run, chatId, onDecide }: { answer: ChatMessage; whole: ChatMessage; ends: boolean; said: string[]; busy: boolean; run: ChatRun | null; chatId: string; onDecide: Decide }) {
+/**
+ * One answer from the bot, or one stretch of it: what it `said`, a bubble each, and under them what it
+ * made and what it wants an OK for. A card the conversation `wentOn` past can be answered at any
+ * time, whatever the bot is writing now.
+ */
+function Reply({ answer, whole, ends, said, busy, run, wentOn = false, chatId, onDecide }: { answer: ChatMessage; whole: ChatMessage; ends: boolean; said: string[]; busy: boolean; run: ChatRun | null; wentOn?: boolean; chatId: string; onDecide: Decide }) {
+  const [deciding, setDeciding] = useState(false);
+  const answerCard = (ids: string[]) => {
+    setDeciding(true);
+    void onDecide(whole, ids).finally(() => setDeciding(false));
+  };
+  const held = deciding || (busy && !wentOn);
   const failure = useFailure(answer.id);
   const stale = isStale(answer, busy);
   const working = answer.state === "working" && !stale;
@@ -379,9 +389,9 @@ function Reply({ answer, whole, ends, said, busy, run, chatId, onDecide }: { ans
       {working && <Typing answer={answer} paused={paused} />}
       {answer.state === "waiting" && waiting.length > 0 && (
         allCampaignSends(waiting) ? (
-          <CampaignApproval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => onDecide(whole, ids)} />
+          <CampaignApproval key={waiting.map((c) => c.id).join()} changes={waiting} busy={held} onDecide={answerCard} />
         ) : (
-          <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={busy} onDecide={(ids) => onDecide(whole, ids)} />
+          <Approval key={waiting.map((c) => c.id).join()} changes={waiting} busy={held} onDecide={answerCard} />
         )
       )}
       {(answer.state === "failed" || stale) && (
@@ -422,7 +432,7 @@ function Hello({ bot, send }: { bot: BotRow; send: (text: string) => void }): Re
     <div className={styles.hello}>
       <BotFace look={bot.look} size={84} />
       <div className={styles.says}>
-        <p>{bot.look === "tavo" ? t("Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know. I ask before I send or change anything.") : t("Hi! What should I look after? Tell me in your own words and I'll name myself after it.")}</p>
+        <p>{bot.look === "tavo" ? t("Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know. I ask before I send anything or change your records.") : t("Hi! What should I look after? Tell me in your own words and I'll name myself after it.")}</p>
       </div>
       <div className={styles.starters}>
         {starters.map((s) => (

@@ -215,5 +215,8 @@ describe("the words around an answer", () => {
     expect(detailLine("Duration min", "15")).toEqual(["Duration", "15 min"]);
     expect(detailLine("Date", "2026-12-22")[1]).toBe("Tue, Dec 22, 2026");
     expect(detailLine("Title", "Look at the lot")).toEqual(["Title", "Look at the lot"]);
+    expect(detailLine("Visit", "Lot sweeping · 2026-12-23\nPatch · 2026-12-24")).toEqual(["Visit", "Lot sweeping · Wed, Dec 23, 2026\nPatch · Thu, Dec 24, 2026"]);
+    expect(detailLine("Shift series", "Yes")).toEqual(["Days after it", "Move along with it"]);
+    expect(detailLine("Shift series", "No")).toEqual(["Days after it", "Stay where they are"]);
   });
 });

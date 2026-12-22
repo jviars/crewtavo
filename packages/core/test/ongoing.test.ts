@@ -1,7 +1,7 @@
 /** Ongoing work's times: when the next check is, and how its rhythm reads. */
 import { describe, expect, it } from "vitest";
 import { translator } from "../src/i18n";
-import { botPath, firstCheck, ongoingRunsFreely, rhythmWords, timesOf } from "../src/ongoing";
+import { botPath, firstCheck, ongoingRunsFreely, plainYes, rhythmWords, timesOf } from "../src/ongoing";
 
 const CHICAGO = "America/Chicago";
 const at = (when: Parameters<typeof firstCheck>[0], now: string) => firstCheck(when, CHICAGO, new Date(now))?.toISOString() ?? null;
@@ -49,21 +49,48 @@ describe("a rhythm in words", () => {
 describe("what a bot may do to its work without an OK", () => {
   const id = "00000000-0000-4000-8000-000000000001";
 
-  it("is pausing it, naming it and keeping notes: nothing that makes it do more", () => {
+  it("is setting it up and changing it in the bot's own conversation, where they've just asked for it", () => {
+    for (const input of [{ name: "Late invoices", what: "Look for late ones", every: "day", time: "07:00" }, { id, what: "Leave Birch Lane alone" }, { id, on: true }]) expect(ongoingRunsFreely("save_ongoing_work", input, true)).toBe(true);
+  });
+
+  it("never lets its checks search the web, or removes it, there either", () => {
+    expect(ongoingRunsFreely("save_ongoing_work", { what: "Watch mulch prices", every: "week", web: true }, true)).toBe(false);
+    expect(ongoingRunsFreely("remove_ongoing_work", { id }, true)).toBe(false);
+    expect(ongoingRunsFreely("send_reminders", { id }, true)).toBe(false);
+  });
+
+  it("is only pausing and naming it anywhere else: nothing that makes it do more", () => {
     expect(ongoingRunsFreely("save_ongoing_work", { id, on: false })).toBe(true);
-    expect(ongoingRunsFreely("save_ongoing_work", { id, notes: "Leave Birch Lane alone.", name: "Late invoices", change_summary: "Keep a note" })).toBe(true);
+    expect(ongoingRunsFreely("save_ongoing_work", { id, name: "Late invoices", change_summary: "Rename it" })).toBe(true);
     expect(ongoingRunsFreely("save_bot", { name: "Lead desk" })).toBe(true);
   });
 
-  it("never sets work going, changes what it does or when, starts it again or removes it", () => {
-    expect(ongoingRunsFreely("save_ongoing_work", { name: "Late invoices", ask: "Look for late ones", every: "day", time: "07:00" })).toBe(false);
+  it("sets nothing going there, nor changes what it does or when, starts it again or removes it", () => {
+    expect(ongoingRunsFreely("save_ongoing_work", { name: "Late invoices", what: "Look for late ones", every: "day", time: "07:00" })).toBe(false);
     expect(ongoingRunsFreely("save_ongoing_work", { id, on: true })).toBe(false);
-    expect(ongoingRunsFreely("save_ongoing_work", { id, on: false, ask: "Remind everyone" })).toBe(false);
-    expect(ongoingRunsFreely("save_ongoing_work", { id, notes: "x", every: "weekday" })).toBe(false);
+    expect(ongoingRunsFreely("save_ongoing_work", { id, on: false, what: "Remind everyone" })).toBe(false);
+    expect(ongoingRunsFreely("save_ongoing_work", { id, name: "x", every: "weekday" })).toBe(false);
     expect(ongoingRunsFreely("save_ongoing_work", { id, change_summary: "Nothing" })).toBe(false);
     expect(ongoingRunsFreely("remove_ongoing_work", { id })).toBe(false);
-    expect(ongoingRunsFreely("send_reminders", { id, notes: "x" })).toBe(false);
+    expect(ongoingRunsFreely("send_reminders", { id, name: "x" })).toBe(false);
     expect(ongoingRunsFreely("save_ongoing_work", null)).toBe(false);
+  });
+
+  it("lets being told when something happens be stopped, and nothing more, wherever it's said", () => {
+    for (const inBot of [true, false]) {
+      expect(ongoingRunsFreely("watch_for", { rule_id: id, on: false }, inBot)).toBe(true);
+      for (const input of [{ rule_id: id, on: true }, { rule_id: id, on: false, what: "Email them" }, { on: false }, { name: "Quote approved", trigger: "quote.approved", what: "Tell me" }]) expect(ongoingRunsFreely("watch_for", input, inBot)).toBe(false);
+    }
+  });
+});
+
+describe("a plain yes", () => {
+  it("is one in English or Spanish, however it's typed", () => {
+    for (const yes of ["yes", "Yes!", "yep send it", "ok, go ahead", "sure, thanks", "please do", "Do it.", "send both", "yes please send them", "yes send the reminders", "send those emails", "sounds good, go ahead", "Sí", "sí, dale", "claro, mándalos", "envíalo por favor", "👍", "👍🏽", "✅"]) expect(plainYes(yes), yes).toBe(true);
+  });
+
+  it("isn't one with a but, a no, a name or anything else in it, nor thanks alone", () => {
+    for (const no of ["yes but wait until friday", "no", "not yet", "yes to rocky mount", "ok what else is late", "yes send the reminders to maple", "send the invoice", "don't send it", "thanks", "great", "perfect, thanks", "", "send it to dana instead", "sí pero mañana", "no, gracias", "yes?? who approved that", "👎", "yes ".repeat(30)]) expect(plainYes(no), no).toBe(false);
   });
 });
 

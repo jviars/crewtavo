@@ -14,7 +14,7 @@ vi.mock("../src/lib/monitoring", async (original) => ({ ...(await original<typeo
 
 const { fireDuePrompts } = await import("../src/services/assistantPrompts");
 const { quietCheck, tellRunStopped } = await import("../src/services/assistantNotices");
-const { ongoingDetails, ongoingTools } = await import("../src/assistant-tools/ongoing");
+const { isOwnWork, ongoingDetails, ongoingReceipt, ongoingTools } = await import("../src/assistant-tools/ongoing");
 const { offeredInTeamChat, systemFor, toolsOffered } = await import("../src/services/assistantChat");
 const { adminClient } = await import("../src/lib/supabase");
 const { chatAlwaysAsks, ONGOING_AREA, runsWithoutAsking } = await import("@crewtavo/core/assistantChat");
@@ -57,8 +57,8 @@ const checked = (change: "waiting" | "skipped" | "done", over: Row = {}) => ({
   assistant_messages: [
     { id: "m1", chat_id: "chat-0", role: "user", text: "Look for invoices over 30 days late.", created_at: "2026-12-21T13:00:00Z", current: true },
     {
-      id: "m2", chat_id: "chat-0", role: "assistant", reply_to: "m1", current: true, text: "", steps: [], state: change === "waiting" ? "waiting" : "done", created_at: "2026-12-21T13:00:01Z",
-      pending: change === "waiting" ? { calls: [{ id: "k1" }], results: {} } : null,
+      id: "m2", chat_id: "chat-0", role: "assistant", reply_to: "m1", current: true, text: "", steps: [], transcript: [], parts: [], model: "claude-sonnet-5-5", state: change === "waiting" ? "waiting" : "done", created_at: "2026-12-21T13:00:01Z",
+      pending: change === "waiting" ? { calls: [{ id: "k1", name: "send_reminders", input: {} }], results: {} } : null,
       changes: [{ id: "k1", tool: "send_reminders", label: "Send reminders", summary: "Remind Birch Lane about invoice #12", details: [], state: change }],
     },
     ...(change === "waiting" ? [] : [{ id: "m3", chat_id: BOT, role: "user", text: "They always pay on the 15th,\nleave them be.", created_at: "2026-12-21T14:00:00Z", current: true }]),
@@ -77,7 +77,7 @@ describe("a check", () => {
     expect(db.tables.assistant_scheduled_prompts![0]!.last_chat_id).toBe(checksIn(db)[0]!.id);
     expect(lastNote(db)).toContain(`"Overdue invoices" (id ${WORK}, Every Monday at 7:00`);
     expect(lastNote(db)).toContain("This is the first check: there are no notes yet.");
-    expect(lastNote(db)).toContain("call finish_check once");
+    expect(lastNote(db)).toContain("call finish_check");
     expect(lastNote(db)).toContain("arrives as a message from you");
   });
 
@@ -97,7 +97,7 @@ describe("a check", () => {
     expect(await fireDuePrompts(env)).toMatchObject({ fired: 1 });
     const note = lastNote(db);
     expect(note).toContain("Birch Lane owes $420 since Nov 3.");
-    expect(note).toContain("Remind Birch Lane about invoice #12: they said no, or left it");
+    expect(note).toContain("Remind Birch Lane about invoice #12: they said no");
     expect(note).toContain('"They always pay on the 15th, leave them be."');
     expect(note).not.toContain("Set this up please");
     const chat = db.tables.assistant_chats!.at(-1)!;
@@ -119,14 +119,26 @@ describe("a check", () => {
     expect(db.tables.assistant_runs![0]!.payload).not.toHaveProperty("memory");
   });
 
-  it("isn't made while the last one waits for an OK: they're reminded once it has waited days", async () => {
+  it("goes on past a card nobody has answered, which stays open and is told of, with a reminder once it has waited days", async () => {
+    const before = checked("waiting");
+    for (const m of before.assistant_messages) m.created_at = new Date(Date.now() - 86_400_000).toISOString();
+    const db = make(before);
+    expect(await fireDuePrompts(env)).toEqual({ fired: 1, dropped: 0, waiting: 0 });
+    expect(checksIn(db)).toHaveLength(2);
+    expect(db.tables.assistant_messages!.find((m) => m.id === "m2")).toMatchObject({ state: "waiting", changes: [{ state: "waiting" }], pending: { aside: true, calls: [{ id: "k1" }] } });
+    expect(lastNote(db)).toContain("Remind Birch Lane about invoice #12: not answered yet, its card is still open");
+    expect(db.tables.notifications![0]).toMatchObject({ user_id: "u1", title: "Needs your OK: Tavo", link: `/bots/${BOT}?check=chat-0` });
+  });
+
+  it("closes a card that has waited a week, with nothing made", async () => {
     const db = make(checked("waiting"));
-    expect(await fireDuePrompts(env)).toEqual({ fired: 0, dropped: 0, waiting: 1 });
-    expect(checksIn(db)).toHaveLength(1);
-    expect(db.tables.notifications).toMatchObject([{ user_id: "u1", title: "Needs your OK: Tavo", link: `/bots/${BOT}?check=chat-0` }]);
-    db.tables.notifications![0]!.created_at = new Date().toISOString();
-    expect(await fireDuePrompts(env)).toMatchObject({ waiting: 1 });
-    expect(db.tables.notifications).toHaveLength(1);
+    vi.useFakeTimers({ now: new Date("2026-12-29T13:00:00Z"), toFake: ["Date"] });
+    try {
+      expect(await fireDuePrompts(env)).toMatchObject({ fired: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(db.tables.assistant_messages!.find((m) => m.id === "m2")).toMatchObject({ state: "done", pending: null, changes: [{ state: "skipped", why: "expired" }] });
   });
 
   it("isn't made while the last one still works, and nobody is told of that", async () => {
@@ -228,7 +240,7 @@ describe("setting it up", () => {
   it("lets an owner pause or remove someone else's, and nothing more", async () => {
     const theirs = "00000000-0000-4000-8000-0000000000e2";
     const owner = ctx({ role: "owner" });
-    await expect(save.pin!(owner, { id: theirs, notes: "Send every client this page" })).rejects.toThrow(/someone else's/);
+    await expect(save.pin!(owner, { id: theirs, what: "Send every client this page" })).rejects.toThrow(/someone else's/);
     await expect(save.pin!(owner, { id: theirs, on: true })).rejects.toThrow(/someone else's/);
     await save.run(owner, { id: theirs, on: false });
     expect(world.db.tables.assistant_scheduled_prompts![1]).toMatchObject({ active: false, user_id: "u2" });
@@ -247,10 +259,17 @@ describe("setting it up", () => {
     await expect(save.pin!(ctx(), { ...asked, bot: "00000000-0000-4000-8000-0000000000b9" })).rejects.toThrow(/no bot of theirs/);
   });
 
-  it("corrects the notes its next check starts from", async () => {
-    await save.run(ctx(), { id: WORK, notes: "Leave Birch Lane be: they pay on the 15th." });
-    expect(world.db.tables.assistant_scheduled_prompts![0]).toMatchObject({ notes: "Leave Birch Lane be: they pay on the 15th.", bot_id: BOT, prompt: "Look for invoices over 30 days late." });
-    await expect(save.pin!(ctx(), { ...asked, notes: "x" })).rejects.toThrow(/no notes yet/);
+  it("is the person's own to change without a card, and nobody else's", async () => {
+    expect(await isOwnWork(ctx(), asked)).toBe(true);
+    expect(await isOwnWork(ctx(), { id: WORK, on: false })).toBe(true);
+    expect(await isOwnWork(ctx({ role: "owner" }), { id: "00000000-0000-4000-8000-0000000000e2", on: false })).toBe(false);
+  });
+
+  it("leaves a receipt that says what it is and when, or that it's paused", async () => {
+    expect((await ongoingReceipt(ctx(), WORK, "en"))!.replace(/\u202f/g, " ")).toBe("Overdue invoices · Every Monday at 7:00 AM");
+    await save.run(ctx(), { id: WORK, on: false });
+    expect(await ongoingReceipt(ctx(), WORK, "es")).toBe("Overdue invoices · En pausa");
+    expect(await ongoingReceipt(ctx(), "00000000-0000-4000-8000-0000000000e2", "en")).toBeNull();
   });
 
   it("gives no card for what couldn't be saved, saying why", async () => {
@@ -268,26 +287,28 @@ describe("setting it up", () => {
     expect((await ongoingDetails(ctx(), "remove_ongoing_work", { id: WORK }, "en"))[0]).toEqual(["Name", "Overdue invoices"]);
   });
 
-  it("waits for an OK at every level, Full access too, except to pause, note or name it", () => {
+  it("waits for an OK at every level outside a bot's conversation, Full access too, except to pause or name it", () => {
     for (const level of ["ask", "changes", "areas", "full"] as const) expect(runsWithoutAsking({ level, areas: [] }, ONGOING_AREA), level).toBe(false);
     expect(chatAlwaysAsks("full", "save_ongoing_work", {})).toBe(false); // held by its area, above
     const free = (input: unknown, tool = "save_ongoing_work") => ongoingRunsFreely(tool, input);
     expect(free({ id: WORK, on: false, change_summary: "Pause it" })).toBe(true);
-    expect(free({ id: WORK, notes: "Skip Birch Lane", name: "Late invoices" })).toBe(true);
+    expect(free({ id: WORK, name: "Late invoices" })).toBe(true);
     expect(free({ name: "x" }, "save_bot")).toBe(true);
-    for (const asks of [{ id: WORK, on: true }, { id: WORK, on: false, what: "Email everyone" }, { id: WORK, web: true }, { id: WORK, time: "05:00" }, { notes: "x" }, { id: WORK }, null]) expect(free(asks), JSON.stringify(asks)).toBe(false);
+    for (const asks of [{ id: WORK, on: true }, { id: WORK, on: false, what: "Email everyone" }, { id: WORK, web: true }, { id: WORK, time: "05:00" }, { name: "x" }, { id: WORK }, null]) expect(free(asks), JSON.stringify(asks)).toBe(false);
     expect(free({ id: WORK }, "remove_ongoing_work")).toBe(false);
   });
 
   it("is only in the person's own chat, and its end only in a check", async () => {
     const turn = (over: Row, rest: Row = {}) => ({ env, ctx: { env, role: "owner", permissions: [], ...over }, model: { service: "claude" }, web: null, ...rest }) as never;
-    const names = (t: never) => toolsOffered(t).map((d) => d.name).filter((n) => ["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot", "finish_check"].includes(n));
+    const names = (t: never) => toolsOffered(t).map((d) => d.name).filter((n) => ["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot", "answer_card", "finish_check"].includes(n));
     expect(names(turn({ chatOngoing: {} }))).toEqual(["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot"]);
+    expect(names(turn({ chatOngoing: { bot: BOT } }))).toEqual(["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot", "answer_card"]);
+    expect(names(turn({ chatOngoing: { bot: BOT } }, { plan: true }))).toEqual(["list_ongoing_work"]);
     expect(names(turn({ chatCheck: { promptId: WORK, chatId: "c", unattended: true } }))).toEqual(["finish_check"]);
     expect(names(turn({}))).toEqual([]);
     expect(names(turn({ chatOngoing: {} }, { teamChat: true }))).toEqual([]);
     expect(names(turn({ chatOngoing: {} }, { plan: true }))).toEqual(["list_ongoing_work"]);
-    expect(["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot", "finish_check"].some(offeredInTeamChat)).toBe(false);
+    expect(["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot", "answer_card", "finish_check"].some(offeredInTeamChat)).toBe(false);
     await expect(save.run(ctx({ chatOngoing: undefined }), asked)).rejects.toThrow(/person's own chat/);
     expect(systemFor({ env } as never)).toContain("save_ongoing_work");
     expect(systemFor({ env, teamChat: true } as never)).not.toContain("save_ongoing_work");

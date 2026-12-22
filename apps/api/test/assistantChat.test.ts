@@ -978,6 +978,9 @@ describe("working well", () => {
     expect(state.requests).toHaveLength(2);
     expect(state.requests[0]!.compaction).toEqual({ type: "summarize", instructions: expect.stringContaining("## The client and records touched") });
     expect(state.requests[0]!.betas).toContain("compact-2026-09-04");
+    // Claude reads what the chat's answers cached only from an ask like theirs, and that's gone five minutes on.
+    for (const same of ["model", "system", "tools", "thinking", "output_config"]) expect(state.requests[0]![same], same).toEqual(state.requests[1]![same]);
+    expect(state.requests[0]!.cache_control).toBeUndefined();
     expect(world.tables.assistant_chats![0]!.compaction).toMatchObject({ through_id: "q1", text: expect.stringContaining("## The task") });
     const sent = state.requests[1]!.messages as Array<{ role: string; content: any }>;
     expect(sent[0]!.role).toBe("assistant");
@@ -986,6 +989,31 @@ describe("working well", () => {
     expect(JSON.stringify(sent)).toContain("Question 2");
     expect(t.answer.steps.some((step) => step.tool === "compact_chat")).toBe(true);
     expect(t.answer.text).toBe("Carried on.");
+  });
+
+  it("reads a chat still going from what its answers cached when it's shortened", async () => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    for (const [minutes, cached] of [[2, true], [20, false]] as const) {
+      state.requests = [];
+      state.replies = [
+        { content: [{ type: "compaction", content: "## The task\nSmith's work.", encrypted_content: "encrypted", signature: "signed" }], stop_reason: "compaction", usage: { input_tokens: 100, output_tokens: 40 } },
+        { content: [{ type: "text", text: "Carried on." }], stop_reason: "end_turn" },
+      ];
+      const t = betaEnv(turn("full", []));
+      t.admin = memoryClient(memoryDb({ assistant_chats: [{ id: "c1", compaction: null }], assistant_messages: [], assistant_call_ledger: [] })) as unknown as Turn["admin"];
+      t.model = { ...t.model, context: 1000 };
+      t.history = [
+        ...[0, 1, 2].flatMap((n) => [
+          row({ id: `q${n}`, role: "user", reply_to: null, text: `Question ${n} ${"details ".repeat(80)}`, note: null, created_at: ago(minutes + 2 - n) }),
+          row({ id: `a${n}`, reply_to: `q${n}`, text: `Answer ${n}`, state: "done", transcript: [{ role: "assistant", content: `Answer ${n}` }], created_at: ago(minutes + 2 - n) }),
+        ]),
+        row({ id: "q3", role: "user", reply_to: null, text: "Carry on", note: null, created_at: ago(0) }),
+      ];
+      t.answer.reply_to = "q3";
+      await carryOn(t);
+      expect(state.requests[0]!.compaction).toBeDefined();
+      expect(state.requests[0]!.cache_control, `${minutes} minutes on`).toEqual(cached ? { type: "ephemeral" } : undefined);
+    }
   });
 
   it("counts the tools it sends when judging how full the window is, from an answer's first step", async () => {

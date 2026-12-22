@@ -8,6 +8,7 @@
  * to looking things up, or turn it off, for everyone under Settings → AI assistants.
  */
 import { msg } from "./i18n";
+import { ongoingRunsFreely, WATCH_TOOL } from "./ongoing";
 import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
 import type { Role } from "./roles";
 import type { Deck } from "./slides";
@@ -49,7 +50,8 @@ export const CHAT_LEVELS_UNDER: Record<AiLimit, readonly ChatLevel[]> = {
 export const MEMORY_AREA = "memory";
 /**
  * The work Tavo keeps up between chats (core ongoing.ts): like its memory, only in Tavo's own chat and
- * every role's own. What starts by itself from then on always waits for an OK, Full access too.
+ * every role's own. Which of its changes run as they're asked for, and where, is ongoingRunsFreely's
+ * to say; the rest wait for an OK, Full access too.
  */
 export const ONGOING_AREA = "ongoing";
 /** What a tool in Tavo's chat changes: one of the areas, its memory, or its ongoing work. */
@@ -103,6 +105,8 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
   // forgetting one waits for an OK at every level, Full access too. Forget names only a memory's id:
   // the API reads which kind it is and passes it as `scope`, and one it couldn't read waits too.
   if (MEMORY_TOOLS.includes(tool)) return given.scope !== "personal";
+  // A rule that asks Tavo runs an AI by itself, on the company's key, from then on. Stopping one doesn't.
+  if (tool === WATCH_TOOL) return !ongoingRunsFreely(tool, input);
   if (level === "full") return FULL_ACCESS_ASKS.includes(tool);
   return (
     CHAT_REACHES_OUT.includes(tool) ||
@@ -146,10 +150,10 @@ const CHAT_TITLE_CHARS = 80;
 /**
  * What a chat is called until its person renames it: the ask itself, which is the first line of the
  * question. What's pasted under it (a list of contacts, an email) isn't part of the name, nor is the
- * "/plan" it was sent with. A long line is named by its first sentence, or ends at a whole word.
+ * "/plan" or "/research" it was sent with. A long line is named by its first sentence, or ends at a whole word.
  */
 export function chatTitle(text: string): string {
-  const line = text.replace(/^\s*\/plan(?=\s)/i, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? text.trim();
+  const line = text.replace(/^\s*\/(?:plan|research|walk)(?=\s)/i, "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? text.trim();
   const named = line.replace(/\s*:$/, "");
   const name = named.charAt(0).toUpperCase() + named.slice(1);
   const sentence = name.length > CHAT_TITLE_CHARS / 2 ? /^.{12,80}?[.?!](?= [A-ZÁÉÍÓÚÑ¿¡])/u.exec(name)?.[0].replace(/\.$/, "") : null;
@@ -318,6 +322,12 @@ export interface ChatChange {
   state: "waiting" | "done" | "skipped" | "failed";
   /** Why it failed, when it did. */
   note?: string;
+  /** In a bot's conversation, why a skipped one was when nobody pressed Skip: a newer card took its place, or it waited too long. */
+  why?: "replaced" | "expired";
+  /** When it was decided, where that was after the conversation had gone on: what a bot is told of next. */
+  settled_at?: string;
+  /** Asked for once something from the web or a stored file was in the conversation: only its button can OK it, never a written yes. */
+  outside?: true;
   /** How much of the answer was written when it was asked for, as a step's (ChatStep.at): a skipped one leaves no step. */
   at?: number;
   /** The arguments a campaign send would run with, so the review can show exactly what goes out (only those tools carry one). */

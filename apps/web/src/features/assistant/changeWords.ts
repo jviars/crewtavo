@@ -102,6 +102,10 @@ function plainly(key: string, value: string): string {
  */
 export function detailLine(key: string, value: string): [name: string, value: string] {
   if (key === "Duration min" && /^\d+$/.test(value)) return [t("Duration", { context: "tavo" }), t("{count} min", { count: value })];
+  // Later days of a job that takes several, which move along when one of them does (update_visit).
+  if (key === "Shift series") return [t("Days after it", { context: "tavo" }), value === "No" ? t("Stay where they are", { context: "tavo" }) : t("Move along with it", { context: "tavo" })];
+  // A visit is named by its title and its day.
+  if (key === "Visit") return [detailName(key), value.split("\n").map((line) => line.replace(/(^| · )(\d{4}-\d\d-\d\d)$/, (_, before: string, day: string) => before + plainly(key, day))).join("\n")];
   const plain = plainly(key, value);
   return [detailName(key), plain === value ? detailValue(key, value) : plain];
 }

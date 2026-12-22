@@ -9,6 +9,8 @@ describe("what a chat is called", () => {
 
   it("leaves off /plan, and keeps any other command", () => {
     expect(chatTitle("/plan a spring mailing")).toBe("A spring mailing");
+    expect(chatTitle("/research what sealcoating costs near us")).toBe("What sealcoating costs near us");
+    expect(chatTitle("/walk Write up the notes.")).toBe("Write up the notes.");
     expect(chatTitle("/plan")).toBe("/plan");
     expect(chatTitle("/planning notes")).toBe("/planning notes");
   });

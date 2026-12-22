@@ -2,16 +2,17 @@
  * Ongoing work (core ongoing.ts): what Tavo keeps up by itself between chats, and the bots that keep
  * it up (services/assistantBots.ts). There is no screen for either: a person tells Tavo, and
  * list_ongoing_work, save_ongoing_work, remove_ongoing_work and save_bot are how it does what it's
- * told. What sets work going, changes what it does or when, or removes it waits for their OK, since
- * it runs, and costs, without them; pausing, notes and names don't (core ongoingRunsFreely).
- * finish_check ends each check: the notes the next one starts from, a line on what came of it, and
- * whether its person needs to hear.
+ * told. In a bot's own conversation, setting work up and changing it runs as it's asked for; anywhere
+ * else it waits for their OK, and so does removing it, or letting it search the web (core
+ * ongoingRunsFreely). Whatever a check would change always waits. answer_card settles a card still
+ * open in a bot's conversation for what they wrote about it. finish_check ends each check: the notes
+ * the next one starts from, a line on what came of it, and whether its person needs to hear.
  *
  * None is offered in Team chat, to a helper, or to an assistant connected from outside (mcp.ts serves
  * only assistant-tools/index.ts), and a check can't set up more work by itself.
  */
 import { ONGOING_AREA, chatTitle } from "@crewtavo/core/assistantChat";
-import { translator } from "@crewtavo/core/i18n";
+import { msg, translator } from "@crewtavo/core/i18n";
 import { BOT_ABOUT_CHARS, BOT_NAME_CHARS, botPath, CHECK_RESULT_CHARS, firstCheck, ONGOING_ASK_CHARS, ONGOING_EVERY, ONGOING_NOTES_CHARS, ONGOING_TITLE_CHARS, rhythmWords, timesOf, type OngoingTimes } from "@crewtavo/core/ongoing";
 import { formatter } from "@crewtavo/core/format";
 import { z } from "zod";
@@ -41,13 +42,30 @@ interface OngoingRow {
   user_id: string;
 }
 
+/** Whether what's being saved is the person's own work, or new: an owner may pause anyone's, which always asks. */
+export async function isOwnWork(ctx: Pick<ToolContext, "db" | "companyId" | "userId">, input: unknown): Promise<boolean> {
+  const id = (input as { id?: unknown } | null)?.id;
+  if (id === undefined) return true;
+  const { data } = await ctx.db.from("assistant_scheduled_prompts").select("user_id").eq("company_id", ctx.companyId).eq("id", String(id)).maybeSingle();
+  return data?.user_id === ctx.userId;
+}
+
+/** What was just saved without a card, in a line under the answer: its name, and when it's checked. */
+export async function ongoingReceipt(ctx: Pick<ToolContext, "db" | "userId">, id: string, locale: string | null | undefined): Promise<string | null> {
+  const { data } = await ctx.db.from("assistant_scheduled_prompts").select(COLUMNS).eq("user_id", ctx.userId).eq("id", id).maybeSingle();
+  if (!data) return null;
+  const row = data as unknown as OngoingRow;
+  const t = translator(locale);
+  return `${ongoingName(row)} · ${row.active ? rhythmWords(timesOf(row), t) : t(msg("Paused"))}`;
+}
+
 /** What it's called: its name, or the start of what it's asked where it was scheduled without one. */
 export const ongoingName = (row: { title?: string | null; prompt: string }) => row.title?.trim() || chatTitle(row.prompt).slice(0, ONGOING_TITLE_CHARS);
 
 const saveInput = z.object({
   id: z.uuid().optional().describe("Only to change work already set up: its id, from list_ongoing_work or a check's note. Leave out what stays as it is."),
   name: z.string().trim().min(1).max(ONGOING_TITLE_CHARS).optional().describe("A few words it's known by: Overdue invoices, Morning briefing."),
-  what: z.string().trim().min(1).max(ONGOING_ASK_CHARS).optional().describe("What to do at each check, written so it makes sense on its own months from now: what to look at, what counts as worth telling them, and what to propose. If they want a report every time, say so."),
+  what: z.string().trim().min(1).max(ONGOING_ASK_CHARS).optional().describe("What to do at each check, as they'd say it to you (\"Tell me who is late\"), making sense on its own months from now: what to look at, what counts as worth telling them, what to propose, and every wish of theirs about it (\"leave Birch Lane alone until the 15th\", \"only over $500\"). If they want a report every time, say so. To change it, send the whole of it with your change made: your note has it as it is now."),
   every: z.enum(ONGOING_EVERY).optional().describe("How often. weekday is Monday to Friday; day is the weekend too. Never more than once a day."),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("HH:MM, where the business is. 07:00 if they don't say."),
   weekday: z.enum(DAYS).optional().describe("For every week: which day."),
@@ -55,7 +73,6 @@ const saveInput = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("For once: its day."),
   web: z.boolean().optional().describe("Whether a check may search the web. Off unless the work needs it."),
   on: z.boolean().optional().describe("false pauses it, true starts it again."),
-  notes: z.string().trim().max(ONGOING_NOTES_CHARS).optional().describe("Only to correct work already set up: the notes its next check starts from, whole, as list_ongoing_work gave them with your change made. Use it when they say something a check should remember (\"leave Birch Lane alone, they pay on the 15th\")."),
   bot: z.uuid().optional().describe("Which of their bots keeps it up, by its id. Leave out for the one you're talking as, or their first one from an ordinary chat."),
 });
 type SaveInput = z.infer<typeof saveInput>;
@@ -74,7 +91,6 @@ async function mine(ctx: Asker, id: string): Promise<OngoingRow> {
 async function planned(ctx: Asker & Pick<ToolContext, "timezone">, a: SaveInput) {
   const now = a.id ? await mine(ctx, a.id) : null;
   if (now && now.user_id !== ctx.userId && Object.entries(a).some(([key, value]) => value !== undefined && key !== "id" && !(key === "on" && value === false))) throw new Error("That's someone else's ongoing work, which runs as them: it can be paused or removed for them, not changed.");
-  if (!now && a.notes) throw new Error("New ongoing work has no notes yet: put what it should know in what.");
   if (!now && (!a.what || !a.every)) throw new Error("New ongoing work needs what to do at each check (what) and how often (every).");
   const was = now ? timesOf(now) : null;
   const when: OngoingTimes = {
@@ -116,7 +132,6 @@ export async function ongoingDetails(ctx: Asker & Pick<ToolContext, "timezone">,
   if (plan.active && (plan.timesChange || (plan.now && !plan.now.active))) out.push(["Next check", formatter(translator(locale).locale).dateTime(plan.next, ctx.timezone)]);
   if (a.web !== undefined) out.push(["Searches the web", a.web ? "Yes" : "No"]);
   if (a.on !== undefined && plan.now) out.push(["Active", a.on ? "Yes" : "No"]);
-  if (a.notes !== undefined) out.push(["Tavo's notes", a.notes || "(none)"]);
   return out;
 }
 
@@ -177,7 +192,7 @@ export const ongoingTools = {
 
   save_ongoing_work: tool({
     description:
-      "Sets up work Tavo keeps up by itself between chats, or changes, pauses or restarts it, or corrects its notes. Use it when the person wants something watched, chased or done regularly (\"every morning\", \"keep after unpaid invoices\", \"let me know if a quote goes quiet\"). At each check Tavo works alone with the notes it left itself, tells the person only when something needs them, and holds every change for their OK. What it has to say arrives as a message in Tavo Bot, from the bot that keeps it up. They OK new work, and a change to what it does or when, first; pausing, notes and its name are done straight away. Each check is a full answer on the company's AI, so pick the least often that does the job. Not for something that should start when a record changes (a request coming in): that's a rule with Ask Tavo (save_automation).",
+      "Sets up work Tavo keeps up by itself between chats, or changes, pauses or restarts it. Use it when the person wants something watched, chased or done regularly (\"every morning\", \"keep after unpaid invoices\", \"let me know if a quote goes quiet\"), or a reminder at a time (every once: it arrives on that minute). At each check Tavo works alone with the notes it left itself, tells the person only when something needs them, and holds every change for their OK. What it has to say arrives as a message in Tavo Bot, from the bot that keeps it up. In a bot's own conversation this is done as soon as they ask; in any other chat they OK it first, and searching the web always asks. Something they want remembered about work already there goes in its what. Each check is a full answer on the company's AI, so pick the least often that does the job. Not for something that should start when a record changes (a request coming in, a quote approved): that's watch_for.",
     input: saveInput,
     area: ONGOING_AREA,
     beta: true,
@@ -208,7 +223,6 @@ export const ongoingTools = {
         active: plan.active,
         web: plan.web,
         bot_id: bot,
-        ...(a.notes !== undefined ? { notes: a.notes } : {}),
       };
       let id = a.id;
       if (id) await changed(ctx.db.from("assistant_scheduled_prompts").update({ ...row, updated_at: now }).eq("user_id", ctx.userId).eq("id", id).select("id"), "That ongoing work");
@@ -257,9 +271,23 @@ export const ongoingTools = {
     },
   }),
 
+  answer_card: tool({
+    description:
+      "Settles a card still open in this conversation, for what the person just wrote about it. Your note lists the open cards with their ids. ok true makes that change exactly as its card shows it, and only works when their message is a plain yes to it (\"yes\", \"go ahead\", \"send it\"); ok false takes the card back, when they say no to it or want something different, in which case propose the new version too.",
+    input: z.object({
+      id: z.string().trim().min(1).max(200).describe("The card's id, from your note."),
+      ok: z.boolean().describe("true: they said yes, make the change. false: take the card back, nothing is changed."),
+    }),
+    beta: true,
+    run: async (ctx, a) => {
+      if (!ctx.chatCards) throw new Error("Cards are answered in the person's own conversation with their bot.");
+      return ctx.chatCards(a.id, a.ok);
+    },
+  }),
+
   finish_check: tool({
     description:
-      "Ends a check of ongoing work. Call it once, when the work is done and before you write your answer. The notes replace the old ones, so carry over what still matters.",
+      "Ends a check of ongoing work. Call it once, when you've looked at everything, and in the same step make the changes you propose. The notes replace the old ones, so carry over what still matters.",
     input: z.object({
       notes: z.string().trim().max(ONGOING_NOTES_CHARS).describe("For your next check, in short plain lines, under 1,500 characters: what you found with its figures and dates, so the next check can tell what changed; what you've already told them or proposed; what they said no to. Nothing they'd be surprised to read: they can ask to see these notes."),
       result: z.string().trim().min(1).max(CHECK_RESULT_CHARS).describe("What came of this check, in one short line in their language, as it reads on their phone or in a list: \"3 invoices over 30 days, $4,210 in all\", \"Nothing new since Monday\"."),
@@ -274,7 +302,7 @@ export const ongoingTools = {
       // Quiet only while nobody is there: a check its person has answered stays in the conversation.
       const quiet = check.unattended && !a.tell;
       await mustWrite(admin.from("assistant_chats").update({ check_result: a.result.replace(/\s+/g, " "), quiet }).eq("id", check.chatId).eq("user_id", ctx.userId));
-      return { saved: true, now: quiet ? "They won't be told. Close with one short sentence." : "Write your answer now: what matters first, short." };
+      return { saved: true, now: quiet ? "They won't be told. Close with one short sentence." : "Make any change you propose now, with its tool, if you haven't yet: its card goes under your message. Then write them your message, whole, what matters first." };
     },
   }),
 };

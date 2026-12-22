@@ -33,7 +33,7 @@ import { linkKey, typedLinks } from "../assistant-tools/web";
 import { boardProjectMentioned, chatProjectFor, lineCounts } from "../assistant-tools/projectFiles";
 import { isBoardHtmlPath, lockBoardHtml, replaceBoardPicture, replaceBoardText, sanitizeBoardHtml } from "../services/boardHtml";
 import { removeStored } from "../services/planFiles";
-import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, decide, messageView, questionNote, serviceOf, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
+import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, closeCards, decide, expireCards, makeCard, messageView, openCards, questionNote, serviceOf, setAside, webAlreadyRead, type MessageRow, type Turn } from "../services/assistantChat";
 import { assistantSkillCatalog, businessFacts, companyOf, memoriesFor, messagesOf, type AssistantCompany } from "../services/assistantShared";
 import { botById, botNote, botRows, firstBot, newBot } from "../services/assistantBots";
 import { activeRun, createRun, listenToRun, leftUnanswered, presenceInChat, readRun, requestStop, runView } from "../services/assistantRuns";
@@ -420,12 +420,12 @@ async function forBot<T extends { model: string; thinking: Turn["thinking"]; acc
   return chat?.bot_id ? { ...asked, model: null, thinking: "standard", access: { level: "ask", areas: [] }, web: chat.web, ofBot: true } : asked;
 }
 
-/** What a question to a bot is told of that bot (services/assistantBots.ts), or nothing in any other chat. `before` is what the person had written until now. */
+/** What a question to a bot is told of that bot (services/assistantBots.ts), or nothing in any other chat. `before` is the conversation until now. */
 async function noteOfBot(c: Context<AppEnv>, p: Prepared, chat: { id: string; bot_id: string | null } | null, before: MessageRow[]): Promise<string> {
   if (!chat || chat.bot_id !== chat.id) return "";
   const whose = { companyId: c.var.companyId, userId: c.var.userId };
   const bot = await botById(p.admin, whose, chat.id);
-  return bot ? `\n${await botNote(p.admin, bot, { ...whose, timezone: p.company.timezone }, before.filter((r) => r.role === "user").at(-1)?.created_at ?? null)}` : "";
+  return bot ? `\n${await botNote(p.admin, bot, { ...whose, timezone: p.company.timezone }, before)}` : "";
 }
 
 /** One of the person's own chats in this company, and its messages oldest first. */
@@ -522,6 +522,8 @@ const RUN_LAST_WORD_MS = 1_500;
 /** A run to stream and the event it starts with; `following` when another request's stream has been telling it from the start. */
 interface RunToStream {
   runId: string;
+  /** Said first, of another answer in the chat: how one the person has just decided on was left. */
+  before?: ChatEvent[];
   initial: ChatEvent;
   following?: boolean;
 }
@@ -540,6 +542,7 @@ function streamRun(c: Context<AppEnv>, first: RunToStream, next?: (endedRunId: s
     const beat = setInterval(() => void (sent = sent.then(() => sse.writeSSE({ data: "{}" })).catch(() => undefined)), 15_000);
     try {
       let run: RunToStream | null = first;
+      for (const event of first.before ?? []) write(event);
       while (run) {
         await tellRun(adminClient(c.env), run, write);
         const ended: string = run.runId;
@@ -643,15 +646,19 @@ export const stopAnswer = (chatId: string) => answering.get(chatId)?.abort();
 
 /**
  * Before a new question: an answer still waiting for an OK is closed (nothing it asked about is made)
- * and one left half-written by a server that stopped is marked as stopped.
+ * and one left half-written by a server that stopped is marked as stopped. In a bot's own
+ * conversation (`inBot`) the cards stay open instead, for as long as they're worth answering.
  */
-async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[]) {
+async function tidy(c: Context<AppEnv>, p: Prepared, rows: MessageRow[], inBot = false) {
+  if (inBot) for (const row of rows) if (row.state === "waiting" && row.current) await expireCards(p.admin, [row]);
   for (const row of rows) {
     if (row.role !== "assistant") continue;
     if (row.state === "working") {
       const { error } = await p.admin.from("assistant_messages").update({ state: "failed" }).eq("id", row.id);
       if (error) throw dbError(error);
       row.state = "failed";
+    } else if (row.state === "waiting" && row.current && inBot) {
+      await setAside(p.admin, row);
     } else if (row.state === "waiting" && row.current) {
       const turn = turnFor(c, p, modelOf([], row.model, p.model), [], row, () => undefined);
       await decide(turn, new Set(), false);
@@ -978,10 +985,12 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   let memory = memoryHere(c, p, null);
   let teamChat = false;
   let aboutBot = "";
+  /** A bot's own conversation, which goes on past a card nobody has answered. */
+  let inBot = false;
   if (chatId) {
     const loaded = await loadChat(c, p.admin, chatId);
     rows = loaded.rows;
-    aboutBot = await noteOfBot(c, p, loaded.chat, rows);
+    inBot = tavoBeta(c.env) && loaded.chat.bot_id === loaded.chat.id;
     title = loaded.chat.title;
     memory = memoryHere(c, p, loaded.chat);
     teamChat = Boolean(loaded.chat.chat_message);
@@ -995,7 +1004,9 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
   const openRun = durable ? await activeRun(p.admin, chatId) : null;
   const stopped = durable ? undefined : hold(chatId);
   try {
-    if (!openRun) await tidy(c, p, rows);
+    if (!openRun) await tidy(c, p, rows, inBot);
+    // After the cards are put in order, since it says which are open.
+    if (inBot) aboutBot = await noteOfBot(c, p, { id: chatId, bot_id: chatId }, rows);
     const context = body.context ?? null;
     const planning = durable && (planMode(body.text) || command?.plan === true);
     // Read as the person, so they get the business's and their own only.
@@ -1046,8 +1057,9 @@ assistant.post("/assistant/ask", requireUser, requireCompany(), async (c) => {
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         ended = await readRun(p.admin, runId);
       }
-      if (!ended || !(await leftUnanswered(p.admin, ended, q))) return null;
+      if (!ended || !(await leftUnanswered(p.admin, ended, q, inBot))) return null;
       try {
+        if (inBot) await tidy(c, p, await messagesOf(p.admin, id), true);
         return await begin();
       } catch (error) {
         if (!(error instanceof HttpError) || error.status !== 409) throw error;
@@ -1165,6 +1177,64 @@ assistant.post("/assistant/answers/:id/retry", requireUser, requireCompany(), as
   }
 });
 
+/**
+ * An OK, or a no, on cards the conversation has gone on past: settled here and now, whatever is being
+ * answered meanwhile. After an OK in the bot's own conversation, when nothing is, the bot says how it
+ * went and carries on with whatever was to come after it: an exchange of its own, whose question has
+ * no words because the person wrote none.
+ */
+async function settleAside(c: Context<AppEnv>, p: Prepared, chat: { id: string; title: string; bot_id: string | null }, rows: MessageRow[], answer: MessageRow, approved: ReadonlySet<string>) {
+  const own = chat.bot_id === chat.id;
+  const turn = turnFor(c, p, p.model, [], answer, () => undefined, undefined, false, false, own && memoryHere(c, p, { chat_message: null }));
+  // What can only be done from a bot's own conversation (removing its work, say) was asked for there.
+  if (own) turn.ctx.chatOngoing = { bot: chat.id };
+  const said: string[] = [];
+  const skipped = new Set(answer.changes.filter((change) => change.state === "waiting" && !approved.has(change.id)).map((change) => change.id));
+  if (skipped.size) await closeCards(p.admin, answer, undefined, skipped);
+  for (const card of (await openCards(p.admin, chat.bot_id ?? chat.id, c.var.userId)).filter((card) => card.answer.id === answer.id && approved.has(card.call.id))) {
+    const run = await makeCard(turn, card);
+    said.push(`- ${card.change.label}: ${card.change.summary.replace(/\s+/g, " ").slice(0, 200)}. ${run.ok ? "It was done" : "It didn't work"}: ${run.text.replace(/\s+/g, " ").slice(0, 600)}`);
+  }
+  const now = (await messagesOf(p.admin, chat.id)).find((r) => r.id === answer.id) ?? answer;
+  const start: ChatEvent = { type: "start", chat: { id: chat.id, title: chat.title }, question: null, answer: messageView(now) };
+  if (!said.length || !own || (await activeRun(p.admin, chat.id))) {
+    return stream(c, chat.id, async (emit) => {
+      emit(start);
+      emit({ type: "done", answer: messageView(now) });
+    });
+  }
+  const memory = memoryHere(c, p, { chat_message: null });
+  const memories = memory ? await memoriesFor(c.var.db, c.var.companyId) : undefined;
+  const note = `${questionNote({ now: new Date(), timezone: p.company.timezone, name: p.name, role: c.var.role, permissions: c.var.permissions, company: p.company.name, business: p.business, access: p.access, context: null, locale: c.var.locale, web: false, memories })}${await noteOfBot(c, p, chat, rows)}\nThey wrote nothing just now: they pressed Approve on a card of yours further up. What came of it:\n${said.join("\n")}\nSay so in a few words, and go on with whatever you had said would come next, if anything.`;
+  const question = await p.admin.from("assistant_messages").insert({ chat_id: chat.id, role: "user", text: "", note, files: [], mentions: [] } as never).select("*").single();
+  if (question.error) throw dbError(question.error);
+  const q = question.data as unknown as MessageRow;
+  const next = await p.admin.from("assistant_messages").insert({ chat_id: chat.id, role: "assistant", reply_to: q.id, state: "working", model: p.model.id }).select("*").single();
+  if (next.error) throw dbError(next.error);
+  const a = next.data as unknown as MessageRow;
+  const run = await createRun(c.env, {
+    companyId: c.var.companyId,
+    userId: c.var.userId,
+    chatId: chat.id,
+    answerId: a.id,
+    kind: "answer",
+    actorToken: c.var.token,
+    payload: { question_id: q.id, model: p.model.id, thinking: p.thinking, access: p.access, web: false, locale: c.var.locale, origin: p.origin, plan: false, ...(memory ? { memory: true } : {}), ongoing: true },
+  }).catch(async (error: unknown) => {
+    // They wrote at the same moment, and that has its own answer: this one never starts.
+    if (!(error instanceof HttpError) || error.status !== 409) throw error;
+    await noteFailedWrite(p.admin.from("assistant_messages").delete().in("id", [a.id, q.id]), "take out an exchange that never started", { company_id: c.var.companyId });
+    return null;
+  });
+  if (!run) {
+    return stream(c, chat.id, async (emit) => {
+      emit(start);
+      emit({ type: "done", answer: messageView(now) });
+    });
+  }
+  return streamRun(c, { runId: run.id, before: [start], initial: { type: "start", chat: { id: chat.id, title: chat.title }, question: messageView(q), answer: messageView(a) } });
+}
+
 assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), async (c) => {
   const answerId = uuid.parse(c.req.param("id"));
   const sentBody = await readJson(
@@ -1190,6 +1260,7 @@ assistant.post("/assistant/answers/:id/decide", requireUser, requireCompany(), a
   const { chat, rows, answer, question } = await lastAnswer(c, p.admin, answerId);
   if (answer.state !== "waiting" || !answer.current) throw new HttpError(409, NOTHING_WAITING);
   const durable = tavoBeta(c.env);
+  if (answer.pending?.aside) return settleAside(c, p, chat, rows, answer, new Set(body.approve));
   if (durable && (await activeRun(p.admin, chat.id))) throw new HttpError(409, BUSY_HERE);
   const stopped = durable ? undefined : hold(chat.id);
   try {

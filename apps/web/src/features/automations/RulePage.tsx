@@ -467,8 +467,8 @@ function AskTavoFields({ value, subject, onChange }: { value: Extract<Action, { 
   const who = mine
     ? t("Tavo looks up the record that started the rule. You get an alert when it's done or needs your OK, and nothing changes or goes out before you say so.")
     : name
-      ? t("Tavo does this as {name}, who gets the alert and the chat. Change what it says and it works as you.", { name })
-      : t("Tavo does this as whoever wrote it, who gets the alert and the chat. Change what it says and it works as you.");
+      ? t("Tavo does this as {name}, and writes to them in Tavo Bot. Change what it says and it works as you.", { name })
+      : t("Tavo does this as whoever wrote it, and writes to them in Tavo Bot. Change what it says and it works as you.");
   return (
     <Field label={t("What should Tavo do?")} hint={`${who} ${t("Each run uses your company's AI, up to 20 times an hour, and doesn't search the web.")}`}>
       <textarea className="textarea" rows={4} maxLength={ASK_TAVO_MOST} value={value.prompt} onChange={(e) => onChange({ ...value, prompt: e.target.value, user_id: session.userId })} placeholder={askExample(subject)} />

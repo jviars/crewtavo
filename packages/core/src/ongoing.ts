@@ -22,6 +22,10 @@ export const CHECK_RESULT_CHARS = 300;
 /** The tools for it in the person's own chat, and the one that ends each check. */
 export const ONGOING_TOOLS: readonly string[] = ["list_ongoing_work", "save_ongoing_work", "remove_ongoing_work", "save_bot"];
 export const CHECK_TOOL = "finish_check";
+/** Has Tavo told, and act, when something happens to a record: an automation rule that asks it (automations.ts ask_tavo). */
+export const WATCH_TOOL = "watch_for";
+/** Settles a card still open in a bot's conversation, for what they say about it there. */
+export const CARD_TOOL = "answer_card";
 
 /** A bot's face, as the database holds it (assistant_chats.bot_look). A person's first bot is always tavo, and nobody has two of that. */
 export const BOT_LOOKS = ["tavo", "leaf", "drop", "sun", "stone", "flower", "cloud", "acorn"] as const;
@@ -53,17 +57,37 @@ export interface BotRow {
 }
 
 /**
- * Changes to a bot and its work that run as soon as they're asked for, where every other waits for an
- * OK: the ones that can only make it do less, or that say what it's called and what it should
- * remember. Pausing is taken back with a word, and a check writes in the same notes by itself.
- * Anything that sets work going, changes what it does or when, or removes it, asks.
+ * Changes to a bot and its own person's work that run as soon as they're asked for. In a bot's own
+ * conversation that's setting work up and changing what it does or when: they've just asked for it
+ * there, it can be paused with a word, and whatever a check would change still waits for their OK.
+ * Anywhere else it's only what makes the work do less, or says what it's called. Always asked first:
+ * letting checks search the web (nobody is there to see what they look up), and removing work. Being
+ * told when something happens (watch_for) is a rule of the business's: only stopping it runs freely.
  */
-export function ongoingRunsFreely(tool: string, input: unknown): boolean {
+export function ongoingRunsFreely(tool: string, input: unknown, inBot = false): boolean {
   const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   if (tool === "save_bot") return true;
-  if (tool !== "save_ongoing_work" || typeof given.id !== "string") return false;
-  const changes = Object.keys(given).filter((key) => !["id", "company_id", "change_summary"].includes(key) && given[key] !== undefined);
-  return changes.length > 0 && changes.every((key) => key === "notes" || key === "name" || (key === "on" && given.on === false));
+  const id = tool === WATCH_TOOL ? "rule_id" : "id";
+  if ((tool !== "save_ongoing_work" && tool !== WATCH_TOOL) || given.web === true) return false;
+  if (inBot && tool !== WATCH_TOOL) return true;
+  if (typeof given[id] !== "string") return false;
+  const changes = Object.keys(given).filter((key) => ![id, "company_id", "change_summary"].includes(key) && given[key] !== undefined);
+  return changes.length > 0 && changes.every((key) => key === "name" || (key === "on" && given.on === false));
+}
+
+const YES = /^(?:(?:yes|yep|yeah|yup|ok|okay|sure|sure thing|please|please do|go ahead|go for it|do it|do that|do them|do both|(?:send|make|do) (?:the|those|these|both|all the) (?:reminders?|emails?|messages?|texts?|changes?)|send it|send them|send that|send both|both|all of them|approve|approved|sounds good|looks good|perfect|great|thanks|thank you|si|dale|claro|adelante|hazlo|hazlos|mandalo|mandalos|mandala|envialo|envialos|enviala|por favor|esta bien|perfecto|de acuerdo|gracias|los dos|ambos|todos)(?: |$))+$/;
+/** What a yes leads with: a bare "thanks" or "great" may be about anything. */
+const YES_WORD = /\b(?:yes|yep|yeah|yup|ok|okay|sure|go ahead|go for it|do (?:it|that|them|both)|send (?:it|them|that|both)|(?:send|make) (?:the|those|these|all the)|both|please do|approved?|si|dale|claro|adelante|hazlos?|manda(?:los?|la)|envia(?:los?|la)|de acuerdo|ambos|los dos)\b/;
+
+/**
+ * Whether a message is nothing but a yes ("yes, send it", "ok go ahead", "sí, dale", 👍), in English
+ * or Spanish. Only then may an AI take it as the OK on a card: one with a "but", a "not" or a name in
+ * it may mean something else, and the card's own button is there for it.
+ */
+export function plainYes(text: string): boolean {
+  if (/^\s*(?:👍|✅|👌)[\u{1F3FB}-\u{1F3FF}]?\s*$/u.test(text)) return true;
+  const words = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  return words.length > 0 && words.length <= 60 && YES.test(words) && YES_WORD.test(words);
 }
 
 export interface OngoingTimes {

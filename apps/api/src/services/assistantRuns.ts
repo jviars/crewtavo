@@ -27,7 +27,7 @@ import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
 import { quietCheck, tellRunStopped } from "./assistantNotices";
 import { assistantSkillCatalog, businessFacts, companyOf, messagesOf } from "./assistantShared";
-import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
+import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, sinceShortened, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
 /** The person need only reopen Crewtavo; the run picks up where it paused. */
@@ -127,10 +127,12 @@ const numeric = (value: number | string | null | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const runStateOf = (row: RunRow): ChatRunState => {
+/** What a run keeps between rounds, as it was last written: only what's known, since it's read back from the database. */
+export const runStateOf = (row: Pick<RunRow, "run_state">): ChatRunState => {
   const state = row.run_state && typeof row.run_state === "object" && !Array.isArray(row.run_state) ? (row.run_state as ChatRunState) : {};
   return {
     ...(typeof state.empty_cutoffs === "number" ? { empty_cutoffs: state.empty_cutoffs } : {}),
+    ...(Array.isArray(state.held) && state.held.length ? { held: state.held } : {}),
     ...(Array.isArray(state.todos)
       ? {
           todos: state.todos
@@ -251,16 +253,17 @@ export async function readRun(admin: Db, runId: string): Promise<RunRow | null> 
  * Whether a message sent while a run worked was never taken by it, now that the run has ended: it
  * came in as the last words were being written, after the last step that could take it, and would
  * otherwise sit in the chat unanswered. Only after an answer that finished: one that was stopped,
- * failed or waits for an OK leaves the next word to the person. Of several left so, the newest is
+ * failed or waits for an OK leaves the next word to the person, but for one that waits in a bot's
+ * conversation (`inBot`), which goes on while its card is open. Of several left so, the newest is
  * the one to answer, since the ones before it are read with it.
  */
-export async function leftUnanswered(admin: Db, run: Pick<RunRow, "chat_id" | "answer_id" | "status">, message: Pick<MessageRow, "id" | "created_at">): Promise<boolean> {
+export async function leftUnanswered(admin: Db, run: Pick<RunRow, "chat_id" | "answer_id" | "status">, message: Pick<MessageRow, "id" | "created_at">, inBot = false): Promise<boolean> {
   if (run.status !== "done") return false;
   const { data, error } = await admin.from("assistant_messages").select("id, role, state, parts, reply_to, created_at").eq("chat_id", run.chat_id).order("created_at", { ascending: false }).limit(200);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as MessageRow[];
   const answer = rows.find((r) => r.id === run.answer_id);
-  if (!answer || answer.state !== "done" || !rows.some((r) => r.id === message.id)) return false;
+  if (!answer || !(answer.state === "done" || (inBot && answer.state === "waiting")) || !rows.some((r) => r.id === message.id)) return false;
   const taken = new Set(rows.filter((r) => r.role === "assistant").flatMap(sentIn));
   if (taken.has(message.id) || rows.some((r) => r.role === "assistant" && r.reply_to === message.id)) return false;
   return !rows.some((r) => r.role === "user" && r.id !== message.id && !taken.has(r.id) && (r.created_at > message.created_at || (r.created_at === message.created_at && r.id > message.id)));
@@ -498,7 +501,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const admin = adminClient(env);
   const { row, payload } = local;
   const [{ data: chat, error: chatError }, member, company] = await Promise.all([
-    admin.from("assistant_chats").select("id, title, user_id, company_id, web, chat_message, prompt_id, bot_id").eq("id", row.chat_id).maybeSingle(),
+    admin.from("assistant_chats").select("id, title, user_id, company_id, web, chat_message, prompt_id, bot_id, compaction").eq("id", row.chat_id).maybeSingle(),
     memberNow(admin, row.company_id, row.user_id),
     companyOf(admin, row.company_id),
   ]);
@@ -522,7 +525,8 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const access = chatAccessFor(payload.access as ChatAccess, member.role, member.permissions, company.readOnly, limit);
   const webAllowed = webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, member.role);
   const backend = payload.web && webAllowed ? await searchBackendFor(env, admin, row.company_id).catch(() => null) : null;
-  const alreadyRead = webAlreadyRead(history, answer);
+  // A bot's conversation never ends, so there it's what is still in it since it was last shortened.
+  const alreadyRead = webAlreadyRead(chat.bot_id === chat.id ? sinceShortened(history, chat.compaction as { through_id?: string } | null) : history, answer);
   const web =
     payload.web && webAllowed
       ? {
@@ -567,7 +571,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       ...(web ? { chatWeb: web } : {}),
       ...(memoryHere(company.settings) ? { chatMemory: { chatId: row.chat_id } } : {}),
       ...(payload.ongoing === true && !chat.chat_message && tavoBeta(env) ? { chatOngoing: chat.bot_id === chat.id ? { bot: chat.id } : {} } : {}),
-      ...(work?.every_unit ? { chatCheck: { promptId: work.id, chatId: row.chat_id, unattended: payload.unattended === true } } : {}),
+      ...(work?.every_unit ? { chatCheck: { promptId: work.id, chatId: row.chat_id, unattended: payload.unattended === true, ...(chat.bot_id ? { bot: chat.bot_id } : {}) } } : {}),
     },
     access,
     locale: payload.locale ?? "en",
@@ -581,6 +585,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
     stopped: local.stop.signal,
     ...(payload.plan ? { plan: true } : {}),
     ...(chat.bot_id === chat.id ? { lasting: true } : {}),
+    ...(chat.bot_id ? { fromBot: true } : {}),
     ...(/^\/compact(?:\s+|$)/i.test((history.at(-1)?.text ?? "").trim()) ? { compactNow: true } : {}),
     web,
     webRead: alreadyRead,

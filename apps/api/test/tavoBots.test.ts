@@ -12,6 +12,7 @@ import type { Env } from "../src/env";
 import { botById, botNote, botRows, firstBot, newBot, writtenSince } from "../src/services/assistantBots";
 import { runNotice, tellRunStopped, whatWaits } from "../src/services/assistantNotices";
 import { messagesOf } from "../src/services/assistantShared";
+import { FROM_OUTSIDE, webAlreadyRead } from "../src/services/assistantChat";
 import { memoryClient, memoryDb, type MemoryDb, type Row } from "./fixtures/memoryDb";
 
 const world = vi.hoisted(() => ({ db: null as unknown as MemoryDb }));
@@ -70,14 +71,14 @@ const talked = (state = "waiting"): Record<string, Row[]> => ({
   ],
   assistant_messages: [
     { id: "q1", chat_id: "c1", role: "user", text: "Look for late invoices.", current: true, created_at: "2026-12-21T13:00:00Z" },
-    { id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", text: "Birch Lane owes **$420**.", steps: [], parts: [], current: true, state: state === "waiting" ? "waiting" : "done", changes: [change(state)], created_at: "2026-12-21T13:00:05Z" },
+    { id: "a1", chat_id: "c1", role: "assistant", reply_to: "q1", text: "Birch Lane owes **$420**.", steps: [], parts: [], current: true, state: state === "waiting" ? "waiting" : "done", changes: [change(state)], pending: state === "waiting" ? { calls: [{ id: "call-123456", name: "send_reminders", input: {} }], results: {} } : null, created_at: "2026-12-21T13:00:05Z" },
     { id: "a0", chat_id: "c0", role: "assistant", reply_to: "q0", text: "Nothing new here.", steps: [], parts: [], current: true, state: "done", changes: [], created_at: "2026-12-20T13:00:05Z" },
   ],
   assistant_scheduled_prompts: [WORK],
 });
 
 describe("what a bot is told with a message to it", () => {
-  const note = async (since: string | null) => botNote(db(), (await botById(db(), whose, B))!, whose, since);
+  const note = async (since: string | null) => botNote(db(), (await botById(db(), whose, B))!, whose, since ? ([{ role: "user", created_at: since }] as never) : []);
 
   it("is who it is, its work, and what its checks told them since they last wrote, but not a quiet one", async () => {
     make(talked());
@@ -86,15 +87,48 @@ describe("what a bot is told with a message to it", () => {
     expect(said).toContain("What you look after: Late invoices");
     expect(said).toMatch(/- "Overdue invoices" \(id 00000000-0000-4000-8000-0000000000e1\): Weekdays at 7:00\sAM, next/);
     expect(said).toContain("“Birch Lane owes $420.”");
-    expect(said).toMatch(/Remind Birch Lane: still waiting/);
+    expect(said).toMatch(/Cards still open in this conversation, oldest first:\n- Send reminders: Remind Birch Lane \(id call-123456\)/);
+    expect(said).toContain("What it does: “Look for late invoices.”");
     expect(said).not.toContain("Nothing new here");
+    // A bare yes is to what they last saw, not to something the bot asked in the conversation before it.
+    expect(said).toContain('The newest message in the conversation is "Overdue invoices" just above');
+    expect(said).toContain("a bare yes or no is about its card (id call-123456)");
+  });
+
+  it("includes what it tells them about as it happens, and no other rule of the business's", async () => {
+    const asks = (id: string, name: string, who: string, bot: string | null, enabled = true) => ({ id, company_id: whose.companyId, name, trigger: "quote.approved", delay_minutes: 0, conditions: [], enabled, actions: [{ type: "ask_tavo", prompt: `Tell me: ${name}`, user_id: who, ...(bot ? { bot_id: bot } : {}) }] });
+    const someone = "00000000-0000-4000-8000-0000000000f9";
+    make({ ...talked(), automation_rules: [asks("00000000-0000-4000-8000-0000000000f1", "Approved quotes", whose.userId, B, false), asks("00000000-0000-4000-8000-0000000000f2", "Theirs", someone, B), asks("00000000-0000-4000-8000-0000000000f3", "Another bot's", whose.userId, someone)] });
+    const said = await note(null);
+    expect(said).toMatch(/- "Approved quotes" \(rule_id 00000000-0000-4000-8000-0000000000f1\): When a quote is approved, paused\. What you do: “Tell me: Approved quotes”/);
+    expect(said).not.toContain("Theirs");
+    expect(said).not.toContain("Another bot's");
+  });
+
+  it("doesn't take a check for the newest message once the bot has written since", async () => {
+    make(talked());
+    const since = [{ role: "user", created_at: "2026-12-21T10:00:00Z" }, { role: "assistant", current: true, changes: [], created_at: "2099-01-01T00:00:00Z" }] as never;
+    expect(await botNote(db(), (await botById(db(), whose, B))!, whose, since)).not.toContain("The newest message");
   });
 
   it("doesn't repeat what they've already answered, only what became of what it proposed", async () => {
     make(talked("skipped"));
+    world.db.tables.assistant_messages![1]!.changes[0].settled_at = "2026-12-21T14:30:00Z";
     const said = await note("2026-12-21T14:00:00Z");
     expect(said).not.toContain("owes $420");
     expect(said).toMatch(/Remind Birch Lane: they said no/);
+    // Told once: the next message has nothing new to say of it.
+    expect(await note("2026-12-21T15:00:00Z")).not.toContain("Remind Birch Lane");
+  });
+
+  it("marks what a check said after reading the web or a stored file, which holds changes for an OK from then on", async () => {
+    make(talked("done"));
+    expect(await note("2026-12-21T10:00:00Z")).not.toContain(FROM_OUTSIDE);
+    world.db.tables.assistant_messages![1]!.steps = [{ tool: "read_web_page", ok: true }];
+    const said = await note("2026-12-21T10:00:00Z");
+    expect(said).toContain(FROM_OUTSIDE);
+    expect(webAlreadyRead([{ role: "user", steps: [], note: said }], { steps: [] })).toBe(true);
+    expect(webAlreadyRead([{ role: "user", steps: [], note: "Nothing" }], { steps: [] })).toBe(false);
   });
 
   it("asks one with no name to name itself, and says when it keeps up nothing yet", async () => {
@@ -116,7 +150,6 @@ describe("the list beside the conversation", () => {
   it("shows the last thing said in each, in plain words: what waits first, then a check's own line", async () => {
     make(talked());
     world.db.rpc.assistant_bots = () => [listed({}), listed({ last_message: "q1", last_line: "" }), listed({ last_message: null, last_line: "" })];
-    world.db.tables.assistant_messages![1]!.pending = { calls: [{ id: "call-123456", name: "send_reminders", input: {} }], results: {} };
     expect((await botRows(db(), "co1", "en")).map((b) => b.last)).toEqual(["Remind Birch Lane", "Look for late invoices.", ""]);
     make(talked("done"));
     world.db.rpc.assistant_bots = () => [listed({}), listed({ last_line: "" })];

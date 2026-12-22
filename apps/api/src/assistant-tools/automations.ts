@@ -3,8 +3,11 @@
  * built from the same catalog and checked the same way as on the rule screen
  * (packages/core/src/automations.ts). A rule an assistant makes starts out off: they message clients.
  */
+import { msg, translator } from "@crewtavo/core/i18n";
+import { WATCH_TOOL } from "@crewtavo/core/ongoing";
 import {
   ACTIONS,
+  ASK_TAVO_MOST,
   CONDITION_FIELDS,
   ROLE_GROUP_LABELS,
   STATUS_ACTION_CHOICES,
@@ -19,6 +22,8 @@ import {
   type Action,
   type Condition,
 } from "@crewtavo/core";
+import { dbError } from "../lib/http";
+import type { Db } from "../lib/supabase";
 import { z } from "zod";
 import { changed, companyArg, one, roleAllows, rows, tool, type ToolContext } from "./tool";
 
@@ -52,6 +57,66 @@ const action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("invite_autopay"), channel: z.enum(["email", "sms"]) }),
 ]);
 
+/** A rule as a tool saves it: `rule_id` for one already there. */
+interface RuleToSave {
+  rule_id?: string;
+  name: string;
+  description?: string | null;
+  trigger: string;
+  delay_minutes: number;
+  conditions: Condition[];
+  actions: Action[];
+  enabled?: boolean;
+}
+
+const asksTavo = (action: Action) => action.type === "ask_tavo";
+
+/** The rule as it would be kept, held to the same checks as the rule screen's. */
+function checkedRule(ctx: ToolContext, a: RuleToSave) {
+  const trigger = triggerDef(a.trigger)!;
+  if (!mayUse(ctx, trigger.verb)) {
+    throw new Error(
+      trigger.area === "invoices"
+        ? "Rules about autopay need the Invoices and payments area. Ask an owner or admin."
+        : "Rules about subs' job offers need the Subcontractors area. Ask an owner or admin.",
+    );
+  }
+  const rule = { name: a.name.trim(), trigger: a.trigger, delay_minutes: trigger.delayable ? a.delay_minutes : 0, conditions: a.conditions, actions: a.actions };
+  const fields = new Set(fieldsFor(trigger.subject).map((f) => f.field));
+  const types = new Set(actionsForTrigger(trigger.verb).map((t) => t.type));
+  const problems = [
+    ...validateRule(rule),
+    ...rule.conditions.filter((c) => !fields.has(c.field)).map((c) => `"${c.field}" isn't a condition for this trigger.`),
+    ...rule.actions.filter((x) => !types.has(x.type)).map((x) => `"${x.type}" isn't an action for this trigger.`),
+  ];
+  if (problems.length) throw new Error(problems.join(" "));
+  return rule;
+}
+
+/**
+ * Saves a rule. One that asks Tavo runs an AI by itself
+ * from then on, so only the person's own chat makes it (watch_for, below), as that person: no other
+ * tool writes one or changes it, and watch_for touches nobody else's.
+ */
+async function saveRule(ctx: ToolContext, a: RuleToSave) {
+  const rule = checkedRule(ctx, a);
+  const row = {
+    ...rule,
+    description: a.description?.trim() || null,
+    conditions: rule.conditions as never,
+    actions: rule.actions as never,
+    ...(a.enabled !== undefined || !a.rule_id ? { enabled: a.enabled ?? false } : {}),
+  };
+  if (a.rule_id) {
+    const now = await one(ctx.db.from("automation_rules").select("actions").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule");
+    if (!a.actions.some(asksTavo) && (now.actions as unknown as Action[] | null)?.some(asksTavo)) throw new Error("This rule asks Tavo to do something, so it's changed by a person, on its own page in Automations.");
+    await changed(ctx.db.from("automation_rules").update(row).eq("id", a.rule_id).eq("company_id", ctx.companyId).select("id"), "That rule");
+    return { rule_id: a.rule_id, does: describeRuleSentence(rule) };
+  }
+  const made = await one(ctx.db.from("automation_rules").insert({ ...row, company_id: ctx.companyId }).select("id, enabled").single(), "The rule");
+  return { rule_id: made.id, enabled: made.enabled, does: describeRuleSentence(rule) };
+}
+
 export const automationTools = {
   automation_options: tool({
     description:
@@ -68,7 +133,7 @@ export const automationTools = {
         ...(notifyRoles ? { only_notify_roles: notifyRoles } : {}),
       })),
       conditions: CONDITION_FIELDS.map(({ field, label, ops, subjects, choices }) => ({ field, label, ops, records: subjects, choices })),
-      // Ask Tavo is a person's to add, on the rule's own screen: it runs an AI by itself, on the company's key, from then on.
+      // Ask Tavo is a person's to add, on the rule's own screen or by asking Tavo (watch_for): it runs an AI by itself, on the company's key, from then on.
       actions: ACTIONS.filter((x) => x.type !== "ask_tavo").map(({ type, label, description, subjects }) => ({ type, label, description, records: subjects })),
       status_choices: STATUS_ACTION_CHOICES,
       notify_roles: ROLE_GROUP_LABELS,
@@ -98,40 +163,7 @@ export const automationTools = {
       ...companyArg,
     }),
     area: "automations",
-    run: async (ctx, a) => {
-      const trigger = triggerDef(a.trigger)!;
-      if (!mayUse(ctx, trigger.verb)) {
-        throw new Error(
-          trigger.area === "invoices"
-            ? "Rules about autopay need the Invoices and payments area. Ask an owner or admin."
-            : "Rules about subs' job offers need the Subcontractors area. Ask an owner or admin.",
-        );
-      }
-      const rule = { name: a.name.trim(), trigger: a.trigger, delay_minutes: trigger.delayable ? a.delay_minutes : 0, conditions: a.conditions as Condition[], actions: a.actions as Action[] };
-      const fields = new Set(fieldsFor(trigger.subject).map((f) => f.field));
-      const types = new Set(actionsForTrigger(trigger.verb).map((t) => t.type));
-      const problems = [
-        ...validateRule(rule),
-        ...rule.conditions.filter((c) => !fields.has(c.field)).map((c) => `"${c.field}" isn't a condition for this trigger.`),
-        ...rule.actions.filter((x) => !types.has(x.type)).map((x) => `"${x.type}" isn't an action for this trigger.`),
-      ];
-      if (problems.length) throw new Error(problems.join(" "));
-      const row = {
-        ...rule,
-        description: a.description?.trim() || null,
-        conditions: rule.conditions as never,
-        actions: rule.actions as never,
-        ...(a.enabled !== undefined || !a.rule_id ? { enabled: a.enabled ?? false } : {}),
-      };
-      if (a.rule_id) {
-        const now = await one(ctx.db.from("automation_rules").select("actions").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule");
-        if ((now.actions as unknown as Action[] | null)?.some((x) => x.type === "ask_tavo")) throw new Error("This rule asks Tavo to do something, so it's changed by a person, on its own page in Automations.");
-        await changed(ctx.db.from("automation_rules").update(row).eq("id", a.rule_id).eq("company_id", ctx.companyId).select("id"), "That rule");
-        return { rule_id: a.rule_id, does: describeRuleSentence(rule) };
-      }
-      const made = await one(ctx.db.from("automation_rules").insert({ ...row, company_id: ctx.companyId }).select("id, enabled").single(), "The rule");
-      return { rule_id: made.id, enabled: made.enabled, does: describeRuleSentence(rule) };
-    },
+    run: (ctx, a) => saveRule(ctx, { ...a, conditions: a.conditions as Condition[], actions: a.actions as Action[] }),
   }),
   delete_automation: tool({
     description: "Delete an automation rule. To pause it but keep it, save it with enabled false instead.",
@@ -141,6 +173,91 @@ export const automationTools = {
     run: async (ctx, a) => {
       await changed(ctx.db.from("automation_rules").delete().eq("id", a.rule_id).eq("company_id", ctx.companyId).select("id"), "That rule");
       return { deleted: true };
+    },
+  }),
+};
+
+const triggers = z.enum(TRIGGERS.map((t) => t.verb) as [string, ...string[]]);
+const watchInput = z.object({
+  rule_id: z.uuid().optional().describe("Only to change, pause or restart one already there: its id, from list_automations. Leave out what stays as it is."),
+  name: z.string().trim().min(1).max(120).optional().describe("A few words it's known by: Quote approved, New requests."),
+  trigger: triggers.optional().describe("What starts it, from automation_options."),
+  delay_minutes: z.number().int().min(0).max(525_600).optional().describe("How long to wait after it happens, for triggers that can wait."),
+  conditions: z.array(condition).max(10).optional().describe("Only when these hold, from automation_options."),
+  what: z.string().trim().min(1).max(ASK_TAVO_MOST).optional().describe("What you do each time, as they'd say it to you (\"Tell me who approved it and for how much\"), making sense on its own: what to look up, what to tell them, what to propose. You're given the record it's about."),
+  on: z.boolean().optional().describe("false pauses it, true starts it again."),
+});
+
+/** The rule watch_for would leave: what's there now, with what's given changed. Only one that is all this person's own asks can be. */
+async function watched(ctx: ToolContext, a: z.infer<typeof watchInput>): Promise<RuleToSave> {
+  const found = a.rule_id ? await one(ctx.db.from("automation_rules").select("name, description, trigger, delay_minutes, conditions, actions, enabled").eq("id", a.rule_id).eq("company_id", ctx.companyId).maybeSingle(), "That rule") : null;
+  const was = (found?.actions ?? []) as unknown as Action[];
+  const [asked] = was;
+  if (found && (was.length !== 1 || asked?.type !== "ask_tavo" || asked.user_id !== ctx.userId)) throw new Error("That rule isn't one of theirs that only tells them something through you. Change it with save_automation, or tell them to open it under Automations.");
+  const prompt = a.what ?? (asked?.type === "ask_tavo" ? asked.prompt : undefined);
+  const trigger = a.trigger ?? found?.trigger;
+  if (!prompt || !trigger) throw new Error("Something new to watch for needs what starts it (trigger) and what you do each time (what).");
+  return {
+    rule_id: a.rule_id,
+    name: a.name ?? found?.name ?? triggerDef(trigger)!.label,
+    description: found?.description,
+    trigger,
+    delay_minutes: a.delay_minutes ?? found?.delay_minutes ?? 0,
+    conditions: (a.conditions ?? found?.conditions ?? []) as Condition[],
+    actions: [{ ...(asked?.type === "ask_tavo" ? asked : {}), type: "ask_tavo", prompt, user_id: ctx.userId, ...(ctx.chatOngoing?.bot && !found ? { bot_id: ctx.chatOngoing.bot } : {}) }],
+    enabled: a.on ?? found?.enabled ?? true,
+  };
+}
+
+/** What the card that asks to save it says: what starts it, and what Tavo does each time. */
+export async function watchDetails(ctx: ToolContext, given: unknown, locale: string | null | undefined): Promise<Array<[string, string]>> {
+  const parsed = watchInput.safeParse(given);
+  if (!parsed.success) return [];
+  const rule = await watched(ctx, parsed.data);
+  const [action] = rule.actions;
+  const sentence = describeRuleSentence(rule, translator(locale));
+  return [
+    ["Name", rule.name],
+    ["What starts it", sentence.slice(0, sentence.lastIndexOf(":"))],
+    ["What it does", action?.type === "ask_tavo" ? action.prompt : ""],
+    ...(parsed.data.on !== undefined && parsed.data.rule_id ? [["Active", parsed.data.on ? "Yes" : "No"] as [string, string]] : []),
+  ];
+}
+
+/** What stopping one leaves under the answer that did it: which it was, and that it's paused. */
+export async function watchReceipt(ctx: Pick<ToolContext, "db" | "companyId">, id: unknown, locale: string | null | undefined): Promise<string | null> {
+  const { data } = await ctx.db.from("automation_rules").select("name, enabled").eq("company_id", ctx.companyId).eq("id", String(id)).maybeSingle();
+  return data ? (data.enabled ? data.name : `${data.name} · ${translator(locale)(msg("Paused"))}`) : null;
+}
+
+/** The rules that have one bot tell its person when something happens, as that bot is reminded of them. */
+export async function watchesOf(admin: Db, whose: { companyId: string; userId: string }, botId: string): Promise<Array<{ id: string; name: string; when: string; what: string; on: boolean }>> {
+  const { data, error } = await admin.from("automation_rules").select("id, name, trigger, delay_minutes, conditions, actions, enabled").eq("company_id", whose.companyId).order("created_at");
+  if (error) throw dbError(error);
+  return data.flatMap((rule) => {
+    const [action, more] = rule.actions as unknown as Action[];
+    if (more || action?.type !== "ask_tavo" || action.user_id !== whose.userId || action.bot_id !== botId) return [];
+    const sentence = describeRuleSentence(rule as never);
+    return [{ id: rule.id, name: rule.name, when: sentence.slice(0, sentence.lastIndexOf(":")), what: action.prompt, on: rule.enabled }];
+  });
+}
+
+/** Offered only in the person's own chat with Tavo, never to an assistant from outside (mcp.ts serves only assistant-tools/index.ts). */
+export const watchTools = {
+  [WATCH_TOOL]: tool({
+    description:
+      "Tells the person here when something happens in Crewtavo, as it happens: a request coming in, a quote approved, an invoice paid. Use it when they say \"when ...\" or \"as soon as ...\" about a record; for something looked at regularly, save_ongoing_work. Read automation_options for the triggers and conditions first. Each time, you're asked to do `what`, alone and with every change held for their OK, and what you say arrives as a message in Tavo Bot. It's saved as a rule under Automations, on from the start, and can be paused or changed here with its rule_id, or removed with delete_automation. When they want it to stop, pause it: give rule_id and on: false and nothing else, which is done at once. Each time is a full answer on the company's AI.",
+    input: watchInput,
+    area: "automations",
+    beta: true,
+    // Checked before the card, so one that can't be saved tells the model why instead of asking for an OK.
+    pin: async (ctx, a) => {
+      checkedRule(ctx, await watched(ctx, a));
+      return {};
+    },
+    run: async (ctx, a) => {
+      if (!ctx.chatOngoing) throw new Error("This is set up in the person's own chat with Tavo, when they ask for it.");
+      return saveRule(ctx, await watched(ctx, a));
     },
   }),
 };

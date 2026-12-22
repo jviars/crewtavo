@@ -447,7 +447,8 @@ export type Action =
   | { type: "update_status"; status: string }
   | { type: "invite_autopay"; channel: "email" | "sms" }
   // Tavo's beta. `user_id` is who it works as: always whoever wrote the action (the database holds it to them).
-  | { type: "ask_tavo"; prompt: string; user_id: string };
+  // `bot_id` is which of their bots tells them, when it was one they asked; their first one otherwise.
+  | { type: "ask_tavo"; prompt: string; user_id: string; bot_id?: string };
 
 export type ActionType = Action["type"];
 
@@ -464,7 +465,7 @@ export const ACTIONS: Array<{ type: ActionType; label: string; description: stri
   { type: "update_status", label: msg("Change the status"), description: msg("Archive a quote or request automatically."), subjects: ["quote", "request"] },
   { type: "invite_autopay", label: msg("Invite to autopay"), description: msg("Sends a link to save a card and agree to automatic charges."), subjects: "all" },
   // Offered only with Tavo's beta on (the rule screen, and the server when it runs).
-  { type: "ask_tavo", label: msg("Ask Tavo"), description: msg("Tavo does what you write, in a chat of its own. Anything it would change waits for your OK."), subjects: "all" },
+  { type: "ask_tavo", label: msg("Ask Tavo"), description: msg("Tavo does what you write and tells you in Tavo Bot. Anything it would change waits for your OK."), subjects: "all" },
 ];
 
 /** How long what a rule asks Tavo may be, as a scheduled prompt's. */

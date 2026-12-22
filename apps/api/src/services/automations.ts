@@ -1053,7 +1053,7 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       // Loaded here, not at the top: Tavo's tools send invoices and quotes, whose services load this file.
       const { askFromRule } = await import("./assistantPrompts");
       const result = await askFromRule(env, {
-        companyId: ctx.company.id, userId: action.user_id, prompt: action.prompt.trim().slice(0, ASK_TAVO_MOST),
+        companyId: ctx.company.id, userId: action.user_id, botId: action.bot_id, prompt: action.prompt.trim().slice(0, ASK_TAVO_MOST),
         about: { kind: ctx.subject, id: ctx.id, label: ctx.label }, automation: { runId: ctx.run.id, action: ctx.run.action ?? 0 },
       });
       return "skipped" in result ? new Skip(result.skipped) : result.asked;

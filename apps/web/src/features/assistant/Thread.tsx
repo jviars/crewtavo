@@ -92,6 +92,8 @@ export function Thread({ messages, models, busy, actions, chatId, run, planning 
 }
 
 export function Question({ message }: { message: ChatMessage }) {
+  // An OK on a bot's card further up starts an exchange of its own, with nothing written.
+  if (!message.text && !message.files?.length) return null;
   return (
     <div className={styles.question}>
       <SentFiles files={message.files ?? []} />
@@ -579,7 +581,7 @@ export function Settled({ change, rich }: { change: ChatChange; rich: boolean })
     return (
       <li data-state="skipped">
         <Icon name="x" size={16} />
-        <span>{t("Skipped: {what}", { what })}</span>
+        <span>{change.why === "replaced" ? t("Replaced by a newer one: {what}", { what }) : change.why === "expired" ? t("Closed after a week without an answer: {what}", { what }) : t("Skipped: {what}", { what })}</span>
       </li>
     );
   return (

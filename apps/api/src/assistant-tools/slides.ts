@@ -45,7 +45,7 @@ async function pictureIn(ctx: ToolContext, name: string): Promise<{ picture: Sli
 export const slideTools = {
   export_to_slides: tool({
     description:
-      "Make a PowerPoint deck (.pptx) to present or send: a season review, a pitch to a property manager, crew training. A first slide is made from the title, subtitle, business and date, so don't write one. Keep each slide to one point: a title that says it, then a few short bullets, big figures, or one of a table, a chart or a picture, beside or under the words. Look the numbers up first. The file appears in the chat with a preview of every slide; to change it, make it again whole.",
+      "Make a PowerPoint deck (.pptx) to present or send: a season review, a pitch to a property manager, crew training. A first slide is made from the title, subtitle, business and date, so don't write one: it counts as one of however many slides they asked for. Keep each slide to one point: a title that says it, then a few short bullets, big figures, or one of a table, a chart or a picture, beside or under the words. Look the numbers up first, and say about the business only what its records or the person told you. The file appears in the chat with a preview of every slide; to change it, make it again whole.",
     input: z.object({
       title: z.string().trim().min(1).max(100),
       subtitle: z.string().trim().max(160).optional(),
