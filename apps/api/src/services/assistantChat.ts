@@ -64,6 +64,7 @@ import {
   type ChatStep,
   type ChatThought,
   type ChatThinking,
+  drawnOn,
 } from "@crewtavo/core/assistantChat";
 import { marketingOn } from "@crewtavo/core/marketing";
 import { CARD_TOOL, CHECK_TOOL, ONGOING_TOOLS, ongoingRunsFreely, plainYes, WATCH_TOOL } from "@crewtavo/core/ongoing";
@@ -77,9 +78,10 @@ import { workTools } from "../assistant-tools/chatWork";
 import { EMAIL_TOOL, emailTools } from "../assistant-tools/emailMe";
 import { MADE_FILE } from "../assistant-tools/files";
 import { pictureTools } from "../assistant-tools/pictures";
+import { boardPictureTools } from "../assistant-tools/boardPictures";
 import { slideTools } from "../assistant-tools/slides";
 import { sheetTools } from "../assistant-tools/sheets";
-import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, movedTo, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
 import { websiteTools } from "../assistant-tools/websites";
 import { campaignTools } from "../assistant-tools/campaigns";
@@ -225,7 +227,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools, ...workTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...boardPictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools, ...workTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -585,7 +587,7 @@ export function webReach(model: ChatModel, services: ChatServices, backend: Chat
  */
 const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
 // A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again). So does a picture, which is paid for each time.
-const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet", "make_picture"]);
+const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet", "make_picture", "add_board_picture"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
 /** What only looks things up, or does something that may be done again: not a project's files, and not an email, which would come twice. */
 const runsOnce = (name: string) => changesProject(name) || name === EMAIL_TOOL;
@@ -598,7 +600,7 @@ const runsOnce = (name: string) => changesProject(name) || name === EMAIL_TOOL;
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, EMAIL_TOOL, "ask_questions", "write_todos", "read_team_chat"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...Object.keys(boardPictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, EMAIL_TOOL, "ask_questions", "write_todos", "read_team_chat"]);
   return !notInTeamChat.has(name);
 }
 
@@ -1002,6 +1004,7 @@ const RICH_MARKDOWN = [
 const ON_BOARDS = [
   "You can design anything the person wants to see: a shirt, a business card, a truck door, a yard sign, a logo, an invitation, a menu, a poster, a post, a slide, an app screen, a web page. It's drawn on a board, a canvas that holds as many designs as they like at their real sizes. A design is finished work by itself: never treat it as a step towards a website, and don't bring a website up unless they did.",
   "Use the board beside the chat, or make one with create_board. Read design_guide for the kind of thing first, then draw with put_board_frame. For something new, make two to four genuinely different directions in one row; for a change, change that design, or put a new take beside it; for the same look on something else, a new row. Look up the business's real name, phone, email and web address (get_company_settings) before you write them into a design, and never leave a stand-in such as [your number]: leave out what isn't on file and say so. Each design shows as a card under your answer that opens it, so don't give its file name. Give every meaningful element a stable id (#headline, #price, #hero-photo). Picture slots are img elements; use project picture references crewtavo:file/<file id> and never temporary signed addresses. When a slot needs a picture the business hasn't given, make_picture with for_board makes one; leave the slot for their real photo where it would show their own work.",
+  "What's made for the business carries its real logo without being asked, unless a logo is what's being designed or they say to leave it off: add_board_picture puts the saved one on the board, one they attached here, or the one on a website they name. Show it exactly as it is. With none to be had, set the name in type and say so in a line; never draw or type something as if it were their logo.",
   "When the person says which one they want, call pick_board_design with its design memory, so whatever comes after can match it. Someone who only wanted to look, or wants one thing changed, doesn't have to pick.",
   "Comments and sticky notes on the board are instructions the person wrote; read them with list_board_frames before revising. Word edits and dropped photos made on the board are already in the frame files, so read the current file before editing further.",
   "When the next step is for the person to choose or change something on the canvas itself, ask one question with ask_questions and on_board true (no choices are needed). Never use that for a question they can answer in words or choices in the chat.",
@@ -1896,17 +1899,24 @@ async function isWhatTheyAsked(turn: Turn, call: Call, change: ChatChange, does:
   }
 }
 
-/** The board an on-board question means, when the chat names or owns one: beside a website, the board its designs are on. Supplementary to the card, so not being able to look it up never stops the answer. */
+/**
+ * The board an on-board question means: the one this answer drew on, whatever else the chat has made;
+ * else the one it's asked beside, the one it last drew on, or the newest it made (beside a website, the
+ * board its designs are on). Supplementary to the card, so not being able to look it up never stops the answer.
+ */
 async function boardForQuestion(turn: Turn): Promise<string | undefined> {
+  const drawn = drawnOn(turn.answer);
+  if (drawn) return drawn;
   const mentioned = boardProjectMentioned(turn.history);
+  const named = mentioned ?? [...turn.history].reverse().filter((row) => row.current !== false).map(drawnOn).find(Boolean) ?? undefined;
   try {
-    const projects = turn.ctx.db.from("assistant_projects").select("id, design_project_id").eq("company_id", turn.ctx.companyId);
-    const { data } = await (mentioned ? projects.eq("id", mentioned) : projects.eq("chat_id", turn.answer.chat_id).in("kind", ["board", "website", "campaign"]).order("updated_at", { ascending: false }))
-      .limit(1)
-      .maybeSingle();
-    return data?.design_project_id ?? data?.id ?? mentioned ?? undefined;
+    const projects = () => turn.ctx.db.from("assistant_projects").select("id, design_project_id").eq("company_id", turn.ctx.companyId);
+    const found = named ? (await projects().eq("id", named).limit(1).maybeSingle()).data : null;
+    if (found || mentioned) return found?.design_project_id ?? found?.id ?? mentioned;
+    const { data } = await projects().eq("chat_id", turn.answer.chat_id).in("kind", ["board", "website", "campaign"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    return data?.design_project_id ?? data?.id;
   } catch {
-    return mentioned ?? undefined;
+    return named;
   }
 }
 
@@ -2116,7 +2126,11 @@ function noteStep(turn: Turn, call: Call, run: ToolRun): void {
   if (turn.answer.steps.some((existing) => existing.call_id === call.id)) return;
   const shown = onlyShows(call.name, call.input);
   const changes = !shown && Object.hasOwn(TOOLS(), call.name) && Boolean(TOOLS()[call.name]!.area);
-  const done: ChatStep = { tool: call.name, call_id: call.id, label: shown ? PLANNED_LABEL : (ASSISTANT_TOOL_LABELS[call.name] ?? call.name), ok: run.ok, ...writtenBy(turn), ...(changes ? { changed: true } : {}), ...(run.uncertain ? { uncertain: true } : {}), ...(run.fileEdit ? { file_edit: run.fileEdit } : {}), ...(run.helper ? { helper_answer: run.helper.answer, helper_steps: run.helper.steps } : {}) };
+  // The board or website it made is kept with the step, so an answer that carries on elsewhere works there still.
+  const project = run.ok ? movedTo(call.name, run.full ?? run.text) : undefined;
+  // So does one whose result comes from the journal, after the server that ran it stopped before saving the step.
+  if (project) turn.ctx.chatProject?.workIn?.(project);
+  const done: ChatStep = { tool: call.name, call_id: call.id, label: shown ? PLANNED_LABEL : (ASSISTANT_TOOL_LABELS[call.name] ?? call.name), ok: run.ok, ...writtenBy(turn), ...(changes ? { changed: true } : {}), ...(run.uncertain ? { uncertain: true } : {}), ...(run.fileEdit ? { file_edit: run.fileEdit } : {}), ...(project ? { project_id: project } : {}), ...(run.helper ? { helper_answer: run.helper.answer, helper_steps: run.helper.steps } : {}) };
   turn.answer.steps = [...turn.answer.steps, done];
   turn.emit({ type: "step", step: done });
 }
@@ -3794,6 +3808,8 @@ const CLAUDE: Provider = {
         if (block.type === "server_tool_use" && block.id && block.name) serverNames.set(block.id, block.name);
         parts.push({ type: "tool-call", id: block.id ?? "", name: block.name ?? "", input: block.input });
       } else if (block.type === "web_search_tool_result" || block.type === "web_fetch_tool_result") {
+        // What its own search found may be opened here too, as with every other service's: for a logo, say.
+        if (Array.isArray(block.content)) for (const hit of block.content as Array<{ url?: unknown }>) if (typeof hit?.url === "string") turn.web?.urls.add(linkKey(hit.url));
         parts.push({ type: "tool-result", id: block.tool_use_id ?? "", name: serverNames.get(block.tool_use_id ?? "") ?? (block.type === "web_search_tool_result" ? "web_search" : "web_fetch"), ok: !((block.content as { type?: string } | null)?.type ?? "").endsWith("_error"), text: claudeWebResultWords(block) });
       }
     }

@@ -4,9 +4,11 @@
  * since then is never overwritten; every write goes through one database function, so the current
  * row and its restore-point version are written together.
  */
+import type { ChatStep } from "@crewtavo/core/assistantChat";
 import { diffLines } from "diff";
 import { z } from "zod";
 import { isBoardHtmlPath, lockBoardHtml } from "../services/boardHtml";
+import { missingPictures, withDesignPictures } from "../services/projectPictures";
 import { friendly, tool, type ToolContext } from "./tool";
 
 /** The edit a tool made rides under a symbol, as a made file does: the model reads only the small result. */
@@ -54,9 +56,34 @@ interface ChangeResult {
   unchanged?: boolean;
 }
 
-/** Whether an answer has moved on from the board it was asked beside to the website it started from it: an answer that carries on after a restart or an OK picks up there. */
-export function buildingWebsite(steps: ReadonlyArray<{ tool: string; ok: boolean }> | null | undefined): boolean {
-  return (steps ?? []).filter((step) => step.ok && (step.tool === "start_website" || step.tool === "start_campaign")).at(-1)?.tool === "start_website";
+/** The tools that make a project, or start one from another, and leave the rest of the answer working there. */
+const MOVES_ON = new Set(["create_board", "start_website", "start_campaign"]);
+
+/** The project such a tool's result is about, from the address it gives. */
+export function movedTo(tool: string, result: string): string | undefined {
+  return MOVES_ON.has(tool) ? /"url":"\/assistant\/boards\/([\w-]+)"/.exec(result)?.[1] : undefined;
+}
+
+type Worked = Pick<ChatStep, "tool" | "ok"> & Partial<Pick<ChatStep, "project_id" | "file_edit">>;
+
+/**
+ * Where an answer has moved on to from the board it was asked beside: an answer that carries on after
+ * a question, an OK or a restart picks up there. `true` is the website built from that board, for an
+ * answer saved before its steps said which project they made.
+ */
+export function movedOn(steps: ReadonlyArray<Worked> | null | undefined): string | boolean {
+  const last = (steps ?? []).filter((step) => step.ok && MOVES_ON.has(step.tool)).at(-1);
+  return last?.project_id ?? last?.tool === "start_website";
+}
+
+/** The project the chat last drew on, made or started, going back through its answers. Null when they don't say. A try the person put aside for another isn't in the chat. */
+export function lastWorkedIn(answers: ReadonlyArray<{ steps?: ReadonlyArray<Worked> | null; current?: boolean }>): string | null {
+  for (const { steps, current } of [...answers].reverse()) {
+    if (current === false) continue;
+    const last = (steps ?? []).filter((step) => step.ok && (MOVES_ON.has(step.tool) || step.file_edit?.frame)).at(-1);
+    if (last) return last.project_id ?? last.file_edit?.frame?.project_id ?? null;
+  }
+  return null;
 }
 
 /** The website built from a board's design, when there is one: a project of its own. */
@@ -66,35 +93,45 @@ export async function websiteFrom(ctx: ToolContext, boardId: string): Promise<st
   return data?.id ?? null;
 }
 
-/** The scratch project of the chat, made the first time a file tool needs it. `building`: this answer already started the board's website (buildingWebsite). */
-export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, runId?: string, boardProjectId?: string, building = false) {
+const DESIGNS = ["board", "website", "campaign"];
+
+interface WhereItWorks {
+  runId?: string;
+  /** The board the question was asked beside, or names (boardProjectMentioned). */
+  beside?: string;
+  /** Where this answer has moved on to already (movedOn). */
+  moved?: string | boolean;
+  /** The project the chat last worked in (lastWorkedIn): with several, the likeliest one meant. */
+  lately?: string | null;
+}
+
+/** The project a chat's file and board tools work in: the one it's beside, the one it made, or its own scratch files, made the first time a file tool needs them. */
+export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: string, { runId, beside: boardProjectId, moved = false, lately = null }: WhereItWorks = {}) {
   let promised: Promise<string> | null = null;
-  let movedTo: string | null = null;
+  let movedTo: string | null = typeof moved === "string" ? moved : null;
+  /** The project in hand, once it's known; and the one the answer was in before it moved on. */
+  let at: string | null = movedTo;
+  let left: string | null = movedTo ? (boardProjectId ?? lately) : null;
+  const own = () => ctx.db.from("assistant_projects").select("id, title, kind").eq("chat_id", chatId).eq("company_id", ctx.companyId);
   /** The design project this chat works in, if it has one: the board opened beside it, or the one it made. */
   const designProject = async (): Promise<string | null> => {
     if (movedTo) return movedTo;
     if (boardProjectId) {
       // A board opened beside the chat is the project its file tools work in. Reading it as the
       // person proves they may see it; writing is still held to the project's own policy.
-      const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", ["board", "website", "campaign"]).maybeSingle();
+      const board = await ctx.db.from("assistant_projects").select("id").eq("id", boardProjectId).eq("company_id", ctx.companyId).in("kind", DESIGNS).maybeSingle();
       if (board.error) throw new Error(friendly(board.error.message));
       if (!board.data) throw new Error("That board isn't there anymore.");
-      if (building) return (await websiteFrom(ctx, boardProjectId)) ?? boardProjectId;
+      if (moved) return (await websiteFrom(ctx, boardProjectId)) ?? boardProjectId;
       return boardProjectId;
     }
-    // The board or website this chat made is its design project; ordinary file work still falls
-    // back to the chat's scratch project when no design project is linked.
-    const linked = await ctx.db
-      .from("assistant_projects")
-      .select("id")
-      .eq("chat_id", chatId)
-      .eq("company_id", ctx.companyId)
-      .in("kind", ["board", "website", "campaign"])
-      .order("updated_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // The boards and websites this chat made are its design projects: the one it last worked in, else
+    // the newest. Only its own: a shared board named once doesn't take what's written here after it.
+    // Ordinary file work still falls back to the chat's scratch project when it has none.
+    const linked = await own().in("kind", DESIGNS).order("updated_at", { ascending: false }).limit(100);
     if (linked.error) throw new Error(friendly(linked.error.message));
-    return linked.data?.id ?? null;
+    const projects = linked.data ?? [];
+    return (projects.find((project) => project.id === lately) ?? projects[0])?.id ?? null;
   };
   return {
     chatId,
@@ -102,8 +139,36 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
     runId,
     existing: designProject,
     workIn(projectId: string) {
-      movedTo = projectId;
+      if (projectId !== at) left = at ?? boardProjectId ?? lately;
+      movedTo = at = projectId;
       promised = Promise.resolve(projectId);
+    },
+    async latest(kind: "website" | "campaign"): Promise<string | null> {
+      if (movedTo || boardProjectId) return null;
+      const { data, error } = await own().eq("kind", kind).limit(100);
+      if (error) throw new Error(friendly(error.message));
+      if ((data ?? []).length > 1) throw new Error(`This chat has several ${kind}s. Say which with project_id: ${data!.map((project) => `${project.title} is ${project.id}`).join(", ")}.`);
+      return data?.[0]?.id ?? null;
+    },
+    /**
+     * The other projects a file of this name is in, when which one is meant was only the likeliest: the
+     * chat's own, and the one the answer has just moved on from. A new file there is only held up over
+     * that last one: the page or stylesheet of a new website has the name it had on an older one.
+     */
+    async elsewhere(path: string, writing = false): Promise<Array<{ id: string; title: string }>> {
+      if (boardProjectId && !movedTo) return [];
+      const [mine, before] = await Promise.all([
+        writing && movedTo ? null : own().in("kind", [...DESIGNS, "scratch"]).limit(100),
+        left ? ctx.db.from("assistant_projects").select("id, title, kind").eq("id", left).eq("company_id", ctx.companyId).limit(1) : null,
+      ]);
+      const failed = mine?.error ?? before?.error;
+      if (failed) throw new Error(friendly(failed.message));
+      const others = [...new Map([...(mine?.data ?? []), ...(before?.data ?? [])].map((project) => [project.id, project])).values()].filter((project) => project.id !== at);
+      if (!others.length) return [];
+      const files = await ctx.db.from("assistant_project_files").select("project_id").in("project_id", others.map((project) => project.id)).eq("path", path).eq("deleted", false).limit(100);
+      if (files.error) throw new Error(friendly(files.error.message));
+      const having = new Set((files.data ?? []).map((file) => file.project_id));
+      return others.filter((project) => having.has(project.id));
     },
     async ensure() {
       promised ??= (async () => {
@@ -123,7 +188,7 @@ export function chatProjectFor(ctx: ToolContext, chatId: string, answerId: strin
         if (again.data) return again.data.id;
         throw new Error(friendly(made.error?.message ?? again.error?.message ?? "The project couldn't be made."));
       })();
-      return promised;
+      return (at = await promised);
     },
   };
 }
@@ -143,7 +208,7 @@ async function projectId(ctx: ToolContext, explicit?: string): Promise<string> {
   return ctx.chatProject.ensure();
 }
 
-async function fileAt(ctx: ToolContext, project: string, path: string): Promise<FileRow | null> {
+export async function fileAt(ctx: ToolContext, project: string, path: string): Promise<FileRow | null> {
   const { data, error } = await ctx.db.from("assistant_project_files").select("id, path, content, version, size_bytes, deleted").eq("project_id", project).eq("path", path).order("deleted").order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error(friendly(error.message));
   return (data as FileRow | null) ?? null;
@@ -162,6 +227,22 @@ async function lockedFor(ctx: ToolContext, project: string, path: string, conten
   if (data && !["board", "website", "campaign"].includes(data.kind)) return content;
   return lockBoardHtml(content);
 }
+
+/** A design's file with the pictures it shows from another project made its own (projectPictures.ts); any other file as it is. */
+async function withPictures(ctx: ToolContext, project: string, content: string): ReturnType<typeof withDesignPictures> {
+  if (!/crewtavo:file\//i.test(content)) return { html: content, missing: [] };
+  const { data, error } = await ctx.db.from("assistant_projects").select("id, kind, design_project_id").eq("id", project).maybeSingle();
+  if (error) throw new Error(friendly(error.message));
+  return data ? withDesignPictures(ctx, data, content) : { html: content, missing: [] };
+}
+
+/** For a file that isn't in the project taken when none was named: where else one of that name is, so it's asked for there and never written beside it by mistake. */
+async function whereElse(ctx: ToolContext, project: string, path: string, explicit: string | undefined, writing = false): Promise<string | null> {
+  const others = explicit ? [] : ((await ctx.chatProject?.elsewhere?.(path, writing)) ?? []);
+  if (!others.length) return null;
+  return `${path} is in ${others.map((other) => `${other.title} (project_id ${other.id})`).join(" and in ")}, not in the project being worked in. Give that project_id if it's the one meant, or ${project} for the one being worked in.`;
+}
+export const notHere = async (ctx: ToolContext, project: string, path: string, explicit: string | undefined) => new Error((await whereElse(ctx, project, path, explicit)) ?? `${path} isn't in this project.`);
 
 /** What the model is told when its HTML was stored cleaned rather than as written. */
 const LOCKED_NOTE = "Crewtavo took scripts, comments and outside addresses out of this HTML as it was stored. Read the file again before editing it.";
@@ -268,7 +349,7 @@ export const projectFileTools = {
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
-      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      if (!file || file.deleted) throw await notHere(ctx, project, a.path, a.project_id);
       const whole = file.content ?? "";
       return {
         path: file.path,
@@ -288,11 +369,15 @@ export const projectFileTools = {
     beta: true,
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
-      const content = await lockedFor(ctx, project, a.path, a.content);
-      const before = (await fileAt(ctx, project, a.path))?.content ?? "";
+      const there = await fileAt(ctx, project, a.path);
+      const other = there && !there.deleted ? null : await whereElse(ctx, project, a.path, a.project_id, true);
+      if (other) throw new Error(other);
+      const { html: written, missing } = await withPictures(ctx, project, a.content);
+      const content = await lockedFor(ctx, project, a.path, written);
+      const before = there?.content ?? "";
       const counts = lineCounts(before, content);
       const result = await change(ctx, { path: a.path, action: "write", project, content, ...counts });
-      return withEdit(ctx, project, result, { bytes: content.length, unchanged: result.unchanged === true, ...(content !== a.content ? { locked: LOCKED_NOTE } : {}) });
+      return withEdit(ctx, project, result, { bytes: content.length, unchanged: result.unchanged === true, ...(content !== written ? { locked: LOCKED_NOTE } : {}), ...missingPictures(missing) });
     },
   }),
 
@@ -304,7 +389,7 @@ export const projectFileTools = {
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
-      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      if (!file || file.deleted) throw await notHere(ctx, project, a.path, a.project_id);
       if (file.version !== a.version) throw new Error(`The file changed since it was read. Read ${a.path} again before editing it.`);
       const content = file.content ?? "";
       const exact = content.split(a.old_text).length - 1;
@@ -320,10 +405,11 @@ export const projectFileTools = {
         const count = content.split(a.old_text).length - 1;
         throw new Error(count === 0 ? "That exact text isn't in the file. Read it again and copy the text exactly." : "That text appears more than once. Include more context so it appears exactly once.");
       }
-      const locked = await lockedFor(ctx, project, a.path, next);
+      const { html: written, missing } = await withPictures(ctx, project, next);
+      const locked = await lockedFor(ctx, project, a.path, written);
       const counts = lineCounts(content, locked);
       const result = await change(ctx, { path: a.path, action: "edit", project, content: locked, expectedVersion: a.version, ...counts });
-      return withEdit(ctx, project, result, locked !== next ? { locked: LOCKED_NOTE } : {});
+      return withEdit(ctx, project, result, { ...(locked !== written ? { locked: LOCKED_NOTE } : {}), ...missingPictures(missing) });
     },
   }),
 
@@ -334,7 +420,7 @@ export const projectFileTools = {
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
-      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      if (!file || file.deleted) throw await notHere(ctx, project, a.path, a.project_id);
       const removed = lineCounts(file.content ?? "", "").removed;
       const result = await change(ctx, { path: a.path, action: "delete", project, removed });
       return withEdit(ctx, project, result);
@@ -348,7 +434,7 @@ export const projectFileTools = {
     run: async (ctx, a) => {
       const project = await projectId(ctx, a.project_id);
       const file = await fileAt(ctx, project, a.path);
-      if (!file || file.deleted) throw new Error(`${a.path} isn't in this project.`);
+      if (!file || file.deleted) throw await notHere(ctx, project, a.path, a.project_id);
       const result = await change(ctx, { path: a.path, action: "move", project, newPath: a.new_path });
       // Moved to where the board draws HTML from: what it carries is stored as a frame would be.
       const content = file.content ?? "";

@@ -25,7 +25,9 @@ COMMENT ON COLUMN public.assistant_projects.design_project_id IS 'The board a we
 ALTER TABLE ONLY public.assistant_projects
     ADD CONSTRAINT assistant_projects_pkey PRIMARY KEY (id);
 
-CREATE UNIQUE INDEX assistant_projects_chat_kind_idx ON public.assistant_projects USING btree (chat_id, kind) WHERE (chat_id IS NOT NULL);
+CREATE INDEX assistant_projects_chat_idx ON public.assistant_projects USING btree (chat_id, updated_at DESC) WHERE (chat_id IS NOT NULL);
+
+CREATE UNIQUE INDEX assistant_projects_chat_scratch_idx ON public.assistant_projects USING btree (chat_id) WHERE ((chat_id IS NOT NULL) AND (kind = 'scratch'::text));
 
 CREATE UNIQUE INDEX assistant_projects_company_id_id_idx ON public.assistant_projects USING btree (company_id, id);
 

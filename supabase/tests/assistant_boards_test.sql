@@ -70,8 +70,18 @@ insert into public.assistant_projects (company_id, user_id, chat_id, kind, perso
   (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'board', true, 'Chat board');
 select tb.check((select count(*) from public.assistant_projects where chat_id = '7b0a1000-0000-0000-0000-000000000001') = 2,
   'a chat keeps its scratch project beside its board');
-select tb.expect_error(format('insert into public.assistant_projects (company_id, user_id, chat_id, kind, personal, title) values (%L, %L, %L, %L, true, %L)', :'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'board', 'Another board'),
-  'but not two boards for the same conversation');
+savepoint more_boards;
+insert into public.assistant_projects (company_id, user_id, chat_id, kind, personal, title) values
+  (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'board', true, 'Another board'),
+  (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'campaign', true, 'A campaign'),
+  (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'campaign', true, 'Another campaign'),
+  (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'website', true, 'A website'),
+  (:'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'website', true, 'Another website');
+select tb.check((select count(*) from public.assistant_projects where chat_id = '7b0a1000-0000-0000-0000-000000000001') = 7,
+  'and every board, campaign and website the conversation makes stays tied to it');
+rollback to savepoint more_boards;
+select tb.expect_error(format('insert into public.assistant_projects (company_id, user_id, chat_id, kind, personal, title) values (%L, %L, %L, %L, true, %L)', :'co', :'owner', '7b0a1000-0000-0000-0000-000000000001', 'scratch', 'More files'),
+  'but its scratch files are one project');
 insert into public.assistant_projects (company_id, user_id, kind, personal, title) values
   (:'co', :'owner', 'board', false, 'Spring postcard') returning id as board \gset
 insert into public.assistant_projects (company_id, user_id, kind, personal, title) values

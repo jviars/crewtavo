@@ -15,7 +15,7 @@ import { allowStrict } from "../lib/limit";
 import { adminClient } from "../lib/supabase";
 import { holdToBudget, recordAiUse } from "../services/aiSpend";
 import { storeProjectPicture } from "../services/projectPictures";
-import { boardProject } from "./boards";
+import { designBoard } from "./boards";
 import { MADE_FILE, storeMade } from "./files";
 import { friendly, tool, type ToolContext } from "./tool";
 
@@ -79,7 +79,7 @@ export const pictureTools = {
       if (!key) throw new Error("Making pictures needs the business's own OpenAI key. An owner or admin can add one under Apps → ChatGPT.");
       // Found before anything is paid for.
       const board = a.for_board || a.project_id
-        ? await boardProject(ctx, a.project_id).catch((error: Error) => {
+        ? await designBoard(ctx, a.project_id).catch((error: Error) => {
             throw a.project_id ? error : new Error("This chat isn't beside a board yet. Make one with create_board, then ask for the picture again with its project_id.");
           })
         : null;

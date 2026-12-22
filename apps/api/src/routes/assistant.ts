@@ -29,7 +29,7 @@ import { webSearchFor } from "@crewtavo/core/assistantChat";
 import { tavoBeta } from "../env";
 import { searchBackendFor, type SearchBackend } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
-import { boardProjectMentioned, buildingWebsite, chatProjectFor, lineCounts } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, chatProjectFor, lastWorkedIn, lineCounts, movedOn } from "../assistant-tools/projectFiles";
 import { isBoardHtmlPath, lockBoardHtml, replaceBoardPicture, replaceBoardText, sanitizeBoardHtml } from "../services/boardHtml";
 import { removeStored } from "../services/planFiles";
 import { browsableModels, carryOn, chatAccessFor, chatAreasFor, chatFolder, chatModelFor, chatModels, chatServices, closeCards, decide, expireCards, makeCard, messageView, modelNamed, ollamaSearchKey, openCards, questionNote, serviceOf, setAside, webAlreadyRead, webReach, type MessageRow, type Turn } from "../services/assistantChat";
@@ -407,8 +407,7 @@ export function turnFor(c: Context<AppEnv>, p: Prepared, model: ChatModel, histo
   };
   // A question asked beside a board (its mention) makes that board the project every file and
   // board tool works in, including after a durable run is resumed on another server.
-  const boardProjectId = boardProjectMentioned(history);
-  turn.ctx.chatProject = chatProjectFor(turn.ctx, answer.chat_id, answer.id, undefined, boardProjectId, buildingWebsite(answer.steps));
+  turn.ctx.chatProject = chatProjectFor(turn.ctx, answer.chat_id, answer.id, { beside: boardProjectMentioned(history), moved: movedOn(answer.steps), lately: lastWorkedIn(history) });
   return turn;
 }
 

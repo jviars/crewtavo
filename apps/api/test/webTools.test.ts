@@ -163,6 +163,19 @@ describe("typedLinks", () => {
     expect(typedLinks("Look at https://news.example.com/a, and https://x.example.com/b).")).toEqual(["https://news.example.com/a", "https://x.example.com/b"]);
     expect(typedLinks("no links here")).toEqual([]);
   });
+
+  it("takes a site said without its https, and not an email's, a file's or a sentence run together", () => {
+    expect(typedLinks("grab the logo off greenlawn.com, or www.greenlawn.com/about.")).toEqual(["https://greenlawn.com", "https://www.greenlawn.com/about"]);
+    expect(typedLinks("email pat@greenlawn.com the logo.png and price-list.xlsx, about 3.5 in")).toEqual([]);
+    expect(typedLinks("https://x.example.com/a.b.com/c")).toEqual(["https://x.example.com/a.b.com/c"]);
+  });
+
+  it("takes a site the ways people type one, whole, and nothing that's inside another link", () => {
+    expect(typedLinks("la página es césped.com")).toEqual(["https://césped.com"]);
+    expect(typedLinks("Https://greenlawn.com")).toEqual(["Https://greenlawn.com"]);
+    expect(typedLinks("Website:greenlawn.com, logo.eps")).toEqual(["https://greenlawn.com"]);
+    expect(typedLinks("https://a.example/?u=other.com and https://me:pw@b.example/x")).toEqual(["https://a.example/?u=other.com", "https://me:pw@b.example/x"]);
+  });
 });
 
 describe("hitsForModel", () => {

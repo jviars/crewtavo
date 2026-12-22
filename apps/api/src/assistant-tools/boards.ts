@@ -7,8 +7,9 @@ import { BOARD_FRAME_KINDS, BOARD_SIZES, BOARD_WIDEST, boardFrameFacts, boardFra
 import { z } from "zod";
 import { DESIGN_GUIDE_TOPICS, designGuide, designGuideTopics, sizeWords } from "./designGuide";
 import { friendly, one, rows, tool, type ToolContext } from "./tool";
-import { lineCounts, PROJECT_FILE_EDIT, type ProjectFileEdit } from "./projectFiles";
+import { fileAt, lineCounts, notHere, PROJECT_FILE_EDIT, type ProjectFileEdit } from "./projectFiles";
 import { sanitizeBoardHtml } from "../services/boardHtml";
+import { missingPictures, withDesignPictures } from "../services/projectPictures";
 
 const projectInput = z.uuid().optional().describe("The board project. Leave it out when this chat is already beside the board; otherwise create or pick one first.");
 export const boardPathInput = z
@@ -74,6 +75,9 @@ export async function designBoard(ctx: ToolContext, explicit?: string): Promise<
   return project.kind === "website" && project.design_project_id ? boardProject(ctx, project.design_project_id) : project;
 }
 
+/** For a version given of a file that isn't there: which other board has it, or that a new one takes no version. */
+const neverRead = async (ctx: ToolContext, project: string, path: string, named: string | undefined) => new Error(`${(await notHere(ctx, project, path, named)).message} Leave expected_version out for a new one.`);
+
 export async function writeFrameFile(
   ctx: ToolContext,
   args: {
@@ -89,6 +93,8 @@ export async function writeFrameFile(
     width: number;
     height: number;
     expectedVersion?: number;
+    /** The project as the call named it, if it did: a file it says it read, that isn't in the one taken for it, is looked for in the chat's others. */
+    named?: string;
     /** A frame already written is only replaced at the version the writer read, never the one it happens to find. */
     versionRequired?: boolean;
     /** The line of the board it stands on, and what it's for (core BoardFrameFacts); left out, a frame keeps what it has. A null in `facts` takes that one away. */
@@ -106,6 +112,7 @@ export async function writeFrameFile(
     .limit(1)
     .maybeSingle();
   if (readError) throw new Error(friendly(readError.message));
+  if (!beforeRow && args.expectedVersion) throw await neverRead(ctx, args.project, args.path, args.named);
   const before = beforeRow?.content ?? "";
   if (args.versionRequired && beforeRow && !beforeRow.deleted && !args.expectedVersion) {
     throw new Error(
@@ -191,18 +198,16 @@ export const boardTools = {
     input: z.object({ title: z.string().trim().min(1).max(160), shared: z.boolean().default(true) }),
     beta: true,
     run: async (ctx, a) => {
-      const insert = (linked: boolean) =>
-        ctx.db
-          .from("assistant_projects")
-          .insert({ company_id: ctx.companyId, user_id: ctx.userId, ...(linked && ctx.chatProject ? { chat_id: ctx.chatProject.chatId } : {}), kind: "board", personal: !a.shared, title: a.title } as never)
-          .select("id, title, personal")
-          .single();
-      // Linking the board to this chat keeps the question that made it beside the canvas. Only one
-      // board carries that link; a second board in the same chat is still made, just unlinked.
-      let { data, error } = await insert(true);
-      if (error && /duplicate key/i.test(error.message) && ctx.chatProject) ({ data, error } = await insert(false));
+      // Tied to this chat, every board it makes: the chat stays beside the canvas when the board is opened.
+      const { data, error } = await ctx.db
+        .from("assistant_projects")
+        .insert({ company_id: ctx.companyId, user_id: ctx.userId, ...(ctx.chatProject ? { chat_id: ctx.chatProject.chatId } : {}), kind: "board", personal: !a.shared, title: a.title } as never)
+        .select("id, title, personal")
+        .single();
       if (error) throw new Error(friendly(error.message));
       if (!data) throw new Error("The board couldn't be made.");
+      // What's drawn next without naming a board goes on this one, not on one the chat made before.
+      ctx.chatProject?.workIn?.(data.id);
       return { board: data, url: `/assistant/boards/${data.id}` };
     },
   }),
@@ -288,8 +293,10 @@ export const boardTools = {
       }
       const existing = await ctx.db.from("assistant_board_frames").select("width, height").eq("project_id", project.id).eq("path", a.path).maybeSingle();
       if (existing.error) throw new Error(friendly(existing.error.message));
+      // Before its size is asked for: one being replaced has its size, wherever it is.
+      if (!existing.data && a.expected_version && !(await fileAt(ctx, project.id, a.path))) throw await neverRead(ctx, project.id, a.path, a.project_id);
       const { width, height, facts } = frameSize(a, existing.data);
-      const html = sanitizeBoardHtml(a.html);
+      const { html, missing } = await withDesignPictures(ctx, project, sanitizeBoardHtml(a.html));
       const written = await writeFrameFile(ctx, {
         project: project.id,
         path: a.path,
@@ -303,10 +310,11 @@ export const boardTools = {
         height,
         expectedVersion: a.expected_version,
         versionRequired: true,
+        named: a.project_id,
         row: a.row,
         facts,
       });
-      return { project_id: project.id, frame: written.frame, file: { path: written.file.path, version: written.file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
+      return { project_id: project.id, frame: written.frame, file: { path: written.file.path, version: written.file.version }, ...missingPictures(missing), [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 

@@ -10,7 +10,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { activeCompany, api, ApiError, refreshSignIn, supabase, unwrap } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
-import { signedUrls, storedType, uploadFile } from "@/lib/files";
+import { isSvg, packagePicture, refuseIncompleteSvg, seeThroughPicture, signedUrls, storedType, uploadFile } from "@/lib/files";
 import { useSession } from "@/lib/session";
 import { readEvents } from "../chat/data";
 
@@ -414,6 +414,34 @@ export async function attach(company: string, user: string, file: File, preview?
   const path = await uploadFile(company, `ai-chat/${user}`, file);
   if (preview) previews.set(path, preview);
   return { path, name: file.name, type: kind === "photo" ? storedType(path, file) : file.type, size: file.size };
+}
+
+/** The most a picture sent to Tavo weighs, and its longest side, without being made smaller (lib/files.ts compressImage). */
+const PICTURE_BYTES = 1_450_000;
+const PICTURE_PX = 2000;
+
+/**
+ * A picture as it's attached with the Tavo beta switch on: an SVG drawn as a picture, since no AI reads
+ * one, and a big one with nothing behind it (a logo) kept that way instead of getting a black ground as
+ * a photo would. Any other file as it is.
+ */
+export async function asAttached(file: File): Promise<File> {
+  const svg = isSvg(file);
+  if (!svg && !(/^image\/(?:png|webp)$/.test(file.type) && (file.size > PICTURE_BYTES || (await longestSide(file)) > PICTURE_PX))) return file;
+  await refuseIncompleteSvg(file);
+  const clear = await seeThroughPicture(file, PICTURE_BYTES, PICTURE_PX);
+  const drawn = clear ?? (svg ? await packagePicture(file) : null);
+  if (!drawn && svg) throw new Error(t("Crewtavo can't read that photo. Try a JPEG or PNG."));
+  return drawn ? new File([drawn], `${file.name.replace(/\.\w+$/, "")}.${clear ? "png" : "jpg"}`, { type: drawn.type }) : file;
+}
+
+async function longestSide(file: File): Promise<number> {
+  try {
+    const { width, height } = await createImageBitmap(file);
+    return Math.max(width, height);
+  } catch {
+    return 0;
+  }
 }
 
 /** Takes back one that was attached and not sent. */

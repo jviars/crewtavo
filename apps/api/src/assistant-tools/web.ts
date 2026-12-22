@@ -44,13 +44,21 @@ export function linkKey(link: string): string {
   }
 }
 
+/** A site typed the way people say it (greenlawn.com, www.greenlawn.com/about, césped.com), and not an email's or a file's name. */
+const SAID_SITE = /(?<![\p{L}\p{N}@./=&?_-])(?:[\p{L}\p{N}-]{1,63}\.)+[a-z]{2,24}(?![\p{L}\p{N}@_-])(?:\/[^\s)\]<>"']*)?/giu;
+const SAID_LINK = /https?:\/\/[^\s)\]<>"']+/gi;
+const A_FILE = /^[^/]*\.(?:pdf|png|jpe?g|gif|webp|svg|heic|eps|psd|tiff?|docx?|xlsx?|pptx?|csv|txt|md|json|html?|zip)$/i;
+
 /** Links the person typed in their messages, seeded into the allowlist before the answer starts. */
 export function typedLinks(text: string): string[] {
   const out: string[] = [];
-  for (const match of text.matchAll(/https?:\/\/[^\s)\]<>"']+/g)) {
-    const url = match[0].replace(/[).,;:'"!*_\]]+$/, "");
-    if (!out.includes(url)) out.push(url);
-  }
+  const add = (url: string) => {
+    const bare = url.replace(/[).,;:'"!*_\]]+$/, "");
+    if (!out.includes(bare)) out.push(bare);
+  };
+  for (const [link] of text.matchAll(SAID_LINK)) add(link);
+  // What's inside a link isn't another site.
+  for (const [said] of text.replace(SAID_LINK, " ").matchAll(SAID_SITE)) if (!A_FILE.test(said)) add(`https://${said}`);
   return out.slice(0, 20);
 }
 

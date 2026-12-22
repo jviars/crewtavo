@@ -16,11 +16,11 @@ import { Icon } from "@/components/ui/Icon";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
 import { ErrorState } from "@/components/ui/States";
 import { api, supabase, unwrapOne } from "@/lib/api";
-import { base64Of, packagePicture } from "@/lib/files";
+import { base64Of, packagePicture, refuseIncompleteSvg, seeThroughPicture } from "@/lib/files";
 import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { BoardFrameArt, type BoardMode, type FramePoint } from "./BoardFrame";
-import { closesTo } from "./boardLinks";
+import { closesTo, openedFromChat } from "./boardLinks";
 import type { BoardWords } from "./boardWords";
 import { CommentsPanel, ExportDialog, PinDialog, PlayOverlay, WordEditDialog, type ExportFormat } from "./BoardOverlays";
 import { CodeFrame } from "./CodeFrame";
@@ -121,10 +121,19 @@ function Board() {
   const transform = useRef<ReactZoomPanPinchRef | null>(null);
   const sendToAssistant = useRef<((text: string) => Promise<boolean>) | null>(null);
 
-  // The board's chat follows the project where its maker knows it. Tavo chats are personal, so on
-  // a shared board a teammate's own conversation is this device's, never the maker's chat.
+  // Opened from a chat, that chat stays beside it: Tavo may be waiting there for what's picked here.
+  // Otherwise the board's chat follows the project where its maker knows it. Tavo chats are personal,
+  // so on a shared board a teammate's own conversation is this device's, never the maker's chat.
+  const [gone, setGone] = useState<string | null>(null);
+  const opener = openedFromChat(location.state);
+  // Not one that turned out to be deleted, which would push aside the chat started here since.
+  const cameFrom = opener === gone ? null : opener;
   useEffect(() => {
     if (!projectId) return;
+    if (cameFrom) {
+      setChatId(cameFrom);
+      return;
+    }
     if (data?.project.chat_id && data.project.user_id === session.userId) {
       setChatId(data.project.chat_id);
       return;
@@ -134,7 +143,7 @@ function Board() {
     } catch {
       setChatId(null);
     }
-  }, [projectId, data?.project.chat_id, data?.project.user_id, session.userId]);
+  }, [projectId, cameFrom, data?.project.chat_id, data?.project.user_id, session.userId]);
 
   const pages = useMemo(() => boardPages(frames), [frames]);
   useEffect(() => {
@@ -346,16 +355,19 @@ function Board() {
       if (!point.hasImage) throw new Error(t("That spot isn't a picture slot."));
       const file = fileFor(frame);
       if (!file) throw new Error(t("This frame's HTML isn't here yet."));
-      const body = await packagePicture(photo);
+      await refuseIncompleteSvg(photo);
+      // A logo keeps nothing behind it; anything else goes as a photo.
+      const clear = await seeThroughPicture(photo);
+      const body = clear ?? (await packagePicture(photo));
       if (!body) throw new Error(t("Crewtavo can't read that photo. Try a JPEG or PNG."));
       const element = point.selector.slice(1).replace(/[^A-Za-z0-9_-]/g, "-");
       const stem = frame.path.replace(/\.html?$/i, "").replace(/[^A-Za-z0-9/_-]+/g, "-");
-      const picturePath = `pictures/${stem}-${element}-${crypto.randomUUID()}.jpg`.slice(0, 280);
+      const picturePath = `pictures/${stem}-${element}-${crypto.randomUUID()}`.slice(0, 276) + (clear ? ".png" : ".jpg");
       // One request: the photo is stored only if it can go into the slot, and counts toward the company's storage.
       await api.post(`/assistant/boards/${projectId}/picture`, {
         path: picturePath,
         data: await base64Of(body),
-        type: "image/jpeg",
+        type: clear ? "image/png" : "image/jpeg",
         place: { path: frame.path, selector: point.selector, expected_version: file.version },
       });
     },
@@ -538,9 +550,12 @@ function Board() {
               options={options.data}
               onChat={rememberChat}
               onGone={() => {
+                setGone(chatId);
                 setChatId(null);
                 try {
-                  localStorage.removeItem(LOCAL_CHAT(projectId, session.userId));
+                  // The one remembered here may be another, still there: this one may only have been where the board was opened from.
+                  const key = LOCAL_CHAT(projectId, session.userId);
+                  if (localStorage.getItem(key) === chatId) localStorage.removeItem(key);
                 } catch {
                   // Nothing to forget.
                 }

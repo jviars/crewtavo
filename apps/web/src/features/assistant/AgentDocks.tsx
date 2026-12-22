@@ -14,6 +14,7 @@ export function AgentDocks({
   answer,
   busy,
   boardAction,
+  boardBeside,
   onDecide,
 }: {
   run: ChatRun | null;
@@ -21,6 +22,8 @@ export function AgentDocks({
   busy: boolean;
   /** The question is about what is on the board: opening it, not picking words here, carries the run on. */
   boardAction?: (question: ChatQuestion) => void;
+  /** The board it's about is the one the chat is beside. */
+  boardBeside?: (question: ChatQuestion) => boolean;
   onDecide: (answers: Record<string, ChatQuestionReply>) => void;
 }) {
   const waiting = answer?.questions?.filter((q) => q.state === "waiting") ?? [];
@@ -32,7 +35,7 @@ export function AgentDocks({
     <div className={styles.agentDocks}>
       {todos && <TodoDock run={todos} />}
       {answer && boardQuestion && boardAction ? (
-        <BoardGateDock question={boardQuestion} onOpenBoard={() => boardAction(boardQuestion)} />
+        <BoardGateDock question={boardQuestion} beside={boardBeside?.(boardQuestion)} onOpenBoard={() => boardAction(boardQuestion)} />
       ) : answer && waiting.length > 0 ? (
         <QuestionDock key={`${answer.id}:${waiting.map((q) => q.id).join()}`} questions={waiting} busy={busy} onDecide={onDecide} />
       ) : null}
@@ -40,15 +43,18 @@ export function AgentDocks({
   );
 }
 
-/** A question whose answer is on the canvas: the button puts the board in front, and what the person does or types there rides with the run. */
-export function BoardGateDock({ question, onOpenBoard }: { question: ChatQuestion; onOpenBoard: () => void }) {
+/**
+ * A question whose answer is on the canvas: the button puts the board in front, and what the person does
+ * or types there rides with the run. `beside` its board, only a phone, where the chat covers it, has the button.
+ */
+export function BoardGateDock({ question, beside, onOpenBoard }: { question: ChatQuestion; beside?: boolean; onOpenBoard: () => void }) {
   return (
     <section className={styles.questionDock} aria-label={t("Tavo is waiting on the board")}>
       <header className={styles.questionDockHead}>
         <Icon name="help" size={17} />
         <span>{question.question}</span>
       </header>
-      <footer className={styles.questionFoot}>
+      <footer className={styles.questionFoot} data-beside={beside || undefined}>
         <button type="button" className="btn btn-primary" onClick={onOpenBoard}>{t("Open the board to carry on")}</button>
       </footer>
     </section>

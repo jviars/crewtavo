@@ -6,6 +6,7 @@
  * own text out of its chrome, and turndown makes it Markdown with its links kept, so the model
  * can cite them.
  */
+import type { IncomingMessage } from "node:http";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
@@ -43,10 +44,10 @@ export interface ReadPage {
 const TEXT_TYPES = /^\s*(text\/html|application\/xhtml\+xml|text\/plain)/i;
 
 /**
- * The page at `link`, its main text as Markdown. Throws PageProblem (or the fetch's own error)
- * when it can't be read.
+ * Asks for a public https link and follows its redirects, each checked again: the successful answer,
+ * its body not read yet, and where it ended up. Throws PageProblem (or the fetch's own error).
  */
-export async function readWebPage(link: string, signal: AbortSignal): Promise<ReadPage> {
+export async function openLink(link: string, accept: string, signal: AbortSignal): Promise<{ url: URL; response: IncomingMessage }> {
   let url: URL;
   try {
     url = new URL(link);
@@ -60,7 +61,7 @@ export async function readWebPage(link: string, signal: AbortSignal): Promise<Re
     if (privateHost(url)) throw new PageProblem("private");
     let response;
     try {
-      response = await publicGet(url, { Accept: "text/html, application/xhtml+xml, text/plain;q=0.8", "User-Agent": READER_AGENT, "Accept-Encoding": "gzip, br" }, signal);
+      response = await publicGet(url, { Accept: accept, "User-Agent": READER_AGENT, "Accept-Encoding": "gzip, br" }, signal);
     } catch (error) {
       if (error instanceof PrivateAddressError) throw new PageProblem("private");
       throw error instanceof Error && error.name === "TimeoutError" ? new PageProblem("unreachable") : error;
@@ -85,21 +86,30 @@ export async function readWebPage(link: string, signal: AbortSignal): Promise<Re
       response.destroy();
       throw new PageProblem("unreachable", `The page answered ${status}.`);
     }
-    const type = String(response.headers["content-type"] ?? "");
-    if (!TEXT_TYPES.test(type)) {
-      response.destroy();
-      throw new PageProblem("not_text", type.split(";")[0]);
-    }
-    let body: string;
-    try {
-      body = await readLimited(response, MOST_BYTES);
-    } catch (error) {
-      if (error instanceof TooLargeError) throw new PageProblem("too_big");
-      throw new PageProblem("cut_off");
-    }
-    return { url: url.toString(), ...pageText(url.toString(), body, type) };
+    return { url, response };
   }
   throw new PageProblem("redirects");
+}
+
+/**
+ * The page at `link`, its main text as Markdown. Throws PageProblem (or the fetch's own error)
+ * when it can't be read.
+ */
+export async function readWebPage(link: string, signal: AbortSignal): Promise<ReadPage> {
+  const { url, response } = await openLink(link, "text/html, application/xhtml+xml, text/plain;q=0.8", signal);
+  const type = String(response.headers["content-type"] ?? "");
+  if (!TEXT_TYPES.test(type)) {
+    response.destroy();
+    throw new PageProblem("not_text", type.split(";")[0]);
+  }
+  let body: string;
+  try {
+    body = await readLimited(response, MOST_BYTES);
+  } catch (error) {
+    if (error instanceof TooLargeError) throw new PageProblem("too_big");
+    throw new PageProblem("cut_off");
+  }
+  return { url: url.toString(), ...pageText(url.toString(), body, type) };
 }
 
 /** The page's main text as Markdown: Readability's picking of it, or the whole page where it can't say. */

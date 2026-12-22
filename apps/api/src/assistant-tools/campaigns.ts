@@ -14,6 +14,7 @@ import { z } from "zod";
 import { adminClient } from "../lib/supabase";
 import { checkCampaignPieces, emailFacts, executeCampaignEmail, executeCampaignPost, executeCampaignPostcards, loadCampaignPieces, postcardFacts } from "../services/assistantCampaigns";
 import { sanitizeBoardHtml } from "../services/boardHtml";
+import { missingPictures, withDesignPictures } from "../services/projectPictures";
 import { companyLob } from "../services/postcards";
 import { emailReady } from "../lib/notify";
 import { boardPathInput, boardProject, designBoard, frameEdit, writeFrameFile } from "./boards";
@@ -50,8 +51,10 @@ async function cardProject(ctx: ToolContext, explicit?: string): Promise<string>
   const { data, error } = await ctx.db.from("assistant_projects").select("id, kind").eq("id", id).eq("company_id", ctx.companyId).maybeSingle();
   if (error) throw new Error(friendly(error.message));
   if (!data) throw new Error("That campaign board isn't there anymore.");
-  if (data.kind !== "campaign") throw new Error("This board isn't a campaign project yet. Call start_campaign after the design is picked.");
-  return data.id;
+  if (data.kind === "campaign") return data.id;
+  const newest = explicit ? null : await ctx.chatProject?.latest?.("campaign");
+  if (!newest) throw new Error("This board isn't a campaign project yet. Call start_campaign after the design is picked.");
+  return newest;
 }
 
 /** The piece's version as the card shows it. */
@@ -74,8 +77,11 @@ function requirePinned(ctx: ToolContext, a: { project_id?: string; piece_version
 
 async function campaignProjectOf(ctx: ToolContext, explicit?: string) {
   const project = await boardProject(ctx, explicit);
-  if (project.kind !== "campaign") throw new Error("This board isn't a campaign project yet. Call start_campaign after the design is picked.");
-  return project;
+  if (project.kind === "campaign") return project;
+  // Something else was drawn since: the campaign is still the one the chat made.
+  const newest = explicit ? null : await ctx.chatProject?.latest?.("campaign");
+  if (!newest) throw new Error("This board isn't a campaign project yet. Call start_campaign after the design is picked.");
+  return boardProject(ctx, newest);
 }
 
 const PIECE_SIZES: Record<string, BoardSizeKey> = {
@@ -140,7 +146,7 @@ export const campaignTools = {
         x = anchor ? Math.min(100_000, anchor.x + anchor.width + 80) : 0;
         y = anchor ? anchor.y : 0;
       }
-      const html = sanitizeBoardHtml(a.html, { links: a.kind === "email" });
+      const { html, missing } = await withDesignPictures(ctx, project, sanitizeBoardHtml(a.html, { links: a.kind === "email" }));
       const written = await writeFrameFile(ctx, {
         project: project.id,
         path: a.path,
@@ -153,9 +159,10 @@ export const campaignTools = {
         width,
         height,
         expectedVersion: a.expected_version,
+        named: a.project_id,
       });
       const file = written.file;
-      return { frame: written.frame, file: { path: file.path, version: file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
+      return { frame: written.frame, file: { path: file.path, version: file.version }, ...missingPictures(missing), [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 

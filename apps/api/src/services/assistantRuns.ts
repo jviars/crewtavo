@@ -20,7 +20,7 @@ import { HttpError } from "../lib/http";
 import { reportError } from "../lib/monitoring";
 import { personToken } from "../lib/stack";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
-import { boardProjectMentioned, buildingWebsite, chatProjectFor } from "../assistant-tools/projectFiles";
+import { boardProjectMentioned, chatProjectFor, lastWorkedIn, movedOn } from "../assistant-tools/projectFiles";
 import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
@@ -582,8 +582,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
     web,
     webRead: alreadyRead,
   };
-  const boardProjectId = boardProjectMentioned(history);
-  turn.ctx.chatProject = chatProjectFor(turn.ctx, row.chat_id, answer.id, row.id, boardProjectId, buildingWebsite(answer.steps));
+  turn.ctx.chatProject = chatProjectFor(turn.ctx, row.chat_id, answer.id, { runId: row.id, beside: boardProjectMentioned(history), moved: movedOn(answer.steps), lately: lastWorkedIn(history) });
 
   const control: RunControl = {
     id: row.id,

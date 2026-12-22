@@ -489,6 +489,8 @@ button.questionChoice:focus-visible { outline: 2px solid var(--green); outline-o
 .questionChoice input::placeholder { color: var(--text-3); }
 .questionFoot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 12px; }
 .questionFoot > span { margin-right: auto; color: var(--text-3); font-size: var(--fs-13); }
+/* The board is already there beside the chat: there's nothing to open. */
+@media (min-width: 901px) { .questionFoot[data-beside] { display: none; } }
 
 /* What it asked on the way and what the person said, kept with the answer once the card is gone. */
 .asked { display: grid; gap: 8px; margin: 2px 0 16px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 13px; font-size: var(--fs-14); line-height: 1.5; }

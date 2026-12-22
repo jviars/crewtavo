@@ -56,6 +56,10 @@ export interface ToolContext {
     existing?: () => Promise<string | null>;
     /** From here on in this answer, files and pages go to this project: the website just started from the board, say. */
     workIn?: (projectId: string) => void;
+    /** This chat's website or campaign, when nothing says which project is meant: null beside a board, or once the answer has gone on to one. Refuses to choose between several. */
+    latest?: (kind: "website" | "campaign") => Promise<string | null>;
+    /** The other projects with a file at that path, when nothing says which project is meant. */
+    elsewhere?: (path: string, writing?: boolean) => Promise<Array<{ id: string; title: string }>>;
   };
   /** In Tavo: run a read-only helper on a piece of the work. */
   chatHelper?: (task: string) => Promise<{ answer: string; steps: import("@crewtavo/core/assistantChat").ChatStep[]; pages: Array<{ url: string; title: string | null }> }>;

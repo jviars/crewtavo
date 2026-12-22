@@ -8,7 +8,9 @@
 import { assistantRefusal, isTimeZoneName, lateFeeSettings, minimumCharge, SEES_ALL_SETTINGS, taxPercent, taxRateFromPercent, workdays } from "@crewtavo/core";
 import { z } from "zod";
 import { settingsAs } from "../lib/companySettings";
+import { tavoBeta } from "../env";
 import { geocodeAddress } from "../services/external";
+import { logoOf } from "../services/logo";
 import { areaAllows, changed, companyArg, friendly, one, tool, type ToolContext } from "./tool";
 
 /** The settings that decide what clients pay, by the names this tool takes them. */
@@ -56,6 +58,8 @@ export const companyTools = {
         working_hours: { start: s.working_hours?.start ?? "07:00", end: s.working_hours?.end ?? "18:00" },
         workdays: workdays(s).map((d) => DAY_NAMES[d]),
         brand_color: s.branding?.color ?? "#0f2a35",
+        // Tavo puts it in designs (boardPictures.ts).
+        ...(tavoBeta(ctx.env) && { logo: logoOf(s, ctx.companyId) ? "saved" : "none saved" }),
       };
     },
   }),

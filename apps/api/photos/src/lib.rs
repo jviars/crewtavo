@@ -157,10 +157,10 @@ fn decode_jpeg(bytes: &[u8], want: usize, max_pixels: u64, keep_small: bool) -> 
     match decoder.info().ok_or(BROKEN)?.pixel_format {
         PixelFormat::L8 => pixels.iter().for_each(|&l| data.extend_from_slice(&[l, l, l, 255])),
         PixelFormat::RGB24 => pixels.chunks_exact(3).for_each(|p| data.extend_from_slice(&[p[0], p[1], p[2], 255])),
-        // As Adobe writes CMYK, inverted.
+        // Ink, 0 for none: the decoder has already turned round the way Adobe writes it.
         PixelFormat::CMYK32 => pixels.chunks_exact(4).for_each(|p| {
-            let k = p[3] as u32;
-            let c = |v: u8| (v as u32 * k / 255) as u8;
+            let k = 255 - p[3] as u32;
+            let c = |v: u8| ((255 - v as u32) * k / 255) as u8;
             data.extend_from_slice(&[c(p[0]), c(p[1]), c(p[2]), 255]);
         }),
         // Lossless 16-bit JPEGs: no camera or phone makes one.

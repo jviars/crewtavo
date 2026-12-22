@@ -75,6 +75,7 @@ vi.mock("../src/assistant-tools", async () => {
     },
   };
 });
+const { chatProjectFor } = await import("../src/assistant-tools/projectFiles");
 const { awaitsDecision, carryOn, decide, NOT_OFFERED, systemFor, toolsOffered, webAlreadyRead, withNotesInPlace } = await import("../src/services/assistantChat");
 type Turn = Parameters<typeof carryOn>[0];
 type Row = Turn["answer"];
@@ -661,6 +662,18 @@ describe("a resumable run's journal", () => {
     expect(t.answer.parts.some((part) => part.type === "file" && part.file.path === "clients.xlsx")).toBe(true);
   });
 
+  it("goes on at the board a call made just before its server stopped, though the step was never saved", async () => {
+    const input = { title: "Business card" };
+    const { t, world } = durableTurn([], row({ parts: [{ type: "tool-call", id: "t1", name: "create_board", input }] }));
+    t.env = t.ctx.env = { CREWTAVO_TAVO_BETA: "1" } as Env;
+    t.ctx.chatProject = chatProjectFor(t.ctx, "c1", "a1", { beside: "shirts" });
+    world.tables.assistant_call_ledger!.push(ledgerRow({ tool: "create_board", input, state: "done", ok: true, result: JSON.stringify({ board: { id: "cards" }, url: "/assistant/boards/cards" }) }));
+    state.replies = [{ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" }];
+    await carryOn(t);
+    expect(t.answer.steps[0]).toMatchObject({ call_id: "t1", project_id: "cards" });
+    expect(await t.ctx.chatProject.ensure!()).toBe("cards");
+  });
+
   it("retries a read-only call cut off inside the tool, since it changed nothing", async () => {
     const input = { status: "open" };
     const answer = row({
@@ -920,6 +933,43 @@ describe("working well", () => {
     await carryOn(t);
     expect(t.answer.state).toBe("waiting");
     expect(t.answer.questions?.[0]).toMatchObject({ id: "t1:pick", on_board: true, board_id: "board-1", options: [], state: "waiting" });
+  });
+
+  it("keeps which board a step made, so the answer carries on there after a question", async () => {
+    state.replies = [
+      { content: [toolUse("t1", "create_board", { title: 'Card "url":"/assistant/boards/not-this"' })], stop_reason: "tool_use" },
+      { content: [toolUse("t2", "ask_questions", { questions: [{ id: "phone", question: "Which number goes on it?", options: [{ label: "Office" }, { label: "Mine" }] }] })], stop_reason: "tool_use" },
+    ];
+    const t = betaEnv(turn("full", []));
+    t.ctx.db = memoryClient(memoryDb({ assistant_projects: [] }, {}, { assistant_projects: { id: "5b000000-0000-4000-8000-000000000001" } })) as never;
+    await carryOn(t);
+    expect(t.answer.state).toBe("waiting");
+    expect(t.answer.steps.map((step) => [step.tool, step.project_id])).toEqual([["create_board", "5b000000-0000-4000-8000-000000000001"], ["ask_questions", undefined]]);
+  });
+
+  it("sends an on-board question to the board the answer drew on, not another the chat made or was beside", async () => {
+    const asks = { content: [toolUse("t1", "ask_questions", { questions: [{ id: "pick", question: "Which shirt?", on_board: true }] })], stop_reason: "tool_use" };
+    const drew = (project: string, action = "create") => ({ tool: "put_board_frame", label: "Drew a design", ok: true, file_edit: { file_id: "f", path: "shirt.html", previous_path: null, action, version: 1, added: 1, removed: 0, frame: { id: "fr", project_id: project, title: "Shirt", kind: "design" } } }) as never;
+    const boardOf = async (set: (t: Turn) => void) => {
+      state.replies = [structuredClone(asks)];
+      const t = betaEnv(turn("full", []));
+      t.ctx.db = memoryClient(memoryDb({ assistant_projects: [
+        { id: "empty", company_id: t.ctx.companyId, chat_id: t.answer.chat_id, kind: "board", design_project_id: null, updated_at: "2026-12-21" },
+        { id: "shirts", company_id: t.ctx.companyId, chat_id: null, kind: "board", design_project_id: null, updated_at: "2026-12-20" },
+      ] })) as never;
+      set(t);
+      await carryOn(t);
+      return t.answer.questions?.[0]?.board_id;
+    };
+    expect(await boardOf((t) => (t.answer.steps = [drew("shirts")]))).toBe("shirts");
+    expect(await boardOf((t) => ((t.answer.steps = [drew("shirts")]), (t.history[0]!.mentions = [{ kind: "board", id: "empty", label: "Old" }])))).toBe("shirts");
+    // Drawn in the answer before this one.
+    expect(await boardOf((t) => (t.history = [{ ...t.history[0]!, id: "q0" }, { ...t.answer, id: "a0", questions: [], steps: [drew("shirts")] }, t.history[0]!]))).toBe("shirts");
+    // Not one drawn in a try the person put aside for another.
+    expect(await boardOf((t) => (t.history = [{ ...t.history[0]!, id: "q0" }, { ...t.answer, id: "a0", questions: [], steps: [drew("shirts")] }, { ...t.answer, id: "a00", current: false, questions: [], steps: [drew("empty")] }, t.history[0]!]))).toBe("shirts");
+    // That board is gone, or nothing was drawn: the newest the chat has.
+    expect(await boardOf((t) => (t.history = [{ ...t.history[0]!, id: "q0" }, { ...t.answer, id: "a0", questions: [], steps: [drew("gone")] }, t.history[0]!]))).toBe("empty");
+    expect(await boardOf(() => undefined)).toBe("empty");
   });
 
   it("plan mode offers nothing that changes records, so nothing is changed before Build this", async () => {

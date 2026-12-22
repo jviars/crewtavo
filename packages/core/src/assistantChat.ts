@@ -427,12 +427,18 @@ export interface ChatStep {
   uncertain?: boolean;
   /** A project file this step wrote, for the edits list and diff under the answer. */
   file_edit?: ChatFileEdit;
+  /** The board, website or campaign this step made or started: where the rest of the answer draws and writes. */
+  project_id?: string;
   /** How many characters of the answer were written when this step was done (the Tavo beta), so what was said on the way can be told from the answer itself (answerPieces). */
   at?: number;
   /** What a read-only helper did for an ask_helper step: its answer and its own steps. */
   helper_answer?: string;
   helper_steps?: ChatStep[];
 }
+
+/** The board (or website, or campaign) an answer last drew a design on, if it drew any. */
+export const drawnOn = (answer: { steps?: ChatStep[] | null } | null | undefined): string | null =>
+  (answer?.steps ?? []).filter((step) => step.ok && step.file_edit?.frame && step.file_edit.action !== "delete").at(-1)?.file_edit?.frame?.project_id ?? null;
 
 /** A change it wants to make, shown in "Needs your OK" until the person decides. */
 export interface ChatChange {

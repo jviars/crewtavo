@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import { closesTo, openedFrom } from "../src/features/assistant/boardLinks";
+import { boardToOpen, closesTo, openedFrom, openedFromChat } from "../src/features/assistant/boardLinks";
 
 const BOARD = "8b000000-0000-4000-8000-000000000001";
 const SITE = "8b000000-0000-4000-8000-000000000002";
@@ -102,6 +102,43 @@ describe("a website's screen", () => {
     expect(tab(design, "Preview")).toBe(false);
     expect(has(design, "Open the website")).toBe(true);
     expect(has(design, "Close the board")).toBe(true);
+  });
+});
+
+describe("the board a question is answered on", () => {
+  const drew = (project: string, over: Record<string, unknown> = {}) => ({ tool: "put_board_frame", label: "", ok: true, file_edit: { file_id: "f", path: "a.html", action: "create", version: 1, added: 1, removed: 0, frame: { id: "fr", project_id: project, title: "Shirt", kind: "design" } }, ...over }) as never;
+
+  it("is the one its answer drew on, whichever board the question was given", () => {
+    expect(boardToOpen({ board_id: "empty" }, { steps: [drew("first"), drew("shirts")] })).toBe("shirts");
+    expect(boardToOpen({ board_id: "empty" }, { steps: [drew("shirts"), drew("failed", { ok: false })] })).toBe("shirts");
+    expect(boardToOpen({ board_id: "b1" }, { steps: [] })).toBe("b1");
+    expect(boardToOpen({}, { steps: [] })).toBeNull();
+  });
+
+  it("stays on the board the chat is beside, unless the designs went on another", () => {
+    expect(boardToOpen({ board_id: "b1" }, { steps: [] }, "b1")).toBeNull();
+    // Beside a website, asked to pick again among its designs: the board they're on.
+    expect(boardToOpen({ board_id: "b2" }, { steps: [] }, "b1")).toBe("b2");
+    expect(boardToOpen({}, { steps: [] }, "b1")).toBeNull();
+    expect(boardToOpen({ board_id: "b1" }, { steps: [drew("b1")] }, "b1")).toBeNull();
+    expect(boardToOpen({ board_id: "b1" }, { steps: [drew("shirts")] }, "b1")).toBe("shirts");
+  });
+
+  it("keeps the chat it was opened from beside it, from one board to the next", () => {
+    const chat = "9c000000-0000-4000-8000-000000000003";
+    const board = openedFrom({ pathname: `/assistant/${chat}`, search: "", state: null });
+    expect(openedFromChat(board)).toBe(chat);
+    expect(openedFromChat(openedFrom({ pathname: `/assistant/boards/${BOARD}`, search: "", state: board }))).toBe(chat);
+    for (const pathname of ["/assistant", "/assistant/boards", `/assistant/boards/${BOARD}`, `/jobs/${chat}`]) expect(openedFromChat(openedFrom({ pathname, search: "", state: null }))).toBeNull();
+    expect(openedFromChat(null)).toBeNull();
+    // The panel beside a job, or a chat beside another board: the chat it was opened in, wherever Close goes.
+    const other = "9c000000-0000-4000-8000-000000000004";
+    const panel = openedFrom({ pathname: "/jobs/j1", search: "", state: null }, other);
+    expect(openedFromChat(panel)).toBe(other);
+    expect(closesTo(panel, other)).toBe("/jobs/j1");
+    const next = openedFrom({ pathname: `/assistant/boards/${BOARD}`, search: "", state: board }, other);
+    expect([openedFromChat(next), closesTo(next, null)]).toEqual([other, `/assistant/${chat}`]);
+    expect(openedFromChat({ chat: "../settings" })).toBeNull();
   });
 });
 

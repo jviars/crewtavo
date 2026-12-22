@@ -2,6 +2,7 @@
 import { supabase } from "./api";
 import { ApiError, isRestarting, OFFLINE, StorageFullError } from "./errors";
 import { msg, t } from "./i18n";
+import { fontsAskedFor, linksAPicture, onThisDevice, roomyIfUnsized } from "./svg";
 
 /** The largest file an upload sends (a photo once it's shrunk). */
 export const MAX_BYTES = 15 * 1024 * 1024;
@@ -52,8 +53,9 @@ export async function squarePhoto(file: File, size = 512): Promise<Blob | null> 
  * see-through background kept and any empty margin around it cut off. An SVG is drawn as large as
  * fits. Null when the browser can't open it, or there's nothing in it.
  */
-export async function logoPicture(file: File, maxWidth = 720, maxHeight = 240): Promise<Blob | null> {
-  const url = URL.createObjectURL(file);
+export async function logoPicture(file: File, maxWidth = 720, maxHeight = 240, room = 1000): Promise<Blob | null> {
+  const unsized = await unsizedSvg(file, room);
+  const url = URL.createObjectURL(unsized ?? file);
   try {
     // An <img> opens SVGs too, which createImageBitmap doesn't.
     const image = new Image();
@@ -81,6 +83,10 @@ export async function logoPicture(file: File, maxWidth = 720, maxHeight = 240): 
         bottom = Math.max(bottom, y);
       }
     }
+    // One that gives no size may go on past the room it was given: it's tried with more. One that fills all of it has a background.
+    const [w, h] = [canvas.width - 1, canvas.height - 1];
+    const fills = left === 0 && top === 0 && right === w && bottom === h;
+    if (unsized && room < 16_000 && !fills && (right < 0 || right === w || bottom === h)) return await logoPicture(file, maxWidth, maxHeight, room * 4);
     if (right < 0) return null;
     // ...then draw just that, again as large as fits.
     const [sx, sy, sw, sh] = [left / scale, top / scale, (right - left + 1) / scale, (bottom - top + 1) / scale];
@@ -90,7 +96,9 @@ export async function logoPicture(file: File, maxWidth = 720, maxHeight = 240): 
     out.height = Math.max(1, Math.round(sh * crop));
     ctx = out.getContext("2d")!;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(image, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    // The whole picture, moved so that part lands on the canvas: asked for a part of an SVG that gives no size
+    // of its own, a browser measures it another way and cuts the logo off.
+    ctx.drawImage(image, -sx * crop, -sy * crop, width * crop, height * crop);
     return await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
   } catch {
     return null; // HEIC in a browser that can't decode it, or not a picture at all
@@ -143,6 +151,84 @@ export async function packagePicture(file: File): Promise<Blob | null> {
     return blob;
   } catch {
     return null; // HEIC in a browser that can't decode it, or not a picture at all
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** An SVG that gives no size, with room to be drawn whole (roomyIfUnsized). Null for any other file. */
+async function unsizedSvg(file: File, room?: number): Promise<Blob | null> {
+  const roomy = isSvg(file) ? roomyIfUnsized(await file.text(), room) : null;
+  return roomy ? new Blob([roomy], { type: "image/svg+xml" }) : null;
+}
+
+/** Turns away an SVG that needs what isn't in it, since a logo wouldn't be that logo: a picture it links to, or a font this device doesn't have. */
+export async function refuseIncompleteSvg(file: File): Promise<void> {
+  if (!isSvg(file)) return;
+  const svg = await file.text();
+  if (linksAPicture(svg)) throw new Error(t("{name} shows a picture that's only linked from it, so part of it would be missing. Save it as a PNG.", { name: file.name }));
+  const missing = fontsAskedFor(svg).find((names) => !names.some(onThisDevice))?.[0];
+  if (missing) throw new Error(t("The words in {name} are in {font}, which this device doesn't have, so they'd come out in another font. Save it with its text turned into shapes, or as a PNG.", { name: file.name, font: missing }));
+}
+
+/** Whether this file is an SVG, which some systems give no type. */
+export const isSvg = (file: File) => file.type === "image/svg+xml" || (!file.type && /\.svg$/i.test(file.name));
+
+/**
+ * A picture with nothing behind it (a logo, a cut-out) as a PNG that stays that way, a little smaller
+ * each time until it's under `most` bytes. Null for one that's solid, which goes as a photo does (a few
+ * clear pixels at rounded corners don't count), and for one the browser can't open. One with nothing
+ * in it is refused: it would go as an empty picture.
+ */
+export async function seeThroughPicture(file: File, most = PACKAGE_PICTURE_BYTES, widest = 1600): Promise<Blob | null> {
+  if (file.type === "image/jpeg" || !(file.type.startsWith("image/") || isSvg(file))) return null;
+  const unreadable = () => new Error(t("Crewtavo can't read that photo. Try a JPEG or PNG."));
+  const sizes = [widest, 1200, 800, 500];
+  if (await unsizedSvg(file)) {
+    for (const max of sizes) {
+      const blob = await logoPicture(file, max, max);
+      if (!blob) throw unreadable();
+      if (blob.size <= most) return blob;
+    }
+    return null;
+  }
+  let blank = false;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const vector = isSvg(file);
+    const width = image.naturalWidth || 1600;
+    const height = image.naturalHeight || 1600;
+    const drawn = (max: number) => {
+      const scale = Math.min(max / Math.max(width, height), vector ? Infinity : 1);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      const ctx = canvas.getContext("2d")!;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return { canvas, ctx };
+    };
+    const { canvas: look, ctx } = drawn(200);
+    const { data } = ctx.getImageData(0, 0, look.width, look.height);
+    let clear = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! < 250) clear++;
+    look.width = look.height = 0; // hand the memory back
+    if (clear < data.length / 4 / 100) return null;
+    blank = !data.some((value, i) => i % 4 === 3 && value > 0);
+    if (blank) throw unreadable();
+    for (const max of sizes) {
+      const { canvas } = drawn(max);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      canvas.width = canvas.height = 0;
+      if (!blob || blob.size <= most) return blob;
+    }
+    return null;
+  } catch (error) {
+    if (blank) throw error;
+    return null;
   } finally {
     URL.revokeObjectURL(url);
   }

@@ -6,7 +6,7 @@
 import type { ChatContext, ChatFile, ChatMention, ChatMessage } from "@crewtavo/core/assistantChat";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useOpenScreen } from "./boardLinks";
+import { boardToOpen, InChat, useOpenScreen } from "./boardLinks";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/lib/toast";
 import { useSession } from "@/lib/session";
@@ -76,7 +76,7 @@ export function Conversation({
   hello: (composer: ReactNode, send: (text: string) => void) => ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const openScreen = useOpenScreen();
+  const openScreen = useOpenScreen(chatId);
   const { company, userId, config } = useSession();
   const [prefs, setPrefs] = useChatPrefs();
   const model = modelFor(prefs, options);
@@ -239,7 +239,7 @@ export function Conversation({
     <div className={styles.conversationBody} data-variant={variant}>
       <div className={styles.scroller} ref={scroller} onScroll={onScroll}>
         <div className={styles.thread} data-live={live}>
-          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true}>{threadTail}</Thread>}
+          {asking !== null ? <Asking text={asking.text} files={asking.files} /> : isLoading ? null : <InChat.Provider value={chatId}><Thread messages={messages} models={named} busy={busy} actions={threadActions} chatId={chatId} run={activeRun} planning={options.durable_runs === true}>{threadTail}</Thread></InChat.Provider>}
         </div>
       </div>
       {/* For a screen reader: that it's answering, and when the answer is there or wants an OK. The words themselves are read from the thread. */}
@@ -252,13 +252,15 @@ export function Conversation({
           answer={questionAnswer}
           busy={busy}
           boardAction={
-            variant === "board" || questionAnswer?.questions?.some((q) => q.state === "waiting" && q.on_board && q.board_id)
+            variant === "board" || questionAnswer?.questions?.some((q) => q.state === "waiting" && q.on_board && boardToOpen(q, questionAnswer))
               ? (question) => {
-                  if (variant === "board") onOpenBoard?.();
-                  else if (question.board_id) openScreen(`/assistant/boards/${question.board_id}`);
+                  const board = boardToOpen(question, questionAnswer, variant === "board" ? mention?.id : null);
+                  if (board) openScreen(`/assistant/boards/${board}`);
+                  else onOpenBoard?.();
                 }
               : undefined
           }
+          boardBeside={(question) => variant === "board" && !boardToOpen(question, questionAnswer, mention?.id)}
           onDecide={(answers) => questionAnswer && threadActions.decide(questionAnswer, [], answers)}
         />
         {composer}

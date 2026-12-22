@@ -524,6 +524,8 @@ describe("the pieces carried to another service", () => {
     ];
     const t1 = turn(MODELS.claude, [question("q1", "copper?")], "a1");
     await carryOn(t1);
+    // What Claude's own search found may be opened here too: for a logo on that page, say.
+    expect(t1.web?.urls.has("https://news.example.com/copper")).toBe(true);
     // The chat switches to OpenRouter: its question carries the search over as a call and what it found.
     routerSays({ role: "assistant", content: "Carrying on." });
     const t2 = turn(MODELS.openrouter, [...t1.history, t1.answer, question("q2", "and silver?")], "a2");

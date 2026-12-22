@@ -14,8 +14,9 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { fitCardText, measureFigtree, type CardColors } from "@crewtavo/core/social";
-import { initWasm, Resvg } from "@resvg/resvg-wasm";
+import { Resvg } from "@resvg/resvg-wasm";
 import { encodeJpeg } from "./photos";
+import { startResvg } from "./resvg";
 
 export const CARD_PX = 1080;
 const QUALITY = 90;
@@ -72,11 +73,11 @@ export function assetDir(): { fonts: string; wasm: string; photos: string } {
 
 let ready: Promise<Uint8Array[]> | null = null;
 
-/** resvg's WebAssembly, started once, and the fonts. */
+/** resvg, started, and the fonts. */
 function prepare(): Promise<Uint8Array[]> {
   ready ??= (async () => {
     const dir = assetDir();
-    await initWasm(await readFile(dir.wasm));
+    await startResvg();
     return Promise.all(FONTS.map(async (f) => new Uint8Array(await readFile(`${dir.fonts}${f}`))));
   })();
   ready.catch(() => {

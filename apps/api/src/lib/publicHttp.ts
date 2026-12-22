@@ -132,8 +132,8 @@ export async function publicDownload(link: string, maxBytes: number, signal: Abo
   throw new Error("Too many redirects.");
 }
 
-/** readLimited's bytes, before they're read as text. */
-async function readLimitedBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
+/** readLimited's bytes, before they're read as text: a picture's, say. */
+export async function readLimitedBytes(response: IncomingMessage, maxBytes: number): Promise<Buffer> {
   const encoding = String(response.headers["content-encoding"] ?? "").trim().toLowerCase();
   // deflate isn't asked for, but some servers send it anyway (fetch used to unpack it).
   const unzip =

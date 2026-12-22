@@ -10,6 +10,7 @@ import { boardTools } from "../src/assistant-tools/boards";
 import { websiteTools } from "../src/assistant-tools/websites";
 import { campaignTools } from "../src/assistant-tools/campaigns";
 import { pictureTools } from "../src/assistant-tools/pictures";
+import { boardPictureTools } from "../src/assistant-tools/boardPictures";
 import { slideTools } from "../src/assistant-tools/slides";
 import { sheetTools } from "../src/assistant-tools/sheets";
 import { storedFileTools } from "../src/assistant-tools/storedFiles";
@@ -157,7 +158,7 @@ describe("what the AI chat may do without asking", () => {
 });
 
 // The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools, ...workTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...boardPictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools, ...workTools };
 
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
@@ -172,7 +173,7 @@ describe("the tools the chat offers", () => {
     expect(beta).toContain("put_board_frame");
     expect(owner.map((d) => d.name)).not.toContain("create_board");
     // In Team chat a reply shows its words, steps, changes and files: what opens on Tavo's own screens isn't there.
-    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget", "list_ongoing_work", "save_ongoing_work", "watch_for", "finish_check", "email_me", "read_spreadsheet", "edit_spreadsheet", "make_picture", "read_team_chat"]));
+    expect(beta.filter((name) => !offeredInTeamChat(name))).toEqual(expect.arrayContaining(["create_board", "put_board_frame", "write_file", "start_website", "start_campaign", "ask_questions", "write_todos", "remember", "forget", "list_ongoing_work", "save_ongoing_work", "watch_for", "finish_check", "email_me", "read_spreadsheet", "edit_spreadsheet", "make_picture", "add_board_picture", "read_team_chat"]));
     expect(["export_to_spreadsheet", "export_to_document", "export_to_pdf", "export_to_slides", "read_web_page", "search_clients", "ask_helper", "use_skill"].every(offeredInTeamChat)).toBe(true);
     // File search is Tavo's beta too: with the switch off, neither tool is offered to anyone.
     expect(beta).toEqual(expect.arrayContaining(["search_files", "read_stored_file"]));

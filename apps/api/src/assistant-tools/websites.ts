@@ -11,7 +11,7 @@ import { adminClient } from "../lib/supabase";
 import { loadWebsiteLiveData } from "../services/assistantWebsiteData";
 import { checkWebsiteFiles, pickedDesignHtml } from "../services/assistantWebsiteCheck";
 import { sanitizeBoardHtml } from "../services/boardHtml";
-import { bringPictures } from "../services/projectPictures";
+import { bringPictures, missingPictures, withDesignPictures } from "../services/projectPictures";
 import { boardPathInput, boardProject, frameEdit, writeFrameFile, type DesignProject } from "./boards";
 import { PROJECT_FILE_EDIT, websiteFrom } from "./projectFiles";
 import { friendly, requireRole, rows, tool, type ToolContext } from "./tool";
@@ -28,34 +28,31 @@ const HOW_IT_IS_BUILT = [
   "Then link the website's own address (url here), not the board's, and tell the person to use the Publish button there when they're happy with it. You can't publish it.",
 ];
 
-/** The website named or beside the chat; beside its board, the website built from it. */
+/** The website named or beside the chat; beside its board, the website built from it. With neither, the newest the chat made, whatever it has drawn since. */
 async function websiteProject(ctx: ToolContext, explicit?: string): Promise<DesignProject> {
   const project = await boardProject(ctx, explicit);
   if (project.kind === "website") return project;
-  const site = await websiteFrom(ctx, project.id);
+  const site = (await websiteFrom(ctx, project.id)) ?? (explicit ? null : await ctx.chatProject?.latest?.("website"));
   if (!site) throw new Error("This board has no website yet. Call start_website after the design is picked.");
   return boardProject(ctx, site);
 }
 
 /** A website project made from the board, linked to this chat when the chat has no other website. */
 async function makeWebsite(ctx: ToolContext, board: DesignProject, title: string): Promise<string> {
-  const insert = (linked: boolean) =>
-    ctx.db
-      .from("assistant_projects")
-      .insert({
-        company_id: ctx.companyId,
-        user_id: ctx.userId,
-        ...(linked && ctx.chatProject ? { chat_id: ctx.chatProject.chatId } : {}),
-        kind: "website",
-        personal: board.personal,
-        title,
-        design_memory: board.design_memory as never,
-        design_project_id: board.id,
-      } as never)
-      .select("id")
-      .single();
-  let { data, error } = await insert(true);
-  if (error && /duplicate key/i.test(error.message) && ctx.chatProject) ({ data, error } = await insert(false));
+  const { data, error } = await ctx.db
+    .from("assistant_projects")
+    .insert({
+      company_id: ctx.companyId,
+      user_id: ctx.userId,
+      ...(ctx.chatProject ? { chat_id: ctx.chatProject.chatId } : {}),
+      kind: "website",
+      personal: board.personal,
+      title,
+      design_memory: board.design_memory as never,
+      design_project_id: board.id,
+    } as never)
+    .select("id")
+    .single();
   if (error) throw new Error(friendly(error.message));
   if (!data) throw new Error("The website couldn't be made.");
   return data.id;
@@ -85,7 +82,10 @@ export const websiteTools = {
     run: async (ctx, a) => {
       const asked = await boardProject(ctx, a.project_id);
       if (!hasDesignMemory(asked.design_memory)) throw new Error("Pick one design first, then build the website from it.");
-      if (asked.kind === "website") return { project: { id: asked.id, title: asked.title, kind: "website" }, url: `/assistant/boards/${asked.id}`, design_memory: asked.design_memory, how: HOW_IT_IS_BUILT };
+      if (asked.kind === "website") {
+        ctx.chatProject?.workIn?.(asked.id);
+        return { project: { id: asked.id, title: asked.title, kind: "website" }, url: `/assistant/boards/${asked.id}`, design_memory: asked.design_memory, how: HOW_IT_IS_BUILT };
+      }
       const memory = designMemoryFrom(asked.design_memory)!;
       let id = await websiteFrom(ctx, asked.id);
       if (id) {
@@ -101,7 +101,7 @@ export const websiteTools = {
         url: `/assistant/boards/${id}`,
         design_memory: memory,
         design: { project_id: asked.id, path: memory.source?.path, title: memory.source?.title },
-        ...(pictures.length ? { pictures } : {}),
+        ...(pictures.length ? { pictures: pictures.map(({ path, picture_ref }) => ({ path, picture_ref })) } : {}),
         how: HOW_IT_IS_BUILT,
       };
     },
@@ -155,7 +155,7 @@ export const websiteTools = {
         x = anchor ? Math.min(100_000, anchor.x + anchor.width + 80) : 0;
         y = anchor ? anchor.y : 0;
       }
-      const html = sanitizeBoardHtml(a.html);
+      const { html, missing } = await withDesignPictures(ctx, project, sanitizeBoardHtml(a.html));
       const written = await writeFrameFile(ctx, {
         project: project.id,
         path: a.path,
@@ -168,9 +168,10 @@ export const websiteTools = {
         width: a.width,
         height: a.height,
         expectedVersion: a.expected_version,
+        named: a.project_id,
       });
       const file = written.file;
-      return { frame: written.frame, file: { path: file.path, version: file.version }, [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
+      return { frame: written.frame, file: { path: file.path, version: file.version }, ...missingPictures(missing), [PROJECT_FILE_EDIT]: frameEdit(project.id, written) };
     },
   }),
 

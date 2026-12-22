@@ -12,7 +12,7 @@ vi.mock("../src/lib/supabase", async (original) => ({ ...(await original<typeof 
 
 const { boardTools } = await import("../src/assistant-tools/boards");
 const { campaignTools } = await import("../src/assistant-tools/campaigns");
-const { buildingWebsite, chatProjectFor, projectFileTools } = await import("../src/assistant-tools/projectFiles");
+const { movedOn, chatProjectFor, projectFileTools } = await import("../src/assistant-tools/projectFiles");
 const { websiteTools } = await import("../src/assistant-tools/websites");
 
 const BOARD = "8b000000-0000-4000-8000-000000000001";
@@ -76,9 +76,9 @@ beforeEach(() => {
   current.db = memoryClient(world);
 });
 
-function ctxFor(beside?: string, building = false, chat = "chat1"): ToolContext {
+function ctxFor(beside?: string, moved: string | boolean = false, chat = "chat1", lately: string | null = null): ToolContext {
   const ctx = { db: memoryClient(world), env: {} as Env, userId: "u1", companyId: "co1", timezone: "America/Chicago", role: "owner", permissions: ["marketing"], access: null, origin: "http://localhost", assistants: { enabled: true, read_only: false } } as unknown as ToolContext;
-  ctx.chatProject = chatProjectFor(ctx, chat, "answer1", undefined, beside, building);
+  ctx.chatProject = chatProjectFor(ctx, chat, "answer1", { beside, moved, lately });
   return ctx;
 }
 const put = (ctx: ToolContext, path: string, html = page()) => websiteTools.put_website_page.run(ctx, { path, title: path, html, width: 1440, height: 1000 }) as Promise<{ frame: { project_id: string; x: number } }>;
@@ -126,11 +126,12 @@ describe("starting a website from a board", () => {
     expect(await ctxFor(BOARD, true).chatProject!.ensure()).toBe(site);
     expect(await ctxFor(BOARD).chatProject!.ensure()).toBe(BOARD);
     expect((await put(ctxFor(BOARD), "index.html")).frame.project_id).toBe(site);
-    const ok = (tool: string, ok = true) => ({ tool, ok });
-    expect(buildingWebsite([ok("start_website")])).toBe(true);
-    expect(buildingWebsite([ok("start_website", false)])).toBe(false);
-    expect(buildingWebsite([ok("start_website"), ok("start_campaign")])).toBe(false);
-    expect(buildingWebsite(null)).toBe(false);
+    const ok = (tool: string, ok = true, project_id?: string) => ({ tool, ok, project_id });
+    expect(movedOn([ok("start_website")])).toBe(true);
+    expect(movedOn([ok("start_website", false)])).toBe(false);
+    expect(movedOn([ok("start_website"), ok("start_campaign")])).toBe(false);
+    expect(movedOn(null)).toBe(false);
+    expect(movedOn([ok("start_website", true, "site"), ok("put_website_page")])).toBe("site");
   });
 
   it("finds the website this board already has, brings it the design picked now, and never replaces its pictures", async () => {
@@ -149,6 +150,10 @@ describe("starting a website from a board", () => {
     world.tables.assistant_projects!.push({ id: OLD_SITE, company_id: "co1", user_id: "u1", chat_id: "chat2", kind: "website", personal: false, title: "Old site", design_memory: MEMORY, design_project_id: null, created_at: "2026-12-19" });
     expect(await websiteTools.start_website.run(ctxFor(OLD_SITE, false, "chat2"), {})).toMatchObject({ project: { id: OLD_SITE }, url: `/assistant/boards/${OLD_SITE}` });
     expect(projects("website")).toHaveLength(1);
+    // Named while the chat was last on something else, what's written next goes to that website.
+    const elsewhere = ctxFor(undefined, false, "chat1", BOARD);
+    await websiteTools.start_website.run(elsewhere, { project_id: OLD_SITE });
+    expect(await elsewhere.chatProject!.ensure()).toBe(OLD_SITE);
     world.tables.assistant_projects!.find((p) => p.id === BOARD)!.design_memory = {};
     await expect(websiteTools.start_website.run(ctxFor(BOARD), {})).rejects.toThrow(/Pick one design first/);
   });

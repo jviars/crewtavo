@@ -14,7 +14,8 @@ const ALWAYS = [
   "Every word and number is real or it isn't there: no made-up reviews, awards, years in business, prices or statistics, and no filler text. Leave space rather than filling it.",
   "Skip what makes a design look machine-made: purple or rainbow gradients, glowing blobs, emoji for icons, rounded cards with a colored edge, everything centered in three equal columns, small gray capitals over every heading. Draw a mark or an illustration as simple inline SVG shapes, or leave it out.",
   "Make the outermost element exactly the frame's size with overflow hidden, and lay it out for that one size. Before you say it's done, check your own numbers: nothing cut off, nothing overlapping, no big hole left by accident.",
-  "Never copy another company's logo or design, and don't draw a real brand's mark from memory.",
+  "The business's logo goes in as it is, from add_board_picture: whole, in its own proportions, with clear space around it, on a ground it shows on. Never redraw or recolor it, or type its words out as if that were the logo.",
+  "Another company's logo (a maker they install, an association they belong to) only when the person asks for it, and only the real one, the same way. Never copy another company's design, and don't draw a real brand's mark from memory.",
 ];
 
 const PRINT = [
