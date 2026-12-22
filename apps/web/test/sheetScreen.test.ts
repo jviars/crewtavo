@@ -24,6 +24,9 @@ describe("a made file's card line", () => {
     expect(madeFileMeta({ path: "p", name: "letter.docx", type: "", size: 30_000, kind: "document" })).toBe("Document · 29 KB");
     expect(madeFileMeta({ path: "p", name: "report.pdf", type: "", size: 2 * 1024 * 1024, kind: "pdf" })).toBe("PDF · 2 MB");
     expect(madeFileMeta({ path: "p", name: "one.xlsx", type: "", size: 2048, kind: "spreadsheet", sheets: ["Clients"], rows: 1 })).toBe("Spreadsheet · 1 sheet · 1 row · 2 KB");
+    // A deck's first slide is made from its title, over the ones it was given.
+    const deck = { title: "Season review", business: "Green Acres", date: "", color: "#3b7d23", currency: "$", slides: [{ title: "April", text: "Our best month." }] };
+    expect(madeFileMeta({ path: "p", name: "review.pptx", type: "", size: 38_000, kind: "slides", deck })).toBe("PowerPoint · 2 slides · 37 KB");
   });
 });
 

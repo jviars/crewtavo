@@ -50,7 +50,7 @@ export function useTavoWords(message: ChatMessage) {
   });
 }
 
-const KIND_ICON: Record<ChatTavoFile["kind"], IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf", picture: "image" };
+const KIND_ICON: Record<ChatTavoFile["kind"], IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf", picture: "image", slides: "filePpt" };
 
 /**
  * The files Tavo made in its reply, for whoever may read its words: what each is, and Download. The

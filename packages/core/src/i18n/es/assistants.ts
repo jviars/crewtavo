@@ -223,6 +223,8 @@ export default {
   "Changed a spreadsheet": "Cambió una hoja de cálculo",
   "Made a Word document": "Hizo un documento de Word",
   "Made a PDF": "Hizo un PDF",
+  "Making slides": "Creando diapositivas",
+  "Made slides": "Hizo diapositivas",
   "Made a picture": "Hizo una imagen",
   // core/assistants.ts ASSISTANT_TOOL_DOING — what Tavo is in the middle of, on the answer's line while it works
   "Making a spreadsheet": "Haciendo una hoja de cálculo",

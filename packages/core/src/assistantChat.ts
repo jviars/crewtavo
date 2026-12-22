@@ -10,6 +10,7 @@
 import { msg } from "./i18n";
 import { isMoneyArea, type AiLimit, type AssistantArea } from "./assistants";
 import type { Role } from "./roles";
+import type { Deck } from "./slides";
 
 /**
  * How far it goes on its own. Look only offers it nothing that changes; Ask first puts every change
@@ -411,9 +412,9 @@ export interface ChatPartFile {
   path: string;
   name: string;
   /** A `picture` is always one made with AI, and says so wherever it shows. */
-  kind: "spreadsheet" | "document" | "pdf" | "picture";
-  /** What the card says under the name: how many sheets or rows, or the size. A picture's width and height keep its place while it loads. */
-  meta?: { sheets?: string[]; rows?: number; bytes?: number; width?: number; height?: number };
+  kind: "spreadsheet" | "document" | "pdf" | "picture" | "slides";
+  /** What the card says under the name: how many sheets or rows, or the size. A picture's width and height keep its place while it loads; a deck's slides are drawn from what's on them. */
+  meta?: { sheets?: string[]; rows?: number; bytes?: number; width?: number; height?: number; deck?: Deck };
 }
 
 /**

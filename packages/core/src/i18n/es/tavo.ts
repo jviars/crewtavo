@@ -831,4 +831,9 @@ export default {
   "No longer there, or not yours to see": "Ya no existe, o no puedes verlo",
   "For a flyer, a post or a website, made with AI": "Para un volante, una publicación o un sitio web, hecha con IA",
 
+  // Slides Tavo makes, and their preview (SlidesDialog.tsx).
+  "PowerPoint": "PowerPoint",
+  "{count} slides": { one: "{count} diapositiva", other: "{count} diapositivas" },
+  "Slide {number}": "Diapositiva {number}",
+  "Words, tables and charts can be changed in PowerPoint, Keynote or Google Slides.": "Los textos, las tablas y los gráficos se pueden cambiar en PowerPoint, Keynote o Google Slides.",
 } satisfies Catalog;

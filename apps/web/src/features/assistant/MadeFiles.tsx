@@ -2,13 +2,13 @@
  * The files Tavo made in an answer, as cards under it: the kind's icon, the name, what it holds
  * ("Spreadsheet · 3 sheets · 64 clients"), Open and Download, and a menu for Save to Drive and
  * Attach to a record. A spreadsheet opens beside the chat in the Sheet screen; a Word document
- * or PDF in the app's own file viewer. A picture made with AI shows whole, says what it is, and has no
+ * or PDF in the app's own file viewer, and slides one under another (SlidesDialog.tsx). A picture made with AI shows whole, says what it is, and has no
  * Attach to a record.
  *
  * The file is in the person's own chat folder, which only they read: Download and the copy into
  * Drive fetch its bytes with a signed URL of their own.
  */
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -25,9 +25,11 @@ import { useFileLinks } from "./data";
 import { copyIntoDrive, fetchMade, madeFileInside, madeFileKind, type MadeFile } from "./madeFile";
 import styles from "./assistant.module.css";
 
+const SlidesDialog = lazy(() => import("./SlidesDialog"));
+
 export type { MadeFile };
 
-const KIND_ICON: Record<string, IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf", picture: "image" };
+const KIND_ICON: Record<string, IconName> = { spreadsheet: "fileXls", document: "fileDoc", pdf: "filePdf", picture: "image", slides: "filePpt" };
 
 /** A record a made file can attach to, as the search finds it. */
 type Found = { kind: "property" | "request" | "quote" | "job"; id: string; title: string; subtitle: string };
@@ -124,7 +126,12 @@ function MadeCard({ file, chatId }: { file: MadeFile; chatId?: string | null }) 
           ]}
         />
       </span>
-      {viewing && <FileViewer file={viewerFile(file, company.id)} canEdit={false} onClose={() => setViewing(false)} />}
+      {viewing && file.deck && (
+        <Suspense fallback={null}>
+          <SlidesDialog deck={file.deck} name={name} onClose={() => setViewing(false)} onDownload={download} />
+        </Suspense>
+      )}
+      {viewing && !file.deck && <FileViewer file={viewerFile(file, company.id)} canEdit={false} onClose={() => setViewing(false)} />}
       {attaching && <AttachDialog file={file} onClose={() => setAttaching(false)} />}
     </li>
   );

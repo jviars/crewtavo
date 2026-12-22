@@ -4,6 +4,7 @@
  */
 import { fileSize } from "@crewtavo/core/chatContent";
 import type { ChatFile, ChatPartFile } from "@crewtavo/core/assistantChat";
+import type { Deck } from "@crewtavo/core/slides";
 import { signedUrls } from "@/lib/files";
 import { t } from "@/lib/i18n";
 import { uploadPlanFile, recordPlanFile, titleFromFileName } from "@/features/plans/plans";
@@ -17,12 +18,14 @@ export interface MadeFile extends ChatFile {
   /** A picture's size, which keeps its place in the chat while it loads. */
   width?: number;
   height?: number;
+  /** What's on a deck's slides, which its preview is drawn from. */
+  deck?: Deck;
 }
 
 type Described = Pick<MadeFile, "kind" | "size" | "rows" | "sheets"> & Partial<MadeFile>;
 
 /** What kind of file it is, in words. */
-export const madeFileKind = (file: Described): string => (file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : file.kind === "picture" ? t("Picture") : t("PDF"));
+export const madeFileKind = (file: Described): string => (file.kind === "spreadsheet" ? t("Spreadsheet") : file.kind === "document" ? t("Document") : file.kind === "picture" ? t("Picture") : file.kind === "slides" ? t("PowerPoint") : t("PDF"));
 
 /** What's in the file and how big it is. */
 export function madeFileInside(file: Described): string {
@@ -31,6 +34,8 @@ export function madeFileInside(file: Described): string {
     if (file.sheets?.length) bits.push(t.plural(file.sheets.length, { one: "{count} sheet", other: "{count} sheets" }));
     if (file.rows) bits.push(t.plural(file.rows, { one: "{count} row", other: "{count} rows" }));
   }
+  // The first slide is made from the title, over the ones it was given.
+  if (file.deck) bits.push(t.plural(file.deck.slides.length + 1, { one: "{count} slide", other: "{count} slides" }));
   // Said on every picture Tavo makes, so none is taken for a photo of real work.
   if (file.kind === "picture") bits.push(t("Made with AI"));
   const size = fileSize(file.size);

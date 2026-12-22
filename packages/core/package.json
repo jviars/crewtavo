@@ -79,6 +79,7 @@
     "./answerCalculator": "./src/answerCalculator.ts",
     "./answerChart": "./src/answerChart.ts",
     "./answerMap": "./src/answerMap.ts",
+    "./slides": "./src/slides.ts",
     "./aiSpend": "./src/aiSpend.ts",
     "./forms": "./src/forms.ts",
     "./format": "./src/format.ts",

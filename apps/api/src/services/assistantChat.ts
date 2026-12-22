@@ -64,6 +64,7 @@ import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
 import { MADE_FILE } from "../assistant-tools/files";
 import { pictureTools } from "../assistant-tools/pictures";
+import { slideTools } from "../assistant-tools/slides";
 import { sheetTools } from "../assistant-tools/sheets";
 import { boardProjectMentioned, PROJECT_FILE_EDIT, projectFileTools, type ProjectFileEdit } from "../assistant-tools/projectFiles";
 import { boardTools } from "../assistant-tools/boards";
@@ -205,7 +206,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1283,6 +1284,7 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
     document: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     pdf: "application/pdf",
     picture: "image/jpeg",
+    slides: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   };
   let after: string | undefined;
   const files = parts
@@ -1304,6 +1306,7 @@ async function save(turn: Turn, fields: Partial<MessageRow> = {}) {
       rows: p.file.meta?.rows,
       width: p.file.meta?.width,
       height: p.file.meta?.height,
+      deck: p.file.meta?.deck,
       // Made after a message sent while it worked: its card goes under what was said to that message.
       ...(p.after ? { after: p.after } : {}),
     }));
