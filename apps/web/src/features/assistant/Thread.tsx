@@ -527,19 +527,7 @@ export function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; b
             <div className={styles.changeTitle}>{changeWords(change)}</div>
             {/* Its own words for the change, shown as its words: what will happen is the title and the lines under it, which Crewtavo wrote. */}
             {hasOwnSummary(change) && <div className={styles.changeSummary}>“{summaryWords(change)}”</div>}
-            {change.details.length > 0 && (
-              <dl className={styles.lines}>
-                {change.details.map(([key, value]) => {
-                  const [name, words] = beta ? detailLine(key, value) : [detailName(key), detailValue(key, value)];
-                  return (
-                    <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
-                      <dt>{name}</dt>
-                      <dd><Long text={words} /></dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            )}
+            {change.details.length > 0 && <Lines details={change.details} beta={beta} />}
           </div>
         </div>
       ))}
@@ -550,6 +538,23 @@ export function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; b
         </button>
       </footer>
     </section>
+  );
+}
+
+/** Exactly what a change is made with, a line for each thing. */
+function Lines({ details, beta }: { details: ChatChange["details"]; beta: boolean }) {
+  return (
+    <dl className={styles.lines}>
+      {details.map(([key, value]) => {
+        const [name, words] = beta ? detailLine(key, value) : [detailName(key), detailValue(key, value)];
+        return (
+          <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
+            <dt>{name}</dt>
+            <dd><Long text={words} /></dd>
+          </div>
+        );
+      })}
+    </dl>
   );
 }
 
@@ -570,6 +575,20 @@ export function Settled({ change, rich }: { change: ChatChange; rich: boolean })
   // says so ("Saved to memory"), where its card's name for it read as something still to do.
   const name = rich && change.state === "done" ? doneWords(change) : changeWords(change);
   const what = hasOwnSummary(change) ? `${name}: “${summaryWords(change)}”` : name;
+  // One a bot on Auto made had no card to read first: what it was made with is a press away.
+  if (change.state === "done" && change.auto && change.details.length)
+    return (
+      <li data-state="done">
+        <Icon name="check" size={16} />
+        <details className={styles.made}>
+          <summary>
+            {what}
+            <Icon name="chevronRight" size={14} className={styles.chevron} />
+          </summary>
+          <Lines details={change.details} beta={rich} />
+        </details>
+      </li>
+    );
   if (change.state === "done")
     return (
       <li data-state="done">

@@ -76,7 +76,7 @@ export interface ToolContext {
    */
   chatMemory?: { chatId: string };
   /** In the person's own Tavo chat, with its beta on: ongoing work and bots (ongoing.ts) may be listed and set up, and which bot this is when it's a bot's conversation. Never set where nobody is there, nor for Team chat, a helper or an assistant from outside. */
-  chatOngoing?: { bot?: string };
+  chatOngoing?: { bot?: string; mayAuto?: boolean };
   /** In a bot's conversation: settles a card still open in it, or in one of its checks, for what the person just wrote (ongoing.ts answer_card). */
   chatCards?: (id: string, ok: boolean) => Promise<Record<string, unknown>>;
   /** This answer is a check of ongoing work: what finish_check (ongoing.ts) writes to, and whether its person is away. */

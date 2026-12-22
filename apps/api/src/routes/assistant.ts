@@ -7,7 +7,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { ADMINS, ASSISTANT_AREAS } from "@crewtavo/core";
 import { MOST_MAP_STOPS, type AnswerPlace } from "@crewtavo/core/answerMap";
-import { answerPieces, answerTurns, CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
+import { answerPieces, answerTurns, autoLevel, CHAT_FILE_BYTES, CHAT_FILES_MOST, CHAT_LEVELS, CHAT_THINKING, chatFileKindFor, chatTitle, memoryOn, modelTakes, streamEnding, type ChatAccess, type ChatEvent, type ChatFile, type ChatModel } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { botPath } from "@crewtavo/core/ongoing";
 import { translateError } from "@crewtavo/core/i18n/patterns";
@@ -339,7 +339,7 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
   // business's own search backend is readied where one is connected.
   const webAllowed = tavoBeta(c.env) && webSearchFor((company.settings as { assistants?: { web_search?: unknown } } | null)?.assistants, c.var.role);
   const webBackend = webAllowed ? await searchBackendFor(c.env, admin, c.var.companyId).catch(() => null) : null;
-  return { admin, company, readOnly, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company), webAllowed, webBackend };
+  return { admin, company, readOnly, limit, services, model, access, thinking: asked.thinking, name: profile.data?.full_name ?? null, origin: await ownOrigin(c), spent, business: await businessOf(c, admin, company), webAllowed, webBackend };
 }
 export type Prepared = Awaited<ReturnType<typeof prepare>>;
 
@@ -425,7 +425,7 @@ async function noteOfBot(c: Context<AppEnv>, p: Prepared, chat: { id: string; bo
   if (!chat || chat.bot_id !== chat.id) return "";
   const whose = { companyId: c.var.companyId, userId: c.var.userId };
   const bot = await botById(p.admin, whose, chat.id);
-  return bot ? `\n${await botNote(p.admin, bot, { ...whose, timezone: p.company.timezone }, before)}` : "";
+  return bot ? `\n${await botNote(p.admin, { ...bot, bot_auto: bot.bot_auto && autoLevel(p.limit) !== null }, { ...whose, timezone: p.company.timezone }, before)}` : "";
 }
 
 /** One of the person's own chats in this company, and its messages oldest first. */
@@ -1540,6 +1540,19 @@ assistant.post("/assistant/bots/:id/seen", requireUser, requireCompany(), async 
   if (error) throw dbError(error);
   if (!data.length) throw new HttpError(404, NOT_FOUND);
   await noteFailedWrite(admin.from("notifications").update({ read_at: now }).eq("user_id", whose.userId).eq("company_id", whose.companyId).eq("kind", "tavo").like("link", `${botPath(id)}%`).is("read_at", null), "mark a bot's notifications read", { company_id: whose.companyId });
+  return c.json({ ok: true });
+});
+
+/** Auto on or off for one of their bots (core assistantChat.ts autoCouldMake), from the menu by its name. */
+assistant.post("/assistant/bots/:id/auto", requireUser, requireCompany(), async (c) => {
+  const whose = botsHere(c);
+  const id = uuid.parse(c.req.param("id"));
+  const { on } = await readJson(c, z.object({ on: z.boolean() }));
+  const admin = adminClient(c.env);
+  if (on && autoLevel((await companyOf(admin, whose.companyId)).limitFor(c.var.role)) === null) throw new HttpError(403, msg("Your role has the AI ask before every change. An owner or admin can change that under Settings → AI assistants."));
+  const { data, error } = await admin.from("assistant_chats").update({ bot_auto: on }).eq("id", id).eq("user_id", whose.userId).eq("company_id", whose.companyId).not("bot_look", "is", null).select("id");
+  if (error) throw dbError(error);
+  if (!data.length) throw new HttpError(404, NOT_FOUND);
   return c.json({ ok: true });
 });
 

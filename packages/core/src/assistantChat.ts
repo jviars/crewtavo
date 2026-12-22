@@ -115,6 +115,37 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
   );
 }
 
+/**
+ * The level a bot on Auto may go up to: the highest its person's role is allowed in the chat. None
+ * where the business has the AI ask that role before every change.
+ */
+export function autoLevel(limit: AiLimit): ChatLevel | null {
+  const highest = CHAT_LEVELS_UNDER[limit].at(-1);
+  return highest === "changes" || highest === "full" ? highest : null;
+}
+
+/**
+ * What gets a card on Auto too, whatever they wrote: what the public reads, who can get into the
+ * business and what they can do there, rules that act by themselves from then on, the business's own
+ * settings, and what can't be put back or comes in by the hundred. A campaign always asks everywhere
+ * (chatAlwaysAsks).
+ */
+const AUTO_ASKS: { areas: readonly string[]; tools: readonly string[] } = {
+  areas: ["team", "automations", "company"],
+  tools: ["create_social_post", "reply_to_review", "merge_clients", "import_clients", "import_schedule"],
+};
+
+/**
+ * Whether a bot on Auto may make this change without a card, once a second look has found it's
+ * plainly what its person asked for (the API's assistantAuto.ts). Its own work and memory have their
+ * own rules (ongoingRunsFreely), and Auto itself is never turned on this way.
+ */
+export function autoCouldMake(level: ChatLevel | null, change: { tool: string; area: ChatArea; deleting: boolean; input: unknown }): boolean {
+  if (!level || change.area === MEMORY_AREA || change.area === ONGOING_AREA) return false;
+  if (AUTO_ASKS.areas.includes(change.area) || AUTO_ASKS.tools.includes(change.tool)) return false;
+  return runsWithoutAsking({ level, areas: [] }, change.area, change.deleting) && !chatAlwaysAsks(level, change.tool, change.input);
+}
+
 /** How long it thinks before answering. */
 export type ChatThinking = "off" | "standard" | "extended";
 export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
@@ -351,6 +382,8 @@ export interface ChatChange {
   why?: "replaced" | "expired";
   /** When it was decided, where that was after the conversation had gone on: what a bot is told of next. */
   settled_at?: string;
+  /** Made without a card, on a bot its person has on Auto: what they wrote asked for just this. */
+  auto?: true;
   /** Asked for once something from the web or a stored file was in the conversation: only its button can OK it, never a written yes. */
   outside?: true;
   /** How much of the answer was written when it was asked for, as a step's (ChatStep.at): a skipped one leaves no step. */

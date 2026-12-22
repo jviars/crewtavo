@@ -37,6 +37,7 @@
 .top > * { pointer-events: auto; }
 .pill { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: min(320px, 70%); height: 40px; padding: 0 16px 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--raised); box-shadow: 0 0 0 1px var(--border), 0 6px 18px -10px rgb(15 42 53 / 0.3); color: var(--ink); font: inherit; font-size: var(--fs-15, 15px); font-weight: 600; cursor: pointer; }
 .pill > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pill > small { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); background: color-mix(in oklab, var(--bot) 14%, transparent); color: color-mix(in oklab, var(--bot) 70%, var(--ink)); font-size: 11px; font-weight: 600; line-height: 16px; }
 .pill:hover, .pill[aria-expanded="true"] { background: var(--fill-2); }
 .back { display: none; }
 

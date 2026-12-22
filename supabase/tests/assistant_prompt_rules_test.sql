@@ -201,12 +201,16 @@ insert into public.assistant_chats (id, company_id, user_id, title, bot_id, bot_
   ('7d000000-0000-0000-0000-0000000000e3', :'co', :'owner', 'Tavo', '7d000000-0000-0000-0000-0000000000e3', 'tavo');
 select tw.check(tw.error_of(format('insert into public.assistant_chats (id, company_id, user_id, title, bot_id, bot_look) values (''7d000000-0000-0000-0000-0000000000e9'', %L, %L, ''Tavo'', ''7d000000-0000-0000-0000-0000000000e9'', ''tavo'')', :'co', :'office')) like '23505:%', 'a person has one first bot');
 select tw.check(tw.error_of(format('insert into public.assistant_chats (company_id, user_id, title, bot_id, bot_look) values (%L, %L, ''x'', ''7d000000-0000-0000-0000-0000000000e2'', ''sun'')', :'co', :'office')) like '23514:%', 'a chat its work ran in has no face of its own');
+-- Auto is a bot's alone, and starts off.
+select tw.check(tw.error_of(format('insert into public.assistant_chats (company_id, user_id, title, bot_auto) values (%L, %L, ''x'', true)', :'co', :'office')) like '23514:%', 'an ordinary chat is never on Auto');
+update public.assistant_chats set bot_auto = true where id = '7d000000-0000-0000-0000-0000000000e2';
 set local role authenticated;
 select tw.as_user(:'office');
 insert into public.assistant_scheduled_prompts (company_id, user_id, prompt, timezone, fire_at, every_unit, bot_id)
 values (:'co', :'office', 'chase invoices', 'America/New_York', now() + interval '1 day', 'weekday', '7d000000-0000-0000-0000-0000000000e2') returning id as work \gset
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set bot_id = ''7d000000-0000-0000-0000-0000000000e3'' where id = %L', :'work')) = '22023: That bot isn''t there anymore.', 'work isn''t given to someone else''s bot');
 select tw.check(tw.error_of('update public.assistant_chats set bot_id = null, bot_look = null where id = ''7d000000-0000-0000-0000-0000000000e2''') like '42501:%', 'nor does a person rewrite what a bot is');
+select tw.check(tw.error_of('update public.assistant_chats set bot_auto = true where id = ''7d000000-0000-0000-0000-0000000000e2''') like '42501:%', 'nor switch Auto on behind the API''s back');
 select tw.as_user(:'owner');
 select tw.check(tw.error_of(format('update public.assistant_scheduled_prompts set bot_id = ''7d000000-0000-0000-0000-0000000000e3'' where id = %L', :'work')) like '22023:%', 'an admin doesn''t take work for their own bot');
 reset role;
@@ -228,6 +232,7 @@ select tw.check((select count(*) from public.assistant_bots(:'co')) = 2, 'a pers
 select tw.check((select last_message = '7d000000-0000-0000-0000-0000000000a2' and last_line = '3 invoices are late' and waiting and unread and not working
   from public.assistant_bots(:'co') where name = 'Invoices'), 'with what a check last told them, never a quiet one, and that it waits for them');
 select tw.check((select last_message is null and not unread and not waiting from public.assistant_bots(:'co') where name = 'Tavo'), 'and nothing on one that has said nothing');
+select tw.check((select array_agg(auto order by name) = array[true, false] from public.assistant_bots(:'co')), 'and which of them are on Auto');
 select tw.check(tw.changed('delete from public.assistant_chats where id = ''7d000000-0000-0000-0000-0000000000e2''') = 1, 'a person deletes a bot of theirs');
 reset role;
 select tw.check(not exists (select 1 from public.assistant_scheduled_prompts where id = :'work')

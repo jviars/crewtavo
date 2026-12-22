@@ -54,6 +54,8 @@ export interface BotRow {
   working: boolean;
   /** It has said something since they last had it open. */
   unread: boolean;
+  /** On Auto: what they plainly ask it for is done without a card (assistantChat.ts autoCouldMake). */
+  auto: boolean;
 }
 
 /**
@@ -63,10 +65,11 @@ export interface BotRow {
  * Anywhere else it's only what makes the work do less, or says what it's called. Always asked first:
  * letting checks search the web (nobody is there to see what they look up), and removing work. Being
  * told when something happens (watch_for) is a rule of the business's: only stopping it runs freely.
+ * Turning Auto on is a card of its own, and turning it off is done at a word.
  */
 export function ongoingRunsFreely(tool: string, input: unknown, inBot = false): boolean {
   const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  if (tool === "save_bot") return true;
+  if (tool === "save_bot") return given.auto !== true;
   const id = tool === WATCH_TOOL ? "rule_id" : "id";
   if ((tool !== "save_ongoing_work" && tool !== WATCH_TOOL) || given.web === true) return false;
   if (inBot && tool !== WATCH_TOOL) return true;

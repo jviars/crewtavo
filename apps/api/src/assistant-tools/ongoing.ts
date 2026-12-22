@@ -114,7 +114,7 @@ async function planned(ctx: Asker & Pick<ToolContext, "timezone">, a: SaveInput)
 export async function ongoingDetails(ctx: Asker & Pick<ToolContext, "timezone">, tool: string, given: unknown, locale: string | null | undefined): Promise<Array<[string, string]>> {
   if (tool === "save_bot") {
     const parsed = botInput.safeParse(given);
-    return parsed.success ? [...(parsed.data.name ? [["Name", parsed.data.name] as [string, string]] : []), ...(parsed.data.about ? [["What it looks after", parsed.data.about] as [string, string]] : [])] : [];
+    return parsed.success ? [...(parsed.data.name ? [["Name", parsed.data.name] as [string, string]] : []), ...(parsed.data.about ? [["What it looks after", parsed.data.about] as [string, string]] : []), ...(parsed.data.auto ? [["Auto", translator(locale)(AUTO_MEANS)] as [string, string]] : [])] : [];
   }
   if (tool === "remove_ongoing_work") {
     const parsed = removeInput.safeParse(given);
@@ -135,11 +135,16 @@ export async function ongoingDetails(ctx: Asker & Pick<ToolContext, "timezone">,
   return out;
 }
 
+/** What turning Auto on is, on its card, in Crewtavo's words whatever the AI says of it. */
+const AUTO_MEANS = msg("Makes the changes you plainly ask for, without an Approve. Campaigns, public posts, people's access, rules and settings still ask, and so does anything that doesn't match what you wrote.");
+const ROLE_ASKS_FIRST = "Their role has the AI ask before every change, so this bot can't be on Auto. An owner or admin can change that in Crewtavo, under Settings → AI assistants.";
+
 const removeInput = z.object({ id: z.uuid().describe("Its id, from list_ongoing_work or your note.") });
 const botInput = z.object({
   bot: z.union([z.literal("new"), z.uuid()]).optional().describe("\"new\" to make another bot, or the id of the one to change. Leave out for the one you're talking as."),
   name: z.string().trim().min(1).max(BOT_NAME_CHARS).optional().describe("What it's called: a word or three, for what it does (Invoices, Lead desk, Morning crew)."),
   about: z.string().trim().max(BOT_ABOUT_CHARS).optional().describe("What it looks after and how they like it done, in a sentence or two. Replaces what was there."),
+  auto: z.boolean().optional().describe("Auto, for the bot you're talking as only: true has the changes they plainly ask for made without an Approve, false goes back to asking first. Only when they ask for it themselves; never suggest it."),
 });
 
 /** A bot named by its id, once it's known to be this person's. */
@@ -251,13 +256,18 @@ export const ongoingTools = {
 
   save_bot: tool({
     description:
-      "Names one of the person's bots on the Tavo Bot page, says what it looks after, or makes a new one. Each bot is one lasting conversation they text like a coworker, with its own ongoing work. Make a new one when they ask for a bot, or when what they want kept up is a job of its own; otherwise the bot they have takes it. Deleting a bot is theirs to do, from the menu by its name.",
+      "Names one of the person's bots on the Tavo Bot page, says what it looks after, or makes a new one. Each bot is one lasting conversation they text like a coworker, with its own ongoing work. Make a new one when they ask for a bot, or when what they want kept up is a job of its own; otherwise the bot they have takes it. Deleting a bot is theirs to do, from the menu by its name. Also turns Auto on or off for the bot you're talking as (\"stop asking me every time\", \"ask me first again\").",
     input: botInput,
     area: ONGOING_AREA,
     beta: true,
+    pin: async (ctx, a) => {
+      if (a.auto && !ctx.chatOngoing?.mayAuto) throw new Error(ROLE_ASKS_FIRST);
+      return {};
+    },
     run: async (ctx, a) => {
       if (!ctx.chatOngoing) throw new Error(ONLY_OWN_CHAT);
       const admin = adminClient(ctx.env);
+      if (a.auto !== undefined && (!ctx.chatOngoing.bot || (a.bot ?? ctx.chatOngoing.bot) !== ctx.chatOngoing.bot)) throw new Error("Auto is turned on or off in that bot's own conversation, or from the menu by its name there.");
       if (a.bot === "new") {
         if (!a.name) throw new Error("Give the new bot a name.");
         const id = await newBot(admin, ctx, { name: a.name, about: a.about });
@@ -265,9 +275,9 @@ export const ongoingTools = {
       }
       const id = (await botFor(ctx, a.bot)) ?? ctx.chatOngoing.bot;
       if (!id) throw new Error("Say which bot: its id from list_ongoing_work, or \"new\" to make one.");
-      if (!a.name && a.about === undefined) throw new Error("Give its name, or what it looks after.");
-      await mustWrite(admin.from("assistant_chats").update({ ...(a.name ? { title: a.name } : {}), ...(a.about !== undefined ? { bot_about: a.about } : {}) }).eq("id", id).eq("user_id", ctx.userId));
-      return { id, ...(a.name ? { name: a.name } : {}), saved: true, ...(id === ctx.chatOngoing.bot ? {} : { page: botPath(id) }) };
+      if (!a.name && a.about === undefined && a.auto === undefined) throw new Error("Give its name, or what it looks after.");
+      await mustWrite(admin.from("assistant_chats").update({ ...(a.name ? { title: a.name } : {}), ...(a.about !== undefined ? { bot_about: a.about } : {}), ...(a.auto !== undefined ? { bot_auto: a.auto } : {}) }).eq("id", id).eq("user_id", ctx.userId));
+      return { id, ...(a.name ? { name: a.name } : {}), ...(a.auto !== undefined ? { auto: a.auto } : {}), saved: true, ...(id === ctx.chatOngoing.bot ? {} : { page: botPath(id) }) };
     },
   }),
 

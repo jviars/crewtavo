@@ -20,7 +20,9 @@ CREATE TABLE public.assistant_chats (
     bot_look text,
     bot_about text DEFAULT ''::text NOT NULL,
     bot_seen_at timestamp with time zone,
+    bot_auto boolean DEFAULT false NOT NULL,
     CONSTRAINT assistant_chats_bot_about_check CHECK ((length(bot_about) <= 1000)),
+    CONSTRAINT assistant_chats_bot_auto_check CHECK (((NOT bot_auto) OR (bot_look IS NOT NULL))),
     CONSTRAINT assistant_chats_bot_check CHECK ((COALESCE((bot_id = id), false) = (bot_look IS NOT NULL))),
     CONSTRAINT assistant_chats_bot_look_check CHECK ((bot_look = ANY (ARRAY['tavo'::text, 'leaf'::text, 'drop'::text, 'sun'::text, 'stone'::text, 'flower'::text, 'cloud'::text, 'acorn'::text]))),
     CONSTRAINT assistant_chats_check_result_check CHECK ((length(check_result) <= 300)),
@@ -46,6 +48,8 @@ COMMENT ON COLUMN public.assistant_chats.bot_look IS 'A bot''s face. Every perso
 COMMENT ON COLUMN public.assistant_chats.bot_about IS 'What a bot looks after, as it was told.';
 
 COMMENT ON COLUMN public.assistant_chats.bot_seen_at IS 'When its person last had the bot''s conversation open.';
+
+COMMENT ON COLUMN public.assistant_chats.bot_auto IS 'Auto: what its person plainly asks this bot for is done without a card.';
 
 ALTER TABLE ONLY public.assistant_chats
     ADD CONSTRAINT assistant_chats_pkey PRIMARY KEY (id);

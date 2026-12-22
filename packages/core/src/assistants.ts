@@ -558,6 +558,7 @@ export const ASSISTANT_CHANGE_LABELS: Record<string, string> = {
  * and the fixed words its values have. Shown through t(word, { context: "tavo" }) in the person's language.
  */
 export const CHANGE_CARD_WORDS: readonly string[] = [
+  msg("Auto", "tavo"),
   msg("Access", "tavo"),
   msg("Actions", "tavo"),
   msg("Active", "tavo"),
@@ -840,6 +841,7 @@ export const CHANGE_CARD_WORDS: readonly string[] = [
   msg("Website", "tavo"),
   msg("Week", "tavo"),
   msg("What it does", "tavo"),
+  msg("What it looks after", "tavo"),
   msg("When", "tavo"),
   msg("Who reads it", "tavo"),
   msg("With service", "tavo"),

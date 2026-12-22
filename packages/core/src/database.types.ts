@@ -230,14 +230,14 @@ isOneToOne: false
                   ]
                 },"assistant_chats": {
                   Row: {
-                    "automation_action": number | null,"automation_run_id": number | null,"bot_about": string,"bot_id": string | null,"bot_look": string | null,"bot_seen_at": string | null,"chat_message": string | null,"check_result": string,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"prompt_id": string | null,"quiet": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
+                    "automation_action": number | null,"automation_run_id": number | null,"bot_about": string,"bot_auto": boolean,"bot_id": string | null,"bot_look": string | null,"bot_seen_at": string | null,"chat_message": string | null,"check_result": string,"compaction": Json | null,"company_id": string,"created_at": string,"id": string,"pinned": boolean,"prompt_id": string | null,"quiet": boolean,"title": string,"updated_at": string,"user_id": string,"web": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_auto"?: boolean,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id": string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id": string,"web"?: boolean
                   }
                   Update: {
-                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
+                    "automation_action"?: number | null,"automation_run_id"?: number | null,"bot_about"?: string,"bot_auto"?: boolean,"bot_id"?: string | null,"bot_look"?: string | null,"bot_seen_at"?: string | null,"chat_message"?: string | null,"check_result"?: string,"compaction"?: Json | null,"company_id"?: string,"created_at"?: string,"id"?: string,"pinned"?: boolean,"prompt_id"?: string | null,"quiet"?: boolean,"title"?: string,"updated_at"?: string,"user_id"?: string,"web"?: boolean
                   }
                   Relationships: [
                     {
@@ -6225,7 +6225,7 @@ isOneToOne: false
                            },
 "assistant_bots":
 { Args: { "p_company_id": string }; Returns: {
-              "created_at": string,"id": string,"last_at": string,"last_line": string,"last_message": string,"look": string,"name": string,"unread": boolean,"waiting": boolean,"working": boolean
+              "auto": boolean,"created_at": string,"id": string,"last_at": string,"last_line": string,"last_message": string,"look": string,"name": string,"unread": boolean,"waiting": boolean,"working": boolean
             }[]
                            },
 "assistant_project_file_change":

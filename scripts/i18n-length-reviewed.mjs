@@ -6,6 +6,8 @@ export const LENGTH_REVIEWED = [
   // Settings redesign (2026-12-20): a label-left row's label, and the Stay of the leave-without-saving dialog.
   "Logo",
   "Stay",
+  // Tavo Bot's Auto (2026-12-21): the tag on the bot's name, seen at 375px.
+  "tavo::Auto",
   "Setup guide",
   "Discover apps",
   "Search apps",

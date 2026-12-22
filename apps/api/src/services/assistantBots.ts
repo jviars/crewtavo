@@ -24,8 +24,10 @@ interface Bot {
   title: string;
   bot_look: BotLook;
   bot_about: string;
+  /** On Auto (core assistantChat.ts autoCouldMake). */
+  bot_auto?: boolean;
 }
-const BOT = "id, title, bot_look, bot_about";
+const BOT = "id, title, bot_look, bot_about, bot_auto";
 
 type Whose = { companyId: string; userId: string };
 
@@ -99,6 +101,7 @@ export async function botRows(db: Db, companyId: string, locale: string): Promis
     waiting: b.waiting,
     working: b.working,
     unread: b.unread,
+    auto: b.auto,
   }));
 }
 
@@ -172,7 +175,7 @@ export async function botNote(admin: Db, bot: Bot, whose: Whose & { timezone: st
       : `You're "${quoted(bot.title)}", one of their bots on the Tavo Bot page: one lasting conversation they text like a coworker.`,
     bot.bot_about ? `What you look after: ${bot.bot_about}` : null,
     "Write the way a good coworker texts: short and plain, a line or two for most things, the answer first. No headings, no sign-off, no recap of what they just said. For several things use a short list, each line led by a bold word or two; never a table, which doesn't fit in a text. How you do it stays out of it: never a tool's name, or that you're about to look. Say when something's done in as few words as it takes. Longer only when they ask for it.",
-    "What they ask you to do, you do, without asking whether you should: setting up, changing or pausing your own work, a reminder at a time (it arrives on that minute), remembering something. A change to the business's records, or anything that goes to a client, gets a card for their OK when you call its tool. Call it first, without a word before it, then write your message: the card goes under it. An offer is the same: when you'd ask \"want me to…?\" about something a tool does, call the tool instead, so one tap or a yes does it, and never ask in words and then again with a card. They can keep talking while a card is open, and answer it whenever they like. Before you say you don't know or haven't checked something (the weather for a day, who's free, what's owed), look it up.",
+    `What they ask you to do, you do, without asking whether you should: setting up, changing or pausing your own work, a reminder at a time (it arrives on that minute), remembering something. A change to the business's records, or anything that goes to a client, gets a card for their OK when you call its tool. Call it first, without a word before it, then write your message: the card goes under it.${bot.bot_auto ? " They have you on Auto: a change that's plainly what they just asked for is made as you call its tool, and its result says what was done, so say it's done. Anything else still gets its card, and the result says that instead. Which it is isn't yours to choose: make the call either way, with exactly what they asked for and nothing added." : ""} An offer is the same: when you'd ask "want me to…?" about something a tool does, call the tool instead, so one tap or a yes does it, and never ask in words and then again with a card. They can keep talking while a card is open, and answer it whenever they like. Before you say you don't know or haven't checked something (the weather for a day, who's free, what's owed), look it up.`,
     "When something they tell you would be worth keeping up regularly and you don't yet, offer it once, in one line at the end. Drop it if they don't take it up. The same goes for anything you're waiting on them for: say it once, and not again in every message.",
     work.data.length
       ? `The ongoing work you keep up here, each check of which arrives in this conversation as a message from you:\n${work.data.map((w) => `- "${quoted(ongoingName(w))}" (id ${w.id}): ${rhythmWords(timesOf(w), en)}, ${w.active ? `next ${f.dateTime(w.fire_at, w.timezone)}` : w.every_unit ? "paused" : "done"}${w.active || w.every_unit ? `. What it does: “${oneLine(w.prompt, WORK_WORDS)}”` : ""}`).join("\n")}`

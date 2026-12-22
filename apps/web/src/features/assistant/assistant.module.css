@@ -200,7 +200,13 @@
 .settled { display: grid; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; font-size: var(--fs-14); color: var(--text-2); }
 .settled li { display: flex; align-items: flex-start; gap: 8px; }
 .settled svg { flex: none; margin-top: 3px; }
-.settled [data-state="done"] svg { color: var(--green); }
+.settled [data-state="done"] > svg { color: var(--green); }
+.made { flex: 1; min-width: 0; }
+.made summary { width: fit-content; list-style: none; cursor: pointer; }
+.made summary::-webkit-details-marker { display: none; }
+.made summary .chevron { display: inline-block; margin: 0 0 0 4px; vertical-align: -2px; color: var(--text-3); }
+.made[open] summary .chevron { transform: rotate(90deg); }
+.made summary:hover .chevron { color: var(--ink); }
 .settled [data-state="skipped"] { color: var(--text-3); }
 .settled [data-state="failed"] svg { color: var(--danger); }
 .failed { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 12px; font-size: var(--fs-14); color: var(--danger); }

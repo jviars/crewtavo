@@ -17,6 +17,8 @@ import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { areasForRole, ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS, assistantAreaLabel, isMoneyArea, LEVEL_SUMMARY, PERMISSIONS, ROLE_LABELS, type AiLimit, type AssistantAccess, type AssistantArea, type Permission, type Role } from "@crewtavo/core";
 import {
+  autoCouldMake,
+  autoLevel,
   CHAT_LEVELS_UNDER,
   OLLAMA_MODEL,
   PLAN_MODEL,
@@ -73,6 +75,7 @@ import { websiteTools } from "../assistant-tools/websites";
 import { campaignTools } from "../assistant-tools/campaigns";
 import { STORED_FILE_STEPS, storedFileTools } from "../assistant-tools/storedFiles";
 import { COMPANY_NEEDS_ADMIN, memoryById, memoryReaders, memoryText, memoryTools } from "../assistant-tools/memory";
+import { AUTO_MOST, reviewAsk, REVIEWER, saysFits, theirWords } from "./assistantAuto";
 import { isOwnWork, ongoingDetails, ongoingReceipt, ongoingTools } from "../assistant-tools/ongoing";
 import { linkKey, typedLinks, webTools, type ChatWeb } from "../assistant-tools/web";
 import { tool, type ToolContext } from "../assistant-tools/tool";
@@ -517,7 +520,9 @@ export function offeredInTeamChat(name: string): boolean {
   return !notInTeamChat.has(name);
 }
 
-export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper" | "teamChat">): ToolDef[] {
+const NO_TOOLS: ToolDef[] = [];
+export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" | "helper" | "teamChat" | "reviewing">): ToolDef[] {
+  if (turn.reviewing) return NO_TOOLS;
   const base = toolsFor(turn.ctx);
   const filterMode = (defs: ToolDef[]) => {
     let out = defs;
@@ -934,7 +939,8 @@ const PLAN_MODE = [
  * a channel message draws none of them (a chart block would show as its raw JSON) and the board
  * tools aren't offered there, so those paragraphs only cost tokens and invited what can't work.
  */
-export function systemFor(turn: Pick<Turn, "env" | "teamChat">): string {
+export function systemFor(turn: Pick<Turn, "env" | "teamChat" | "reviewing">): string {
+  if (turn.reviewing) return REVIEWER;
   if (!tavoBeta(turn.env)) return SYSTEM_CLASSIC;
   return turn.teamChat ? SYSTEM : `${SYSTEM}\n\n${RICH_MARKDOWN}\n\n${ON_BOARDS}\n\n${ON_GOING}`;
 }
@@ -1271,6 +1277,10 @@ export interface Turn {
   compaction?: ChatCompaction | null;
   /** The last model step's whole prompt size in tokens (cached tokens included), which starts shortening. */
   promptTokens?: number;
+  /** The person's role's limit, which a bot on Auto goes up to and never past (core autoLevel). */
+  limit?: AiLimit;
+  /** This is the second look at a change on Auto (assistantAuto.ts): its own instructions, and no tools. */
+  reviewing?: boolean;
   /** While the shortening itself is being written: it never starts another. */
   compacting?: boolean;
   /** The resumable run writing this answer (beta), if it is one. */
@@ -1712,6 +1722,18 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
         } else {
           call.input = pinned.input;
           const change = await changeOf(turn, call);
+          const level = !repeated && inBot && !readJustNow(turn) ? autoLevel(turn.limit ?? "ask") : null;
+          if (autoCouldMake(level, { tool: call.name, area: t.area, deleting: t.destructive === true, input: call.input }) && (await isWhatTheyAsked(turn, call, change, t.description))) {
+            if (runHalt(turn) === "handoff") break;
+            results[call.id] = await journaledStep(turn, call, autoAccess({ level: level!, areas: [] }));
+            if (results[call.id]!.ok) turn.answer.changes = [...turn.answer.changes, { ...change, state: "done", auto: true }];
+            continue;
+          }
+          if (turn.stopped?.aborted) {
+            results[call.id] = { ok: false, text: STOPPED };
+            await journalSkipped(turn, call, results[call.id]!);
+            continue;
+          }
           if (repeated) change.details = [["Again", "Tavo already ran this change once in this answer. OK it only if you mean to do it twice."], ...change.details];
           const held = heldCards(turn);
           if (turn.fromBot && !waiting.length && !questions.length && (held.length || !spoke)) {
@@ -1734,6 +1756,33 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
     }
   }
   return { results, waiting, questions };
+}
+
+/**
+ * On a bot its person has on Auto, whether this change is plainly what they asked for: a second ask
+ * of the AI, with instructions of its own, which sees their words and the change as it would run and
+ * nothing the bot said or read (assistantAuto.ts). Whether Auto is on is read here, now, from the bot
+ * itself, so switching it off counts at once. Anything but a clear yes leaves the change its card.
+ */
+async function isWhatTheyAsked(turn: Turn, call: Call, change: ChatChange, does: string): Promise<boolean> {
+  if (turn.spent || turn.answer.changes.filter((c) => c.auto).length >= AUTO_MOST) return false;
+  const { data: bot } = await turn.admin.from("assistant_chats").select("bot_auto").eq("id", turn.ctx.chatOngoing!.bot!).eq("user_id", turn.ctx.userId).maybeSingle();
+  if (!bot?.bot_auto) return false;
+  // Something they wrote since the AI was last asked (a "wait") isn't in front of it yet: it asks, rather than go on without it.
+  const last = turn.history.filter((r) => r.role === "user").at(-1);
+  const { data: newer } = await turn.admin.from("assistant_messages").select("id").eq("chat_id", turn.ctx.chatOngoing!.bot!).eq("role", "user").gt("created_at", last?.created_at ?? "").neq("id", last?.id ?? "").limit(1);
+  if (!last || newer?.length) return false;
+  const { [CHANGE_SUMMARY]: _line, company_id: _company, ...runsWith } = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
+  const asked = reviewAsk(theirWords(turn.history), { tool: call.name, does: does.slice(0, 600), shows: change.details, runs_with: runsWith }, turn.ctx.timezone);
+  if (!asked) return false;
+  try {
+    const service = provider(turn);
+    const out = await service.step({ ...turn, reviewing: true, web: null, emit: () => undefined }, [service.user(asked)], () => {}, () => {});
+    return !out.calls.length && saysFits(out.parts.filter((p): p is Extract<ChatPart, { type: "text" }> => p.type === "text").map((p) => p.text).join(""));
+  } catch (error) {
+    if (!turn.stopped?.aborted) reportError(error, { feature: "assistant_chat", step: "auto_review", tool: call.name, company_id: turn.ctx.companyId });
+    return false;
+  }
 }
 
 /** The board an on-board question means, when the chat names or owns one: beside a website, the board its designs are on. Supplementary to the card, so not being able to look it up never stops the answer. */
@@ -2465,6 +2514,7 @@ export function whyNotYes(turn: Pick<Turn, "history" | "yesTo">, card: OpenCard,
   const last = turn.history.filter((r) => r.role === "user").at(-1);
   const said = last?.text ?? "";
   if (FULL_ACCESS_ASKS.includes(card.call.name)) return `${press}, where they can go over what goes out.`;
+  if (card.call.name === "save_bot") return `${press}, since it changes what you do without asking.`;
   if (card.change.outside) return `${press}, since you proposed it after reading something from the web or a file.`;
   if (!plainYes(said)) return `Their message isn't a plain yes. ${press} if they want it as it is; if they want it different, take it back (ok false) and make the change they described.`;
   // A yes is to what was there when they wrote it, and one yes is to one message's cards.
@@ -4017,7 +4067,7 @@ const OLLAMA: Provider = {
     const listed = service.models.find((m) => m.name === name);
     const local = !isOllamaCloud(service) && !listed?.remote;
     const base = systemFor(turn);
-    const kit = closing ? { system: base, tools: [] as unknown[] } : local ? ollamaLocalKit(toolsOffered(turn), base) : { system: base, tools: shaped(ollamaTools, toolsOffered(turn), functionTool) };
+    const kit = closing || turn.reviewing ? { system: base, tools: [] as unknown[] } : local ? ollamaLocalKit(toolsOffered(turn), base) : { system: base, tools: shaped(ollamaTools, toolsOffered(turn), functionTool) };
     const sent = [{ role: "system", content: kit.system }, ...routerMessages(messages)] as Array<{ images?: unknown[] }>;
     // On their own computer, the model is given room for what's sent and an answer (about three and a half characters a token, a
     // thousand tokens a photo), in a few sizes so it isn't loaded again for every question. A model on Ollama's cloud has its own.

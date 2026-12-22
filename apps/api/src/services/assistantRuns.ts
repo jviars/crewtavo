@@ -10,7 +10,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { isRole } from "@crewtavo/core";
-import { CHAT_LEVELS, CHAT_THINKING, memoryOn, webSearchFor, type ChatEvent, type ChatRun } from "@crewtavo/core/assistantChat";
+import { autoLevel, CHAT_LEVELS, CHAT_THINKING, memoryOn, webSearchFor, type ChatEvent, type ChatRun } from "@crewtavo/core/assistantChat";
 import { msg } from "@crewtavo/core/i18n";
 import { z } from "zod";
 import { tavoBeta, type Env } from "../env";
@@ -570,10 +570,11 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       ...(skills.length ? { chatSkills: skills } : {}),
       ...(web ? { chatWeb: web } : {}),
       ...(memoryHere(company.settings) ? { chatMemory: { chatId: row.chat_id } } : {}),
-      ...(payload.ongoing === true && !chat.chat_message && tavoBeta(env) ? { chatOngoing: chat.bot_id === chat.id ? { bot: chat.id } : {} } : {}),
+      ...(payload.ongoing === true && !chat.chat_message && tavoBeta(env) ? { chatOngoing: chat.bot_id === chat.id ? { bot: chat.id, mayAuto: autoLevel(limit) !== null } : {} } : {}),
       ...(work?.every_unit ? { chatCheck: { promptId: work.id, chatId: row.chat_id, unattended: payload.unattended === true, ...(chat.bot_id ? { bot: chat.bot_id } : {}) } } : {}),
     },
     access,
+    limit,
     locale: payload.locale ?? "en",
     readOnly,
     model,
@@ -607,6 +608,8 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
       turnNow.ctx.role = freshMember.role;
       turnNow.ctx.permissions = freshMember.permissions;
       turnNow.access = current.access;
+      turnNow.limit = freshLimit;
+      if (turnNow.ctx.chatOngoing?.bot) turnNow.ctx.chatOngoing = { bot: turnNow.ctx.chatOngoing.bot, mayAuto: autoLevel(freshLimit) !== null };
       turnNow.readOnly = current.readOnly;
       turnNow.ctx.assistants = { enabled: freshCompany.enabled, read_only: current.readOnly };
       // Memory turned off while it works: the memory tools aren't offered from the next round.

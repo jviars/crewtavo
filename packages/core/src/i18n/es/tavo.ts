@@ -25,7 +25,9 @@ export default {
   "Watch for quotes nobody has answered after a week": "Avísame de las cotizaciones que nadie ha contestado en una semana",
   "Every workday at 7, send me the day's schedule and anything that looks off": "Cada día laborable a las 7, mándame la agenda del día y lo que se vea raro",
   "On Fridays, tell me who went over 40 hours": "Los viernes, dime quién pasó de 40 horas",
-  "Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know. I ask before I send anything or change your records.": "Hola, soy Tavo. Dime qué vigilar: yo lo reviso por mi cuenta y te escribo aquí cuando haya algo que debas saber. Antes de enviar algo o cambiar tus registros, te pregunto.",
+  "Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know.": "Hola, soy Tavo. Dime qué vigilar: yo lo reviso por mi cuenta y te escribo aquí cuando haya algo que debas saber.",
+  "I ask before I send anything or change your records.": "Antes de enviar algo o cambiar tus registros, te pregunto.",
+  "I do what you plainly ask, and check with you about the rest.": "Hago lo que me pides claramente y te consulto lo demás.",
   "Hi! What should I look after? Tell me in your own words and I'll name myself after it.": "¡Hola! ¿De qué me encargo? Dímelo con tus palabras y me pondré un nombre que le quede.",
   "Today {time}": "Hoy {time}",
   "Yesterday {time}": "Ayer {time}",
@@ -865,6 +867,13 @@ export default {
   "None of these has a map location yet.": "Ninguno de estos tiene ubicación en el mapa todavía.",
   "No longer there, or not yours to see": "Ya no existe, o no puedes verlo",
   "For a flyer, a post or a website, made with AI": "Para un volante, una publicación o un sitio web, hecha con IA",
+
+  // Auto, on one of a person's bots.
+  "tavo::Auto": "Automático",
+  "tavo::What it looks after": "De qué se encarga",
+  "Does what you plainly ask without an Approve. Campaigns, public posts, people's access, rules and settings still ask.": "Hace lo que le pides claramente sin que lo apruebes. Las campañas, las publicaciones, el acceso de las personas, las reglas y los ajustes siguen esperando tu aprobación.",
+  "Makes the changes you plainly ask for, without an Approve. Campaigns, public posts, people's access, rules and settings still ask, and so does anything that doesn't match what you wrote.": "Hace los cambios que pides claramente, sin que los apruebes. Las campañas, las publicaciones, el acceso de las personas, las reglas y los ajustes siguen esperando tu aprobación, y también todo lo que no coincida con lo que escribiste.",
+  "Your role has the AI ask before every change. An owner or admin can change that under Settings → AI assistants.": "Con tu rol, la IA pregunta antes de cada cambio. Un propietario o administrador puede cambiarlo en Ajustes → Asistentes de IA.",
 
   // Slides Tavo makes, and their preview (SlidesDialog.tsx).
   "PowerPoint": "PowerPoint",

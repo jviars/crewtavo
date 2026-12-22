@@ -4,7 +4,7 @@
  * page or form for any of it. What a bot finds on its own arrives in the same conversation as a
  * message from it. On a phone the list is one screen and a conversation is another.
  */
-import { type ChatFile, type ChatMessage, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
+import { autoLevel, type ChatFile, type ChatMessage, type ChatQuestionReply, type ChatRun } from "@crewtavo/core/assistantChat";
 import { NEW_BOT_NAME, type BotRow } from "@crewtavo/core/ongoing";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -144,9 +144,13 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
   const answering = useAnswering(bot.id);
   const run = useDurableRun(bot.id, options.durable_runs === true);
   const actions = useChatActions();
+  const { auto } = useBotActions();
   const queueing = options.durable_runs === true && run?.status === "running" && !run.stop_requested;
   const busy = answering || run?.status === "running" || run?.status === "paused";
   useSeen(bot);
+
+  // Not for a role the business has the AI ask before every change.
+  const canAuto = autoLevel(options.limit) !== null;
 
   const settings = { thinking: prefs.thinking, access: prefs.access, web: options.web_search === true };
   const stuck = useRef(true);
@@ -238,9 +242,18 @@ function Conversation({ bot, options, onDelete }: { bot: BotRow; options: Assist
           title={botName(bot)}
           align="start"
           triggerClassName={styles.pill}
-          trigger={<><BotFace look={bot.look} size={26} working={bot.working} /><span>{botName(bot)}</span></>}
+          trigger={<><BotFace look={bot.look} size={26} working={bot.working} /><span>{botName(bot)}</span>{bot.auto && canAuto && <small>{t("Auto", { context: "tavo" })}</small>}</>}
           items={[
             { label: t("What do you look after?"), icon: "help", onSelect: () => void send(t("What do you look after?")) },
+            {
+              label: t("Auto", { context: "tavo" }),
+              description: t("Does what you plainly ask without an Approve. Campaigns, public posts, people's access, rules and settings still ask."),
+              checked: bot.auto,
+              checkbox: true,
+              hidden: !canAuto,
+              onSelect: () => void auto(bot.id, !bot.auto).catch((e: unknown) => toast.error(errorMessage(e))),
+            },
+            { separator: true },
             { label: t("Delete bot"), icon: "trash", danger: true, onSelect: () => void remove() },
           ]}
         />
@@ -432,7 +445,7 @@ function Hello({ bot, send }: { bot: BotRow; send: (text: string) => void }): Re
     <div className={styles.hello}>
       <BotFace look={bot.look} size={84} />
       <div className={styles.says}>
-        <p>{bot.look === "tavo" ? t("Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know. I ask before I send anything or change your records.") : t("Hi! What should I look after? Tell me in your own words and I'll name myself after it.")}</p>
+        <p>{bot.look === "tavo" ? `${t("Hi, I'm Tavo. Tell me what to keep an eye on and I'll check on it myself, then message you here when there's something to know.")} ${bot.auto ? t("I do what you plainly ask, and check with you about the rest.") : t("I ask before I send anything or change your records.")}` : t("Hi! What should I look after? Tell me in your own words and I'll name myself after it.")}</p>
       </div>
       <div className={styles.starters}>
         {starters.map((s) => (

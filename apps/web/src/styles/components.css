@@ -890,6 +890,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
 .menu-box { box-sizing: border-box; display: grid; place-items: center; flex: none; width: 14px; height: 14px; border: 1px solid var(--check-edge); border-radius: var(--radius-sm); color: #fff; }
 .menu-item[aria-checked="true"] .menu-box { background: var(--green-solid); border-color: var(--green-solid); }
 .menu-item .menu-box svg { width: 10px; height: 10px; color: #fff; }
+/* Beside a second line, the box stands on the middle of the first. */
+.menu-item:has(.menu-desc) > .menu-box { margin-top: 3px; }
+.menu[data-sheet] .menu-item:has(.menu-desc) > .menu-box { margin-top: 0; }
 .menu-sub { display: contents; }
 .menu-sep { height: 1px; background: var(--divider); margin: 4px 8px; }
 .menu-label { padding: 6px 8px 4px; font-size: var(--fs-11); font-weight: 600; color: var(--quiet); }

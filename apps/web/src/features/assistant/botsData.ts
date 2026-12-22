@@ -103,6 +103,14 @@ export function useBotActions() {
       },
       [again],
     ),
+    /** Auto on or off: whether what they plainly ask it for waits for an Approve. */
+    auto: useCallback(
+      async (id: string, on: boolean) => {
+        await api.post(`/assistant/bots/${id}/auto`, { on });
+        await again();
+      },
+      [again],
+    ),
     /** Its conversation is open and looked at: nothing in it is new any more, here or on the bell. */
     seen: useCallback(
       async (id: string) => {
