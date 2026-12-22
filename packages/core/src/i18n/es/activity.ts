@@ -239,6 +239,14 @@ export const ACTIVITY: readonly ActivityGroup[] = [
     ],
   },
   {
+    verbs: ["visit.missed"],
+    from: ["public.report_visit_miss"],
+    shapes: [
+      ["Couldn't be done: {generated} ({client})", "No se pudo hacer: {generated} ({client})"],
+      ["Couldn't be done: {generated}", "No se pudo hacer: {generated}"],
+    ],
+  },
+  {
     verbs: ["visit.scheduled", "visit.rescheduled", "visit.cancelled"],
     from: ["private.visit_notice"],
     shapes: [

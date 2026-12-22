@@ -1,4 +1,5 @@
-import { ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS, LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { ASSISTANT_TOOL_DOING, ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import type { ChatEvent } from "@crewtavo/core/assistantChat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -135,7 +136,7 @@ function turn(level: Turn["access"]["level"], events: ChatEvent[], answer = row(
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
     thinking: "standard",
-    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
+    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "Note that Smith wants gutters", note: "It's Thursday." })],
     answer,
     emit: (event) => events.push(event),

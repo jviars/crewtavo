@@ -36,12 +36,10 @@ test("a Spanish-speaking crew member signs in and works a visit from My day on a
   await page.getByLabel("Contraseña", { exact: true }).fill(crew.password);
   await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click();
 
-  // Everyone lands on Home, greeted by first name, in Spanish; My day is one tap away.
-  await expect(page.getByRole("heading", { level: 1, name: /^Buen(as|os) .*, Rosa$/ })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Mi día" }).click();
+  // The crew lands on My day, in Spanish.
+  await expect(page.getByRole("heading", { level: 1, name: "Mi día" })).toBeVisible({ timeout: 20_000 });
   await expect(page).toHaveURL(/\/field$/);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
   const card = page.getByRole("article").filter({ hasText: visit.title });
   await expect(card).toBeVisible();
   await expect(card).toContainText(job.client.name);
@@ -59,12 +57,15 @@ test("a Spanish-speaking crew member signs in and works a visit from My day on a
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expectAccessible(page, "una visita (teléfono)");
   const complete = page.getByRole("button", { name: "Terminar visita" });
-  await complete.click();
+  // A tap, not a click: a mouse left where the button was would sit on the message with Deshacer, which waits while it's pointed at.
+  await complete.tap();
   // With required checklist items left, that tap showed the first one; tapped again, it offers to go without.
   if (await page.getByRole("button", { name: "Terminar de todos modos" }).isVisible().catch(() => false)) {
-    await page.getByRole("button", { name: "Terminar de todos modos" }).click();
+    await page.getByRole("button", { name: "Terminar de todos modos" }).tap();
   }
   await expect(page.getByText("Visita terminada")).toBeVisible();
+  // It's sent when the message with Deshacer goes.
+  await expect.poll(async () => must(await data.db.from("visits").select("status").eq("id", visit.id).single(), "visit").status, { timeout: 15_000 }).toBe("completed");
 
   const done = must(await data.db.from("visits").select("status, completed_at").eq("id", visit.id).single(), "completed visit");
   expect(done.status).toBe("completed");

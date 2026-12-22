@@ -41,7 +41,7 @@ const KEEP = new Set(["field", "field-visit", "field-jobs", "checklist", "runnin
 const isGuide = (key: readonly unknown[]) => key[0] === "kb" && key[2] === "page";
 const kept = (key: readonly unknown[]) => KEEP.has(String(key[0])) || isGuide(key);
 /** Mutations that can wait for a connection (their functions are registered with setMutationDefaults). */
-export const OFFLINE_MUTATIONS = new Set(["visit-status", "clock", "checklist-save", "visit-notes", "photo-share", "job-line-add"]);
+export const OFFLINE_MUTATIONS = new Set(["visit-status", "visit-miss", "clock", "checklist-save", "visit-notes", "photo-share", "job-line-add"]);
 /** Field actions run one at a time, in the order they were made. */
 export const FIELD_SCOPE = { id: "field-sync" };
 /** Room for everything saved, cached screens included. Unsent actions are saved even past it. */
@@ -86,7 +86,7 @@ function passedOver<T>(queue: readonly T[], read: (action: T) => { key: unknown;
   const later = new Set<unknown>();
   for (let i = queue.length - 1; i >= 0; i--) {
     const { key, variables } = read(queue[i]!);
-    if (key === "visit-status") later.clear();
+    if (key === "visit-status" || key === "visit-miss") later.clear();
     if (key !== "checklist-save") continue;
     const save = variables as { responseId?: string; answers?: unknown } | undefined;
     if (later.has(save?.responseId)) over.add(queue[i]!);
@@ -187,10 +187,22 @@ async function reachable(): Promise<boolean> {
   }
 }
 
+/**
+ * A day's visits come to the phone before anyone opens them (features/field/visitQueries.ts), and
+ * stay in memory as long, not the usual 5 minutes: dropped from memory, they'd go from its storage too.
+ */
+const KEPT_IN_MEMORY = 24 * 60 * 60_000;
+/** Not read again for this long, a kept screen goes: yesterday's visits make room for tomorrow's. */
+const KEPT_ON_PHONE = 2 * KEPT_IN_MEMORY;
+
+/** What a visit shows of its job: the work and the materials logged, by quantity. The rest of a job is the job page's. */
+const isForVisit = (key: readonly unknown[]) => key.length === 3 && (key[2] === "scope" || key[2] === "materials");
+
 /** What's saved: the unsent field actions, and the field screens when this person is crew. */
 function snapshot(queryClient: QueryClient, keepQueries: boolean): DehydratedState {
+  const oldest = Date.now() - KEPT_ON_PHONE;
   const state = dehydrate(queryClient, {
-    shouldDehydrateQuery: (q) => keepQueries && q.state.status === "success" && kept(q.queryKey) && !(q.queryKey[0] === "job" && q.queryKey[2] !== "scope"),
+    shouldDehydrateQuery: (q) => keepQueries && q.state.status === "success" && q.state.dataUpdatedAt > oldest && kept(q.queryKey) && (q.queryKey[0] !== "job" || isForVisit(q.queryKey)),
     shouldDehydrateMutation: unsent,
   });
   // All saved as waiting, the one on its way included, so if the app closes before the server
@@ -225,9 +237,25 @@ const read = (key: string) => JSON.parse(localStorage.getItem(key) ?? "null") as
 const sameAction = (m: { mutationKey?: unknown; scope?: { id: string }; state: { variables?: unknown } }) =>
   JSON.stringify([m.mutationKey ?? null, m.scope?.id ?? null, m.state.variables ?? null]);
 
+/** What a day needs most first: the list of visits and the clock, then each visit, then the guides to read. */
+const needed = (key: readonly unknown[]) => (isGuide(key) ? 2 : ["field-visit", "checklist", "job"].includes(String(key[0])) ? 1 : 0);
+
+/** The kept screens that fit in `room`, the ones a day needs most first. */
+function fitting(queries: DehydratedState["queries"], room: number): DehydratedState["queries"] {
+  let left = room;
+  const fits = new Set<unknown>();
+  for (const q of [...queries].sort((a, b) => needed(a.queryKey) - needed(b.queryKey))) {
+    const size = JSON.stringify(q).length + 1;
+    if (size > left) continue;
+    left -= size;
+    fits.add(q);
+  }
+  return queries.filter((q) => fits.has(q));
+}
+
 /**
- * Everything if it fits; otherwise just the unsent actions, without the cached screens. Each
- * checklist is saved once, with its latest answers (passedOver).
+ * Everything if it fits; otherwise the unsent actions and the screens there's room for, or just the
+ * actions. Each checklist is saved once, with its latest answers (passedOver).
  *
  * When even that has no room (the phone's storage for a website is a few megabytes), nothing unsent
  * is ever taken off the phone to make the write fit: what was saved before and still hasn't gone
@@ -239,7 +267,10 @@ function save(userId: string, state: DehydratedState): number {
   const key = storageKey(userId);
   const over = passedOver(state.mutations, (m) => ({ key: m.mutationKey?.[0], variables: m.state.variables }));
   const mutations = state.mutations.filter((m) => !over.has(m));
-  if (write(key, { ...state, mutations }, BUDGET) || write(key, { mutations, queries: [] })) return 0;
+  if (write(key, { ...state, mutations }, BUDGET)) return 0;
+  const room = BUDGET - JSON.stringify(mutations).length - 100;
+  if (state.queries.length && write(key, { mutations, queries: fitting(state.queries, room) }, BUDGET)) return 0;
+  if (write(key, { mutations, queries: [] })) return 0;
 
   let stored: DehydratedState["mutations"] = [];
   try {
@@ -381,8 +412,8 @@ export function startOfflineCache(queryClient: QueryClient, userId: string, keep
     const defaults = queryClient.getMutationDefaults([key]);
     queryClient.setMutationDefaults([key], { ...defaults, networkMode: "online", ...FIELD_RETRY, ...(defaults.mutationFn && { mutationFn: noteSending(defaults.mutationFn, queryClient) }) });
   }
-  // Kept guides stay in memory a day, not 5 minutes, so one put back from storage is still there when it's opened.
-  if (keepQueries) queryClient.setQueryDefaults(["kb"], { gcTime: 24 * 60 * 60_000 });
+  // Kept screens and guides stay in memory a day, so one fetched ahead or put back from storage is still there when it's opened.
+  if (keepQueries) for (const key of [...KEEP, "kb"]) queryClient.setQueryDefaults([key], { gcTime: KEPT_IN_MEMORY });
   restore(queryClient, userId);
 
   let told = -1;

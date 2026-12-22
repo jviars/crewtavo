@@ -10,6 +10,8 @@ import { ApiError } from "@/lib/errors";
 import { toast } from "@/lib/toast";
 import { clockLost, showClockTap, startedBefore, type ClockChange } from "./clockTaps";
 import { clockTravel, clockVisit, type ClockPlace } from "./fieldData";
+import { mayGo } from "./undoComplete";
+import { missOf, sendVisitMiss, type MissResult, type OpenMiss, type VisitMissReport } from "./visitMiss";
 
 export interface VisitStatusChange {
   companyId: string;
@@ -34,6 +36,11 @@ export interface VisitStatusChange {
    * their clock on travel, and Complete moves it back to travel instead of stopping it.
    */
   day?: boolean;
+  /**
+   * With Complete: the visit's checklists with nothing required left, marked done as it goes. Part
+   * of this tap, not saves of their own, so Undo leaves them open too.
+   */
+  finishes?: ChecklistSave[];
 }
 
 /**
@@ -42,14 +49,22 @@ export interface VisitStatusChange {
  * show this instead; otherwise the crew would be offered a step they've already taken, and tapping
  * it would queue a step backwards.
  */
-export function pendingVisitStatus(queryClient: QueryClient, visitId: string): string | undefined {
-  const waiting = queryClient
+export const pendingVisitStatus = (queryClient: QueryClient, visitId: string): string | undefined => pendingVisitStep(queryClient, visitId)?.status;
+
+/** The last step waiting on this phone for a visit, as it leaves it: a status, or couldn't be done (back to scheduled, with the report open). */
+function pendingVisitStep(queryClient: QueryClient, visitId: string): { status: string; misses: OpenMiss[] } | undefined {
+  const last = queryClient
     .getMutationCache()
-    .findAll({ mutationKey: ["visit-status"], status: "pending" })
-    .map((m) => m.state.variables as VisitStatusChange | undefined)
-    .filter((v) => v?.visitId === visitId);
-  return waiting.at(-1)?.status;
+    .findAll({ status: "pending", predicate: (m) => ["visit-status", "visit-miss"].includes(String(m.options.mutationKey?.[0])) && (m.state.variables as { visitId?: string } | undefined)?.visitId === visitId })
+    .at(-1);
+  if (!last) return undefined;
+  if (last.options.mutationKey?.[0] === "visit-miss") return { status: "scheduled", misses: [missOf(last.state.variables as VisitMissReport)] };
+  // Any step closes a report that was open, as the database does.
+  return { status: (last.state.variables as VisitStatusChange).status, misses: [] };
 }
+
+/** A visit as the server has it, with the last step still waiting on this phone on top. */
+export const withWaitingStep = <V extends { id: string; status: string; misses?: OpenMiss[] }>(queryClient: QueryClient, visit: V): V => ({ ...visit, ...pendingVisitStep(queryClient, visit.id) });
 
 /**
  * The last checklist or notes save made on this phone for a visit that hasn't gone yet, like
@@ -64,23 +79,41 @@ export function pendingVisitSave<V extends { visitId: string }>(queryClient: Que
     .at(-1);
 }
 
-/** Like pendingVisitSave, for each of a visit's checklists: the last save waiting for each, by its response's id. */
+/** Like pendingVisitSave, for each of a visit's checklists: the last save waiting for each, by its response's id, a waiting Complete's included. */
 export function pendingChecklistSaves(queryClient: QueryClient, visitId: string): Map<string, ChecklistSave> {
-  const waiting = queryClient
+  const saves = queryClient
     .getMutationCache()
-    .findAll({ mutationKey: ["checklist-save"], status: "pending" })
-    .map((m) => m.state.variables as ChecklistSave | undefined)
+    .findAll({ status: "pending" })
+    .flatMap((m) => {
+      const key = m.options.mutationKey?.[0];
+      if (key === "checklist-save") return [m.state.variables as ChecklistSave | undefined];
+      return key === "visit-status" ? ((m.state.variables as VisitStatusChange | undefined)?.finishes ?? []) : [];
+    })
     .filter((v): v is ChecklistSave => v?.visitId === visitId);
-  return new Map(waiting.map((v) => [v.responseId, v]));
+  const last = new Map<string, ChecklistSave>();
+  // Marked done, one says nothing of its answers: those of the save before it are still on their way.
+  for (const v of saves) last.set(v.responseId, { ...v, ...(!v.answers && last.get(v.responseId)?.answers && { answers: last.get(v.responseId)!.answers }) });
+  return last;
 }
 
-/** Show a tapped status at once, on My day and on the visit's own screen alike, and what it does to the clock on the clock cards. */
+/** Puts a visit's step on My day and on the visit's own screen alike. */
+function showStep(queryClient: QueryClient, visitId: string, step: { status: string; misses: OpenMiss[] }) {
+  queryClient.setQueriesData<{ today: Array<{ id: string; status: string }> }>({ queryKey: ["field"] }, (old) => old && { ...old, today: old.today.map((v) => (v.id === visitId ? { ...v, ...step } : v)) });
+  queryClient.setQueryData<{ status: string } | null>(["field-visit", visitId], (old) => old && { ...old, ...step });
+}
+
+/** Show a tapped status at once, and what it does to the clock on the clock cards. */
 export function showVisitStatus(queryClient: QueryClient, change: VisitStatusChange) {
   const title = queryClient.getQueryData<{ title?: string } | null>(["field-visit", change.visitId])?.title
     ?? queryClient.getQueriesData<{ today: Array<{ id: string; title?: string }> }>({ queryKey: ["field"] }).flatMap(([, day]) => day?.today ?? []).find((v) => v.id === change.visitId)?.title;
-  queryClient.setQueriesData<{ today: Array<{ id: string; status: string }> }>({ queryKey: ["field"] }, (old) => old && { ...old, today: old.today.map((v) => (v.id === change.visitId ? { ...v, status: change.status } : v)) });
-  queryClient.setQueryData<{ status: string } | null>(["field-visit", change.visitId], (old) => old && { ...old, status: change.status });
+  showStep(queryClient, change.visitId, { status: change.status, misses: [] });
   showClockTap(queryClient, { key: "visit-status", change, title });
+}
+
+/** The same for a visit that couldn't be done: back to scheduled with the report on it, and its clocks ended. */
+export function showVisitMiss(queryClient: QueryClient, change: VisitMissReport) {
+  showStep(queryClient, change.visitId, { status: "scheduled", misses: [missOf(change)] });
+  showClockTap(queryClient, { key: "visit-miss", change });
 }
 
 /**
@@ -105,6 +138,7 @@ export async function setVisitStatus(v: VisitStatusChange) {
   const day = clocks && v.day === true && !v.sub;
   let clockOff = false as boolean;
   let travel = false as boolean;
+  for (const save of v.finishes ?? []) await saveChecklist(save);
   const clock = async (action: "start" | "stop" | "travel" | "travel from visit") => {
     try {
       if (action === "start" || action === "stop") await clockVisit(v.companyId, v.userId, { id: v.visitId, job_id: v.jobId }, action, v.at, v.place);
@@ -131,17 +165,35 @@ export async function setVisitStatus(v: VisitStatusChange) {
   return { skipped: Boolean(result.skipped), visitStatus: result.status, ...(clockOff && { clockOff }), ...(travel && { travel }) };
 }
 
+/**
+ * Reports a visit that couldn't be done. Their own clock on it ends first, with where the phone was
+ * (on the whole-day clock it moves to travel), as with Complete; any other clock of theirs stays.
+ */
+export async function reportVisitMiss(v: VisitMissReport): Promise<MissResult> {
+  if (v.clock !== false) {
+    try {
+      if (v.dayClock && !v.sub) await clockTravel(v.companyId, v.userId, v.at, v.place, v.visitId);
+      else await setClock({ companyId: v.companyId, userId: v.userId, who: [v.userId], target: null, at: v.at, place: v.place, fromVisit: v.visitId });
+    } catch (error) {
+      // A sub whose clock the office has turned off since: there's no clock to stop.
+      if (!(v.sub && clockRefused(error))) throw error;
+    }
+  }
+  return sendVisitMiss(v);
+}
+
 /** The database turning a clock down: row-level security on time entries. */
 export const clockRefused = (error: unknown) => /row-level security|permission/i.test(error instanceof Error ? error.message : String(error));
 
-/** What a status tap's confirmation says, once the server has it (a toast: no closing period). */
-export function statusSaved(result: { skipped: boolean; visitStatus?: string; clockOff?: boolean; travel?: boolean } | undefined, change: VisitStatusChange): string {
+/** What a status tap's confirmation says, once the server has it (a toast: no closing period). None for a Complete: its toast with Undo said so. */
+export function statusSaved(result: { skipped: boolean; undone?: boolean; visitStatus?: string; clockOff?: boolean; travel?: boolean } | undefined, change: VisitStatusChange): string | null {
+  if (result?.undone) return null;
   const clocks = change.clock !== false && !result?.clockOff;
   if (result?.skipped) return result.visitStatus === "cancelled" ? t("The office cancelled this visit") : clocks ? t("Your crew already moved this visit on, your time is saved") : t("This visit had already moved on");
   // On the whole-day clock (`travel`: their clock is on travel now) the drive is on the clock too.
   if (change.status === "en_route") return result?.travel ? t("On your way, your clock is running") : t("On your way");
   if (change.status === "in_progress") return clocks ? t("Visit started, your clock is running") : t("Visit started");
-  return result?.travel ? t("Visit completed, your clock keeps running") : t("Visit completed");
+  return null;
 }
 
 /**
@@ -320,12 +372,14 @@ export function registerFieldActions(queryClient: QueryClient) {
   queryClient.setMutationDefaults(["visit-status"], {
     ...WAIT_FOR_SIGNAL,
     mutationFn: async (v: VisitStatusChange) => {
+      if (!(await mayGo(v))) return { skipped: false, undone: true };
       const result = await setVisitStatus(v);
       // Their clock was turned off: what this phone knows about them (GET /me) is out of date.
       if (result.clockOff) void queryClient.invalidateQueries({ queryKey: ["me"] });
       return result;
     },
   });
+  queryClient.setMutationDefaults(["visit-miss"], { ...WAIT_FOR_SIGNAL, mutationFn: (v: VisitMissReport) => reportVisitMiss(v) });
   queryClient.setMutationDefaults(["clock"], {
     ...WAIT_FOR_SIGNAL,
     mutationFn: async (v: ClockChange) => {

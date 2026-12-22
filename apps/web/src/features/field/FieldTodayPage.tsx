@@ -8,10 +8,11 @@
  * what and where, and its buttons. The visit to do now has the screen's one green button. On a
  * desktop or a tablet across, the clocks stand in a column beside the visits.
  */
-import { onlineManager, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/Button";
+import { choose } from "@/components/ui/Confirm";
 import { Icon } from "@/components/ui/Icon";
 import { MapsLink, RouteMapsLink } from "@/components/ui/MapsLink";
 import { useDocumentTitle } from "@/components/ui/PageHeader";
@@ -19,7 +20,7 @@ import { RelatedList, RelatedRow, Section } from "@/components/ui/Section";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EntityStatus, visitKindText } from "@/components/ui/StatusPill";
-import { formatDate, formatTime, todayIn } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import { visitPlace } from "@/lib/maps";
 import { hasRole, isSub, keepsTime, useSession } from "@/lib/session";
 import { CrewEquipmentCard } from "../equipment/CrewEquipmentCard";
@@ -31,19 +32,20 @@ import { ClockCard } from "./ClockCard";
 import { TripsCard } from "../timesheets/Mileage";
 import { visitContact } from "./contact";
 import { CrewClockCard } from "./CrewClockCard";
-import { showVisitStatus, statusSaved, type VisitStatusChange } from "./fieldActions";
-import { useStatusTap } from "./fieldData";
 import { FieldHeader } from "./fieldUi";
 import { GeofenceCard } from "./GeofenceCard";
+import { CouldntDoIt, type MissedVisit } from "./CouldntDoIt";
 import { InstallAppCard } from "./InstallAppCard";
 import { TurnOnPushCard } from "./TurnOnPushCard";
 import { SnowAvailabilityCard } from "../snow/SnowAvailabilityCard";
-import { dayOrder, myDayKey, useMyDay, type MyDayVisit } from "./myDay";
+import { dayOrder, toDo, useMyDay, type MyDayVisit } from "./myDay";
 import { OfflineNote } from "./OfflineNote";
 import { SpanishOffer } from "./SpanishOffer";
+import { checklistsLeft } from "./visitChecklists";
+import { checklistsKey, checklistsQuery, useVisitsAhead, type ChecklistData } from "./visitQueries";
+import { missReasonText } from "./visitMiss";
+import { useVisitSteps } from "./visitSteps";
 import { featureOn } from "@/components/shell/nav";
-import { FIELD_SCOPE } from "@/lib/offline";
-import { toast } from "@/lib/toast";
 import { visitTitleText } from "@/lib/visitText";
 import { languageChoice, msg, t } from "@/lib/i18n";
 
@@ -62,53 +64,35 @@ const NEXT: Record<string, { status: string; label: string; icon: "play" | "chec
 export function FieldTodayPage() {
   const session = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const tz = session.company.timezone;
-  const today = todayIn(tz);
   const [showDone, setShowDone] = useState(false);
+  const [missing, setMissing] = useState<MissedVisit | null>(null);
   const isLead = useSchedulingRights().canDispatch;
   useDocumentTitle(t("My day"));
   const time = (iso: string) => formatTime(iso, tz);
-  const key = myDayKey(session.company.id, today);
   const data = useMyDay();
 
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: ["field"] });
-    queryClient.invalidateQueries({ queryKey: ["field-visit"] });
-    queryClient.invalidateQueries({ queryKey: ["schedule"] });
-    // The Jobs list and job pages say Late, Today, Upcoming or Unscheduled from the visits (public.job_state).
-    queryClient.invalidateQueries({ queryKey: ["job"] });
-    queryClient.invalidateQueries({ queryKey: ["jobs"] });
-    queryClient.invalidateQueries({ queryKey: ["running-timer"] });
-    // Finishing a visit ends the crew's clocks on it too.
-    queryClient.invalidateQueries({ queryKey: ["crew-clock"] });
-    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  const steps = useVisitSteps();
+  // Complete, with something still required on the visit's checklists: asked first, with the way to them.
+  const changeStatus = async (visit: { id: string; jobId: string | null }, status: string) => {
+    const lists = queryClient.getQueryData<ChecklistData>(checklistsKey(visit.id));
+    const left = status === "completed" && lists ? checklistsLeft(lists) : [];
+    if (left.length) {
+      const anyway = await choose({ title: t("The checklist isn't done"), body: t("Still needed: {names}. The office will see the checklist is unfinished.", { names: left.join(", ") }), confirmLabel: t("Complete anyway"), cancelLabel: t("Open the checklist") });
+      if (anyway === false) navigate(`/field/visits/${visit.id}`);
+      if (!anyway) return;
+    }
+    void steps.tap(visit, status);
   };
-  // Works offline: the tap is saved on the phone (with its time) and sent when there's signal. Sent
-  // by the action registered for it (fieldActions.ts), not a mutationFn here: lib/offline.ts notes
-  // when it's on its way, for the count of updates waiting.
-  const setStatus = useMutation({
-    mutationKey: ["visit-status"],
-    scope: FIELD_SCOPE,
-    meta: { success: statusSaved },
-    onMutate: async (change: VisitStatusChange) => {
-      if (!onlineManager.isOnline()) toast.info(t("Saved on this phone"), { description: t("It sends when you have signal.") });
-      await queryClient.cancelQueries({ queryKey: key });
-      showVisitStatus(queryClient, change);
-    },
-    onSettled: refresh,
-  });
-  const statusTap = useStatusTap((change) => setStatus.mutate(change));
-  const changeStatus = (visit: Visit, status: string) => statusTap.tap({ id: visit.id, jobId: visit.job?.id ?? null }, status);
 
-  const order = dayOrder;
-  const visits = [...(data.data?.today ?? [])].sort(order);
-  const open = visits.filter((v) => v.status !== "completed");
+  const visits = [...(data.data?.today ?? [])].sort(dayOrder);
+  const { open, now } = toDo(visits);
+  const tomorrow = [...(data.data?.tomorrow ?? [])].sort(dayOrder);
   const done = visits.filter((v) => v.status === "completed");
   const route = dayRoute(visits, session.company);
-  // The visit to do now gets the one green button: the one under way, else the next on the route.
-  const now = open.find((v) => v.status === "in_progress") ?? open.find((v) => v.status === "en_route") ?? open[0];
-  // Which of a card's steps is on its way: finding the phone's place comes first for one that clocks.
-  const goingFor = (v: Visit) => (statusTap.locating?.id === v.id ? statusTap.locating.status : setStatus.isPending && !setStatus.isPaused && setStatus.variables?.visitId === v.id ? setStatus.variables.status : null);
+  // On the phone before they're opened, the next stop first.
+  useVisitsAhead([...(now ? [now] : []), ...open.filter((v) => v !== now), ...tomorrow], data.dataUpdatedAt);
   const clocks = keepsTime(session) || session.role === "crew_lead" || featureOn(session.company.settings, "snow_app");
 
   return (
@@ -120,7 +104,7 @@ export function FieldTodayPage() {
       {!hasRole(session, "admin", "office", "estimator") && <InstallAppCard />}
       <TurnOnPushCard installCard={!hasRole(session, "admin", "office", "estimator")} />
       {/* The clock at the property, when the company has it on: what the phone asks as they get there and leave. */}
-      <GeofenceCard onStatus={(visit, status) => void statusTap.tap(visit, status)} />
+      <GeofenceCard onStatus={(visit, status) => void changeStatus(visit, status)} />
 
       <div className="day-cols" data-side={clocks || undefined}>
         <div className="day-main">
@@ -138,7 +122,7 @@ export function FieldTodayPage() {
           {data.error && !data.data && <ErrorState error={data.error} onRetry={() => data.refetch()} />}
           {data.data && visits.length === 0 && (
             <EmptyState icon="calendar" title={t("Nothing assigned to you today")} action={isLead && <Link className="btn" to="/schedule">{t("Open the schedule")}</Link>}>
-              {data.data.tomorrow.length ? t("Tomorrow's visits are below.") : undefined}
+              {tomorrow.length ? t("Tomorrow's visits are below.") : undefined}
             </EmptyState>
           )}
 
@@ -155,7 +139,7 @@ export function FieldTodayPage() {
           {open.length > 0 && (
             <div className="day-list">
               {open.map((v, i) => (
-                <DayVisit key={v.id} visit={v} index={i} now={v.id === now?.id} when={v.starts_at ? time(v.starts_at) : null} going={goingFor(v)} onStatus={(status) => changeStatus(v, status)} />
+                <DayVisit key={v.id} visit={v} index={i} now={v.id === now?.id} when={v.starts_at ? time(v.starts_at) : null} going={steps.goingFor(v.id)} onStatus={(status) => void changeStatus({ id: v.id, jobId: v.job?.id ?? null }, status)} onMiss={() => setMissing({ id: v.id, title: v.title, jobId: v.job?.id ?? null, status: v.status, day: v.scheduled_on })} />
               ))}
             </div>
           )}
@@ -180,10 +164,10 @@ export function FieldTodayPage() {
             </Section>
           )}
 
-          {!!data.data?.tomorrow.length && (
-            <Section title={t("Tomorrow")} count={data.data.tomorrow.length}>
+          {tomorrow.length > 0 && (
+            <Section title={t("Tomorrow")} count={tomorrow.length}>
               <RelatedList>
-                {[...data.data.tomorrow].sort(order).map((v) => (
+                {tomorrow.map((v) => (
                   <RelatedRow key={v.id} to={`/field/visits/${v.id}`} lead={v.starts_at ? time(v.starts_at) : t("Anytime")} title={visitTitleText(v.title)} sub={where(v)} />
                 ))}
               </RelatedList>
@@ -203,6 +187,7 @@ export function FieldTodayPage() {
           </div>
         )}
       </div>
+      {missing && <CouldntDoIt visit={missing} onClose={() => setMissing(null)} />}
     </div>
   );
 }
@@ -212,9 +197,12 @@ export function FieldTodayPage() {
  * opens it), and its buttons. The one to do now has the green button, full width where the thumb
  * is; the others have quiet ones.
  */
-function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visit; index: number; now: boolean; when: string | null; going: string | null; onStatus: (status: string) => void }) {
+function DayVisit({ visit: v, index, now, when, going, onStatus, onMiss }: { visit: Visit; index: number; now: boolean; when: string | null; going: string | null; onStatus: (status: string) => void; onMiss: () => void }) {
   const next = NEXT[v.status];
   const place = visitPlace(v);
+  // Under way: what its checklists still need, as the visit's own screen counts it. Nothing until they've loaded.
+  const lists = useQuery({ ...checklistsQuery(useQueryClient(), useSession().company.id, v.id, v.job?.id ?? null), enabled: v.status === "in_progress", meta: { silent: true } });
+  const left = v.status === "in_progress" && lists.data ? checklistsLeft(lists.data).length : 0;
   // Its stop on the route the office or crew lead set; one with no time is told apart by its place in the day.
   const stop = v.route_order ?? (v.starts_at ? null : index + 1);
   const titleId = `day-visit-${v.id}`;
@@ -223,7 +211,9 @@ function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visi
     <MapsLink className="btn" place={place}>{t("Directions")}</MapsLink>
   );
   const onMyWay = v.status === "scheduled" && <Button loading={going === "en_route"} onClick={() => onStatus("en_route")}>{t("On my way")}</Button>;
-  const quiet = [directions, onMyWay, !now && next && <Button loading={going === next.status} onClick={() => onStatus(next.status)}>{t(next.label)}</Button>].filter(Boolean);
+  const miss = v.misses?.[0];
+  const couldnt = (v.status === "en_route" || v.status === "in_progress") && <Button onClick={onMiss}>{t("Couldn't do it")}</Button>;
+  const quiet = [directions, onMyWay, couldnt, !now && next && <Button loading={going === next.status} onClick={() => onStatus(next.status)}>{t(next.label)}</Button>].filter(Boolean);
   return (
     <article className="day-visit" data-now={now || undefined} aria-labelledby={titleId}>
       <div className="day-visit-info">
@@ -238,14 +228,16 @@ function DayVisit({ visit: v, index, now, when, going, onStatus }: { visit: Visi
           <span className="day-visit-title" id={titleId}>{visitTitleText(v.title)}</span>
           {where(v) && <span className="day-visit-where">{where(v)}</span>}
         </Link>
+        {miss && <div className="day-visit-warn"><Icon name="alert" size={15} />{t("Couldn't do it: {reason}", { reason: missReasonText(miss.reason) })}</div>}
         {v.hold_reason && <div className="day-visit-warn"><Icon name="cloud" size={15} />{t("Weather: {reason}", { reason: weatherRisksText(v.hold_reason) })}</div>}
       </div>
       {(quiet.length > 0 || (now && next)) && (
         <div className="day-visit-acts">
+          {left > 0 && <div className="visit-left" id={`day-left-${v.id}`}><Icon name="checklist" size={16} />{t(left === 1 ? msg("{count} required left", "one") : "{count} required left", { count: left })}</div>}
           {quiet.length > 0 && <div className="day-visit-quiet" data-count={quiet.length}>{quiet.map((b, i) => <Fragment key={i}>{b}</Fragment>)}</div>}
           {/* The next step last and full width, where the thumb is. */}
           {now && next && (
-            <Button variant="primary" block loading={going === next.status} onClick={() => onStatus(next.status)}>{t(next.label)}</Button>
+            <Button variant="primary" block loading={going === next.status} aria-describedby={left > 0 ? `day-left-${v.id}` : undefined} onClick={() => onStatus(next.status)}>{t(next.label)}</Button>
           )}
         </div>
       )}

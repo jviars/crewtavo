@@ -43,8 +43,8 @@ for (const who of (Object.keys(PEOPLE) as Person[]).filter(withPassword)) {
     await page.getByLabel("Email").fill(PEOPLE[who].email);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    // Everyone lands on Home with their first name in the greeting.
-    const home = page.getByRole("heading", { level: 1, name: new RegExp(PEOPLE[who].name.split(" ")[0]!) });
+    // The owner lands on Home, with their first name in the greeting; the crew on My day.
+    const home = page.getByRole("heading", { level: 1, name: who === "owner" ? new RegExp(PEOPLE[who].name.split(" ")[0]!) : "My day" });
     // A demo company seeded before the license step asks its owner and admins to agree once.
     const terms = page.getByRole("heading", { level: 1, name: "Before you continue" });
     await expect(home.or(terms)).toBeVisible({ timeout: 20_000 });

@@ -12,7 +12,7 @@
  */
 import { shownCustomFields } from "@crewtavo/core/customFields";
 import { onlineManager, useIsMutating, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { forwardRef, Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type ChangeEvent, type RefObject } from "react";
+import { forwardRef, Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { Link, useParams } from "react-router-dom";
 import { canDrawOn, DrawOnPhoto, OriginalLink } from "@/components/DrawOnPhoto";
 import { PhotoEditor, type MarksFor } from "@/components/PhotoEditor";
@@ -30,9 +30,9 @@ import { SaveStatus, useSaveStatus, type SaveState } from "@/components/ui/SaveS
 import { Facts, Section } from "@/components/ui/Section";
 import { Select } from "@/components/ui/Select";
 import { DetailSkeleton, SectionSkeleton, Skeleton } from "@/components/ui/Skeleton";
-import { PageError } from "@/components/ui/States";
+import { EmptyState, PageError } from "@/components/ui/States";
 import { EntityStatus, StatusPill } from "@/components/ui/StatusPill";
-import { supabase, unwrap, unwrapOne } from "@/lib/api";
+import { supabase, unwrap } from "@/lib/api";
 import { errorMessage, isAuthError } from "@/lib/errors";
 import { photoLinks } from "@/lib/photoMarkup";
 import { addressLine, formatDateTime, formatTime, timeAgo, todayIn } from "@/lib/format";
@@ -55,30 +55,32 @@ import { useJobScope } from "../jobs/ScopeOfWork";
 import { FieldPlans } from "../plans/FieldPlans";
 import { PropertyEquipment } from "../clients/PropertyEquipment";
 import { guideQuery } from "../kb/kbData";
-import { contactLinks, visitContact, type VisitContact } from "./contact";
+import { contactLinks, visitContact } from "./contact";
 import { weatherRisksText } from "../paving/weatherText";
-import { pendingChecklistSaves, pendingVisitSave, pendingVisitStatus, showVisitStatus, statusSaved, type ChecklistSave, type VisitNotesSave, type VisitStatusChange } from "./fieldActions";
-import { formatDuration, useStatusTap } from "./fieldData";
+import { type ChecklistSave, type VisitNotesSave, type VisitStatusChange } from "./fieldActions";
+import { formatDuration } from "./fieldData";
+import { CouldntDoIt, MissNote } from "./CouldntDoIt";
 import { GeofenceCard } from "./GeofenceCard";
 import { OfflineNote, useSignal } from "./OfflineNote";
+import { coarse, PickButton } from "./PickButton";
 import { SignaturePad } from "./SignaturePad";
-import { visitChecklists, type VisitChecklist } from "./visitChecklists";
+import { itemAnswered, visitChecklists, type ChecklistItem, type VisitChecklist } from "./visitChecklists";
+import { checklistsKey, checklistsQuery, visitAccessQuery, visitAutopayQuery, visitContactQuery, visitMembershipQuery, visitQuery, showChecklistSave, type ChecklistResponse, type ChecklistTemplate } from "./visitQueries";
 import { AddWork, CrewGetPaid, VisitInvoice } from "./FieldBilling";
 import { addsToVisit, addsWork, crewMayGetPaid, fieldInvoiceKind, takesMoney, takesWork } from "./fieldMoney";
+import { useVisitSteps } from "./visitSteps";
 import { VisitExtraScope, WorkLines } from "./FieldExtras";
-import { dayOrder, useMyDay } from "./myDay";
+import { dayOrder, toDo, useMyDay } from "./myDay";
 import { YourPrice } from "./YourPrice";
 import { LocationNotice } from "./LocationNoticeDialog";
 import { msg, t, T } from "@/lib/i18n";
-
-interface ChecklistItem { key: string; label: string; type: "check" | "number" | "text" | "choice" | "photo" | "signature"; required: boolean; options?: string[]; sop_page_id?: string }
 
 /** What's still required on the visit's checklists, for Complete visit. Null when nothing holds it up. */
 interface ChecklistProgress { required: number; missing: Array<{ key: string; label: string }> }
 
 interface ChecklistHandle {
-  /** With the visit's completion: saves a checklist with nothing required missing as done, any other (completed anyway) as it is. */
-  finish: () => void;
+  /** With the visit's completion: sends any answers still to save, and gives the checklists with nothing required missing, marked done, to go with it. */
+  finish: () => ChecklistSave[];
   /** Brings the first required item still missing to the middle of the screen, lit up for a moment. */
   showMissing: () => void;
 }
@@ -90,6 +92,7 @@ export function FieldVisitPage() {
   const session = useSession();
   const queryClient = useQueryClient();
   const [expense, setExpense] = useState(false);
+  const [missing, setMissing] = useState(false);
   const sub = isSub(session);
   const clocks = keepsTime(session);
   const checklist = useRef<ChecklistHandle>(null);
@@ -101,84 +104,28 @@ export function FieldVisitPage() {
   // Where it is on today's route (Stop 3 of 5), from My day's list, kept on the phone.
   const day = useMyDay();
 
-  const visit = useQuery({
-    queryKey: ["field-visit", id],
-    queryFn: async () => {
-      const row = unwrapOne(
-        await supabase()
-          .from("visits")
-          .select("id, title, kind, status, starts_at, ends_at, scheduled_on, notes, address, hold_reason, completed_at, invoice_id, series_day, series_total, equipment:visit_equipment(equipment:equipment(id, name, kind)), job:jobs(id, number, title, instructions, property_id, custom_fields, kind, status, pricing, client:clients(display_name, phone, social_photos_opt_out)), request:requests(id, title, details, client:clients(display_name, phone, social_photos_opt_out)), property:properties(id, line1, city, region, postal_code, lat, lng, notes, custom_fields)")
-          .eq("id", id)
-          .maybeSingle(),
-        msg("This visit"),
-      );
-      const notes = pendingVisitSave<VisitNotesSave>(queryClient, "visit-notes", id);
-      return { ...row, status: pendingVisitStatus(queryClient, id) ?? row.status, notes: notes ? notes.notes : row.notes };
-    },
-  });
+  const visit = useQuery(visitQuery(queryClient, id));
   const v = visit.data;
   useDocumentTitle(v?.title ? visitTitleText(v.title) : t("Visit"));
   // The job's and property's own fields, to read (a sub reads none: they're the business's).
   const jobFields = useCustomFields("job");
   const propertyFields = useCustomFields("property");
-  const access = useQuery({
-    queryKey: ["field-visit", id, "access"],
-    enabled: Boolean(v?.property),
-    meta: { silent: true },
-    queryFn: async () => unwrap(await supabase().from("property_access").select("gate_code, lockbox_code, alarm_code, instructions").eq("property_id", v!.property!.id))[0] ?? null,
-  });
-  // A sub can't read clients: the name, and the phone if they may call, come from visit_contact().
-  // Kept on the phone with the visit, for no signal.
-  const contact = useQuery({
-    queryKey: ["field-visit", id, "contact"],
-    enabled: sub,
-    meta: { silent: true },
-    queryFn: async () => (unwrap(await supabase().rpc("visit_contact", { p_visit: id })) as VisitContact[])[0] ?? null,
-  });
-  // Whether the job is charged automatically when the visit is done: a yes or no from
-  // visit_autopay(), never an amount or a card (crews don't see prices). Kept on the phone with the
-  // visit. Not for subs: their price is their own, and the client's billing isn't theirs to see.
-  const autopay = useQuery({
-    queryKey: ["field-visit", id, "autopay"],
-    enabled: !sub && Boolean(v?.job),
-    meta: { silent: true },
-    queryFn: async () => unwrap(await supabase().rpc("visit_autopay", { p_visit: id })) === true,
-  });
-  // The client's plans by name, when they're a member (docs/memberships.md): plain names from
-  // visit_membership(), never a price. Kept on the phone with the visit. Not for subs.
-  const membership = useQuery({
-    queryKey: ["field-visit", id, "membership"],
-    enabled: !sub && Boolean(v),
-    meta: { silent: true },
-    queryFn: async () => ((unwrap(await supabase().rpc("visit_membership", { p_visit: id })) as string[] | null) ?? []),
-  });
+  // All of these are kept on the phone with the visit, for no signal (visitQueries.ts).
+  const access = useQuery(visitAccessQuery(id, v?.property?.id));
+  const contact = useQuery(visitContactQuery(id, sub));
+  const autopay = useQuery(visitAutopayQuery(id, !sub && Boolean(v?.job)));
+  const membership = useQuery(visitMembershipQuery(id, !sub && Boolean(v)));
   const plans = membership.data ?? [];
   const myTime = useQuery({
     queryKey: ["field-visit", id, "time"],
     enabled: clocks,
     queryFn: async () => unwrap(await supabase().from("time_entries").select("started_at, ended_at").eq("visit_id", id).eq("user_id", session.userId)),
   });
-  const refresh = () => {
-    // The Jobs list and job pages say Late, Today, Upcoming or Unscheduled from the visits (public.job_state).
-    for (const k of [["field-visit", id], ["field"], ["schedule"], ["job"], ["jobs"], ["running-timer"], ["crew-clock"], ["dashboard"], ["checklist", id]]) queryClient.invalidateQueries({ queryKey: k });
-  };
-  // These work offline: saved on the phone and sent, in order, when there's signal. Each is sent by
-  // the action registered for it (fieldActions.ts), not a mutationFn here: lib/offline.ts notes when
-  // it's on its way, for the count of updates waiting.
-  const statusMutation = useMutation({
-    mutationKey: ["visit-status"],
-    scope: FIELD_SCOPE,
-    meta: { success: statusSaved },
-    onMutate: (change: VisitStatusChange) => {
-      if (!onlineManager.isOnline()) toast.info(t("Saved on this phone"), { description: t("It sends when you have signal.") });
-      showVisitStatus(queryClient, change);
-    },
-    onSettled: refresh,
-  });
-  const statusTap = useStatusTap((change) => statusMutation.mutate(change));
-  const setStatus = (status: string) => statusTap.tap({ id, jobId: v?.job?.id ?? null }, status);
-  // Which step is on its way: finding the phone's place comes first for one that clocks.
-  const going = statusTap.locating?.id === id ? statusTap.locating.status : statusMutation.isPending && !statusMutation.isPaused ? (statusMutation.variables?.status ?? null) : null;
+  const steps = useVisitSteps();
+  const setStatus = (status: string, finishes?: ChecklistSave[]) => steps.tap({ id, jobId: v?.job?.id ?? null }, status, finishes);
+  const going = steps.goingFor(id);
+  // A Complete still offering Undo, or on its way: the server doesn't have it yet, so there's nothing to bill.
+  const completing = useIsMutating({ mutationKey: ["visit-status"], predicate: (m) => (m.state.variables as VisitStatusChange | undefined)?.visitId === id }) > 0;
 
   // Notes save a moment after the crew stops typing, and when they leave the box.
   const showing = useShowing();
@@ -206,7 +153,16 @@ export function FieldVisitPage() {
     setNotes(visit.data.notes ?? "");
   }, [visit.data?.notes, visit.isSuccess, notesSending]);
 
-  if (visit.isPending) return <DetailSkeleton />;
+  if (visit.isPending) {
+    if (visit.fetchStatus !== "paused") return <DetailSkeleton />;
+    // No signal, and not among the visits this phone fetched ahead: said, rather than loading for ever.
+    return (
+      <div className="field-app m-grouped field-narrow">
+        <BackLink to="/field">{t("My day")}</BackLink>
+        <EmptyState icon="wifiOff" title={t("This visit isn't on this phone yet")}>{t("It opens once you have signal. Today's and tomorrow's visits are saved on this phone when you open My day.")}</EmptyState>
+      </div>
+    );
+  }
   if (visit.error || !v) {
     return (
       <div className="field-app">
@@ -234,10 +190,12 @@ export function FieldVisitPage() {
       const anyway = await confirm({ title: t("The checklist isn't done"), body: t("Still needed: {names}. The office will see the checklist is unfinished.", { names }), confirmLabel: t("Complete anyway"), cancelLabel: t("Keep working") });
       if (!anyway) return checklist.current?.showMissing();
     }
-    checklist.current?.finish();
-    void setStatus("completed");
+    void setStatus("completed", checklist.current?.finish());
   };
   const scheduled = v.status === "scheduled";
+  // Couldn't be done, and the office hasn't seen to it: starting it after all closes the report.
+  const miss = v.misses?.[0];
+  const couldnt = <Button onClick={() => setMissing(true)}>{t("Couldn't do it")}</Button>;
   const commit =
     scheduled ? (
       <>
@@ -245,26 +203,40 @@ export function FieldVisitPage() {
         <Button variant="primary" loading={going === "in_progress"} onClick={() => setStatus("in_progress")}>{t("Start visit")}</Button>
       </>
     ) : v.status === "en_route" ? (
-      <Button variant="primary" loading={going !== null} onClick={() => setStatus("in_progress")}>{t("Start visit")}</Button>
+      <>
+        {couldnt}
+        <Button variant="primary" loading={going !== null} onClick={() => setStatus("in_progress")}>{t("Start visit")}</Button>
+      </>
     ) : v.status === "in_progress" ? (
-      // What's still required is said over it, and read with it.
-      <Button variant="primary" loading={going !== null} aria-describedby={left > 0 ? "visit-left" : undefined} onClick={() => void complete()}>{t("Complete visit")}</Button>
+      <>
+        {couldnt}
+        {/* What's still required is said over it, and read with it. */}
+        <Button variant="primary" loading={going !== null} aria-describedby={left > 0 ? "visit-left" : undefined} onClick={() => void complete()}>{t("Complete visit")}</Button>
+      </>
     ) : null;
   const contacts = contactLinks(client);
   const quiet = [
     ...contacts.map((link) => <a key={link.label} className="btn" href={link.href}><Icon name={link.label === "Call" ? "phone" : "messages"} size={18} />{link.label === "Call" ? t("Call") : t("Text", { context: "message" })}</a>),
     ...(place ? [<MapsLink key="maps" className="btn" place={place}><Icon name="navigation" size={18} />{t("Directions")}</MapsLink>] : []),
   ];
-  const rows = (v.status === "in_progress" && left > 0 ? 1 : 0) + (commit ? 2 : 0) + (quiet.length ? 4 : 0);
   // Stop 3 of 5: where it is on today's route.
   const todays = [...(day.data?.today ?? [])].sort(dayOrder);
   const at = todays.findIndex((d) => d.id === v.id);
+  // Done here, or it couldn't be done: where to next, and how to get there. Going is still theirs to say (On my way texts the client).
+  const next = (v.status === "completed" || miss) && at >= 0 ? toDo(todays).now : undefined;
+  const nextPlace = next && visitPlace(next);
+  const rows = next ? 3 : (v.status === "in_progress" && left > 0 ? 1 : 0) + (commit ? 2 : 0) + (quiet.length ? 4 : 0);
   const stopText = at >= 0 && todays.length > 1 ? t("Stop {number} of {count}", { number: todays[at]!.route_order ?? at + 1, count: todays.length }) : null;
   const when = v.starts_at ? (v.scheduled_on === todayIn(session.company.timezone) ? formatTime(v.starts_at, session.company.timezone) : formatDateTime(v.starts_at)) : v.scheduled_on ? t("Anytime today") : t("Not scheduled");
   const more: MenuEntry[] = [
-    { label: t("Add photos"), icon: "camera", onSelect: () => document.getElementById("visit-add-photos")?.click() },
+    { label: t("Take a photo"), icon: "camera", hidden: !coarse(), onSelect: () => document.getElementById("visit-take-photo")?.click() },
+    { label: t("Choose photos"), icon: "image", onSelect: () => document.getElementById("visit-choose-photos")?.click() },
     { label: t("Draw on a photo"), icon: "pen", onSelect: () => document.getElementById("visit-draw-photo")?.click() },
+    // Before setting off too, on its day or after it: rained out, or the client called.
+    { label: t("Couldn't do it"), icon: "alert", hidden: !(scheduled && !miss && v.scheduled_on && v.scheduled_on <= todayIn(session.company.timezone)), onSelect: () => setMissing(true) },
     { label: t("Add a receipt"), icon: "receipt", hidden: !(v.job && !sub), onSelect: () => setExpense(true) },
+    // The bar has the next stop once this one is done, so the ways to reach this client are here.
+    ...(next ? contacts.map((link): MenuEntry => ({ label: link.label === "Call" ? t("Call") : t("Text", { context: "message" }), icon: link.label === "Call" ? "phone" : "messages", onSelect: () => window.location.assign(link.href) })) : []),
   ];
 
   return (
@@ -294,8 +266,30 @@ export function FieldVisitPage() {
       <GeofenceCard visitId={v.id} onStatus={(_visit, status) => (status === "completed" ? void complete() : setStatus(status))} />
       {v.status === "completed" && v.completed_at && <div className="callout callout-good"><Icon name="check" size={16} /><div className="grow">{t("Completed {when}.", { when: timeAgo(v.completed_at) })}</div></div>}
 
+      {miss && (
+        <div className="callout callout-warning visit-missed">
+          <Icon name="alert" size={16} />
+          <div className="grow stack-sm">
+            <MissNote miss={miss} />
+            {/* The bar shows the next stop then, so going back to this one is here. */}
+            {next && <div className="row"><Button size="sm" loading={going === "in_progress"} onClick={() => setStatus("in_progress")}>{t("Start visit")}</Button></div>}
+          </div>
+        </div>
+      )}
+
       {/* The visit's next step and the ways to reach the client and get there. On a phone, pinned above the tab bar in thumb reach. */}
-      {(commit || quiet.length > 0) && (
+      {next ? (
+        <div className="visit-bar no-print" role="group" aria-label={t("Next stop")} data-rows={rows}>
+          <div className="visit-next">
+            <span className="visit-next-what">{visitTitleText(next.title)}</span>
+            <span className="visit-next-where">{[next.starts_at && formatTime(next.starts_at, session.company.timezone), next.property?.line1 ?? next.address].filter(Boolean).join(" · ")}</span>
+          </div>
+          <div className="visit-commit">
+            {nextPlace && <MapsLink className="btn" place={nextPlace}><Icon name="navigation" size={18} />{t("Directions")}</MapsLink>}
+            <Link className="btn btn-primary" to={`/field/visits/${next.id}`}>{t("Next stop")}<Icon name="arrowRight" size={18} /></Link>
+          </div>
+        </div>
+      ) : (commit || quiet.length > 0) && (
         <div className="visit-bar no-print" role="group" aria-label={t("Actions")} data-rows={rows}>
           {v.status === "in_progress" && progress && left > 0 && (
             <div className="visit-left" id="visit-left">
@@ -312,7 +306,7 @@ export function FieldVisitPage() {
         <section className="visit-site" aria-label={t("Site")}>
           <div className="visit-site-name">{client.name ?? t("Site")}</div>
           {place && <MapsLink className="visit-site-address" place={place}>{v.property ? addressLine(v.property) : v.address}</MapsLink>}
-          {access.isPending && v.property ? <Skeleton width="40%" height={28} /> : (codes?.gate_code || codes?.lockbox_code || codes?.alarm_code) && (
+          {access.isLoading ? <Skeleton width="40%" height={28} /> : (codes?.gate_code || codes?.lockbox_code || codes?.alarm_code) && (
             <dl className="visit-codes">
               {codes.gate_code && <div><dt>{t("Gate code")}</dt><dd>{codes.gate_code}</dd></div>}
               {codes.lockbox_code && <div><dt>{t("Lockbox")}</dt><dd>{codes.lockbox_code}</dd></div>}
@@ -331,8 +325,8 @@ export function FieldVisitPage() {
           </Section>
         )}
         {/* Autopay bills the visit itself; with no signal, whether it does may not be on the phone. */}
-        {v.status === "completed" && v.job && invoiceKind && takesMoney(session) && (autopay.isSuccess ? !autopay.data : !online) && <VisitInvoice visitId={v.id} jobId={v.job.id} kind={invoiceKind} />}
-        {v.status === "completed" && v.job && invoiceKind && crewMayGetPaid(session) && (autopay.isSuccess ? !autopay.data : !online) && <CrewGetPaid visitId={v.id} />}
+        {v.status === "completed" && !(completing && online) && v.job && invoiceKind && takesMoney(session) && (autopay.isSuccess ? !autopay.data : !online) && <VisitInvoice visitId={v.id} jobId={v.job.id} kind={invoiceKind} />}
+        {v.status === "completed" && !(completing && online) && v.job && invoiceKind && crewMayGetPaid(session) && (autopay.isSuccess ? !autopay.data : !online) && <CrewGetPaid visitId={v.id} />}
         {v.job && (
           <Section title={t("The work")}>
             <ScopeLines jobId={v.job.id} />
@@ -384,6 +378,7 @@ export function FieldVisitPage() {
         {!sub && propertyId && <PropertyEquipment propertyId={propertyId} visitId={v.id} />}
       </div>
 
+      {missing && <CouldntDoIt visit={{ id: v.id, title: v.title, jobId: v.job?.id ?? null, status: v.status, day: v.scheduled_on }} onClose={() => setMissing(false)} />}
       {expense && v.job && !sub && <ExpenseDialog jobId={v.job.id} expense={null} onClose={() => setExpense(false)} onSaved={() => toast.success(t("Receipt sent to the office"), { tone: "job" })} />}
     </div>
   );
@@ -392,7 +387,7 @@ export function FieldVisitPage() {
 /** The job's work as the crew sees it: names, notes and quantities, never prices (job_scope). */
 function ScopeLines({ jobId }: { jobId: string }) {
   const scope = useJobScope(jobId);
-  if (scope.isPending) return <Skeleton height={44} radius={8} />;
+  if (scope.isLoading) return <Skeleton height={44} radius={8} />;
   if (!scope.data?.length) return null;
   return <WorkLines lines={scope.data} />;
 }
@@ -513,22 +508,6 @@ function Required() {
   );
 }
 
-interface ChecklistTemplate { id: string; name: string; items: unknown }
-interface ChecklistResponse { id: string; template_id: string | null; answers: unknown; completed_at: string | null; completed_by: string | null }
-interface ChecklistData { templates: ChecklistTemplate[]; matched: string[]; responses: ChecklistResponse[] }
-
-// A key of its own: a phone may still keep the one-checklist shape saved under ["checklist", id].
-const checklistsKey = (visitId: string) => ["checklist", visitId, "cards"];
-
-/** A save still waiting on this phone, as the response it will be (the saved answers too, when it only marks it done). */
-const waitingResponse = (v: ChecklistSave, saved: ChecklistResponse | undefined): ChecklistResponse => ({
-  id: v.responseId,
-  template_id: v.templateId,
-  answers: v.answers ?? saved?.answers ?? {},
-  completed_at: v.completedAt,
-  completed_by: null,
-});
-
 /**
  * The visit's checklists (visitChecklists.ts): each one its job's price list items go with, ready to
  * fill in, and one more to pick from the rest. Complete visit counts what's required on all of them.
@@ -536,23 +515,7 @@ const waitingResponse = (v: ChecklistSave, saved: ChecklistResponse | undefined)
 const Checklists = forwardRef<ChecklistHandle, { visitId: string; jobId: string | null; visitStatus: string; photos: VisitPhotos; onProgress: (p: ChecklistProgress | null | undefined) => void }>(function Checklists({ visitId, jobId, visitStatus, photos, onProgress }, ref) {
   const { company } = useSession();
   const queryClient = useQueryClient();
-  const data = useQuery({
-    queryKey: checklistsKey(visitId),
-    queryFn: async (): Promise<ChecklistData> => {
-      const [templates, responses, matched] = await Promise.all([
-        supabase().from("checklist_templates").select("id, name, items").eq("company_id", company.id).eq("active", true).order("name"),
-        supabase().from("checklist_responses").select("id, template_id, answers, completed_at, completed_by").eq("visit_id", visitId).order("created_at"),
-        // The crew can't read the job's lines (they have prices): the database says which checklists they bring up.
-        jobId ? supabase().rpc("job_checklists", { p_job: jobId }) : null,
-      ]);
-      // Saves still waiting on this phone are newer than what the server has.
-      const saved: ChecklistResponse[] = unwrap(responses);
-      const queued = pendingChecklistSaves(queryClient, visitId);
-      const merged = saved.map((r) => (queued.has(r.id) ? waitingResponse(queued.get(r.id)!, r) : r));
-      for (const v of queued.values()) if (!saved.some((r) => r.id === v.responseId)) merged.push(waitingResponse(v, undefined));
-      return { templates: unwrap(templates), matched: matched ? unwrap(matched) : [], responses: merged };
-    },
-  });
+  const data = useQuery(checklistsQuery(queryClient, company.id, visitId, jobId));
   // The one to pick saves with this, so saving twice with no signal updates one checklist instead of adding two.
   const [newId] = useState(() => crypto.randomUUID());
   const { cards, others } = data.data?.templates.length ? visitChecklists(data.data.templates, data.data.matched, data.data.responses, newId) : { cards: [], others: [] };
@@ -578,14 +541,14 @@ const Checklists = forwardRef<ChecklistHandle, { visitId: string; jobId: string 
   useEffect(() => () => onProgress(null), [onProgress]);
 
   useImperativeHandle(ref, () => ({
-    finish: () => cards.forEach((c) => handles.current.get(c.key)?.finish()),
+    finish: () => cards.flatMap((c) => handles.current.get(c.key)?.finish() ?? []),
     showMissing: () => {
       const first = cards.find((c) => progressBy[c.key]?.missing.length);
       if (first) handles.current.get(first.key)?.showMissing();
     },
   }));
 
-  if (data.isPending) return <SectionSkeleton rows={3} />;
+  if (data.isLoading) return <SectionSkeleton rows={3} />;
   const another = cards.some((c) => c.fixed);
   return cards.map((card) => (
     <Checklist
@@ -631,14 +594,7 @@ const Checklist = forwardRef<
     mutationKey: ["checklist-save"],
     scope: FIELD_SCOPE,
     meta: { inline: true },
-    onMutate: (v: ChecklistSave) => {
-      queryClient.setQueryData<ChecklistData>(checklistsKey(visitId), (old) => {
-        if (!old) return old;
-        const saved = old.responses.find((r) => r.id === v.responseId);
-        const next = waitingResponse(v, saved);
-        return { ...old, responses: saved ? old.responses.map((r) => (r.id === v.responseId ? next : r)) : [...old.responses, next] };
-      });
-    },
+    onMutate: (v: ChecklistSave) => void showChecklistSave(queryClient, v),
     onError: toastIfGone(showing),
     // Not waited on: the next field action in line goes without waiting for this reload.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: checklistsKey(visitId) }),
@@ -664,13 +620,7 @@ const Checklist = forwardRef<
   const guideIds = session.role === "subcontractor" ? [] : [...new Set(items.flatMap((i) => (i.sop_page_id ? [i.sop_page_id] : [])))];
   const guides = useQueries({ queries: guideIds.map((id) => ({ ...guideQuery(company.id, id), staleTime: 60 * 60_000 })) });
   const guideFor = (item: ChecklistItem) => (item.sop_page_id ? guides[guideIds.indexOf(item.sop_page_id)]?.data ?? null : null);
-  const answered = (i: ChecklistItem) => {
-    const a = answers[i.key];
-    if (i.type === "photo") return true;
-    // A signature needs the drawing (older checklists stored a typed name).
-    if (i.type === "signature" && a && typeof a === "object") return Boolean((a as { image?: string }).image);
-    return !(a === undefined || a === null || a === "" || a === false);
-  };
+  const answered = (i: ChecklistItem) => itemAnswered(i, answers);
   const missing = items.filter((i) => i.required && !answered(i));
   const required = items.filter((i) => i.required && i.type !== "photo").length;
   const doneCount = items.filter((i) => i.type !== "photo" && answered(i)).length;
@@ -712,9 +662,9 @@ const Checklist = forwardRef<
 
   useImperativeHandle(ref, () => ({
     finish: () => {
-      // Nothing required missing: marked done. Completed anyway: what's in goes as it is, unfinished.
-      if (template && !done && !missing.length) return markDone();
       autosave.flush();
+      // Nothing required missing: marked done with the visit (Undo opens both again). Completed anyway: it stays unfinished.
+      return template && !done && !missing.length ? [variables(undefined, templateId, new Date().toISOString())] : [];
     },
     showMissing: () => {
       const first = missing[0];
@@ -854,7 +804,7 @@ function useVisitPhotos(visitId: string) {
     photos: (list.data ?? []).filter((p) => !hidden.has(p.id)),
     /** OK to share shown at once, as the field action goes (or waits for signal). */
     showShareable: (id: string, shareable: boolean) => queryClient.setQueryData<Photo[]>(key, (rows) => rows?.map((r) => (r.id === id ? { ...r, shareable } : r))),
-    loading: list.isPending,
+    loading: list.isLoading,
     adding,
     waiting,
     uploading: adding > 0 || waiting.some((p) => p.sending),
@@ -887,50 +837,25 @@ function useVisitPhotos(visitId: string) {
   };
 }
 
+
 /**
  * Take or choose photos for the visit: on the Photos section, and on checklist items that ask for
- * them (`compact`: round buttons whose words are their names). "Draw on a photo" takes or chooses
- * one and opens it to draw on before it's added: the photo and its drawing go through the phone's
- * queue together, so it works with no signal. `ids` lets the visit's More menu open the same pickers.
+ * them (`compact`: round buttons whose words are their names). The camera and the phone's own photos
+ * are a button each, since an input that opens the camera can't show what's already on the phone; on
+ * a computer the camera's would open the same file chooser, so it isn't there. "Draw on a photo"
+ * takes one and opens it to draw on before it's added: the photo and its drawing go through the
+ * phone's queue together, so it works with no signal. `ids` lets the visit's More menu open the same
+ * pickers.
  */
-function PhotoPicker({ photos, compact, ids }: { photos: VisitPhotos; compact?: boolean; ids?: { add: string; draw: string } }) {
+function PhotoPicker({ photos, compact, ids }: { photos: VisitPhotos; compact?: boolean; ids?: { take: string; choose: string; draw: string } }) {
   const [drawing, setDrawing] = useState<File | null>(null);
-  const words = (text: string) => (compact ? <span className="sr-only">{text}</span> : text);
+  const camera = coarse();
+  const add = (files: File[]) => photos.add(files);
   return (
     <span className={compact ? "photo-pick photo-pick-compact" : "photo-pick"}>
-      <label className={compact ? "btn btn-icon photo-pick-main" : "btn photo-pick-main"} title={compact ? t("Add photos") : undefined}>
-        {photos.uploading ? <Spinner size={18} /> : <Icon name="camera" size={compact ? 20 : 18} />}
-        {words(photos.uploading ? t("Uploading…") : t("Add photos"))}
-        <input
-          id={ids?.add}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          multiple
-          className="sr-only"
-          onChange={(e: ChangeEvent<HTMLInputElement>) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = "";
-            if (files.length) photos.add(files);
-          }}
-        />
-      </label>
-      <label className={compact ? "btn btn-icon" : "btn"} title={compact ? t("Draw on a photo") : undefined}>
-        <Icon name="pen" size={compact ? 20 : 18} />
-        {words(t("Draw on a photo"))}
-        <input
-          id={ids?.draw}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="sr-only"
-          onChange={(e: ChangeEvent<HTMLInputElement>) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) setDrawing(file);
-          }}
-        />
-      </label>
+      {camera && <PickButton id={ids?.take} label={t("Take a photo")} icon="camera" main compact={compact} busy={photos.uploading} camera multiple onPick={add} />}
+      <PickButton id={ids?.choose} label={t("Choose photos")} icon="image" main={!camera} compact={compact} busy={!camera && photos.uploading} multiple onPick={add} />
+      <PickButton id={ids?.draw} label={t("Draw on a photo")} icon="pen" compact={compact} camera onPick={(files) => setDrawing(files[0]!)} />
       {drawing && (
         <PhotoEditor
           picture={drawing}
@@ -946,6 +871,7 @@ function PhotoPicker({ photos, compact, ids }: { photos: VisitPhotos; compact?: 
     </span>
   );
 }
+
 
 function Photos({ photos, clientOptOut }: { photos: VisitPhotos; clientOptOut: boolean }) {
   const session = useSession();
@@ -980,7 +906,7 @@ function Photos({ photos, clientOptOut }: { photos: VisitPhotos; clientOptOut: b
         ? unsupported === 1 ? t("This photo can't be marked OK to share: only JPEG and PNG photos can be posted.") : t("These photos can't be marked OK to share: only JPEG and PNG photos can be posted.")
         : unsupported === 1 ? t("The photo marked Can't share can't be marked OK to share: only JPEG and PNG photos can be posted.") : t("The photos marked Can't share can't be marked OK to share: only JPEG and PNG photos can be posted.")}</p>}
       {count > 0 && clientOptOut && shareToggleState(session, { content_type: "image/jpeg" }) !== "hidden" && <p className="field-hint">{t("This client asked us not to post photos of their property.")}</p>}
-      <PhotoPicker photos={photos} ids={{ add: "visit-add-photos", draw: "visit-draw-photo" }} />
+      <PhotoPicker photos={photos} ids={{ take: "visit-take-photo", choose: "visit-choose-photos", draw: "visit-draw-photo" }} />
       {gallery.dialog}
     </Section>
   );

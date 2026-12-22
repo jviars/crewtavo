@@ -24,6 +24,7 @@ import { Translatable } from "@/lib/translateMessage";
 import { visitNotesText, visitTitleText } from "@/lib/visitText";
 import { useVisitExtraScope } from "../field/FieldExtras";
 import { usePendingChanges } from "./changeRequests";
+import { MissPanel, useOpenMisses } from "./visitMisses";
 import { lengthLabel } from "./VisitDialog";
 import { weatherRisksText } from "../paving/weatherText";
 import { msg, t } from "@/lib/i18n";
@@ -53,6 +54,7 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
   const v = visit.data;
   // A client's request to move or cancel it: Edit answers it.
   const asked = usePendingChanges(Boolean(onEdit)).data?.some((r) => r.visit_id === visitId);
+  const miss = useOpenMisses().data?.find((m) => m.visit_id === visitId);
   const people = useQuery({
     queryKey: ["visit-details", visitId, "people", v?.assignees.map((a) => a.user_id).join(",")],
     enabled: Boolean(v?.assignees.length),
@@ -111,6 +113,8 @@ export function VisitDetails({ visitId, onClose, onEdit }: { visitId: string; on
                 asked && <span key="asked" className="visit-flag"><Icon name="refresh" size={13} />{t("Change requested")}</span>,
               ]}
             />
+
+            {miss && <MissPanel miss={miss} onHandled={onEdit && onClose} />}
 
             <div className="visit-facts">
               <Icon name="clock" size={16} />

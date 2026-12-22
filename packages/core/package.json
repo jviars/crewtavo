@@ -71,6 +71,7 @@
     "./dns": "./src/dns.ts",
     "./hosting": "./src/hosting.ts",
     "./assistants": "./src/assistants.ts",
+    "./assistantWords": "./src/assistantWords.ts",
     "./api": "./src/api.ts",
     "./assistantChat": "./src/assistantChat.ts",
     "./assistantSkills": "./src/assistantSkills.ts",

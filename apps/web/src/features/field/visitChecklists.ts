@@ -31,3 +31,25 @@ export function visitChecklists<T extends { id: string }, R extends { id: string
   if (!started.length && others.length) cards.push({ key: newId, fixed: false, templateId: !fixedIds.length && templates.length === 1 ? templates[0]!.id : null, response: null });
   return { cards, others };
 }
+
+/** A line of a checklist, as Settings saves it. */
+export interface ChecklistItem { key: string; label: string; type: "check" | "number" | "text" | "choice" | "photo" | "signature"; required: boolean; options?: string[]; sop_page_id?: string }
+
+/** Whether an item has its answer. A photo's isn't asked for here: the visit's photos are apart from the checklist. */
+export function itemAnswered(item: Pick<ChecklistItem, "key" | "type">, answers: Readonly<Record<string, unknown>>): boolean {
+  const a = answers[item.key];
+  if (item.type === "photo") return true;
+  // A signature needs the drawing (older checklists stored a typed name).
+  if (item.type === "signature" && a && typeof a === "object") return Boolean((a as { image?: string }).image);
+  return !(a === undefined || a === null || a === "" || a === false);
+}
+
+/** What's still required on a visit's checklists before it's completed, by name: the same count as its screen's. */
+export function checklistsLeft(data: { templates: ReadonlyArray<{ id: string; items: unknown }>; matched: readonly string[]; responses: ReadonlyArray<{ id: string; template_id: string | null; answers: unknown; completed_at: string | null }> }): string[] {
+  if (!data.templates.length) return [];
+  return visitChecklists(data.templates, data.matched, data.responses, "new").cards.flatMap(({ templateId, response }) => {
+    if (response?.completed_at) return [];
+    const items = (data.templates.find((template) => template.id === (response ? response.template_id : templateId))?.items ?? []) as ChecklistItem[];
+    return items.filter((item) => item.required && !itemAnswered(item, (response?.answers ?? {}) as Record<string, unknown>)).map((item) => item.label);
+  });
+}

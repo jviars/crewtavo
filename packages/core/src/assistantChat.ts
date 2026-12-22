@@ -196,16 +196,18 @@ export type ChatThinking = "off" | "standard" | "extended";
 export const CHAT_THINKING: readonly ChatThinking[] = ["off", "standard", "extended"];
 
 /** "plan": the person's own ChatGPT plan (Apps → ChatGPT), which answers only their own chats. */
-export type ChatService = "claude" | "chatgpt" | "openrouter" | "ollama" | "plan";
+export type ChatService = "claude" | "chatgpt" | "openrouter" | "vercel" | "ollama" | "plan";
 export interface ChatModel {
   id: string;
   service: ChatService;
   name: string;
   about: string;
-  /** OpenRouter's models, which come from many makers: who made it, how much conversation it takes (tokens), and its price in US dollars per million tokens read and written (null where OpenRouter picks the model, and the price with it). */
+  /** OpenRouter's and Vercel AI Gateway's models, which come from many makers: who made it, how much conversation it takes (tokens), and its price in US dollars per million tokens read and written (null where OpenRouter picks the model, and the price with it; left out where nothing is billed by the token, as with Vercel kept to Token Pass). */
   maker?: string;
   context?: number;
   price?: { in: number; out: number } | null;
+  /** Vercel AI Gateway's: Vercel Token Pass, a flat monthly plan, covers it. */
+  pass?: true;
   /** What it can't be given with a question. Left out, it takes photos and PDFs both, as Claude's and OpenAI's models do. */
   cant?: Array<"photos" | "pdfs">;
   /** A name the company gave a model (an alias, "alias:<key>"): the real model behind it. The chat shows only the name. */
@@ -220,8 +222,11 @@ export const isOllamaModel = (id: string | null | undefined): boolean => typeof 
 /** A ChatGPT plan's models are kept as "plan:" and OpenAI's slug ("plan:gpt-6.1-sol"), apart from the same model on the company's key. */
 export const PLAN_MODEL = "plan:";
 export const isPlanModel = (id: string | null | undefined): boolean => typeof id === "string" && id.startsWith(PLAN_MODEL);
+/** Vercel AI Gateway's models are kept as "vercel:" and Vercel's own id ("vercel:zai/glm-5.3"), which would else read as OpenRouter's. */
+export const VERCEL_MODEL = "vercel:";
+export const isVercelModel = (id: string | null | undefined): boolean => typeof id === "string" && id.startsWith(VERCEL_MODEL);
 /** OpenRouter's models are "maker/model"; Claude's and OpenAI's own ids never hold a slash. */
-export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id) && !isPlanModel(id);
+export const isRouterModel = (id: string | null | undefined): boolean => typeof id === "string" && id.includes("/") && !isOllamaModel(id) && !isPlanModel(id) && !isVercelModel(id);
 
 /** The most of a question its chat is named by. */
 const CHAT_TITLE_CHARS = 80;
@@ -515,13 +520,13 @@ export const answerHeading = (text: string): string | null => /^ {0,3}#{1,4} +(.
 
 /**
  * The writing service's own record of a piece of thinking, kept with it: Claude's signed thinking
- * block, OpenAI's sealed reasoning, OpenRouter's reasoning_details. It goes back only to the same
+ * block, OpenAI's sealed reasoning, OpenRouter's and Vercel AI Gateway's reasoning_details. It goes back only to the same
  * model on the same key — Claude ties its signatures to what it was written under, and OpenAI's
  * sealed reasoning is an organization's own — so the model's id and a fingerprint of the key
  * (never the key itself) are kept with it.
  */
 export interface ChatPartNative {
-  service: "claude" | "chatgpt" | "plan" | "openrouter" | "ollama";
+  service: "claude" | "chatgpt" | "plan" | "openrouter" | "vercel" | "ollama";
   model: string;
   key: string;
   /** The service's record, exactly as it came: put back unchanged when it's sent again. */

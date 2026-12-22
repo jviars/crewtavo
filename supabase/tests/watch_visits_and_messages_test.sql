@@ -75,6 +75,8 @@ insert into public.visits (company_id, job_id, title, scheduled_on, starts_at) v
 insert into public.visits (company_id, job_id, title, scheduled_on, starts_at) values (:'co', :'job', 'Clocked in on', :'day', :'nine') returning id as clocked \gset
 insert into public.visits (company_id, job_id, title, scheduled_on, starts_at) values (:'co2', :'job2', 'No rule', :'day', :'nine') returning id as elsewhere \gset
 insert into public.time_entries (company_id, user_id, visit_id, job_id, category, started_at) values (:'co', :'crew', :'clocked', :'job', 'visit', :'nine'::timestamptz + interval '2 minutes');
+insert into public.visits (company_id, job_id, title, scheduled_on, starts_at) values (:'co', :'job', 'Locked gate', :'day', :'nine') returning id as reported \gset
+insert into public.visit_misses (company_id, visit_id, reason) values (:'co', :'reported', 'no_access');
 update public.visits set starts_at = :'nine'::timestamptz + interval '4 hours' where id = :'moved';
 select count(*) as runs_before from public.automation_runs \gset
 select count(*) as events_before from public.activity \gset
@@ -89,7 +91,7 @@ select twv.check(twv.told(:'half', :'late') = 1, 'half an hour past its time, a 
 select twv.check((select status = 'pending' and subject_type = 'visit' and company_id = :'co' and run_after = :'nine'::timestamptz + interval '30 minutes' from public.automation_runs where rule_id = :'half' and subject_id = :'late'), 'and its run is due then, not after another wait');
 select twv.check(twv.told(:'half', :'onway') = 1, 'so is one whose crew is on the way but hasn''t started');
 select twv.check(twv.told(:'very', :'late') = 0, 'a rule that waits longer isn''t queued yet');
-select twv.check((select count(*) = 2 from public.automation_runs where rule_id = :'half'), 'not one that''s under way, done, cancelled, any time, a task, moved to later, or clocked in on');
+select twv.check((select count(*) = 2 from public.automation_runs where rule_id = :'half'), 'not one that''s under way, done, cancelled, any time, a task, moved to later, clocked in on, or reported as one they couldn''t do');
 select twv.check(twv.told(:'off', :'late') = 0 and (select count(*) = 0 from public.automation_runs x join public.automation_rules r on r.id = x.rule_id where x.subject_id = :'elsewhere' and r.trigger = 'visit.not_started'), 'not for a rule that''s off, or a business with none');
 select twv.check((select count(*) = :events_before from public.activity), 'nothing is written on the timeline');
 select twv.look(:'nine'::timestamptz + interval '31 minutes');

@@ -13,7 +13,9 @@ vi.mock("../src/lib/supabase", () => {
       table === "memberships" ? { data: { role: "owner", role_id: null }, error: null }
       : table === "companies" ? { data: { timezone: "America/New_York", settings: settings() }, error: null }
       : table === "routes" && !calls.some((c) => c[0] === "upsert") ? { data: state.route, error: null }
-      : { data: table === "visits" && !calls.some((c) => c[0] === "update") ? state.visits : null, error: null };
+      : { data: table !== "visits" ? null : !calls.some((c) => c[0] === "update") ? state.visits
+          // A change gives back the visit it changed.
+          : state.visits.filter((v) => calls.some((c) => c[0] === "eq" && c[1] === "id" && c[2] === (v as { id: string }).id)), error: null };
     const builder: Record<string, unknown> = {};
     for (const name of ["select", "eq", "neq", "is", "not", "in", "insert", "update", "upsert", "order", "limit"]) {
       builder[name] = (...args: unknown[]) => (calls.push([name, ...args]), builder);

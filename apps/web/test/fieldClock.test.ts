@@ -255,7 +255,8 @@ it("on the whole-day clock, On my way starts the clock on travel, Start visit mo
   ]);
   // Her phone moves her own clock first, with where it was, then the visit is finished.
   expect(server.order).toEqual(["clock out", "clock in", "visit completed"]);
-  expect(statusSaved(done, { status: "completed" } as never)).toBe("Visit completed, your clock keeps running");
+  // Complete said so as it was tapped, with Undo (undoComplete.ts): nothing more once it's saved.
+  expect(statusSaved(done, { status: "completed" } as never)).toBeNull();
   // Travel is the Driving timer: on no visit and no job, with the place it started from.
   const travel = server.entries.at(-1) as Entry & { job_id?: unknown; in_place?: unknown };
   expect([travel.visit_id ?? null, travel.job_id ?? null, travel.in_place]).toEqual([null, null, site]);
@@ -296,7 +297,7 @@ it("leaves a break a break, and no clock no clock, when the visit is completed o
   server.entries.push({ id: 1, company_id: "c1", user_id: "alice", visit_id: null, category: "break", started_at: "2026-10-17T15:30:00Z", ended_at: null });
   const onBreak = await dayTap("alice", "completed", "2026-10-17T16:00:00Z");
   expect(dayOf("alice")).toEqual([["break", "2026-10-17T15:30:00Z", null]]);
-  expect(statusSaved(onBreak, { status: "completed" } as never)).toBe("Visit completed");
+  expect(statusSaved(onBreak, { status: "completed" } as never)).toBeNull();
   server.status = "in_progress";
   server.completedAt = null;
   await dayTap("bob", "completed", "2026-10-17T16:00:00Z");

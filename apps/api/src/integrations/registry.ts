@@ -31,7 +31,7 @@ import { serviceUrl, tavoBeta, type Env } from "../env";
 import { DIALOG, GRAPH_VERSION, META_SCOPES } from "./metaConfig";
 
 /** Apps with a row in integrations (and maybe integration_secrets). */
-export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo" | "tavily" | "brave" | "searxng";
+export type Provider = "quickbooks" | "zoho_books" | "google_calendar" | "google_business" | "meta" | "stripe" | "twilio" | "quo" | "anthropic" | "chatgpt" | "openrouter" | "vercel_gateway" | "ollama" | "fal" | "railway" | "abc_supply" | "lob" | "open_meteo" | "tavily" | "brave" | "searxng";
 /** Apps whose calendars are added by link. They're also the calendar_sources.app values (with google_calendar). */
 export type LinkApp = "zoho_calendar" | "outlook_calendar" | "apple_calendar" | "ics_calendar";
 export type AppId = Provider | LinkApp | "team_chat" | "website_analytics" | "website_forms" | "careers" | "drive" | "marketing" | "paving" | "roofing" | "snow" | "inventory" | "sveltia";
@@ -256,6 +256,15 @@ export const CATALOG: CatalogEntry[] = [
     description: msg("Pick from hundreds of AI models, from many makers, for Crewtavo's Assistant, with your own OpenRouter key."),
     auth: "api_key",
     docs: "https://openrouter.ai/docs",
+    available: () => true,
+  },
+  {
+    id: "vercel_gateway",
+    name: "Vercel AI Gateway",
+    category: "AI",
+    description: msg("Run Crewtavo's Assistant on Vercel AI Gateway: open models on a flat monthly Token Pass, or hundreds more on your credits."),
+    auth: "api_key",
+    docs: "https://vercel.com/docs/ai-gateway",
     available: () => true,
   },
   {

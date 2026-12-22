@@ -3,7 +3,7 @@
  * items bring up, ready to fill in, and one more to pick; with nothing matched, as before.
  */
 import { describe, expect, it } from "vitest";
-import { visitChecklists } from "../src/features/field/visitChecklists";
+import { checklistsLeft, visitChecklists } from "../src/features/field/visitChecklists";
 
 const MOW = { id: "mow" };
 const EDGE = { id: "edge" };
@@ -46,5 +46,22 @@ describe("a visit's checklists", () => {
     const before = visitChecklists([ANY, MOW], [], [], "new-1").cards[0]!;
     const after = visitChecklists([ANY, MOW], [], [response("new-1", "any")], "new-1").cards[0]!;
     expect(after.key).toBe(before.key);
+  });
+});
+
+describe("what's still required before Complete", () => {
+  const mow = { id: "mow", items: [{ key: "gate", label: "Gate latched", type: "check", required: true }, { key: "photo", label: "After photo", type: "photo", required: true }, { key: "note", label: "Notes", type: "text" }, { key: "sign", label: "Signature", type: "signature", required: true }] };
+  const answered = (answers: object, completed_at: string | null = null) => [{ id: "r1", template_id: "mow", answers, completed_at }];
+  const left = (responses: ReturnType<typeof answered>, matched = ["mow"]) => checklistsLeft({ templates: [mow], matched, responses });
+
+  it("names each one, on a checklist nobody has opened too", () => {
+    expect(left([])).toEqual(["Gate latched", "Signature"]);
+    expect(left(answered({ gate: true }))).toEqual(["Signature"]);
+    expect(left(answered({ gate: true, sign: "Ana" }))).toEqual([]);
+  });
+
+  it("is nothing on a checklist marked done, or for a business with none", () => {
+    expect(left(answered({}, "2026-12-22T15:00:00Z"))).toEqual([]);
+    expect(checklistsLeft({ templates: [], matched: ["mow"], responses: [] })).toEqual([]);
   });
 });

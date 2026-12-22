@@ -1,4 +1,4 @@
-import { Suspense, useEffect, type ComponentType } from "react";
+import { Suspense, useEffect, useState, type ComponentType } from "react";
 import { Navigate, Outlet, useLocation, type RouteObject } from "react-router-dom";
 // The styles of the screens that download when shown here (signing in, the license, Railway's web
 // address, Home) stay in the first stylesheet, before the app's own (styles/), where they've always
@@ -15,6 +15,7 @@ import { InboxSkeleton, Loading, SectionSkeleton, ShellSkeleton, Skeleton, Stats
 import { NotFound } from "@/features/placeholder/ScreenPlaceholder";
 import { deferred, loadable, type ComponentName } from "@/lib/deferred";
 import { fetchAhead, spanishLoad } from "@/lib/spanish";
+import { opensOnMyDay } from "@/lib/landing";
 import { isSub, SessionProvider, useSession } from "@/lib/session";
 
 type Loader = () => Promise<Record<string, unknown>>;
@@ -259,6 +260,18 @@ function Staff() {
 
 /** Home opened before its code is in (from another screen early on, or with Save-Data on): its shape, as the shell's skeleton draws it, until it is. */
 function Home() {
+  const session = useSession();
+  // Decided as it's opened: a crew's app opens on My day, and the Home tab still opens Home.
+  const [toMyDay] = useState(() => opensOnMyDay(session));
+  if (toMyDay) {
+    return (
+      <Loading className="stack">
+        <Navigate to="/field" replace />
+        <Skeleton width={160} height={14} />
+        <InboxSkeleton rows={3} />
+      </Loading>
+    );
+  }
   return (
     <Suspense
       fallback={

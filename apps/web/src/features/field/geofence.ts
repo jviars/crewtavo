@@ -201,7 +201,7 @@ export function forgetGeofence() {
 export function geofenceSites(visits: readonly MyDayVisit[] | undefined): GeofenceSite[] {
   return [...(visits ?? [])]
     .sort(dayOrder)
-    .filter((v) => v.mine !== false && v.property?.lat != null && v.property?.lng != null && v.status !== "completed" && v.status !== "cancelled")
+    .filter((v) => v.mine !== false && v.property?.lat != null && v.property?.lng != null && v.status !== "completed" && v.status !== "cancelled" && !v.misses?.length)
     .map((v) => ({ visitId: v.id, lat: v.property!.lat!, lng: v.property!.lng!, place: v.property!.line1 || v.title, status: v.status }));
 }
 

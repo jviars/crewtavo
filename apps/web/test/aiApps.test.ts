@@ -12,8 +12,10 @@ import { describe, expect, it, vi } from "vitest";
 import { companyFeatures } from "../src/lib/api";
 import { APP_INFO, type AppRow } from "../src/features/apps/catalog";
 import { ChatGptPlanCard, planKey, type PlanData } from "../src/features/apps/ChatGptPlan";
+import { errorMessage, looksTechnical } from "../src/lib/errors";
 import { isInstalled } from "../src/features/apps/installed";
-import { parts } from "@crewtavo/core/i18n/es";
+import { installSpanish, parts } from "@crewtavo/core/i18n/es";
+import { translateError } from "@crewtavo/core/i18n/patterns";
 
 const session = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("../src/lib/session", () => ({
@@ -45,6 +47,48 @@ describe("the Claude and ChatGPT apps", () => {
     expect(info.access[0]).toMatch(/^Send OpenRouter, and through it the maker of the model picked/);
     expect(info.about).toContain("It powers the Assistant chat only");
     expect(info.open).toBe("/assistant");
+  });
+
+  it("Vercel AI Gateway says where what the Assistant looks up goes, and what each choice may bill", () => {
+    const info = APP_INFO.vercel_gateway!;
+    expect(info.access[0]).toMatch(/^Send Vercel, and through it whoever runs the model picked/);
+    expect(info.about).toContain("Token Pass models only, which never touches your credits");
+    expect(info.about).toContain("use only companies that don't train their AI on it");
+    // Its models search the web only through a search app, and those apps' pages say so. They're listed only with the Tavo
+    // beta on, so Vercel's own page names them only then (vercelGatewayPanel.test.ts).
+    expect(info.about).not.toContain("SearXNG");
+    for (const search of ["tavily", "brave", "searxng"]) expect(APP_INFO[search]!.about).toContain("a model on Vercel AI Gateway or on your own computer");
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.open).toBe("/assistant");
+  });
+
+  it("a Token Pass limit is shown as it's said, not taken for developers' words about a token", () => {
+    expect(looksTechnical("Your Vercel Token Pass has reached its limit for these five hours. Try again later, or pick another model.")).toBe(false);
+    expect(looksTechnical("Tu Token Pass de Vercel se agotó hasta su próximo mes de facturación.")).toBe(false);
+    expect(looksTechnical("invalid token")).toBe(true);
+    // Nothing the chat or the app's page says of Vercel is hidden, in either language. (Long ones are the app page's own text, never an error.)
+    const lines = Object.values(parts).flatMap((part) => Object.entries(part as Record<string, unknown>)).filter((line): line is [string, string] => typeof line[1] === "string" && /Token Pass|AI Gateway|Vercel/.test(line[0]) && line[0].length <= 300);
+    expect(lines.length).toBeGreaterThan(30);
+    expect(lines.flat().filter(looksTechnical)).toEqual([]);
+    // The ones with a model's name in them (services/assistantChat.ts).
+    installSpanish();
+    for (const line of [
+      "Vercel Token Pass doesn't cover GLM 5.3. Pick another model.",
+      "Vercel turned this ask down for GLM 5.3. Pick another model.",
+      "GLM 5.3 needs AI Gateway credit you've bought, not Vercel's free credit. Add credit in your Vercel dashboard, or pick another model.",
+      "GLM 5.3 couldn't take this ask through Vercel AI Gateway. Pick another model.",
+      "GLM 5.3 isn't answering through Vercel AI Gateway right now. Try again, or pick another model.",
+    ]) {
+      const spanish = translateError("es", line);
+      expect(spanish).not.toBe(line);
+      expect([line, spanish].filter(looksTechnical)).toEqual([]);
+    }
+  });
+
+  it("a model called Nano isn't taken for a developer's NaN", () => {
+    const line = "GPT 5.4 Nano isn't answering through Vercel AI Gateway right now. Try again, or pick another model.";
+    expect(errorMessage(new Error(line))).toBe(line);
+    expect([looksTechnical("The maintenance plan isn't there anymore."), looksTechnical("the total is NaN")]).toEqual([false, true]);
   });
 
   it("Ollama says where what the Assistant looks up goes, both ways it runs, and what it can't do", () => {

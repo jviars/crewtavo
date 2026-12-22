@@ -10,10 +10,10 @@ import { Link } from "react-router-dom";
 import { Icon } from "@/components/ui/Icon";
 import { Section } from "@/components/ui/Section";
 import { FileViewer } from "@/features/files/FileViewer";
-import { supabase, unwrap } from "@/lib/api";
 import { hasRole, useSession } from "@/lib/session";
+import { visitPlansQuery } from "../field/visitQueries";
 import { previewCopies, previewLink } from "./PlanPreview";
-import { PLAN_FIELDS, planEntries, planMeta, usePlanLinks, type PlanFile } from "./plans";
+import { planEntries, planMeta, usePlanLinks, type PlanFile } from "./plans";
 import { PlanIcon } from "./PlansCard";
 import styles from "./plans.module.css";
 import { t } from "@/lib/i18n";
@@ -23,16 +23,8 @@ export function FieldPlans({ visitId, jobId, propertyId }: { visitId: string; jo
   const queryClient = useQueryClient();
   const [viewing, setViewing] = useState<PlanFile | null>(null);
   const isOffice = hasRole(session, "admin", "office", "estimator");
-  const files = useQuery({
-    // Under the visit's key, so the list is still there with no signal.
-    queryKey: ["field-visit", visitId, "plans", jobId, propertyId],
-    enabled: Boolean(jobId || propertyId),
-    meta: { silent: true },
-    queryFn: async () => {
-      const filter = [jobId && `job_id.eq.${jobId}`, propertyId && `property_id.eq.${propertyId}`].filter(Boolean).join(",");
-      return unwrap(await supabase().from("plan_files").select(PLAN_FIELDS).or(filter).is("superseded_at", null).eq("archived", false).order("created_at", { ascending: false }).limit(60)) as PlanFile[];
-    },
-  });
+  // Under the visit's key, so the list is still there with no signal.
+  const files = useQuery(visitPlansQuery(visitId, jobId, propertyId));
   const entries = planEntries(files.data ?? []);
   // Links to open and save each file, and to show their preview copies.
   const links = usePlanLinks([...(files.data ?? []), ...previewCopies(files.data ?? [])]);

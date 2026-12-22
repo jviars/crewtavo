@@ -69,6 +69,11 @@ export const API_ERRORS: PatternTable = [
   ["OpenRouter turned this ask down for {model}. Pick another model.", "OpenRouter rechazó esta pregunta para {model}. Elige otro modelo."],
   ["{model} couldn't take this ask through OpenRouter. Pick another model.", "{model} no pudo recibir esta pregunta por OpenRouter. Elige otro modelo."],
   ["{model} isn't answering through OpenRouter right now. Try again, or pick another model.", "{model} no está respondiendo por OpenRouter en este momento. Intenta de nuevo o elige otro modelo."],
+  ["Vercel Token Pass doesn't cover {model}. Pick another model.", "Vercel Token Pass no cubre {model}. Elige otro modelo."],
+  ["Vercel turned this ask down for {model}. Pick another model.", "Vercel rechazó esta pregunta para {model}. Elige otro modelo."],
+  ["{model} needs AI Gateway credit you've bought, not Vercel's free credit. Add credit in your Vercel dashboard, or pick another model.", "{model} requiere crédito de AI Gateway que hayas comprado, no el crédito gratis de Vercel. Agrega crédito en tu panel de Vercel o elige otro modelo."],
+  ["{model} couldn't take this ask through Vercel AI Gateway. Pick another model.", "{model} no pudo recibir esta pregunta por Vercel AI Gateway. Elige otro modelo."],
+  ["{model} isn't answering through Vercel AI Gateway right now. Try again, or pick another model.", "{model} no está respondiendo por Vercel AI Gateway en este momento. Intenta de nuevo o elige otro modelo."],
   ["You've reached your ChatGPT plan's usage limit for now (see {url}). Try again later, or pick another model.", "Llegaste al límite de uso de tu plan de ChatGPT por ahora (consulta {url}). Intenta más tarde o elige otro modelo."],
   // The website editor's address and Railway's sign-in (integrations/website.ts, integrations/railway.ts): the app panels' own chunk
   ["Couldn't find {host}. Check the spelling of your website's address.", "No se encontró {host}. Revisa cómo está escrita la dirección de tu sitio web."],

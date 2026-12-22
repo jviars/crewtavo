@@ -20,6 +20,13 @@ ollama.svg is Ollama's llama, the mark its own site shows (ollama.com/public/oll
 package's title and em sizing taken off, for the Ollama app (open models, on its cloud or your own
 computer).
 
+vercel.svg is Vercel's symbol, its own file, unchanged, from its brand page (vercel.com/geist/brands,
+geist/brands/assets/vercel-symbol-black.svg, downloaded 2026-12-22), for the Vercel AI Gateway app (many AI
+models on one key, or a few on Vercel's flat monthly Token Pass). That page asks for the symbol, not the
+full logo, where several brands' symbols are shown together. Vercel, the Vercel design, Next.js and related
+marks, designs and logos are trademarks or registered trademarks of Vercel, Inc. or its affiliates in the US
+and other countries.
+
 lob.svg is Lob's logo as its own website shows it (lob.com, cdn.prod.website-files.com/
 5e1e5c62fa3d4447af417098/66987feae572745c9116caf3_lob-logo.svg, downloaded 2026-12-03), unchanged,
 in Lob's blue-violet, for the Lob app (postcards by mail). It's a wordmark, so AppIcon.tsx gives it

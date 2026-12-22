@@ -367,6 +367,17 @@ commit;
 select tautopay.check((select autopay and autopay_since is not null from public.jobs where id = :'j_pat'),
   'a new recurring per-visit job of a client on autopay starts with autopay on (lawn)');
 
+-- Cy starts the first and taps Couldn't do it (20261224080000_visit_misses.sql): nothing is lined up.
+begin;
+set local role authenticated;
+select tautopay.as_user(:'cy');
+update public.visits set status = 'in_progress' where id = :'v1';
+select public.report_visit_miss(:'v1', gen_random_uuid(), 'no_access', null, '{}', (select scheduled_on from public.visits where id = :'v1')) as missed \gset
+commit;
+select tautopay.check(:'missed' = 'told' and not exists (select 1 from public.autopay_charges where job_id = :'j_pat')
+    and (select status = 'scheduled' from public.visits where id = :'v1'),
+  'a visit the crew couldn''t do queues no charge');
+
 -- Cy taps Complete.
 begin;
 set local role authenticated;

@@ -54,6 +54,20 @@ describe("update_visit", () => {
   });
 });
 
+describe("a visit its crew couldn't do", () => {
+  it("says so and why, in a day's look and a longer one, until it's been seen to", async () => {
+    db.tables.visits = [visit("locked"), visit("fine"), visit("seen")];
+    db.tables.visit_misses = [
+      { id: "m1", company_id: "co1", visit_id: "locked", reason: "no_access", note: "Padlock on the side gate", reported_at: "2099-06-03T15:05:00Z", handled_at: null },
+      { id: "m2", company_id: "co1", visit_id: "seen", reason: "weather", note: null, reported_at: "2099-06-03T15:05:00Z", handled_at: "2099-06-03T16:00:00Z" },
+    ];
+    for (const to of [DAY, "2099-06-20"]) {
+      const { visits } = (await scheduleTools.get_schedule.run(ctx(), scheduleTools.get_schedule.input.parse({ from: DAY, to }))) as { visits: Row[] };
+      expect(Object.fromEntries(visits.map((v) => [v.id ?? v.visit_id, v.couldnt_do]))).toEqual({ locked: "locked gate or no access: Padlock on the side gate (reported 2099-06-03 11:05)", fine: undefined, seen: undefined });
+    }
+  });
+});
+
 describe("a rain day", () => {
   it("takes the visits it moves out of their route, so their stop numbers don't mix with the new day's", async () => {
     db.tables.visits = [visit("a", { route_order: 1 }), visit("b", { route_order: 2, starts_at: "2099-06-03T13:00:00Z", ends_at: "2099-06-03T13:30:00Z" }), visit("there", { scheduled_on: NEXT, route_order: 1 })];

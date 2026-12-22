@@ -18,7 +18,7 @@ const LATER = [
   model("claude-sonnet-5-5", "Sonnet 5.5", "sonnet", "retired"),
   model("claude-haiku-4-5", "Haiku 4.5", "haiku", "active", false),
 ];
-const services = (fields: Partial<ChatServices> = {}): ChatServices => ({ claude: { apiKey: "k", models: claudeModelsFrom(LATER)! }, chatgpt: null, openrouter: null, ollama: null, preferred: "claude", only: null, aliases: [], plan: null, ...fields });
+const services = (fields: Partial<ChatServices> = {}): ChatServices => ({ claude: { apiKey: "k", models: claudeModelsFrom(LATER)! }, chatgpt: null, openrouter: null, vercel: null, ollama: null, preferred: "claude", only: null, aliases: [], plan: null, ...fields });
 const ids = (s: ChatServices) => chatModels(env, s).models.map((m) => m.id);
 
 describe("the Claude models offered", () => {

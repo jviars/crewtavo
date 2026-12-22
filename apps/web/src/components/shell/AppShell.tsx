@@ -6,6 +6,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigatio
 import { supabase } from "@/lib/api";
 import { logoUrl } from "@/lib/files";
 import { keyboardUp } from "@/lib/keyboardFit";
+import { noteOpened } from "@/lib/landing";
 import { useKeepPushOn } from "@/lib/push";
 import { announceTopLayer } from "@/lib/motion";
 import { isSub, useSession } from "@/lib/session";
@@ -571,6 +572,8 @@ function Screen() {
   const session = useSession();
   const transitioning = useViewTransitionState(location.pathname);
   const [crossFaded] = useState(transitioning);
+  // A screen is up: from here on "/" is Home, for a crew too (lib/landing.ts).
+  useEffect(() => noteOpened(session.userId), [session.userId]);
   // Team chat fills the screen edge to edge, like a messaging app (its settings are a normal page),
   // and so does the website's editor.
   // Screens that fill the space under the top bar themselves: team chat, the website, Measure's map, and Tavo's conversations.

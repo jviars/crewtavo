@@ -1,5 +1,5 @@
 /**
- * Tavo and its bots on the other AI services: OpenAI's key and OpenRouter. An owner's tools are more
+ * Tavo and its bots on the other AI services: OpenAI's key, OpenRouter and Vercel AI Gateway. An owner's tools are more
  * than OpenAI's models take at once, so these check what an ask carries, that the tools left out are
  * read about and run through the two that stand for them, that a change made that way waits on the
  * same card (and passes the same second look on Auto), and that a refusal for too many is asked
@@ -27,7 +27,7 @@ const NORTH = "00000000-0000-4000-8000-0000000000e1";
 const message = (fields: Row): Row => ({ chat_id: BOT, role: "assistant", reply_to: null, current: true, text: "", files: [], mentions: [], context: null, note: null, steps: [], changes: [], questions: [], thought: null, state: "done", model: "acme/quick-1", transcript: [], parts: [], pending: null, compaction: null, created_at: "2026-12-21T15:00:00Z", ...fields });
 
 /** The person writes `text` in the bot's conversation, answered by the service with the scripted replies. */
-async function write(service: "openrouter" | "chatgpt", text: string, replies: typeof state.replies, { beta = true, auto = false, ...over }: Partial<Turn> & { beta?: boolean; auto?: boolean } = {}) {
+async function write(service: "openrouter" | "vercel" | "chatgpt", text: string, replies: typeof state.replies, { beta = true, auto = false, ...over }: Partial<Turn> & { beta?: boolean; auto?: boolean } = {}) {
   const env = { SUPABASE_URL: "https://example.supabase.co", ...(beta ? { CREWTAVO_TAVO_BETA: "1" } : {}) } as Env;
   const question = message({ id: "00000000-0000-4000-8000-000000000001", role: "user", text, note: "It's Monday." });
   const answer = message({ id: "00000000-0000-4000-8000-000000000002", reply_to: question.id, state: "working" });
@@ -42,12 +42,12 @@ async function write(service: "openrouter" | "chatgpt", text: string, replies: t
   state.replies = replies;
   state.requests = [];
   const db = memoryClient(() => state.db) as unknown as Turn["admin"];
-  const model = service === "openrouter" ? { id: "acme/quick-1", service, name: "Quick 1", about: "" } : { id: "gpt-6.1-sol", service, name: "GPT 6.1", about: "" };
+  const model = service === "openrouter" ? { id: "acme/quick-1", service, name: "Quick 1", about: "" } : service === "vercel" ? { id: "vercel:zai/glm-5.3", service, name: "GLM 5.3", about: "" } : { id: "gpt-6.1-sol", service, name: "GPT 6.1", about: "" };
   const turn = {
     env, admin: db,
     ctx: { env, db, userId: ME, companyId: CO, timezone: "America/Chicago", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner], ...(beta ? { chatMemory: { chatId: BOT }, chatOngoing: { bot: BOT } } : {}) },
     access: { level: "ask", areas: [] }, readOnly: false, locale: "en", model, thinking: "off",
-    services: { claude: null, chatgpt: { apiKey: "sk", settings: {} }, openrouter: { apiKey: "or", models: [{ id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: null, photos: false, files: false }] }, preferred: "chatgpt", ollama: null, only: null, aliases: [], plan: null },
+    services: { claude: null, chatgpt: { apiKey: "sk", settings: {} }, openrouter: { apiKey: "or", models: [{ id: "acme/quick-1", name: "Quick 1", maker: "Acme", context: 200_000, price: { in: 1, out: 4 }, efforts: null, photos: false, files: false }] }, vercel: { apiKey: "vck", passOnly: true, models: [{ id: "zai/glm-5.3", name: "GLM 5.3", maker: "Z.ai", context: 200_000, price: { in: 1, out: 4 }, efforts: null, photos: false, files: false, pass: true }] }, preferred: "chatgpt", ollama: null, only: null, aliases: [], plan: null },
     history: [question] as unknown as Message[], answer: { ...answer } as unknown as Message, emit: (_event: ChatEvent) => undefined, ...over,
   } as unknown as Turn;
   await carryOn(turn);
@@ -128,6 +128,20 @@ describe("Tavo's tools on another AI service", () => {
     expect(turn.answer.state).not.toBe("working");
   });
 
+  it("go to Vercel AI Gateway the same way, with its second look and its cards", async () => {
+    const asked = await write("vercel", "Which crews do we have?", [routerUses(["tool_help", { names: ["list_crews"] }]), routerUses(["use_tool", { name: "list_crews", arguments: "{}" }]), routerSays("Just North crew.")]);
+    expect(names(state.requests[0]!).length).toBeLessThan(60);
+    expect(state.requests[0]!.messages[0].content).toContain("## Your other tools");
+    expect(asked.answer).toMatchObject({ state: "done", text: "Just North crew." });
+    expect(asked.answer.steps.map((s) => s.tool)).toEqual(["list_crews"]);
+    const card = await write("vercel", "Rename North crew to North route", [routerUses(["use_tool", { name: "save_crew", arguments: JSON.stringify(crew()) }]), routerSays("Here it is.")]);
+    expect(card.answer.changes).toMatchObject([{ tool: "save_crew", state: "waiting" }]);
+    const auto = await write("vercel", "Rename North crew to North route", [routerUses(["use_tool", { name: "save_crew", arguments: JSON.stringify(crew()) }]), routerSays("FITS"), routerSays("Done.")], { auto: true, limit: "full" });
+    expect(state.requests.find((r) => String(r.messages[0].content).includes("FITS"))).not.toHaveProperty("tools");
+    expect(auto.answer.state).toBe("done");
+    expect(state.db.tables.crews![0]!.name).toBe("North route");
+  });
+
   it("go to OpenAI the same way", async () => {
     const turn = await write("chatgpt", "Which crews do we have?", [openaiUses("tool_help", { names: ["list_crews"] }), openaiUses("use_tool", { name: "list_crews", arguments: {} }), openaiSays("North crew.")]);
     expect(names(state.requests[0]!).length).toBeLessThan(60);
@@ -144,8 +158,10 @@ describe("Tavo's tools on another AI service", () => {
     expect(names(state.requests[0]!).length).toBeGreaterThan(128);
     expect(names(state.requests[1]!).length).toBeLessThan(60);
     expect(again.answer).toMatchObject({ state: "done", text: "Hi." });
-    // On OpenRouter, where the refusal doesn't say what it was about, a list that long is never sent.
-    await write("openrouter", "Hello", [routerSays("Hi.")], { beta: false });
-    expect(names(state.requests[0]!).length).toBeLessThan(60);
+    // On OpenRouter and Vercel, where the refusal doesn't say what it was about, a list that long is never sent.
+    for (const service of ["openrouter", "vercel"] as const) {
+      await write(service, "Hello", [routerSays("Hi.")], { beta: false });
+      expect(names(state.requests[0]!).length).toBeLessThan(60);
+    }
   });
 });

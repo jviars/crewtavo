@@ -3,7 +3,8 @@
  * the second look a change gets first (services/assistantAuto.ts): what it's shown, and what counts
  * as its yes. Auto in a bot's conversation, from asking to done, is in botCards.test.ts.
  */
-import { AI_LIMITS, ASSISTANT_TOOL_LABELS } from "@crewtavo/core";
+import { AI_LIMITS } from "@crewtavo/core";
+import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import { autoCouldMake, autoLevel, type ChatLevel } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS as SHARED } from "../src/assistant-tools";

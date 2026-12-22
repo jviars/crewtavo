@@ -62,8 +62,10 @@ describe("a visit", () => {
   });
 
   it("opens the photo pickers from its More menu, and a dialog opened from a section is still a sheet", () => {
-    expect(visit).toContain('document.getElementById("visit-add-photos")?.click()');
-    expect(visit).toContain('ids={{ add: "visit-add-photos", draw: "visit-draw-photo" }}');
+    for (const id of ["visit-take-photo", "visit-choose-photos", "visit-draw-photo"]) {
+      expect(visit).toContain(`document.getElementById("${id}")?.click()`);
+      expect(visit.split(`"${id}"`), id).toHaveLength(3); // the menu's row, and the button it presses
+    }
     // The grouped card's margin skips a dialog kept in a section, so its phone sheet stays at the foot.
     expect(shared).toContain(".m-grouped .sec:not(.sec-flush) > .sec-body > :not(.facts, .rel, .il, dialog) { margin-block: 14px; }");
   });

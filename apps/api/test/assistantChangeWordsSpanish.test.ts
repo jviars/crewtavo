@@ -5,7 +5,7 @@
  * a request's "Asked for" line reads right. Spanish only appears for a request that asks for it.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { ASSISTANT_CHANGE_LABELS } from "@crewtavo/core/assistants";
+import { ASSISTANT_CHANGE_LABELS } from "@crewtavo/core/assistantWords";
 import { setLanguageChoice, translator } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";
 import { translateError } from "@crewtavo/core/i18n/patterns";

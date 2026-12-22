@@ -433,6 +433,8 @@ insert into public.upload_links (path, company_id, kind, max_bytes, expires_at) 
 insert into public.storage_allowances (company_id, role_key, limit_bytes) values (:'co', 'field_crew', 1000000000);
 -- Ann asked to cancel the roof visit Al is on (20261105000600_visit_change_requests.sql): the office's, never a sub's.
 insert into public.visit_change_requests (company_id, visit_id, client_id, kind, reason) values (:'co', :'v1', :'c1', 'cancel', 'Rain all week');
+-- Cy couldn't do that visit one day (20261224080000_visit_misses.sql): a sub reads only what they reported themselves.
+insert into public.visit_misses (company_id, visit_id, reason, note, reported_by) values (:'co', :'v1', 'client_said_no', 'Ann still owes for the gutters', 'd1070000-0000-0000-0000-000000000004') returning id as cy_miss \gset
 -- Ann and Bob marked not the same client (20261106000100_client_merge.sql): the office's, never a sub's.
 insert into public.client_duplicate_dismissals (company_id, client_a, client_b) values (:'co', least(:'c1'::uuid, :'c2'::uuid), greatest(:'c1'::uuid, :'c2'::uuid));
 -- A number that texted STOP to Oscar, and a text from a number nobody there knows
@@ -557,7 +559,9 @@ select t1070.check(t1070.sorted(array(
     'public.notification_prefs', 'public.notifications', 'public.plan_files', 'public.properties', 'public.requests', 'public.sub_documents', 'public.time_entries',
     -- A sub on the clock reads the changes to their own time, as they read the time itself (20261113001800).
     'public.time_entry_changes',
-    'public.visit_assignees', 'public.visit_equipment', 'public.visits', 'storage.objects']),
+    'public.visit_assignees', 'public.visit_equipment',
+    -- A sub's own reports of visits they couldn't do, on visits still theirs; never the team's (20261224080000).
+    'public.visit_misses', 'public.visits', 'storage.objects']),
   'the rules that let a sub in are on the tables decided for them, and no others');
 select t1070.check(not exists (
     select 1 from pg_class c join pg_namespace ns on ns.oid = c.relnamespace
@@ -805,6 +809,8 @@ select t1070.check(array(
   'remove_quote_option(uuid, uuid)', 'remove_referral_credit(uuid)',
   -- Renewing tags or an inspection sticker: runs as the caller, and only equipment managers can change them, never a sub.
   'renew_equipment_document(uuid, date, text, uuid)',
+  -- Saying a visit couldn't be done, which puts it back to scheduled and tells the office: a sub's too, for their own visits.
+  'report_visit_miss(uuid, uuid, text, text, uuid[], date, timestamp with time zone)',
   'request_manual_charges(uuid, uuid[], numeric[])', 'restock_order(uuid, uuid)', 'review_stats(uuid)',
   -- Saving a read receipt as an expense: runs as the caller, so a sub can no more add one this way than any other.
   'save_read_expense(jsonb, jsonb, uuid)',
@@ -847,6 +853,8 @@ select t1070.check(array(
   -- The plans a visit's client is on, for the Member chip: runs as the caller over visits they can
   -- read, and names plans only for someone on the team (private.client_plan_names), so a sub gets none.
   'visit_membership(uuid)',
+  -- Closing a report of a visit that couldn't be done: whoever schedules the visit, never a sub.
+  'visit_miss_handled(uuid)',
   -- What visits bill: the roles that read a job's lines only (it checks), no rows for a sub.
   'visit_prices(uuid[])',
   -- The conversations that wait in Messages, and the dot that counts them: both run as the caller over the clients and
@@ -936,6 +944,7 @@ select t1070.check(public.my_crew_ids(:'co') = '{}' and not exists (select 1 fro
   and not exists (select 1 from public.chat_members(:'general')) and not exists (select 1 from public.chat_statuses(:'co')),
   'no crews, price list, material costs, what a job''s materials are estimated as, clock places, chat or anyone''s status in it');
 select t1070.expect_error(format('select public.add_field_line(%L, %L, 1)', :'v1', :'shingles_service'), 'add_field_line refuses, even on their own visit');
+select t1070.expect_error(format('select public.visit_miss_handled(%L)', :'cy_miss'), 'visit_miss_handled refuses, even on their own visit');
 select t1070.expect_error(format('select public.chat_mark_read(%L)', :'general'), 'chat_mark_read refuses');
 select t1070.expect_error(format('select public.chat_set_enabled(%L, false)', :'co'), 'chat_set_enabled refuses');
 select t1070.expect_error(format('select public.chat_create_channel(%L, %L, %L)', :'co', 'subs', 'everyone'), 'chat_create_channel refuses');

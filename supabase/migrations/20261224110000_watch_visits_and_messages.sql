@@ -1,9 +1,10 @@
 -- Two things a rule can start on that are about something not happening (part of Tavo's beta:
 -- "tell me if a crew hasn't started", "tell me when a client texts and nobody answers in an hour"):
 --
---   visit.not_started    a visit with a set time that nobody has started, or clocked in on, the
---                        rule's wait after it was due: its time, or the end of the arrival window
---                        the business gives clients (as "on time" is worked out in Metrics).
+--   visit.not_started    a visit with a set time that nobody has started, clocked in on, or reported
+--                        as one they couldn't do, the rule's wait after it was due: its time, or the
+--                        end of the arrival window the business gives clients (as "on time" is
+--                        worked out in Metrics).
 --   message.unanswered   a client's text or email that nobody has answered, the rule's wait after
 --                        they wrote. Whether a conversation waits is what Messages says
 --                        (waiting_conversation_messages).
@@ -86,6 +87,8 @@ begin
          and v.starts_at > p_now - v_rule.arrival - v_rule.wait - interval '2 hours'
          -- A clock started at the property, without Start being tapped: they're there.
          and not exists (select 1 from public.time_entries t where t.visit_id = v.id)
+         -- Reported as one they couldn't do (visit_misses): the office was told, and why.
+         and not exists (select 1 from public.visit_misses m where m.visit_id = v.id and m.handled_at is null)
          and not exists (select 1 from public.automation_runs x
                           where x.rule_id = v_rule.id and x.subject_id = v.id and x.status <> 'cancelled'
                             and x.created_at >= (v.starts_at at time zone v_rule.tz)::date::timestamp at time zone v_rule.tz);

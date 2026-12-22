@@ -7,7 +7,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, assistantRefusal } from "@crewtavo/core";
+import { ASSISTANT_AREAS, assistantRefusal } from "@crewtavo/core";
+import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import { embedCode } from "@crewtavo/core/bookingEmbed";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";

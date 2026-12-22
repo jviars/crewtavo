@@ -1,8 +1,9 @@
 /**
  * What AI costs the company, written down answer by answer, and each person held to their monthly
  * budget (packages/core/src/aiSpend.ts, the ai_usage migration). Only what goes on the company's
- * Claude, OpenAI or OpenRouter key, or the server's, counts: an ask on someone's own ChatGPT plan costs the
- * company nothing, and goes on past a budget.
+ * Claude, OpenAI, OpenRouter or Vercel AI Gateway key, or the server's, counts: an ask on someone's own
+ * ChatGPT plan costs the company nothing, and goes on past a budget. An answer Vercel's Token Pass
+ * covers is written down as costing nothing, its price being a flat one by the month.
  */
 import { aiBudgetFor, aiCost, usd, type AiTokens } from "@crewtavo/core/aiSpend";
 import { isRole } from "@crewtavo/core/roles";
@@ -15,7 +16,7 @@ export interface Spender {
   userId: string | null;
 }
 
-/** Writes down what one answer cost: `cost` where the service says what it charged (OpenRouter), else worked out from the model's list price. A failure to is logged, never the answer's failure. */
+/** Writes down what one answer cost: `cost` where the service says what it charged (OpenRouter, Vercel AI Gateway), else worked out from the model's list price. A failure to is logged, never the answer's failure. */
 export async function recordAiUse(admin: Db, who: Spender, model: string, tokens: AiTokens, cost?: number | null): Promise<void> {
   try {
     const { error } = await admin.from("ai_usage").insert({

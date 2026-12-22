@@ -6,7 +6,7 @@
  * costing as logged in place of the estimate (packages/core/src/reports.ts materialUse).
  */
 import type { MaterialUse } from "@crewtavo/core/reports";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { featureOn } from "@/components/shell/nav";
 import { Button, cx } from "@/components/ui/Button";
@@ -36,8 +36,9 @@ const qty = (n: number) => new Intl.NumberFormat(intlLocale(), { maximumFraction
 
 const materialsKey = (jobId: string) => ["job", jobId, "materials"];
 
-export function useJobMaterials(jobId: string) {
-  return useQuery({
+/** Shared with My day, which fetches it ahead for a visit opened with no signal (visitQueries.ts). */
+export const jobMaterialsQuery = (jobId: string) =>
+  queryOptions({
     queryKey: materialsKey(jobId),
     queryFn: async () => {
       const rows = unwrap(await supabase().from("job_materials").select("id, visit_id, service_id, name, quantity, unit, ticket, supplier, photo_path, logged_by, logged_at, from_location_id").eq("job_id", jobId).order("logged_at", { ascending: false }));
@@ -45,7 +46,7 @@ export function useJobMaterials(jobId: string) {
       return rows.map((r) => ({ ...r, photo_url: r.photo_path ? urls[r.photo_path] ?? null : null }));
     },
   });
-}
+export const useJobMaterials = (jobId: string) => useQuery(jobMaterialsQuery(jobId));
 type Material = NonNullable<ReturnType<typeof useJobMaterials>["data"]>[number];
 
 /**

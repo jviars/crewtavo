@@ -123,7 +123,7 @@ async function write(text: string, replies: typeof state.replies, over: Partial<
     ctx: { env, db: admin(), userId: ME, companyId: CO, timezone: "America/Chicago", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner], chatMemory: { chatId: BOT }, chatOngoing },
     access: { level: "ask", areas: [] }, readOnly: false, locale: "en",
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" }, thinking: "standard",
-    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
+    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
     history: [...history, question] as Message[], answer: { ...answer } as unknown as Message, emit: (_event: ChatEvent) => undefined, ...over,
   } as unknown as Turn;
   await carryOn(turn);

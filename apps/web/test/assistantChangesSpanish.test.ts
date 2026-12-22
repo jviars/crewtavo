@@ -4,7 +4,7 @@
  * and exactly as it wrote them in English. A name or a note somebody typed is never touched.
  */
 import type { ChatChange } from "@crewtavo/core/assistantChat";
-import { ASSISTANT_CHANGE_LABELS, ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistants";
+import { ASSISTANT_CHANGE_LABELS, ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import { setLanguageChoice, setLocale } from "@crewtavo/core/i18n";
 import { installSpanish } from "@crewtavo/core/i18n/es";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

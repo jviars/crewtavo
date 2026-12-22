@@ -218,6 +218,7 @@ const NOT_ASKED = {
   gone: msg("Tavo wasn't asked: the person it works as isn't on the team anymore. Open the rule, write what it should do again, and save it as yourself."),
   off: msg("Tavo wasn't asked: AI is off for the company, or for the role of the person it works as (Settings → AI assistants)."),
   no_ai: msg("Tavo wasn't asked: no AI is connected. Add one in Apps."),
+  ollama_down: msg("Tavo wasn't asked: Ollama couldn't be reached. Check that its computer is on."),
 };
 
 /**
@@ -243,7 +244,7 @@ export async function startUnattended(env: Env, ask: Unattended): Promise<{ chat
   const services = await chatServices(env, admin, ask.companyId);
   const wanted = chatModels(env, services).model;
   const model = wanted ? chatModelFor(env, services, wanted) : null;
-  if (!model) return { reason: NOT_ASKED.no_ai };
+  if (!model) return { reason: services.ollama?.unread ? NOT_ASKED.ollama_down : NOT_ASKED.no_ai };
   const permissions = membershipPermissions({ role, role_id: membership.role_id, custom_role: membership.custom_role as { permissions: string[] } | null });
   // Unattended, everything holds for an OK: the Ask level whatever the person uses in their own chats.
   const access = chatAccessFor({ level: "ask", areas: [] }, role, permissions, company.readOnly, limit);

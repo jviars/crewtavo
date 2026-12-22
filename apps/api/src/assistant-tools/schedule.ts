@@ -31,6 +31,19 @@ interface ScheduleLook {
   offset?: number;
 }
 
+/** Why a crew couldn't do a visit, as their phone offers it (the web app's visitMiss.ts). */
+const MISSED_FOR: Record<string, string> = {
+  no_access: "locked gate or no access", animal: "a dog or other animal", nobody_there: "nobody there", client_said_no: "the client said not today",
+  weather: "bad weather", equipment: "an equipment problem",
+};
+
+/** The visits a crew has reported as ones they couldn't do that nobody has seen to yet, with why: such a visit is back to scheduled, so its status doesn't say. */
+async function couldntDo(ctx: ToolContext): Promise<(id: string) => { couldnt_do?: string }> {
+  const found = await rows(ctx.db.from("visit_misses").select("visit_id, reason, note, reported_at").eq("company_id", ctx.companyId).is("handled_at", null).order("reported_at", { ascending: false }).limit(1000));
+  const why = new Map(found.map((m) => [m.visit_id, `${[MISSED_FOR[m.reason], m.note].filter(Boolean).join(": ")} (reported ${localDate(new Date(m.reported_at), ctx.timezone)} ${localTime(new Date(m.reported_at), ctx.timezone)})`]));
+  return (id) => (why.has(id) ? { couldnt_do: why.get(id)! } : {});
+}
+
 /** Many visits, or some picked by client, job or status: when, what, who and where of each, with each day's count, and the rest left out. */
 async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
   const scope = scopeOf(ctx);
@@ -42,7 +55,7 @@ async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
     const q = ctx.db.from("visits").select("id", { count: "exact" }).eq("company_id", ctx.companyId).eq("status", "unscheduled");
     return (a.crew_id ? q.eq("crew_id", a.crew_id) : q).limit(1);
   };
-  const [found, crewRows, members, queue] = await Promise.all([
+  const [found, missed, crewRows, members, queue] = await Promise.all([
     lookAtVisits(scope, (query) => {
       let q = waiting ? query.eq("status", "unscheduled") : query.gte("scheduled_on", a.from).lte("scheduled_on", a.to);
       if (a.status === "missed") q = q.in("status", OPEN);
@@ -50,6 +63,7 @@ async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
       if (a.crew_id) q = q.eq("crew_id", a.crew_id);
       return a.job_id ? q.eq("job_id", a.job_id) : q;
     }),
+    couldntDo(ctx),
     rows(ctx.db.from("crews").select("id, name").eq("company_id", ctx.companyId)),
     rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).order("crew_id").order("user_id").limit(1000)),
     a.status || a.client_id || a.job_id || a.user_id ? null : queued(),
@@ -91,6 +105,7 @@ async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
       ...(v.assignees.length && { people: v.assignees.map((x) => nameOf(x.user_id)).join(", ") }),
       status: v.status,
       ...(v.hold_reason && { hold: v.hold_reason }),
+      ...missed(v.id),
     })),
   };
 }
@@ -197,7 +212,7 @@ const visitToChange = async (ctx: ToolContext, id: string): Promise<LookedVisit>
 export const scheduleTools = {
   get_schedule: tool({
     description:
-      `What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the visits waiting for a date (unscheduled: the longest waiting first, up to 200 of unscheduled_total), the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. Filter by crew, or by person (user_id from list_team) for the visits they're on. Over ${DAYS_IN_FULL} days, or by client, job or status, each visit comes as its basics, a page at a time (offset by next_offset).`,
+      `What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the visits waiting for a date (unscheduled: the longest waiting first, up to 200 of unscheduled_total), the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. couldnt_do on a visit is why its crew reported they couldn't do it, not seen to yet. Filter by crew, or by person (user_id from list_team) for the visits they're on. Over ${DAYS_IN_FULL} days, or by client, job or status, each visit comes as its basics, a page at a time (offset by next_offset).`,
     input: z.object({
       from: date.optional(), to: date.optional(), crew_id: z.uuid().optional(), user_id: z.uuid().optional().describe("Only the visits this person is on."),
       client_id: z.uuid().optional(), job_id: z.uuid().optional(),
@@ -213,7 +228,7 @@ export const scheduleTools = {
       const to = missed && (!a.to || a.to >= today) ? addDays(today, -1) : a.to ?? from;
       if (missed && from > to) throw new Error("Nothing can be missed yet: give a day gone by.");
       if (a.client_id || a.job_id || a.status || a.offset || addDays(from, DAYS_IN_FULL - 1) < to) return scheduleBasics(ctx, { ...a, from, to });
-      const { unscheduled_total: waiting, ...result } = await scheduleRange(scopeOf(ctx), from, to, a.crew_id, a.crew_id);
+      const [{ unscheduled_total: waiting, ...result }, missedFor] = await Promise.all([scheduleRange(scopeOf(ctx), from, to, a.crew_id, a.crew_id), couldntDo(ctx)]);
       if (result.visits.length > VISITS_IN_FULL) return scheduleBasics(ctx, { ...a, from, to });
       const local = (iso: string | null) => (iso ? localTime(new Date(iso), ctx.timezone) : null);
       // Who's on a visit is the people listed on it, or with nobody listed its crew's members, as on the schedule's People view.
@@ -227,7 +242,7 @@ export const scheduleTools = {
         ...(a.user_id ? waiting === looked && { unscheduled_total: unscheduled.length } : { unscheduled_total: waiting }),
         ...(waiting > looked && { unscheduled_note: `Only the ${looked} visits waiting longest are looked at here, of ${waiting}${a.user_id ? ", so this person may be on others" : ""}: say there are more. Ask for one crew to narrow it down.` }),
         ...result,
-        visits: theirs(result.visits).map((v) => ({ ...v, start_time: local(v.starts_at), end_time: local(v.ends_at) })),
+        visits: theirs(result.visits).map((v) => ({ ...v, start_time: local(v.starts_at), end_time: local(v.ends_at), ...missedFor(v.id) })),
         unscheduled,
       };
     },

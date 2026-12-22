@@ -115,8 +115,8 @@ function duplicateMessage(field: string | undefined): string {
 
 export const OFFLINE = msg("No internet connection. Check your Wi-Fi or signal and try again.");
 
-/** Messages meant for developers (stack traces, code errors, database internals) never reach people. */
-const TECHNICAL = /undefined|null|NaN|\bTypeError\b|is not a function|is not defined|Cannot read|Unexpected token|JSON|syntax|status code|\bfetch\b|PGRST|violates|relation "|column "|constraint|\bjwt\b|\btoken\b|\[object|ECONN|ETIMEDOUT|\bHTTP\b/i;
+/** Messages meant for developers (stack traces, code errors, database internals) never reach people. Vercel Token Pass is a plan somebody bought, and its limits do. */
+const TECHNICAL = /undefined|null|\bNaN\b|\bTypeError\b|is not a function|is not defined|Cannot read|Unexpected token|JSON|syntax|status code|\bfetch\b|PGRST|violates|relation "|column "|constraint|\bjwt\b|\btoken\b(?! pass\b)|\[object|ECONN|ETIMEDOUT|\bHTTP\b/i;
 export const looksTechnical = (message: string) => TECHNICAL.test(message) || message.length > 300;
 
 /** Any thrown value -> a message for a toast or an inline error. */

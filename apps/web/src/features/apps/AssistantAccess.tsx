@@ -5,7 +5,8 @@
  * it a month (AiBudgets.tsx), and what they did.
  */
 import { TAVO_NOTES_CHARS } from "@crewtavo/core/assistantChat";
-import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, ASSISTANT_TOOL_LABELS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
+import { ASSISTANT_AREA_GROUPS, ASSISTANT_AREAS, areasForRole, describeAssistantAccess, type AssistantAccess as Access, type AssistantArea } from "@crewtavo/core/assistants";
+import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import { PERMISSIONS } from "@crewtavo/core/roles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";

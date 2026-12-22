@@ -138,6 +138,7 @@ export default {
   "Tavo wasn't asked: AI is off for the company, or for the role of the person it works as (Settings → AI assistants).": "No se le preguntó a Tavo: la IA está apagada para la empresa, o para el rol de la persona en cuyo nombre trabaja (Configuración → Asistentes de IA).",
   "Tavo wasn't asked: no AI is connected. Add one in Apps.": "No se le preguntó a Tavo: no hay ninguna IA conectada. Agrega una en Aplicaciones.",
   "Not asked: the person who set this up can no longer see what it's about": "No se le preguntó: quien configuró esto ya no puede ver de qué se trata",
+  "Tavo wasn't asked: Ollama couldn't be reached. Check that its computer is on.": "No se le preguntó a Tavo: no se pudo conectar con Ollama. Revisa que su computadora esté encendida.",
   "Tavo's beta is off on this server": "La beta de Tavo está apagada en este servidor",
   "Already asked Tavo": "Ya se le preguntó a Tavo",
   "Asked Tavo": "Se le preguntó a Tavo",
@@ -478,6 +479,10 @@ export default {
   // apps/api: routes/assistant.ts, routes/chat.ts, routes/chatDirect.ts, routes/chatField.ts, routes/chatPrefs.ts, routes/chatSearch.ts, routes/chatgpt.ts
   "It's still answering in this chat. Wait for it to finish, or start a new chat.": "Todavía está respondiendo en este chat. Espera a que termine o empieza un chat nuevo.",
   "Couldn't get OpenRouter's models just now. Try again in a moment.": "No se pudieron obtener los modelos de OpenRouter en este momento. Intenta de nuevo en un momento.",
+  "Couldn't get Vercel AI Gateway's models just now. Try again in a moment.": "No se pudieron obtener los modelos de Vercel AI Gateway en este momento. Intenta de nuevo en un momento.",
+  "Covered by Token Pass": "Cubiertos por Token Pass",
+  "Token Pass can cover these": "Token Pass puede cubrir estos",
+  "Token Pass can cover it": "Token Pass puede cubrirlo",
   "Couldn't reach Ollama for its models just now. Try again in a moment.": "No se pudo conectar con Ollama para obtener sus modelos en este momento. Intenta de nuevo en un momento.",
   "That company isn't there anymore.": "Esa empresa ya no existe.",
   "That model isn't available here anymore. Pick another.": "Ese modelo ya no está disponible aquí. Elige otro.",
@@ -533,6 +538,18 @@ export default {
   "The OpenAI key is out of credit or over its spending limit.": "La clave de OpenAI se quedó sin crédito o superó su límite de gasto.",
   "The OpenRouter key on the Apps page didn't work. Check that it was copied correctly.": "La clave de OpenRouter de la página de Aplicaciones no funcionó. Revisa que se haya copiado bien.",
   "The OpenRouter account is out of credit, or the key is over its limit. Add credit at openrouter.ai, or pick a free model.": "La cuenta de OpenRouter se quedó sin crédito o la clave superó su límite. Agrega crédito en openrouter.ai o elige un modelo gratis.",
+  "The Vercel AI Gateway key on the Apps page didn't work. Check that it was copied correctly.": "La clave de Vercel AI Gateway de la página de Aplicaciones no funcionó. Revisa que se haya copiado bien.",
+  "Your Vercel team is out of AI Gateway credit, or over its budget there. Add credit in your Vercel dashboard, or pick another model.": "Tu equipo de Vercel se quedó sin crédito de AI Gateway o superó su presupuesto ahí. Agrega crédito en tu panel de Vercel o elige otro modelo.",
+  "Your Vercel Token Pass has reached its limit for these five hours, for every model it covers. Try again later, or pick a model it doesn't cover.": "Tu Token Pass de Vercel llegó a su límite de estas cinco horas, para todos los modelos que cubre. Intenta más tarde o elige un modelo que no cubra.",
+  "Your Vercel Token Pass has reached its limit for these five hours, for every model it covers. Try again later, or have an owner or admin allow every model under Apps → Vercel AI Gateway.": "Tu Token Pass de Vercel llegó a su límite de estas cinco horas, para todos los modelos que cubre. Intenta más tarde, o pide al dueño o a un administrador que permita todos los modelos en Aplicaciones → Vercel AI Gateway.",
+  "Your Vercel Token Pass is used up until its next billing month, for every model it covers. Pick a model it doesn't cover.": "Tu Token Pass de Vercel se agotó hasta su próximo mes de facturación, para todos los modelos que cubre. Elige un modelo que no cubra.",
+  "Your Vercel Token Pass is used up until its next billing month, for every model it covers. An owner or admin can allow every model under Apps → Vercel AI Gateway.": "Tu Token Pass de Vercel se agotó hasta su próximo mes de facturación, para todos los modelos que cubre. El dueño o un administrador puede permitir todos los modelos en Aplicaciones → Vercel AI Gateway.",
+  "Your Vercel Token Pass has reached its limit for these five hours, and your AI Gateway credits couldn't take over. Try again later, or check your credits in your Vercel dashboard, under AI Gateway.": "Tu Token Pass de Vercel llegó a su límite de estas cinco horas y tus créditos de AI Gateway no pudieron cubrir el resto. Intenta más tarde o revisa tus créditos en tu panel de Vercel, en AI Gateway.",
+  "Your Vercel Token Pass is used up until its next billing month, and your AI Gateway credits couldn't take over. Check your credits in your Vercel dashboard, under AI Gateway, or pick another model.": "Tu Token Pass de Vercel se agotó hasta su próximo mes de facturación y tus créditos de AI Gateway no pudieron cubrir el resto. Revisa tus créditos en tu panel de Vercel, en AI Gateway, o elige otro modelo.",
+  "Your Vercel team has no active Token Pass. Subscribe in your Vercel dashboard, under AI Gateway, or pick a model that doesn't need it.": "Tu equipo de Vercel no tiene un Token Pass activo. Suscríbete en tu panel de Vercel, en AI Gateway, o elige un modelo que no lo necesite.",
+  "Your Vercel team has no active Token Pass. Subscribe in your Vercel dashboard, under AI Gateway, or have an owner or admin allow every model under Apps → Vercel AI Gateway.": "Tu equipo de Vercel no tiene un Token Pass activo. Suscríbete en tu panel de Vercel, en AI Gateway, o pide al dueño o a un administrador que permita todos los modelos en Aplicaciones → Vercel AI Gateway.",
+  "Vercel couldn't answer this with Token Pass. Check your Token Pass, your credit balance and any budget in your Vercel dashboard, under AI Gateway, or pick another model.": "Vercel no pudo responder esto con Token Pass. Revisa tu Token Pass, tu saldo de créditos y cualquier presupuesto en tu panel de Vercel, en AI Gateway, o elige otro modelo.",
+  "Vercel AI Gateway isn't installed anymore. Pick another model.": "Vercel AI Gateway ya no está instalado. Elige otro modelo.",
 
   // apps/web/src/features/assistant/AgentDocks.tsx, BoardsPage.tsx, BoardPage.tsx, BoardFrame.tsx and
   // BoardOverlays.tsx: the board, its directions, comments, photos, export and saved design memory.

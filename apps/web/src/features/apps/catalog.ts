@@ -58,6 +58,8 @@ export interface AppRow {
   quo?: QuoState | null;
   /** Lob, once connected: whether its key is a test key (nothing mailed) or a live one. */
   lob?: { mode: "test" | "live" | null } | null;
+  /** Vercel AI Gateway only, once it's set up: kept to Token Pass's models, and whether that's the key's own limit. */
+  vercel_gateway?: { pass_only: boolean; scoped: boolean } | null;
   /** Ollama only, once it's set up: its cloud, or the business's own server and its address. */
   ollama?: { cloud: boolean; address: string | null } | null;
   searxng?: { address: string } | null;
@@ -715,7 +717,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "Tavily",
     tagline: msg("Web search for the Assistant, on your own key"),
     about:
-      msg("Tavily is a search service made for AI assistants. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs about half a cent to a cent each time, billed by Tavily to your own account; what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+      msg("Tavily is a search service made for AI assistants. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on Vercel AI Gateway or on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs about half a cent to a cent each time, billed by Tavily to your own account; what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
     highlights: [
       { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
       { icon: "shieldCheck", title: msg("Careful with what it reads"), text: msg("Only links you typed or a search returned are opened, and changes after reading wait for your OK.") },
@@ -733,7 +735,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "Brave",
     tagline: msg("Web search for the Assistant, on your own key"),
     about:
-      msg("Brave Search is an independent search index with an API for apps. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on your own computer, or a ChatGPT plan that doesn't allow it. Searches are billed by Brave to your own account (about $5 per thousand, with a free monthly allowance); what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+      msg("Brave Search is an independent search index with an API for apps. With it connected, the Assistant can search the web and read pages in a chat: what's happening now, prices, or what your own records don't hold. Crewtavo's AI services mostly search on their own; this is for the ones that can't — a model on Vercel AI Gateway or on your own computer, or a ChatGPT plan that doesn't allow it. Searches are billed by Brave to your own account (about $5 per thousand, with a free monthly allowance); what each search cost is counted in the company's AI budgets. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
     highlights: [
       { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
       { icon: "shieldCheck", title: msg("Careful with what it reads"), text: msg("Only links you typed or a search returned are opened, and changes after reading wait for your OK.") },
@@ -751,7 +753,7 @@ export const APP_INFO: Record<string, AppInfo> = {
     developer: "SearXNG",
     tagline: msg("Web search for the Assistant, on a server you run"),
     about:
-      msg("SearXNG is a free, self-hosted search server: it asks the big search engines and brings their results together, with nothing billed and nothing tracked. Run one yourself (a small Docker container), give Crewtavo its address, and the Assistant can search the web and read pages in a chat — for the AI services that can't search on their own: a model on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs nothing per use. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
+      msg("SearXNG is a free, self-hosted search server: it asks the big search engines and brings their results together, with nothing billed and nothing tracked. Run one yourself (a small Docker container), give Crewtavo its address, and the Assistant can search the web and read pages in a chat — for the AI services that can't search on their own: a model on Vercel AI Gateway or on your own computer, or a ChatGPT plan that doesn't allow it. Searching costs nothing per use. Who may search is set in Settings → AI assistants, and each chat has a Web pill to turn it off there."),
     highlights: [
       { icon: "globe", title: msg("The web in a chat"), text: msg("Ask what's happening now or what something costs, with the pages it used linked.") },
       { icon: "cloud", title: msg("Your own server"), text: msg("Free software you run yourself: no key, no per-search bill.") },
@@ -858,6 +860,26 @@ export const APP_INFO: Record<string, AppInfo> = {
     ],
     connectsWith: msg("Key from OpenRouter"),
     website: "https://openrouter.ai/",
+    open: "/assistant",
+  },
+  vercel_gateway: {
+    developer: "Vercel",
+    tagline: msg("Many AI models on one key, or a few on a flat monthly Token Pass"),
+    about:
+      msg("Vercel AI Gateway is one key for AI models from many makers: Anthropic, OpenAI, Google, DeepSeek, Moonshot AI, Z.ai and more. Vercel also sells Token Pass, a flat monthly plan that covers a few open models up to a limit, so you know what the AI costs before the month starts. Add your key and choose: every model, where Vercel uses your Token Pass first for the ones it covers and your AI Gateway credits for the rest, or Token Pass models only, which never touches your credits. What an answer costs your credits counts toward the monthly AI budgets you set in Settings → AI assistants; an answer Token Pass covers counts as nothing. It powers the Assistant chat only: writing help, answers from your guides and receipt reading still use Claude or ChatGPT. What the Assistant looks up to answer someone goes to Vercel and on to whoever runs the model they picked. Crewtavo has Vercel use only companies that don't train their AI on it, and leaves out models that no such company runs. Still, pick models you're comfortable sending your business's records to."),
+    highlights: [
+      { icon: "dollar", title: msg("A flat price, if you want one"), text: msg("With Token Pass models only, the Assistant stops at your plan's limit instead of billing you more.") },
+      { icon: "sparkle", title: msg("Or any model"), text: msg("Search hundreds of models by name or maker, with each one's price beside it.") },
+      { icon: "lock", title: msg("Held to each person's role"), text: msg("Whatever the model, the Assistant sees and changes only what the person asking can.") },
+    ],
+    access: [
+      msg("Send Vercel, and through it whoever runs the model picked, what someone asks the Assistant and what it looks up to answer: the clients, jobs, quotes and other records that person's role can see"),
+      msg("Nothing on its own: it works only when someone asks, as that person, within the limit set for their role"),
+      msg("Vercel bills your team directly, for Token Pass and for any credits used"),
+      msg("Uninstalling removes your key from Crewtavo"),
+    ],
+    connectsWith: msg("Key from Vercel"),
+    website: "https://vercel.com/ai-gateway",
     open: "/assistant",
   },
   ollama: {

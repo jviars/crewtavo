@@ -25,6 +25,7 @@ import searxngLogo from "@/assets/apps/searxng.svg";
 import tavilyLogo from "@/assets/apps/tavily.svg";
 import stripeLogo from "@/assets/apps/stripe.svg";
 import sveltiaLogo from "@/assets/apps/sveltia.svg";
+import vercelLogo from "@/assets/apps/vercel.svg";
 import twilioLogo from "@/assets/apps/twilio.svg";
 import zohoLogo from "@/assets/apps/zoho.svg";
 import { APP_INFO, categoryName, infoFor, PLAIN_NAMES, type AppRow } from "./catalog";
@@ -63,6 +64,7 @@ const LOGOS: Record<string, string> = {
   open_meteo: openMeteoLogo,
   chatgpt: chatgptLogo,
   openrouter: openRouterLogo,
+  vercel_gateway: vercelLogo,
   ollama: ollamaLogo,
   sveltia: sveltiaLogo,
   tavily: tavilyLogo,

@@ -6,7 +6,7 @@
  * The AI's own words for a change (its summary) are already in the person's language, and what the
  * person's business typed (a name, a note) is never touched.
  */
-import { ASSISTANT_TOOL_LABELS, CHANGE_CARD_WORDS } from "@crewtavo/core/assistants";
+import { ASSISTANT_TOOL_LABELS, CHANGE_CARD_WORDS } from "@crewtavo/core/assistantWords";
 import type { ChatChange, ChatStep } from "@crewtavo/core/assistantChat";
 import { english } from "@crewtavo/core/i18n";
 import { clockText, formatDate } from "@/lib/format";

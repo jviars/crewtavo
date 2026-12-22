@@ -1,6 +1,6 @@
 /**
- * Every model OpenRouter and Ollama offer, hundreds of them, one search away from the model menu:
- * the ones this person picked before, OpenRouter's most used, then each maker's. Typing narrows
+ * Every model OpenRouter, Vercel AI Gateway and Ollama offer, hundreds of them, one search away from the model menu:
+ * the ones this person picked before, those Vercel's Token Pass covers, OpenRouter's most used, then each maker's. Typing narrows
  * them by name or maker; each shows how much conversation it takes and what it costs.
  */
 import type { ChatModel } from "@crewtavo/core/assistantChat";
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
-import { modelAbout, modelContext, modelPrice, useRouterModels } from "./data";
+import { keptToPass, modelAbout, modelContext, modelPrice, passWords, useRouterModels } from "./data";
 import styles from "./assistant.module.css";
 import { t } from "@/lib/i18n";
 
@@ -24,7 +24,7 @@ interface Group {
 }
 
 /** Whose a model is, where its maker isn't named: Ollama's are its own group. */
-export const makerOf = (m: ChatModel) => m.maker ?? ({ claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "Other", plan: "ChatGPT" } as const)[m.service];
+export const makerOf = (m: ChatModel) => m.maker ?? ({ claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "Other", vercel: "Other", plan: "ChatGPT" } as const)[m.service];
 
 /** A group's title as it shows: the makers are named as they are, and OpenRouter's unnamed ones are "Other". */
 const groupTitle = (title: string) => (title === "Other" ? t("Other") : title);
@@ -44,6 +44,8 @@ export function modelGroups(all: ChatModel[], recent: ChatModel[], query: string
   // A recent one as it is now (its price may have changed); one no longer offered is left out.
   const again = recent.flatMap((m) => known.get(m.id) ?? []);
   if (again.length) groups.push({ title: t("Recent"), models: again, mixed: true });
+  const covered = all.filter((m) => m.pass);
+  if (covered.length) groups.push({ title: covered.every(keptToPass) ? t("Covered by Token Pass") : t("Token Pass can cover these"), models: covered, mixed: true });
   // OpenRouter sends its own most used first.
   const routed = all.filter((m) => m.service === "openrouter");
   if (routed.length > POPULAR) groups.push({ title: t("Most used this week"), models: routed.slice(0, POPULAR), mixed: true });
@@ -120,8 +122,8 @@ export function ModelBrowser({ open, onClose, current, recent, onPick }: { open:
                 </div>
                 {group.models.map((model) => {
                   const index = at++;
-                  // An Ollama model says its size and where it runs; OpenRouter's, who made it.
-                  const sub = [model.service === "ollama" ? modelAbout(model.about) : group.mixed ? model.maker : null, modelContext(model.context) && t("{tokens} context", { tokens: modelContext(model.context) })].filter(Boolean).join(" · ");
+                  // An Ollama model says its size and where it runs; OpenRouter's and Vercel's, who made it. Vercel's says so too: the same model can be on both.
+                  const sub = [model.service === "ollama" ? modelAbout(model.about) : group.mixed ? model.maker : null, model.service === "vercel" && "Vercel", passWords(model), modelContext(model.context) && t("{tokens} context", { tokens: modelContext(model.context) })].filter(Boolean).join(" · ");
                   return (
                     <button
                       key={`${group.title}-${model.id}`}

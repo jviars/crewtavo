@@ -1,4 +1,5 @@
-import { ASSISTANT_TOOL_LABELS, LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { LEVEL_PERMISSIONS } from "@crewtavo/core";
+import { ASSISTANT_TOOL_LABELS } from "@crewtavo/core/assistantWords";
 import { CHAT_REACHES_OUT, chatAlwaysAsks, FULL_ACCESS_ASKS, MEMORY_AREA, MEMORY_TOOLS, runsWithoutAsking, scheduleTells } from "@crewtavo/core/assistantChat";
 import { describe, expect, it } from "vitest";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../src/assistant-tools";
@@ -408,11 +409,11 @@ describe("what the chat is told with each question", () => {
 describe("the models offered", () => {
   it("offers Claude's with a Claude key and the company's ChatGPT models with an OpenAI key, starting with the company's service", () => {
     const env = {} as Env;
-    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, openrouter: null, preferred: "chatgpt", ollama: null, only: null, aliases: [], plan: null });
+    const both = chatModels(env, { claude: { apiKey: "k" }, chatgpt: { apiKey: "o", settings: { model: "gpt-x", models: [{ slug: "gpt-x", display_name: "GPT X" }] } }, openrouter: null, vercel: null, preferred: "chatgpt", ollama: null, only: null, aliases: [], plan: null });
     expect(both.models.map((m) => m.id)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "gpt-x"]);
     expect(both.model).toBe("gpt-x");
-    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }).model).toBe("claude-sonnet-5-6");
-    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }).model).toBe("claude-own");
-    expect(chatModels(env, { claude: null, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null })).toEqual({ models: [], model: null });
+    expect(chatModels(env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }).model).toBe("claude-sonnet-5-6");
+    expect(chatModels({ AI_MODEL: "claude-own" } as Env, { claude: { apiKey: "k" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }).model).toBe("claude-own");
+    expect(chatModels(env, { claude: null, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null })).toEqual({ models: [], model: null });
   });
 });

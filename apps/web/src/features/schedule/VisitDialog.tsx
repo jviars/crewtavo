@@ -32,6 +32,7 @@ import { AddressSearch } from "../measure/AddressSearch";
 import { useSubSignIns } from "../subs/subsData";
 import { ChangeRequestPanel, usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
+import { MissPanel, useOpenMisses } from "./visitMisses";
 import { doubleBookings } from "./people";
 import { CrewFitNote } from "../dispatch/CrewFit";
 import type { GridVisit } from "./TimeGrid";
@@ -132,6 +133,8 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   const options = useDispatchOptions();
   // A client's request from the Client Hub to move or cancel it, waiting for an answer.
   const request = usePendingChanges(!isNew).data?.find((r) => r.visit_id === visit.id);
+  // The crew couldn't do it, and nobody has seen to it yet.
+  const miss = useOpenMisses(!isNew).data?.find((m) => m.visit_id === visit.id);
   const extra = useQuery({
     queryKey: ["visit-extra", visit.id],
     enabled: !isNew,
@@ -238,6 +241,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
     for (const key of ["schedule", "job", "jobs", "request", "dashboard", "field"]) queryClient.invalidateQueries({ queryKey: [key] });
     // Moving it can answer a client's request to (see save).
     queryClient.invalidateQueries({ queryKey: ["visit-changes"] });
+    queryClient.invalidateQueries({ queryKey: ["visit-misses"] });
   };
 
   // Toasts about a job's visits wear the jobs' teal; an assessment's the requests' orange.
@@ -309,6 +313,7 @@ export function VisitDialog({ visit, onClose, onSaved }: { visit: VisitInput; on
   return (
     <Dialog open onClose={onClose} title={heading} description={visit.context ? <Link to={visit.context.to}>{visit.context.label}</Link> : undefined} size="lg">
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+        {miss && canDispatch && <MissPanel miss={miss} moves onHandled={onClose} />}
         {request && canDispatch && <ChangeRequestPanel request={request} onAnswered={onClose} />}
         {pickJob && (
           <div className="segmented" role="group" aria-label={t("What is it?")} style={{ justifySelf: "start" }}>

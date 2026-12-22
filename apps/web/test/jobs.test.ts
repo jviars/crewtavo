@@ -67,9 +67,9 @@ describe("the Jobs list after a visit changes", () => {
   const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
   it("refreshes from the field app, the visit dialog and the schedule", () => {
-    expect(source("../src/features/field/FieldVisitPage.tsx")).toMatch(/\["schedule"\], \["job"\], \["jobs"\]/);
-    const today = source("../src/features/field/FieldTodayPage.tsx");
-    expect(today).toContain(`queryClient.invalidateQueries({ queryKey: ["job"] });\n    queryClient.invalidateQueries({ queryKey: ["jobs"] });`);
+    // My day and a visit's own screen share their steps.
+    expect(source("../src/features/field/visitSteps.ts")).toMatch(/\["schedule"\], \["job", [^[]*\[change\.jobId\] : \[\]\)\], \["jobs"\]/);
+    for (const screen of ["FieldVisitPage", "FieldTodayPage"]) expect(source(`../src/features/field/${screen}.tsx`), screen).toContain("useVisitSteps()");
     expect(source("../src/features/schedule/VisitDialog.tsx")).toContain(`["schedule", "job", "jobs", "request", "dashboard", "field"]`);
     // Dragging a visit, moving a day's visits, and adding a visit to many jobs.
     const schedule = source("../src/features/schedule/SchedulePage.tsx");

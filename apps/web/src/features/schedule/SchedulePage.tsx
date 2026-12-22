@@ -47,6 +47,7 @@ import { VisitDetails } from "./VisitDetails";
 import { VisitDialog, type VisitInput } from "./VisitDialog";
 import { usePendingChanges } from "./changeRequests";
 import { useSchedulingRights } from "./myCrews";
+import { useOpenMisses } from "./visitMisses";
 import { useDispatchSetup } from "../dispatch/dispatchData";
 import { weatherRisksText, weatherRiskText } from "../paving/weatherText";
 import { visitHours } from "@crewtavo/core/dispatch";
@@ -301,6 +302,10 @@ export function SchedulePage() {
   // Clients' requests to move or cancel a visit, marked on it; a link to one (?visit=) opens its dialog
   // once the day's visits are in.
   const changes = new Set((usePendingChanges(canDispatch).data ?? []).map((r) => r.visit_id));
+  // And the ones the crew couldn't do, until someone sees to them.
+  const missed = new Set((useOpenMisses(canDispatch).data ?? []).map((m) => m.visit_id));
+  /** What someone has to see to on a visit, first: it couldn't be done, or its client asked for a change. */
+  const flagOf = (v: Visit): { icon: IconName; label: string } | null => (missed.has(v.id) ? { icon: "alert", label: t("Couldn't do it") } : changes.has(v.id) ? { icon: "refresh", label: t("Change requested") } : null);
   const linked = params.get("visit");
   useEffect(() => {
     const v = linked ? schedule.data?.visits.find((x) => x.id === linked) : undefined;
@@ -377,6 +382,8 @@ export function SchedulePage() {
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["schedule", session.company.id] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      // Moving a visit the crew couldn't do sees to it.
+      queryClient.invalidateQueries({ queryKey: ["visit-misses"] });
       refreshJobs(queryClient);
     },
   });
@@ -484,11 +491,11 @@ export function SchedulePage() {
   const content = (v: Visit, height?: number) => {
     const who = v.job?.client?.display_name ?? v.property?.line1 ?? v.address;
     const day = v.series_total && v.series_total > 1 ? ` · ${t("Day {day} of {days}", { day: v.series_day, days: v.series_total })}` : "";
-    const changed = changes.has(v.id);
-    const asked = changed && <span className="tg-ask" title={t("Change requested")}><Icon name="refresh" size={11} bold /><span className="sr-only">{t("Change requested:")} </span></span>;
+    const flag = flagOf(v);
+    const asked = flag && <span className="tg-ask" title={flag.label}><Icon name={flag.icon} size={11} bold /><span className="sr-only">{flag.label}: </span></span>;
     if (height === undefined) return <span className="tg-line">{stopOf(v)}{liveMark(v)}<span className="tg-n" style={{ WebkitLineClamp: 1 }}>{asked}{visitTitleText(v.title)}{day}</span>{doneMark(v)}{faces(v)}</span>;
-    // A change requested takes the weather hold's row: it's what to see to first.
-    const fit = fitBlock(height, { time: Boolean(v.starts_at), people: v.assignees.length > 0, hold: Boolean(v.hold_reason) || changed, client: Boolean(who) });
+    // A visit that couldn't be done, or a change requested, takes the weather hold's row: it's what to see to first.
+    const fit = fitBlock(height, { time: Boolean(v.starts_at), people: v.assignees.length > 0, hold: Boolean(v.hold_reason) || flag !== null, client: Boolean(who) });
     const crew = merged && crewOf(v.crew_id)?.name;
     const time = fit.time && v.starts_at && (
       <span className="tg-t">
@@ -505,7 +512,7 @@ export function SchedulePage() {
         {fit.people === "inline" ? <span className="tg-line">{title}{!time && doneMark(v)}{faces(v)}</span> : title}
         {fit.client && <span className="tg-m">{who}</span>}
         {fit.people === "row" && <span className="tg-line tg-who">{faces(v)}<span className="tg-m" aria-hidden="true">{firstNames(v)}</span></span>}
-        {fit.hold && (changed ? <span className="tg-w"><Icon name="refresh" size={12} bold />{t("Change requested")}</span> : <span className="tg-w" title={v.hold_reason ? weatherRisksText(v.hold_reason) : undefined}><Icon name="cloud" size={12} bold />{v.hold_reason ? weatherRiskText(v.hold_reason.split(";")[0]!) : null}</span>)}
+        {fit.hold && (flag ? <span className="tg-w"><Icon name={flag.icon} size={12} bold />{flag.label}</span> : <span className="tg-w" title={v.hold_reason ? weatherRisksText(v.hold_reason) : undefined}><Icon name="cloud" size={12} bold />{v.hold_reason ? weatherRiskText(v.hold_reason.split(";")[0]!) : null}</span>)}
         {!fit.people && v.assignees.length > 0 && <span className="sr-only">{t("With {names}", { names: namesOn(v).replace(/^You\b/, "you") })}</span>}
         {!time && fit.people !== "inline" && v.status === "completed" && <span className="sr-only">{statusText("visit", "completed")}</span>}
       </>
@@ -752,6 +759,7 @@ export function SchedulePage() {
           compact && <span key="when" className="sched-meta-when" aria-hidden="true">{v.starts_at ? timeOf(v.starts_at) : t("Anytime")}</span>,
           !(compact && v.status === "scheduled") && <EntityStatus key="status" kind="visit" status={v.status} />,
           compact?.off && <span key="off" className="il-note" data-tone="warning">{t("No map location yet")}</span>,
+          missed.has(v.id) && <span key="missed" className="il-note sched-meta-miss" data-tone="warning"><Icon name="alert" size={13} />{t("Couldn't do it")}</span>,
           changes.has(v.id) && <span key="asked" className="il-note"><Icon name="refresh" size={13} />{t("Change requested")}</span>,
           v.hold_reason && <span key="hold" className="il-note" data-tone="warning" title={weatherRisksText(v.hold_reason)}><Icon name="cloud" size={13} />{weatherRiskText(v.hold_reason.split(";")[0]!)}</span>,
           crew && <span key="crew" className="sched-meta-crew">{swatch(crew.color)}<span>{crew.name}</span></span>,

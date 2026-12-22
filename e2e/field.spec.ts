@@ -47,16 +47,28 @@ test("a crew member works a visit from My day on a phone", async ({ as, data }) 
   await card.getByRole("link", { name: new RegExp(visit.title) }).click();
   await expect(page.getByRole("heading", { level: 1, name: visit.title })).toBeVisible();
   await expectAccessible(page, "a visit on a phone");
+  // Tapped, not clicked: a mouse left where the button was would sit on the message with Undo, which waits while it's pointed at.
   const complete = page.getByRole("button", { name: "Complete visit" });
-  await complete.click();
+  await complete.tap();
   // With required checklist items left, that tap showed the first one; tapped again, it offers to go without.
   if (await page.getByText(/required left/).isVisible().catch(() => false)) {
-    await complete.click();
-    await page.getByRole("button", { name: "Complete anyway" }).click();
+    await complete.tap();
+    await page.getByRole("button", { name: "Complete anyway" }).tap();
   }
   await expect(page.getByText(/^Completed/).first()).toBeVisible();
-  // The screen updates at once (it works offline); this message comes once the server has it.
+  // Undo puts it back as it was, and the server never heard of it.
+  await page.getByRole("button", { name: "Undo" }).tap();
+  await expect(complete).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  expect(must(await data.db.from("visits").select("status").eq("id", visit.id).single(), "visit").status).toBe("in_progress");
+
+  // Completed again and left alone, it's sent when the message with Undo goes.
+  await complete.tap();
+  const anyway = page.getByRole("button", { name: "Complete anyway" });
+  await expect(anyway.or(page.getByRole("button", { name: "Undo" }))).toBeVisible();
+  if (await anyway.isVisible()) await anyway.tap();
   await expect(page.getByText("Visit completed")).toBeVisible();
+  await expect.poll(async () => must(await data.db.from("visits").select("status").eq("id", visit.id).single(), "visit").status, { timeout: 15_000 }).toBe("completed");
 
   const done = must(await data.db.from("visits").select("status, completed_at").eq("id", visit.id).single(), "completed visit");
   expect(done.status).toBe("completed");
@@ -142,6 +154,43 @@ test("with no signal, My day and the visit's own screen agree, and the visit end
   await page.context().setOffline(false);
   await expect(page.getByText("Visit started, your clock is running")).toBeVisible();
   await expect.poll(async () => must(await data.db.from("visits").select("status").eq("id", visit.id).single(), "visit").status).toBe("in_progress");
+});
+
+test("with no signal, a visit nobody opened is on the phone, and a crew member who couldn't do it tells the office", async ({ as, data }) => {
+  const { job, visit } = await employeeVisitToday(data);
+  must(await data.db.from("property_access").upsert({ company_id: data.id, property_id: job.client.propertyId, gate_code: "4711" }).select("property_id"), "gate code");
+  const page = await as("employee", PHONE);
+  // My day fetches the visit ahead: its checklist is the last thing asked for.
+  const ahead = page.waitForResponse((r) => r.url().includes("/checklist_responses") && r.url().includes(visit.id));
+  await page.goto("/field");
+  const card = page.getByRole("article").filter({ hasText: visit.title });
+  await expect(card).toBeVisible();
+  await ahead;
+  await page.waitForLoadState("networkidle");
+
+  await page.context().setOffline(true);
+  await card.getByRole("link", { name: new RegExp(visit.title) }).click();
+  await expect(page.getByRole("heading", { level: 1, name: visit.title })).toBeVisible();
+  await expect(page.getByText("4711")).toBeVisible();
+
+  await page.getByRole("button", { name: "On my way" }).click();
+  await page.getByRole("button", { name: "Couldn't do it" }).click();
+  const sheet = page.getByRole("dialog", { name: "Couldn't do it" });
+  await expect(sheet).toBeVisible();
+  await expectAccessible(page, "Couldn't do it (phone)");
+  await sheet.getByRole("radio", { name: "Locked gate or no access" }).check();
+  await sheet.getByLabel("Anything the office should know").fill("Chain on the gate");
+  await sheet.getByRole("button", { name: "Tell the office" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText("Couldn't do it: Locked gate or no access")).toBeVisible();
+  await expectAccessible(page, "a visit that couldn't be done (phone)");
+
+  await page.context().setOffline(false);
+  const reports = async () => must(await data.db.from("visit_misses").select("reason, note").eq("visit_id", visit.id), "reports");
+  await expect.poll(reports, { timeout: 15_000 }).toEqual([{ reason: "no_access", note: "Chain on the gate" }]);
+  // It's back on the schedule, not completed, so there's nothing to bill.
+  const after = must(await data.db.from("visits").select("status, completed_at").eq("id", visit.id).single(), "visit after");
+  expect(after).toEqual({ status: "scheduled", completed_at: null });
 });
 
 test("the foreman logs hours and marks maintenance done from My day on a phone", async ({ as, data }) => {

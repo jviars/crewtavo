@@ -21,13 +21,12 @@ import { reportError } from "../lib/monitoring";
 import { personToken } from "../lib/stack";
 import { adminClient, aiChatClient, type Db } from "../lib/supabase";
 import { boardProjectMentioned, buildingWebsite, chatProjectFor } from "../assistant-tools/projectFiles";
-import { isOllamaCloud } from "../integrations/ollama";
 import { searchBackendFor } from "../integrations/websearch";
 import { linkKey, typedLinks } from "../assistant-tools/web";
 import { holdToBudget } from "./aiSpend";
 import { quietCheck, tellRunStopped } from "./assistantNotices";
 import { assistantSkillCatalog, businessFacts, companyOf, messagesOf } from "./assistantShared";
-import { awaitsDecision, carryOn, chatAccessFor, chatModels, chatServices, decide, sentIn, serviceOf, sinceShortened, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
+import { awaitsDecision, carryOn, chatAccessFor, chatServices, decide, modelNamed, ollamaSearchKey, sentIn, serviceOf, sinceShortened, webAlreadyRead, type ChatRunState, type MessageRow, type RunControl, type Turn } from "./assistantChat";
 import type { ChatAccess, ChatModel } from "@crewtavo/core/assistantChat";
 
 /** The person need only reopen Crewtavo; the run picks up where it paused. */
@@ -482,14 +481,6 @@ async function memberNow(admin: Db, companyId: string, userId: string): Promise<
   return { role: data.role, permissions: membershipPermissions({ ...data, role: data.role }) };
 }
 
-/** The model an answer was written with, as offered now (or as it was, if no longer offered). */
-function runModel(offered: ChatModel[], id: string, fallback: ChatModel | undefined): ChatModel {
-  const known = offered.find((m) => m.id === id || m.target?.id === id);
-  if (known) return { ...known, id };
-  if (fallback?.id === id) return fallback;
-  return { id, service: serviceOf(id), name: id, about: "" };
-}
-
 /** Everything before and including the question, except the question's other tries. */
 function historyUpTo(rows: MessageRow[], questionId: string): MessageRow[] {
   const at = rows.findIndex((r) => r.id === questionId);
@@ -516,7 +507,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
   const history = historyUpTo(rows, question.id);
 
   const services = await chatServices(env, admin, row.company_id, false, { userId: row.user_id, role: member.role, permissions: member.permissions });
-  const model = runModel(chatModels(env, services).models, payload.model, undefined);
+  const model = modelNamed(env, services, payload.model);
   if (!services[model.service]) throw new HttpError(409, msg("The AI that was answering isn't connected anymore. Ask again with another model."));
 
   const limit = company.limitFor(member.role);
@@ -533,7 +524,7 @@ async function turnForRun(env: Env, local: LocalRun, actorToken: string | null):
           urls: new Set(history.filter((r) => r.role === "user").flatMap((r) => typedLinks(r.text)).map(linkKey)),
           read: alreadyRead,
           backend,
-          ollamaKey: model.service === "ollama" && services.ollama && isOllamaCloud(services.ollama) ? services.ollama.apiKey ?? null : null,
+          ollamaKey: ollamaSearchKey(model, services),
           model: model.id,
         }
       : null;

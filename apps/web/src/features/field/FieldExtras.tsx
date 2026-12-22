@@ -5,7 +5,7 @@
  * there or the crew added it on site (add_field_line). Kept on the phone with the visit, and work
  * added on this phone that hasn't gone yet shows meanwhile.
  */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase, unwrap } from "@/lib/api";
 import { pendingVisitExtras, type JobLineAdd } from "./fieldActions";
 import { formatNumber } from "@/lib/format";
@@ -36,18 +36,17 @@ export function withWaitingExtras(lines: readonly ExtraScopeLine[], waiting: Rea
   return [...lines, ...waiting.filter((w) => !lines.some((l) => l.id === w.lineId)).map(waitingExtra)];
 }
 
-export function useVisitExtraScope(visitId: string, enabled = true) {
-  const queryClient = useQueryClient();
-  return useQuery({
+export const visitExtrasQuery = (queryClient: QueryClient, visitId: string) =>
+  queryOptions({
     queryKey: visitExtrasKey(visitId),
-    enabled,
     meta: { silent: true },
     queryFn: async () => {
       const lines = unwrap(await supabase().rpc("visit_extra_scope", { p_visit: visitId })) as ExtraScopeLine[];
       return withWaitingExtras(lines, pendingVisitExtras(queryClient, visitId));
     },
   });
-}
+
+export const useVisitExtraScope = (visitId: string, enabled = true) => useQuery({ ...visitExtrasQuery(useQueryClient(), visitId), enabled });
 
 /** Work lines as the crew sees them: what, how many, and the office's note; never a price. */
 export function WorkLines({ lines }: { lines: ReadonlyArray<{ id: string; name: string; description?: string | null; quantity: number | string; unit: string; waiting?: boolean }> }) {

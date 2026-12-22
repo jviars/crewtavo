@@ -228,7 +228,7 @@ describe("restoring the saved queue", () => {
 });
 
 describe("saving the queue", () => {
-  it("past the 2 MB budget, still saves the queue (without cached screens), so sent actions don't come back", async () => {
+  it("past the 2 MB budget, still saves the queue and the screens that fit, so sent actions don't come back", async () => {
     const qc = newClient();
     let sent = 0;
     qc.setMutationDefaults(["visit-notes"], { mutationFn: async () => void sent++ });
@@ -242,7 +242,7 @@ describe("saving the queue", () => {
     // Big visits (checklists with drawn signatures) push the cached screens past the budget.
     qc.setQueryData(["checklist", "v9"], { blob: "x".repeat(2_100_000) });
     await settle();
-    expect(saved("u4")).toMatchObject({ mutations: [{ state: { variables: { notes: "Gate was open" } } }], queries: [] });
+    expect(saved("u4")).toMatchObject({ mutations: [{ state: { variables: { notes: "Gate was open" } } }], queries: [{ queryKey: ["field", "c1", "2026-10-17"] }] });
 
     onlineManager.setOnline(true);
     await settle();
@@ -280,6 +280,17 @@ describe("saving the queue", () => {
     await settle();
     expect(sent).toBe(1);
     expect(saved("u5")).toBeNull();
+    stop();
+  });
+});
+
+describe("what's kept of a job", () => {
+  it("is what its visits show, the work and the materials logged: never the extras, which carry prices, its costs or the rest of its page", async () => {
+    const qc = newClient();
+    const stop = startOfflineCache(qc, "u6", true);
+    for (const part of [["scope"], ["materials"], ["extras"], ["material-costs"], ["expenses"], ["materials", "logged-before"], []]) qc.setQueryData(["job", "j1", ...part], [{ name: "Sealer" }]);
+    await settle();
+    expect(saved("u6")!.queries.map((q) => q.queryKey[2])).toEqual(["scope", "materials"]);
     stop();
   });
 });
@@ -1378,7 +1389,7 @@ describe("screens", () => {
         expect(options, relative(SRC, file)).not.toMatch(/\bmutationFn\b/);
       }
     }
-    expect(found.sort()).toEqual(["features/field/ClockCard.tsx clock", "features/field/CrewClockCard.tsx clock", "features/field/FieldBilling.tsx job-line-add", "features/field/FieldTodayPage.tsx visit-status", "features/field/FieldVisitPage.tsx checklist-save", "features/field/FieldVisitPage.tsx visit-notes", "features/field/FieldVisitPage.tsx visit-status", "features/field/GeofenceCard.tsx clock", "features/field/geofence.ts clock", "features/marketing/ShareToggle.tsx photo-share"]);
+    expect(found.sort()).toEqual(["features/field/ClockCard.tsx clock", "features/field/CrewClockCard.tsx clock", "features/field/FieldBilling.tsx job-line-add", "features/field/FieldVisitPage.tsx checklist-save", "features/field/FieldVisitPage.tsx visit-notes", "features/field/GeofenceCard.tsx clock", "features/field/geofence.ts clock", "features/field/visitSteps.ts visit-miss", "features/field/visitSteps.ts visit-status", "features/marketing/ShareToggle.tsx photo-share"]);
   });
 });
 

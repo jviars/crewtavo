@@ -10,7 +10,7 @@ export default {
   // apps/web/src/features/apps/AiBudgets.tsx — what each role and person may spend a month
   "{amount} this month": "{amount} este mes",
   "Monthly AI budget for each {role}": "Presupuesto mensual de IA para cada {role}",
-  "For each person in the role, in US dollars: what Claude or ChatGPT charge for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.": "Para cada persona en el rol, en dólares: lo que Claude o ChatGPT cobran por cada respuesta en tu clave. Cuando a alguien se le acabe el suyo, la IA espera hasta el próximo mes o hasta que lo subas. Los dueños nunca tienen límite, y lo que alguien pregunte en su propio plan de ChatGPT no te cuesta nada y no se cuenta.",
+  "For each person in the role, in US dollars: what each AI service charges for each answer on your key. Once someone has spent theirs, AI waits until next month, or until you raise it. Owners are never limited, and what someone asks on their own ChatGPT plan costs you nothing and isn't counted.": "Para cada persona en el rol, en dólares: lo que cada servicio de IA cobra por cada respuesta en tu clave. Cuando a alguien se le acabe el suyo, la IA espera hasta el próximo mes o hasta que lo subas. Los dueños nunca tienen límite, y lo que alguien pregunte en su propio plan de ChatGPT no te cuesta nada y no se cuenta.",
   "Each person this month": "Cada persona este mes",
   "{amount}, never limited": "{amount}, nunca limitado",
   "{amount}, no limit": "{amount}, sin límite",
@@ -172,6 +172,7 @@ export default {
   "No model matches \"{query}\".": "Ningún modelo coincide con \"{query}\".",
   "Your AI apps offer no models just now.": "Tus apps de IA no ofrecen modelos por ahora.",
   "{maker} on OpenRouter": "{maker} en OpenRouter",
+  "{maker} on Vercel AI Gateway": "{maker} en Vercel AI Gateway",
   "{tokens} context": "{tokens} de contexto",
   "{count} chosen": { one: "{count} elegido", other: "{count} elegidos" },
   "Choose at least one": "Elige al menos uno",
@@ -226,7 +227,7 @@ export default {
   "Making slides": "Creando diapositivas",
   "Made slides": "Hizo diapositivas",
   "Made a picture": "Hizo una imagen",
-  // core/assistants.ts ASSISTANT_TOOL_DOING — what Tavo is in the middle of, on the answer's line while it works
+  // core/assistantWords.ts ASSISTANT_TOOL_DOING — what Tavo is in the middle of, on the answer's line while it works
   "Making a spreadsheet": "Haciendo una hoja de cálculo",
   "Changing the spreadsheet": "Cambiando la hoja de cálculo",
   "Writing a Word document": "Escribiendo un documento de Word",
@@ -527,7 +528,7 @@ export default {
   "Didn't work": "No funcionó",
   "Didn't work: {detail}": "No funcionó: {detail}",
 
-  // The changes Tavo asks about, as something to do, on its card (core assistants.ts ASSISTANT_CHANGE_LABELS)
+  // The changes Tavo asks about, as something to do, on its card (core assistantWords.ts ASSISTANT_CHANGE_LABELS)
   "Attach a photo": "Adjuntar una foto",
   "Log a request": "Anotar una solicitud",
   "Change a client": "Cambiar un cliente",

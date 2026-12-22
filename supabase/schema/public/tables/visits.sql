@@ -140,6 +140,8 @@ CREATE TRIGGER notify_people_on_delete BEFORE DELETE ON public.visits FOR EACH R
 
 CREATE TRIGGER remember_deleted_occurrence AFTER DELETE ON public.visits FOR EACH ROW EXECUTE FUNCTION private.remember_deleted_occurrence();
 
+CREATE TRIGGER settles_miss AFTER UPDATE ON public.visits FOR EACH ROW WHEN (((old.status IS DISTINCT FROM new.status) OR (old.scheduled_on IS DISTINCT FROM new.scheduled_on) OR (old.starts_at IS DISTINCT FROM new.starts_at) OR (old.crew_id IS DISTINCT FROM new.crew_id))) EXECUTE FUNCTION private.visit_miss_settled();
+
 CREATE TRIGGER snow_visit_done AFTER UPDATE OF status ON public.visits FOR EACH ROW EXECUTE FUNCTION private.snow_visit_done();
 
 CREATE TRIGGER starts_work AFTER INSERT OR UPDATE OF status ON public.visits FOR EACH ROW WHEN (((new.kind = 'job'::text) AND (new.job_id IS NOT NULL) AND (new.status = ANY (ARRAY['in_progress'::text, 'completed'::text])))) EXECUTE FUNCTION private.visit_starts_work();

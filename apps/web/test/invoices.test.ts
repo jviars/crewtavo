@@ -174,8 +174,10 @@ describe("the Autopay tag on a field visit", () => {
   const field = readFileSync(fileURLToPath(new URL("../src/features/field/FieldVisitPage.tsx", import.meta.url)), "utf8");
 
   it("is a yes or no from visit_autopay, kept on the phone with the visit, and not for subs", () => {
-    expect(field).toContain('queryKey: ["field-visit", id, "autopay"]');
-    expect(field).toContain('supabase().rpc("visit_autopay", { p_visit: id })');
+    const reads = readFileSync(fileURLToPath(new URL("../src/features/field/visitQueries.ts", import.meta.url)), "utf8");
+    expect(reads).toContain('queryKey: ["field-visit", id, "autopay"]');
+    expect(reads).toContain('supabase().rpc("visit_autopay", { p_visit: id })');
+    expect(reads).not.toMatch(/from\("(autopay_charges|client_payment_methods|autopay_authorizations|invoices|payments)"\)/);
     expect(field).toMatch(/\{!sub && autopay\.data && <span className="chip"[^>]*><Icon name="card" size=\{12\} \/>\{t\("Autopay"\)\}<\/span>\}/);
   });
 
