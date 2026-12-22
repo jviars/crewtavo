@@ -121,8 +121,10 @@ export async function tellRunStopped(admin: Db, run: { id: string; company_id: s
   if (!notice) return;
   // A check of ongoing work says what came of it in a line of its own, better than the start of its answer does.
   if (status === "done" && chat.data.check_result && answer.data && !awaitsDecision(answer.data as unknown as MessageRow)) notice.body = plainAnswer(chat.data.check_result);
+  // Somebody Tavo has just emailed doesn't get a second email to say so; the bell, a text and push are as they chose.
+  const emailed = status === "done" && said !== null && !awaitsDecision(said) && (said.steps ?? []).some((step) => step.tool === "email_me" && step.ok);
   await noteFailedWrite(
-    admin.from("notifications").insert({ company_id: run.company_id, user_id: run.user_id, kind: "tavo", title: notice.title, body: notice.body, link: noticeLink(chat.data) }),
+    admin.from("notifications").insert({ company_id: run.company_id, user_id: run.user_id, kind: "tavo", title: notice.title, body: notice.body, link: noticeLink(chat.data), ...(emailed ? { delivery: { email: "sent" } } : {}) }),
     "tell someone Tavo has stopped working in their chat",
     { run_id: run.id },
   );

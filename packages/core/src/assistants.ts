@@ -364,6 +364,7 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
   answer_card: msg("Answered a card"),
   watch_for: msg("Saved an alert"),
   finish_check: msg("Wrote its notes for next time"),
+  email_me: msg("Emailed you"),
   remember: msg("Saved to memory"),
   forget: msg("Forgot a memory"),
   export_to_spreadsheet: msg("Made a spreadsheet"),
@@ -549,6 +550,7 @@ export const ASSISTANT_CHANGE_LABELS: Record<string, string> = {
   remove_ongoing_work: msg("Remove ongoing work"),
   save_bot: msg("Save a bot"),
   watch_for: msg("Save an alert"),
+  email_me: msg("Email you"),
   remember: msg("Save to memory"),
   forget: msg("Forget a memory"),
 };

@@ -65,6 +65,7 @@ import { websiteOf } from "@crewtavo/core/website";
 import { z } from "zod";
 import { TOOLS as SHARED_TOOLS, type AnyTool } from "../assistant-tools";
 import { chatFileTools } from "../assistant-tools/chatFiles";
+import { EMAIL_TOOL, emailTools } from "../assistant-tools/emailMe";
 import { MADE_FILE } from "../assistant-tools/files";
 import { pictureTools } from "../assistant-tools/pictures";
 import { slideTools } from "../assistant-tools/slides";
@@ -214,7 +215,7 @@ export const agentTools = {
 // spreads as empty. First use is always after every module finished.
 let allToolsCache: Record<string, AnyTool> | null = null;
 function TOOLS(): Record<string, AnyTool> {
-  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools });
+  return (allToolsCache ??= { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -507,6 +508,8 @@ const offeredCache = new WeakMap<ToolDef[], Map<string, ToolDef[]>>();
 // A spreadsheet changed where it stands counts with them: not while planning, not by a helper, and never run twice (rows added again). So does a picture, which is paid for each time.
 const PROJECT_WRITE_TOOLS = new Set(["write_file", "edit_file", "delete_file", "move_file", "create_board", "put_board_frame", "move_board_frame", "add_board_note", "mark_board_comment_done", "pick_board_design", "start_website", "put_website_page", "start_campaign", "put_campaign_piece", "edit_spreadsheet", "make_picture"]);
 const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
+/** What only looks things up, or does something that may be done again: not a project's files, and not an email, which would come twice. */
+const runsOnce = (name: string) => changesProject(name) || name === EMAIL_TOOL;
 
 /**
  * What Tavo isn't offered in Team chat: a project, board, website or campaign opens on Tavo's own
@@ -516,7 +519,7 @@ const changesProject = (name: string) => PROJECT_WRITE_TOOLS.has(name);
  */
 let notInTeamChat: Set<string> | undefined;
 export function offeredInTeamChat(name: string): boolean {
-  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, "ask_questions", "write_todos"]);
+  notInTeamChat ??= new Set([...Object.keys(projectFileTools), ...Object.keys(boardTools), ...Object.keys(websiteTools), ...Object.keys(campaignTools), ...Object.keys(sheetTools), ...Object.keys(pictureTools), ...MEMORY_TOOLS, ...ONGOING_TOOLS, WATCH_TOOL, CHECK_TOOL, CARD_TOOL, EMAIL_TOOL, "ask_questions", "write_todos"]);
   return !notInTeamChat.has(name);
 }
 
@@ -528,15 +531,15 @@ export function toolsOffered(turn: Pick<Turn, "ctx" | "model" | "web" | "plan" |
     let out = defs;
     if (turn.teamChat) out = out.filter((d) => offeredInTeamChat(d.name));
     // Plan mode reads and plans only: nothing that changes Crewtavo's records or a project file is even offered.
-    if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && d.name !== CARD_TOOL);
+    if (turn.plan) out = out.filter((d) => !TOOLS()[d.name]!.area && !runsOnce(d.name) && d.name !== CARD_TOOL);
     // A helper is one level deep and read-only in this phase: no helper of its own, no questions to
     // the person, and no project writes (the parent makes every change with its own OK cards).
-    if (turn.helper) out = out.filter((d) => !TOOLS()[d.name]!.area && !changesProject(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
+    if (turn.helper) out = out.filter((d) => !TOOLS()[d.name]!.area && !runsOnce(d.name) && !["ask_helper", "ask_questions", "write_todos"].includes(d.name));
     return out;
   };
   // The tools this chat has no use for: its memory, ongoing work, or the end of a check it isn't.
   const { chatMemory, chatOngoing, chatCheck } = turn.ctx;
-  const notHere = [...(chatMemory ? [] : MEMORY_TOOLS), ...(chatOngoing ? [] : [...ONGOING_TOOLS, WATCH_TOOL]), ...(chatOngoing?.bot ? [] : [CARD_TOOL]), ...(chatCheck ? [] : [CHECK_TOOL])];
+  const notHere = [...(chatMemory ? [] : MEMORY_TOOLS), ...(chatOngoing ? [] : [...ONGOING_TOOLS, WATCH_TOOL]), ...(chatOngoing?.bot ? [] : [CARD_TOOL]), ...(chatCheck ? [] : [CHECK_TOOL]), ...(chatOngoing || chatCheck ? [] : [EMAIL_TOOL])];
   if (!base.some((d) => Object.hasOwn(webTools, d.name) || notHere.includes(d.name))) return filterMode(base);
   const wanted = webToolsWanted(turn);
   const key = `${notHere.join(",")}:${[...wanted].sort().join(",")}`;
@@ -603,7 +606,7 @@ export function chatToolDefs(): ToolDef[] {
 /** A tool's label as something to do: "Scheduled a visit" as "Schedule a visit". */
 const TO_DO: Record<string, string> = {
   Added: "Add", Answered: "Answer", Attached: "Attach", Approved: "Approve", Archived: "Archive", Asked: "Ask", Billed: "Bill", Cancelled: "Cancel", Changed: "Change", Checked: "Check", Clocked: "Clock", Counted: "Count",
-  Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Forgot: "Forget", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
+  Created: "Create", Deleted: "Delete", Drew: "Draw", Edited: "Edit", Emailed: "Email", Forgot: "Forget", Gave: "Give", Imported: "Import", Invited: "Invite", Invoiced: "Invoice", Logged: "Log",
   Made: "Make", Mailed: "Mail", Marked: "Mark", Merged: "Merge", Moved: "Move", Organized: "Organize", Priced: "Price", Received: "Receive", Recorded: "Record", Removed: "Remove", Replied: "Reply",
   Saved: "Save", Scheduled: "Schedule", Sent: "Send", Shared: "Share", Started: "Start", Stopped: "Stop", Took: "Take", Turned: "Turn", Undid: "Undo", Voided: "Void", Wrote: "Write",
 };
@@ -757,6 +760,9 @@ const sheetsIn = (turn: Turn) =>
 /** The pictures Tavo made with AI in this chat, oldest first. */
 const picturesIn = (turn: Turn) => [...turn.history, turn.answer].flatMap((row) => (row.parts ?? []).flatMap((p) => (p.type === "file" && p.file.kind === "picture" ? [{ path: p.file.path, name: p.file.name }] : [])));
 
+/** Every file Tavo made in this chat, oldest first. */
+const madeIn = (turn: Turn) => [...turn.history, turn.answer].flatMap((row) => (row.parts ?? []).flatMap((p) => (p.type === "file" ? [{ path: p.file.path, name: p.file.name }] : [])));
+
 async function runTool(turn: Turn, name: string, input: unknown, access: AssistantAccess, callId?: string): Promise<ToolRun> {
   const t = Object.hasOwn(TOOLS(), name) ? TOOLS()[name] : undefined;
   if (!t) return { ok: false, text: `There's no tool called ${name}.` };
@@ -784,7 +790,7 @@ async function runTool(turn: Turn, name: string, input: unknown, access: Assista
         ...(turn.run?.noteCost ? { chatCost: (usd: number) => noteCost(turn, usd) } : {}),
         ...(turn.run ? { chatResult: (callId: string, start: number, length: number) => pagedResult(turn, callId, start, length) } : {}),
         ...(chatTodos ? { chatTodos } : {}),
-        ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn), chatPictures: () => picturesIn(turn) }),
+        ...(turn.teamChat ? {} : { chatSheets: () => sheetsIn(turn), chatPictures: () => picturesIn(turn), chatMade: () => madeIn(turn) }),
         ...(turn.ctx.chatProject ? { chatProject: { ...turn.ctx.chatProject, ...(callId ? { callId } : {}) } } : {}),
         ...(turn.helper ? {} : { chatHelper: (task: string) => runHelper(turn, task) }),
         ...(turn.ctx.chatOngoing?.bot ? { chatCards: (id: string, ok: boolean) => answerCard(turn, id, ok) } : {}),
@@ -1426,7 +1432,8 @@ async function journalPlanned(turn: Turn, call: Call, round: number): Promise<vo
     malformed: call.malformed === true,
     // Anything that doesn't change Crewtavo's records or a project file may be tried again after a
     // cut-off. A project write is atomic, but a lost answer leaves whether it committed unknown.
-    retryable: !t?.area && !PROJECT_WRITE_TOOLS.has(call.name),
+    // An email that may have gone isn't sent again either.
+    retryable: !t?.area && !runsOnce(call.name),
     state: "planned",
     ok: null,
     result: null,
@@ -1749,6 +1756,7 @@ async function completeCalls(turn: Turn, calls: Call[], initial: Record<string, 
       }
     } else {
       results[call.id] = await (helping.get(call.id) ?? journaledStep(turn, call, APPROVED));
+      if (call.name === EMAIL_TOOL) await leaveReceipt(turn, call, results[call.id]!);
     }
 
     if (turn.run && !waiting.length) {
@@ -2582,7 +2590,7 @@ async function leaveReceipt(turn: Turn, call: Call, run: ToolRun): Promise<void>
   if (!run.ok || turn.answer.changes.some((c) => c.id === call.id)) return;
   const given = (call.input ?? {}) as Record<string, unknown>;
   const saved = /"id":\s*"([0-9a-f-]{36})"/.exec(run.text)?.[1];
-  const summary = call.name === "remember" ? memoryText(String(given.text ?? "")) : call.name === "save_ongoing_work" && saved ? await ongoingReceipt(turn.ctx, saved, turn.locale) : call.name === WATCH_TOOL ? await watchReceipt(turn.ctx, given.rule_id, turn.locale) : null;
+  const summary = call.name === "remember" ? memoryText(String(given.text ?? "")) : call.name === "save_ongoing_work" && saved ? await ongoingReceipt(turn.ctx, saved, turn.locale) : call.name === WATCH_TOOL ? await watchReceipt(turn.ctx, given.rule_id, turn.locale) : call.name === EMAIL_TOOL ? String(given.subject ?? "").trim() : null;
   // Two goes at the same thing in one answer read as one.
   if (!summary || turn.answer.changes.some((c) => c.tool === call.name && c.state === "done" && c.summary === summary)) return;
   turn.answer.changes = [...turn.answer.changes, { id: call.id, tool: call.name, label: changeLabel(call.name), summary, details: [], state: "done", ...writtenBy(turn) }];

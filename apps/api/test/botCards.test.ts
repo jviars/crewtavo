@@ -568,3 +568,32 @@ describe("the buttons on a card further up", () => {
     expect(state.requests).toEqual([]);
   });
 });
+
+describe("emailing its person", () => {
+  it("needs no OK, says it was done in Crewtavo's words, and once", async () => {
+    const mail = uses("t1", "email_me", { subject: "Late invoices", body: "Birch Lane owes $80." });
+    const profile = { user_id: ME, full_name: "Ora Owner", locale: "en", email: "ora@example.com" };
+    make([], { profiles: [profile] });
+    const none = await write("Email me who's late", [mail, says("I couldn't email it. Birch Lane owes $80.")]);
+    // Email isn't set up here: the bot is told so, and nothing is shown as done.
+    expect(JSON.stringify(state.requests[1]!.messages)).toContain("Settings → Email");
+    expect(none.answer.changes).toEqual([]);
+
+    const posted: Array<Record<string, any>> = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: string }) => (posted.push(JSON.parse(init.body)), new Response(JSON.stringify({ ID: "1" }))));
+    try {
+      make([], { profiles: [profile] });
+      const mailing = { ...env, MAILPIT_URL: "http://mail.localhost" } as Env;
+      const turn = await write("Email me who's late", [mail, says("Sent it.")], { env: mailing, ctx: { env: mailing, db: admin(), userId: ME, companyId: CO, timezone: "America/Chicago", access: null, role: "owner", permissions: [...LEVEL_PERMISSIONS.owner], chatMemory: { chatId: BOT }, chatOngoing: { bot: BOT } } } as never);
+      expect(posted).toHaveLength(1);
+      expect(posted[0]!.To).toEqual([{ Email: "ora@example.com" }]);
+      expect(turn.answer).toMatchObject({ state: "done", text: "Sent it.", changes: [{ tool: "email_me", state: "done", summary: "Late invoices" }] });
+      // In a run kept in the database, a restart halfway never sends it again.
+      make([], { profiles: [profile] });
+      await write("Email me who's late", [mail, says("Sent it.")], { run: { id: uuid(700), state: {} } } as never);
+      expect(state.db.tables.assistant_call_ledger!.find((c) => c.tool === "email_me")).toMatchObject({ retryable: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
