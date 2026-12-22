@@ -205,6 +205,8 @@ const AUTO_ASKS: { areas: readonly string[]; tools: readonly string[] } = {
 export function autoCouldMake(level: ChatLevel | null, change: { tool: string; area: ChatArea; deleting: boolean; input: unknown }): boolean {
   if (!level || change.area === MEMORY_AREA || change.area === ONGOING_AREA) return false;
   if (AUTO_ASKS.areas.includes(change.area) || AUTO_ASKS.tools.includes(change.tool)) return false;
+  // What a roof estimate leaves off, and who's to see that, is the person's to say (the API's leftOff.ts).
+  if (change.tool === "send_quote" && change.input && typeof change.input === "object" && ("left_off" in change.input || "warnings" in change.input)) return false;
   return runsWithoutAsking({ level, areas: [] }, change.area, change.deleting) && !chatAlwaysAsks(level, change.tool, change.input);
 }
 

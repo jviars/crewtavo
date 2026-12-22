@@ -17,6 +17,8 @@
     "./presetsEs": "./src/presetsEs.ts",
     "./roofPlanes": "./src/roofPlanes.ts",
     "./roofing": "./src/roofing.ts",
+    "./leftOut": "./src/leftOut.ts",
+    "./measuredLabels": "./src/measuredLabels.ts",
     "./imagery": "./src/imagery.ts",
     "./money": "./src/money.ts",
     "./countries": "./src/countries.ts",

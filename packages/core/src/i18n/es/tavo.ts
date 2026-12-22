@@ -255,8 +255,6 @@ export default {
   "Web search is off for this chat. Turn it on": "La búsqueda en la web está desactivada en este chat. Actívala",
   "Web on: Tavo can search the web and read pages in this chat": "Web activada: Tavo puede buscar en la web y leer páginas en este chat",
   "Web off: Tavo answers from the business alone": "Web desactivada: Tavo responde solo con lo del negocio",
-  "Web on": "Web activada",
-  "Web off": "Web desactivada",
   "Reads and answers. Changes nothing.": "Lee y responde. No cambia nada.",
   "Drafts each change and waits for your OK.": "Prepara cada cambio y espera tu aprobación.",
   "Adds and edits on its own. Asks before deleting, sending or anything with money.": "Agrega y edita por su cuenta. Pregunta antes de eliminar, enviar o hacer algo con dinero.",
@@ -1063,4 +1061,5 @@ export default {
   "The {count} members on it now get the new term length from their next term.": { one: "El {count} miembro que está en él ahora tiene la nueva duración desde su próximo plazo.", other: "Los {count} miembros que están en él ahora tienen la nueva duración desde su próximo plazo." },
   "Within the hour (from 8 AM), the office is reminded of members whose term ends within {count} days, and the business's automations for a plan that renews or ends soon run for them.": { one: "Dentro de la próxima hora (desde las 8 a.m.), se le recuerda a la oficina qué miembros terminan su plazo en {count} día, y las automatizaciones del negocio para un plan que se renueva o termina pronto se ejecutan para ellos.", other: "Dentro de la próxima hora (desde las 8 a.m.), se le recuerda a la oficina qué miembros terminan su plazo en {count} días, y las automatizaciones del negocio para un plan que se renueva o termina pronto se ejecutan para ellos." },
   "What's included, members' prices and whether they can cancel online change for the {count} members on it now too. Their visits on the schedule stay as they are.": { one: "Lo incluido, los precios de miembro y si puede cancelar en línea cambian también para el {count} miembro que está en él ahora. Sus visitas en la agenda se quedan como están.", other: "Lo incluido, los precios de miembro y si pueden cancelar en línea cambian también para los {count} miembros que están en él ahora. Sus visitas en la agenda se quedan como están." },
+  "This takes off the notes on the visit now: “{notes}”": "Esto quita las notas que tiene la visita ahora: “{notes}”",
 } satisfies Catalog;

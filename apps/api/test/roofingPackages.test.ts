@@ -1,5 +1,6 @@
-import { getPreset, presetServiceKey, savedRoofingQuantities, type Section } from "@crewtavo/core";
+import { getPreset, LEVEL_PERMISSIONS, presetServiceKey, savedRoofingQuantities, type Section } from "@crewtavo/core";
 import { followPrice, optionsRange, priceRange, SITE_ADJUSTMENT_NAME } from "@crewtavo/core/estimates";
+import { installSpanish } from "@crewtavo/core/i18n/es";
 import { optionTotals, quoteTotals } from "@crewtavo/core/money";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/env";
@@ -151,7 +152,9 @@ vi.mock("../src/lib/supabase", () => {
 });
 const { app } = await import("../src/app");
 const { loadContext } = await import("../src/services/automations");
-const { adminClient } = await import("../src/lib/supabase");
+const { adminClient, userClient } = await import("../src/lib/supabase");
+const { quoteTools } = await import("../src/assistant-tools/quotes");
+installSpanish();
 
 const env = {
   SUPABASE_URL: "https://example.supabase.co",
@@ -1382,7 +1385,7 @@ describe("before a roof estimate goes out", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       // Drip edge came to nothing because no edge is marked; the steep charge is simply none on a 6/12 roof.
-      items: [{ service_id: EDGE, option_id: null, option: null, name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: false, promised: null }],
+      items: [{ service_id: EDGE, option_id: null, option: null, name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: false, decided: false, promised: null }],
       low_slope: [{ label: "Porch", pitch: "1.5/12", tooLow: true }],
     });
   });
@@ -1391,11 +1394,11 @@ describe("before a roof estimate goes out", () => {
     unmarked();
     Object.assign(quote(), { roof_package_id: null, option_id: GOOD });
     state.tables.quote_options = [{ id: GOOD, company_id: ROOFER, quote_id: QUOTE, name: "Architectural shingle", package_id: PKG, highlights: ["Old roof torn off down to the deck", "New drip edge, ridge cap and pipe boots"], sort: 0 }];
-    const promised = { service_id: EDGE, option_id: GOOD, option: "Architectural shingle", name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: true, promised: "New drip edge, ridge cap and pipe boots" };
+    const promised = { service_id: EDGE, option_id: GOOD, option: "Architectural shingle", name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: true, decided: false, promised: "New drip edge, ridge cap and pipe boots" };
     expect((await (await send(`/roofing/${QUOTE}/send-check`)).json()).items).toEqual([promised]);
     // Kept office only once the office says so.
     await send(`/roofing/${QUOTE}/left-out`, { shown: [] }, "PUT");
-    expect((await (await send(`/roofing/${QUOTE}/send-check`)).json()).items).toEqual([{ ...promised, shown: false }]);
+    expect((await (await send(`/roofing/${QUOTE}/send-check`)).json()).items).toEqual([{ ...promised, shown: false, decided: true }]);
   });
 
   it("puts on what the package left off once the roof's edges are marked (Update from the roof)", async () => {
@@ -1438,5 +1441,110 @@ describe("before a roof estimate goes out", () => {
     unmarked();
     rows("memberships")[0]!.role = "field_crew";
     expect((await send(`/roofing/${QUOTE}/send-check`)).status).toBe(403);
+  });
+
+  describe("sent by an assistant", () => {
+    const ctx = (locale = "en") => ({ db: userClient(env, "token"), env, userId: "viewer", companyId: ROOFER, timezone: "America/New_York", country: "US", role: "owner", permissions: LEVEL_PERMISSIONS.owner, access: null, origin: "https://ops.example.com", locale }) as never;
+    const ask = (given: Row = {}) => quoteTools.send_quote.run(ctx(), quoteTools.send_quote.input.parse({ quote_id: QUOTE, ...given })) as Promise<Row>;
+    const card = async (given: Row = {}, locale = "en") => ({ quote_id: QUOTE, ...given, ...((await quoteTools.send_quote.pin!(ctx(locale), quoteTools.send_quote.input.parse({ quote_id: QUOTE, ...given }))) as Row) });
+    const LOW = "Too low for shingles: Porch (1.5/12). Price it as another system, like modified bitumen or TPO.";
+    /** What it says when it stops to have the person asked, and the code that comes with it. */
+    const stopped = async (given: Row = {}) => {
+      const said = await ask(given).then(() => "sent", (e: Error) => e.message);
+      return { said, asked: /asked "([0-9a-f]+)"/.exec(said)?.[1] };
+    };
+
+    it("stops where no card is shown, says what's missing and what to ask, and saves and sends nothing", async () => {
+      unmarked();
+      await expect(ask()).rejects.toThrow(/Not sent yet.*Drip edge: No eaves or rakes marked on the roof\. Office only\..*Too low for shingles: Porch \(1\.5\/12\).*not_included/);
+      expect(quote().left_out).toEqual([]);
+      expect(rows("messages")).toEqual([]);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("goes once they've said, keeping who sees what with a note in the estimate's thread", async () => {
+      unmarked();
+      // An answer that comes with the first call, before anybody was asked, is nobody's.
+      for (const given of [{ not_included: [] }, { not_included: ["drip edge"] }, { not_included: [], asked: "made up" }, { not_included: [], as_shown: [] }]) expect((await stopped(given)).said).toMatch(/^Not sent yet/);
+      expect(quote().left_out).toEqual([]);
+      const { asked } = await stopped();
+      const answer = await ask({ not_included: ["drip edge"], asked });
+      expect(quote().left_out).toEqual([{ service_id: EDGE, option_id: null, name: "Drip edge", reason: "No eaves or rakes marked on the roof", shown: true }]);
+      expect(rows("messages").map((m) => m.body)).toContain("Left off this estimate:\n• Drip edge: No eaves or rakes marked on the roof. Shown to the homeowner as not included.");
+      expect(answer).toMatchObject({ left_off: ["Drip edge: No eaves or rakes marked on the roof. Shown to the homeowner as not included."], warnings: [LOW] });
+      expect(answer).not.toHaveProperty("link");
+    });
+
+    it("won't take a line that isn't left off", async () => {
+      unmarked();
+      await expect(ask({ not_included: ["Ridge cap"] })).rejects.toThrow("Ridge cap: not left off this estimate, so nothing was sent. Left off: Drip edge.");
+      expect(quote().left_out).toEqual([]);
+    });
+
+    it("shows it all on the card, in their language, and an OK there is the answer", async () => {
+      unmarked();
+      const shown = await card();
+      expect(shown).toMatchObject({ not_included: [], left_off: ["Drip edge: No eaves or rakes marked on the roof. Office only."], warnings: [LOW], as_shown: [{ version: expect.any(String) }] });
+      expect(await card({}, "es")).toMatchObject({ left_off: ["Drip edge: No se marcaron aleros ni remates de frontón en el techo. Solo oficina."] });
+      await ask(shown);
+      expect((quote().left_out as Row[])[0]).toMatchObject({ name: "Drip edge", shown: false });
+    });
+
+    it("starts a line the option's card promises as shown, and says so when it's kept from them", async () => {
+      unmarked();
+      Object.assign(quote(), { roof_package_id: null, option_id: GOOD });
+      state.tables.quote_options = [{ id: GOOD, company_id: ROOFER, quote_id: QUOTE, name: "Architectural shingle", package_id: PKG, highlights: ["New drip edge, ridge cap and pipe boots"], sort: 0 }];
+      expect(await card()).toMatchObject({ not_included: ["Drip edge (Architectural shingle)"], left_off: [expect.stringMatching(/Shown to the homeowner as not included\.$/)] });
+      expect(await card({ not_included: [] })).toMatchObject({ left_off: [expect.stringMatching(/Office only\. The Architectural shingle card says “New drip edge, ridge cap and pipe boots”/)] });
+    });
+
+    it("isn't sent on an OK for a roof that has changed since", async () => {
+      unmarked();
+      const shown = await card();
+      rows("measurements")[1]!.sections = [{ kind: "Area", label: "Main roof", value: 1800, pitch: "6/12" }];
+      await expect(ask(shown)).rejects.toThrow(/changed since the card was made/);
+      expect(quote().left_out).toEqual([]);
+      expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it("asks again when the roof has changed since they were asked", async () => {
+      unmarked();
+      const { asked } = await stopped();
+      rows("measurements")[1]!.sections = [{ kind: "Area", label: "Main roof", value: 1800, pitch: "6/12" }, { kind: "Area", label: "Area 2", value: 90, pitch: "1/12" }];
+      expect((await stopped({ not_included: [], asked })).said).toMatch(/Area 2 \(1\/12\)/);
+      expect(quote().left_out).toEqual([]);
+      // A name Crewtavo gave the section is in their language; one somebody typed stays.
+      expect(await card({}, "es")).toMatchObject({ warnings: [expect.stringMatching(/Área 2 \(1\/12\)/)] });
+    });
+
+    it("asks only about the slope when the lines are settled, and keeps what was chosen", async () => {
+      unmarked();
+      await send(`/roofing/${QUOTE}/left-out`, { shown: [{ service_id: EDGE, option_id: null }] }, "PUT");
+      const notes = rows("messages").length;
+      const { said, asked } = await stopped();
+      expect(said).toMatch(/Too low for shingles: Porch/);
+      expect(said).not.toMatch(/Drip edge|not_included/);
+      await ask({ asked });
+      expect((quote().left_out as Row[])[0]).toMatchObject({ name: "Drip edge", shown: true });
+      expect(rows("messages").filter((m) => String(m.body).startsWith("Left off")).length).toBeLessThanOrEqual(notes);
+    });
+
+    it("doesn't ask again about what was chosen before, and leaves a signed one as it was signed", async () => {
+      unmarked();
+      rows("measurements")[1]!.sections = [{ kind: "Area", label: "Main roof", value: 1800, pitch: "6/12" }];
+      await send(`/roofing/${QUOTE}/left-out`, { shown: [{ service_id: EDGE, option_id: null }] }, "PUT");
+      expect(await ask()).toMatchObject({ left_off: [expect.stringContaining("Shown to the homeowner")] });
+      Object.assign(quote(), { status: "approved", left_out: [] });
+      expect(await card()).toEqual({ quote_id: QUOTE });
+      expect(await ask()).not.toHaveProperty("left_off");
+      expect(quote().left_out).toEqual([]);
+      for (const attempt of [card, ask]) await expect(attempt({ not_included: ["Drip edge"] })).rejects.toThrow(/signed, so what it says isn't included stays/);
+    });
+
+    it("says nothing more about an estimate with nothing left off", async () => {
+      roofer({ status: "sent", lines: [{ id: "l1", service_id: ROOF, name: "Architectural shingle roof" }] });
+      expect(await card()).toEqual({ quote_id: QUOTE });
+      expect(await ask()).not.toHaveProperty("left_off");
+    });
   });
 });

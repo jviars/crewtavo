@@ -4,7 +4,7 @@
  * database: which move and which stay, who hears and whom to call, what it warns of, who may, and that
  * the card and the answer say the same.
  */
-import { LEVEL_PERMISSIONS, type Permission, type Role } from "@crewtavo/core";
+import { LEVEL_PERMISSIONS, localDate, type Permission, type Role } from "@crewtavo/core";
 import { installSpanish } from "@crewtavo/core/i18n/es";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cappedClient } from "./fixtures/cappedDb";
@@ -267,5 +267,88 @@ describe("mark_my_visit", () => {
     world.db.tables.crews![0]!.lead_user_id = ME;
     expect((await mark({ status: "in_progress" }, "crew_lead")).status).toBe("in_progress");
     await expect(mark({})).rejects.toThrow(/status, a note, or both/);
+  });
+
+  describe("one they couldn't do", () => {
+    let reports: Row[];
+    let became: string;
+    const TODAY = localDate(new Date(), "America/New_York");
+    const cardFor = (given: Row) => visitTools.mark_my_visit.pin!(ctx("field_crew"), visitTools.mark_my_visit.input.parse({ visit_id: V1, ...given })) as Promise<Row>;
+    beforeEach(() => {
+      reports = [];
+      became = "told";
+      row(V1).scheduled_on = TODAY;
+      world.db.tables.visit_misses = [];
+      world.db.tables.time_entries = [];
+      world.db.rpc.report_visit_miss = (args: Row) => (reports.push(args), became);
+    });
+
+    it("is reported to the office for the day it was on, leaving its notes and status to the report", async () => {
+      row(V1).notes = "Gate code 4411";
+      const answer = await mark({ not_done_because: "no_access", note: "New padlock" });
+      expect(reports).toEqual([{ p_visit: V1, p_id: expect.stringMatching(/^[0-9a-f-]{36}$/), p_reason: "no_access", p_note: "New padlock", p_day: TODAY }]);
+      expect(answer).toMatchObject({ visit: "Ann: Mowing", on: TODAY, reported: true, status: "scheduled", note: expect.stringMatching(/client hasn't been told/) });
+      expect(row(V1)).toMatchObject({ status: "scheduled", notes: "Gate code 4411" });
+    });
+
+    it("goes by the day and the time on its card, so one the office has moved since isn't reported", async () => {
+      const before = Date.now();
+      const shown = await cardFor({ not_done_because: "animal" });
+      row(V1).scheduled_on = MON;
+      became = "moved";
+      expect(await mark({ not_done_because: "animal", ...shown })).toMatchObject({ reported: false, note: expect.stringMatching(/moved this visit/) });
+      // The database leaves a visit alone when somebody else set off for it after this time.
+      expect(reports[0]).toMatchObject({ p_day: TODAY, p_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) });
+      expect(Math.abs(Date.parse(String(reports[0]!.p_at)) - before)).toBeLessThan(5000);
+      expect(await cardFor({ status: "completed" })).toEqual({});
+    });
+
+    it("leaves a visit alone that somebody started while the card waited, their own start included", async () => {
+      const shown = await cardFor({ not_done_because: "no_access" });
+      row(V1).status = "in_progress";
+      expect(await mark({ not_done_because: "no_access", ...shown })).toMatchObject({ reported: false, note: expect.stringMatching(/started it since/) });
+      expect(reports).toEqual([]);
+      // One that was under way when they asked is still theirs to report.
+      expect(await mark({ not_done_because: "no_access", ...(await cardFor({ not_done_because: "no_access" })) })).toMatchObject({ reported: true });
+    });
+
+    it("isn't for a visit still to come or with no date, unless it's under way", async () => {
+      row(V1).scheduled_on = FRI;
+      for (const attempt of [cardFor, mark]) await expect(attempt({ not_done_because: "equipment" })).rejects.toThrow(/on 2099-06-05, which hasn't come yet/);
+      Object.assign(row(V1), { scheduled_on: null, status: "unscheduled" });
+      for (const attempt of [cardFor, mark]) await expect(attempt({ not_done_because: "equipment" })).rejects.toThrow(/no date yet/);
+      expect(reports).toEqual([]);
+      Object.assign(row(V1), { scheduled_on: FRI, status: "in_progress" });
+      expect(await mark({ not_done_because: "equipment" })).toMatchObject({ reported: true, on: FRI });
+    });
+
+    it("says what happened instead when there was nothing to report, and that their clock still runs", async () => {
+      for (const [state, words] of [["under_way", /Somebody has set off/], ["completed", /already done/], ["cancelled", /cancelled already/]] as const) {
+        became = state;
+        expect(await mark({ not_done_because: "weather" })).toMatchObject({ reported: false, note: expect.stringMatching(words) });
+      }
+      const entry = { id: "e1", company_id: "co1", user_id: LUIS, visit_id: V1, ended_at: null };
+      world.db.tables.time_entries = [entry];
+      expect((await mark({ not_done_because: "weather" })).note).not.toMatch(/clock/);
+      world.db.tables.time_entries = [{ ...entry, user_id: ME }];
+      expect((await mark({ not_done_because: "weather" })).note).toMatch(/clock is still running/);
+    });
+
+    it("isn't told to the office twice, but a new reason is", async () => {
+      world.db.tables.visit_misses = [{ company_id: "co1", visit_id: V1, reason: "animal", note: null, reported_by: ME, handled_at: null }];
+      expect(await mark({ not_done_because: "animal" })).toMatchObject({ reported: true, note: expect.stringMatching(/had this report already/) });
+      expect(reports).toEqual([]);
+      await mark({ not_done_because: "equipment" });
+      expect(reports).toHaveLength(1);
+    });
+
+    it("needs a word about anything else, a note that fits, no status beside it, and a visit of theirs", async () => {
+      await expect(mark({ not_done_because: "other" })).rejects.toThrow(/Say what happened/);
+      await expect(mark({ not_done_because: "weather", note: "x".repeat(1001) })).rejects.toThrow(/1,000/);
+      await expect(mark({ not_done_because: "weather", status: "completed" })).rejects.toThrow(/not both/);
+      row(V1).assignees = [{ user_id: LUIS }];
+      await expect(mark({ not_done_because: "weather" })).rejects.toThrow(/aren't on that visit/);
+      expect(reports).toEqual([]);
+    });
   });
 });

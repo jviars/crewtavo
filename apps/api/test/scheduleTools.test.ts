@@ -42,6 +42,48 @@ describe("update_visit", () => {
     await expect(scheduleTools.update_visit.run(ctx("field_crew"), scheduleTools.update_visit.input.parse({ visit_id: id, date: NEXT }))).rejects.toThrow(/Ask the office/);
   });
 
+  it("adds a note under the ones there, and says which notes a rewrite takes off", async () => {
+    const id = "00000000-0000-4000-8000-0000000000d1";
+    const change = (given: Row, role: Role = "owner") => scheduleTools.update_visit.run(ctx(role), scheduleTools.update_visit.input.parse({ visit_id: id, ...given })) as Promise<Row>;
+    const card = (given: Row) => scheduleTools.update_visit.pin!(ctx(), scheduleTools.update_visit.input.parse({ visit_id: id, ...given })) as Promise<Row>;
+    db.tables.visits = [visit(id, { notes: "Gate code 4411" })];
+    expect(await card({ add_to_notes: "Bring the edger" })).toEqual({});
+    expect(await change({ add_to_notes: "Bring the edger" }, "field_crew")).not.toHaveProperty("notes_taken_off");
+    expect(byId(id).notes).toBe("Gate code 4411\nBring the edger");
+    // A rewrite that keeps them loses nothing.
+    expect(await card({ notes: "Gate code 4411\nBring the edger and the blower" })).not.toHaveProperty("warnings");
+    const kept = { notes: "Call first. Gate code 4411\nBring the edger" };
+    const shown = await card(kept);
+    expect(shown).toEqual({ as_shown: [{ version: expect.any(String) }] });
+    // One added while the card waits was never on it, so it isn't written over.
+    byId(id).notes = "Gate code 4411\nBring the edger\nDog in the yard";
+    await expect(change({ ...kept, ...shown })).rejects.toThrow(/changed this visit's notes since the card was made/);
+    expect(byId(id).notes).toBe("Gate code 4411\nBring the edger\nDog in the yard");
+    byId(id).notes = "Gate code 4411\nBring the edger";
+    const lost = { warnings: ["This takes off the notes on the visit now: “Gate code 4411\nBring the edger”"] };
+    expect(await card({ notes: "Bring the blower" })).toMatchObject(lost);
+    expect(await card({ notes: null })).toMatchObject(lost);
+    expect(await change({ notes: "Bring the blower" })).toMatchObject({ notes_taken_off: "Gate code 4411\nBring the edger" });
+    expect(byId(id).notes).toBe("Bring the blower");
+    for (const both of [card, change]) await expect(both({ notes: "One", add_to_notes: "Two" })).rejects.toThrow(/not both/);
+    byId(id).notes = "x".repeat(4999);
+    await expect(change({ add_to_notes: "Full" })).rejects.toThrow(/notes are full/);
+  });
+
+  it("says the notes were saved when the people after them are refused, so they aren't added twice or lost unseen", async () => {
+    const id = "00000000-0000-4000-8000-0000000000d1";
+    // Putting Ana on it is refused, after the visit's own fields are saved.
+    const client = cappedClient(() => db) as unknown as { from: (table: string) => object };
+    const refusing = { from: (table: string) => Object.assign(client.from(table), table === "visit_assignees" && { insert: async () => ({ error: { code: "42501", message: "no" } }) }) };
+    const lead = { ...(ctx() as object), db: refusing } as never;
+    const change = (given: Row) => scheduleTools.update_visit.run(lead, scheduleTools.update_visit.input.parse({ visit_id: id, assignee_ids: [ANA], ...given })) as Promise<Row>;
+    db.tables.visits = [visit(id, { notes: "Gate code 4411" })];
+    await expect(change({ add_to_notes: "Bring the edger" })).rejects.toThrow(/your own crew's visits.*saved, so don't add them again/);
+    expect(byId(id).notes).toBe("Gate code 4411\nBring the edger");
+    await expect(change({ notes: "Bring the blower" })).rejects.toThrow(/took these off: “Gate code 4411\nBring the edger”/);
+    await expect(change({ title: "Mow" })).rejects.toThrow(/Ask the office for this one\.$/);
+  });
+
   it("still moves the later days of multi-day work with one of them, unless told not to", async () => {
     const [one, two] = ["00000000-0000-4000-8000-0000000000d1", "00000000-0000-4000-8000-0000000000d2"];
     const days = () => [visit(one, { series_id: "s1", series_day: 1 }), visit(two, { series_id: "s1", series_day: 2, scheduled_on: NEXT })];

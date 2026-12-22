@@ -618,10 +618,7 @@ export function Composer({
             aria-label={web.on ? t("Web search is on for this chat. Turn it off") : t("Web search is off for this chat. Turn it on")}
             title={web.on ? t("Web on: Tavo can search the web and read pages in this chat") : t("Web off: Tavo answers from the business alone")}
           >
-            <span className={styles.pillInner}>
-              <Icon name={web.on ? "globe" : "globeOff"} size={16} />
-              <span className={styles.pillWords}>{web.on ? t("Web on") : t("Web off")}</span>
-            </span>
+            <Icon name={web.on ? "globe" : "globeOff"} size={16} />
           </button>
         )}
         <span className={styles.grow} />

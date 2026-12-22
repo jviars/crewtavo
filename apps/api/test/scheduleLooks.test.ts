@@ -161,9 +161,14 @@ describe("what a visit being scheduled warns of", () => {
       "Crew 2 is on two visits at once on Wed, Dec 23: Mowing for Ann (9:00 AM to 10:00 AM) and Trim for Ann (9:00 AM to 10:00 AM).",
       "Over Crew 2's day on Wed, Dec 23: 2 visits of 1.",
     ] });
-    for (const given of [{ notes: "Gate" }, { status: "completed" }, { date: null }]) expect(await scheduleTools.update_visit.pin!(ctx(), change(given)), JSON.stringify(given)).toEqual({});
+    for (const given of [{ add_to_notes: "Gate" }, { status: "completed" }, { date: null }]) expect(await scheduleTools.update_visit.pin!(ctx(), change(given)), JSON.stringify(given)).toEqual({});
     const saved = (await scheduleTools.update_visit.run(ctx(), change({ date: day(1), crew_id: TWO }))) as Row;
     expect(saved).toMatchObject({ crew_id: TWO, warnings: [expect.stringMatching(/two visits at once/), expect.stringMatching(/Over Crew 2's day/)] });
+  });
+
+  it("a rewrite of its notes that drops what they say now, in the reader's language", async () => {
+    db.tables.visits = [visit(TODAY)];
+    expect(await scheduleTools.update_visit.pin!({ ...(ctx() as object), locale: "es" } as never, change({ notes: "Gate" }))).toMatchObject({ warnings: ["Esto quita las notas que tiene la visita ahora: “Long notes”"] });
   });
 
   it("in the language of whoever reads the card, and in English in the answer", async () => {

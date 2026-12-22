@@ -11,6 +11,7 @@
  */
 import { addDays, localDate, optionTotals, regularPrice, SALES, scheduleText, seesInvoices, taxRateFromPercent, zonedTimeToUtc } from "@crewtavo/core";
 import { scheduleAmounts, scheduleDueText, scheduleRows } from "@crewtavo/core/money";
+import { translator } from "@crewtavo/core/i18n";
 import { z } from "zod";
 import { noteFailedWrite } from "../lib/dbWrite";
 import { asJson } from "../lib/http";
@@ -18,6 +19,7 @@ import { isPriced, manualApproval, OPTION_FIELDS, type ManualApproval, type Opti
 import { assistantSendSchema, convertQuote, keepDepositInCap, lastContacted, optionPrices, quoteFromRequest, sendQuote } from "../services/sales";
 import { customFieldsArg, customFieldsPatch } from "./customFields";
 import { repeatInput, repeatRule } from "./jobs";
+import { leftOff, leftOffInput } from "./leftOff";
 import { changed, companyArg, friendly, one, requireRole, roleAllows, rows, tool, type ToolContext } from "./tool";
 import { settingsAs } from "../lib/companySettings";
 
@@ -560,14 +562,21 @@ export const quoteTools = {
   send_quote: tool({
     description:
       "Send a quote to the client by email (default) or text, in Crewtavo's usual words, with their link to review, choose options and approve it. It goes to the client and their contacts ticked for emails or texts, or to the ones recipients names from the client's own email or phone and their contacts' (get_client, 10 at most). An assistant never sends one to any other address, or to one an assistant put on file (the person sends those from Crewtavo), never with words of its own, and doesn't get the link. It's then marked sent.",
-    input: z.object({ quote_id: z.uuid(), ...assistantSendSchema.shape, ...companyArg }).strict(),
+    input: z.object({ quote_id: z.uuid(), ...assistantSendSchema.shape, ...leftOffInput, ...companyArg }).strict(),
     area: "quotes",
+    // A roof estimate's card says what its packages left off, as the send dialog does: OKing it is the choice.
+    pin: async (ctx, a) => (await leftOff(ctx, a.quote_id, a.not_included))?.card(translator(ctx.locale)) ?? {},
     // It goes out with the server's own email and texting, so the role is checked here, as POST /quotes/:id/send does.
-    run: async (ctx, { quote_id, company_id: _, ...body }) => {
+    run: async (ctx, { quote_id, company_id: _, not_included, left_off: _lines, warnings: _low, as_shown, asked, ...body }) => {
       requireRole(ctx, SALES, "sales");
+      const roof = await leftOff(ctx, quote_id, not_included);
+      const card = as_shown?.[0]?.version;
+      if (card && card !== roof?.version) throw new Error("What this estimate leaves off has changed since the card was made, so it wasn't sent. Send it again, so they see it as it is now.");
+      if (roof?.toAsk && !card && asked !== roof.version) throw new Error(roof.toAsk);
+      await roof?.save();
       // The link opens Crewtavo without anyone signing in, so it isn't handed back (lib/noAssistants.ts).
       const { link: _link, ...sent } = await sendQuote(salesScope(ctx), quote_id, body);
-      return sent;
+      return { ...sent, ...roof?.said };
     },
   }),
   convert_quote_to_job: tool({

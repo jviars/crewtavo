@@ -87,12 +87,19 @@ export function detailValue(key: string, value: string): string {
 /** Fields whose value is one of a tool's own words ("one_off"), not something somebody typed. */
 const CHOICES = /^(Kind|Type|Status|State|Job state|Billing mode|Pricing|Invoice schedule|Channel|Audience|Repeats|Priority)$/;
 
-/** A choice of a tool's own that needs more than its bare words: what happens to a plan, and whose snow is cleared first. */
+/** A choice of a tool's own that needs more than its bare words: what happens to a plan, why a visit couldn't be done, and whose snow is cleared first. */
 const CHOICE_WORDS: Record<string, () => string> = {
   "Change: add to plan": () => t("Put on the plan", { context: "tavo" }),
   "Change: stop renewing": () => t("Stop renewing it", { context: "tavo" }),
   "Change: renew again": () => t("Renew it again", { context: "tavo" }),
   "Change: end today": () => t("End it today", { context: "tavo" }),
+  "Not done because: no_access": () => t("Locked gate or no access"),
+  "Not done because: animal": () => t("Dog or other animal"),
+  "Not done because: nobody_there": () => t("Nobody there"),
+  "Not done because: client_said_no": () => t("Client said not today"),
+  "Not done because: weather": () => t("Bad weather"),
+  "Not done because: equipment": () => t("Equipment problem"),
+  "Not done because: other": () => t("Something else"),
   "Priority: first": () => t("First priority"),
   "Priority: normal": () => t("Normal priority"),
   "Priority: after_the_others": () => t("After the others"),

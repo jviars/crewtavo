@@ -291,9 +291,10 @@
 .pillAccess .pillInner { flex-wrap: wrap; align-content: flex-start; height: 20px; overflow: hidden; }
 .pillAccess .pillInner > svg { margin-block: 2px; }
 .pillAccess .pillWords { line-height: 20px; }
-/* Web off: quieter, so what it can't do is seen before the question is asked. */
-.pill[data-off] { color: var(--text-4); }
-.pill[data-off] .pillInner svg { opacity: 0.75; }
+/* The web is its globe alone: crossed out and quieter when it's off. The button's name says the rest to a pointer or a screen reader. */
+.pillWeb { flex: none; }
+.pillWeb[data-off] { color: var(--text-4); }
+.pillWeb[data-off] svg { opacity: 0.75; }
 .pillInner { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .pillInner > svg { flex: none; }
 .pillInner > svg:last-child { color: var(--quiet); }
@@ -314,9 +315,6 @@
 @container composer-bar (max-width: 400px) {
   .pill { padding: 0 8px; }
   .pillInner > svg:last-child { display: none; }
-  /* Its globe alone says it, crossed out when the web is off; the button keeps its full name for a pointer or a screen reader. */
-  .pillWeb { flex: none; }
-  .pillWeb .pillWords { display: none; }
 }
 
 /* New chat: a greeting and the composer in the middle (Gemini); things to try as plain rows. */

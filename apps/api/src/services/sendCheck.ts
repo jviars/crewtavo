@@ -24,6 +24,8 @@ export interface LeftOutItem {
   name: string;
   reason: string;
   shown: boolean;
+  /** Whether somebody chose that the last time it went out. Not yet, `shown` is only where the choice starts. */
+  decided: boolean;
   /** The line on the option's card that says this is part of the job ("New drip edge, ridge cap and pipe boots"), when one does. */
   promised?: string | null;
 }
@@ -36,11 +38,12 @@ const keptOf = (raw: unknown): Kept[] =>
 
 const same = (a: Pick<Kept, "service_id" | "option_id">, b: Pick<Kept, "service_id" | "option_id">) => a.service_id === b.service_id && (a.option_id ?? null) === (b.option_id ?? null);
 
-async function check(db: Db, companyId: string, quoteId: string) {
+/** The estimate as it is now, with what's left off it and its low slopes (sendCheck, and an assistant's send: assistant-tools/leftOff.ts). */
+export async function checkEstimate(db: Db, companyId: string, quoteId: string) {
   const quote = must(
     await db
       .from("quotes")
-      .select("id, client_id, work_kind, roof_package_id, left_out, lines:quote_line_items(service_id, option_id), options:quote_options!quote_options_quote_fkey(id, name, package_id, highlights)")
+      .select("id, status, client_id, work_kind, roof_package_id, left_out, lines:quote_line_items(service_id, option_id), options:quote_options!quote_options_quote_fkey(id, name, package_id, highlights)")
       .eq("id", quoteId)
       .eq("company_id", companyId)
       .maybeSingle(),
@@ -89,7 +92,7 @@ async function check(db: Db, companyId: string, quoteId: string) {
       const promised = (option?.highlights ?? []).find((h) => h.toLowerCase().includes(skipped.name.trim().toLowerCase())) ?? null;
       const before = kept.find((k) => same(k, { service_id: skipped.service_id, option_id: optionId }));
       const shown = before ? before.shown === true : Boolean(promised);
-      items.push({ service_id: skipped.service_id, option_id: optionId, option: option?.name ?? null, name: skipped.name, reason, shown, promised });
+      items.push({ service_id: skipped.service_id, option_id: optionId, option: option?.name ?? null, name: skipped.name, reason, shown, decided: before !== undefined, promised });
     }
   }
   const shingles = packages.some((p) => p.pkg.style === "shingle" || p.pkg.style === "designer");
@@ -99,7 +102,7 @@ async function check(db: Db, companyId: string, quoteId: string) {
 
 /** What the send dialog asks about: left off (with what was decided last time) and low slopes. */
 export async function sendCheck(db: Db, companyId: string, quoteId: string) {
-  const { items, lowSlope } = await check(db, companyId, quoteId);
+  const { items, lowSlope } = await checkEstimate(db, companyId, quoteId);
   return { items, low_slope: lowSlope };
 }
 
@@ -109,7 +112,7 @@ export async function sendCheck(db: Db, companyId: string, quoteId: string) {
  * estimate's thread says what was left off, why, and how, from whoever decided.
  */
 export async function saveLeftOut(db: Db, companyId: string, userId: string, quoteId: string, shown: ReadonlyArray<Pick<Kept, "service_id" | "option_id">>) {
-  const { quote, items } = await check(db, companyId, quoteId);
+  const { quote, items } = await checkEstimate(db, companyId, quoteId);
   const next = items.map((i) => ({ ...i, shown: shown.some((s) => same(s, i)) }));
   const kept = next.map(({ service_id, option_id, name, reason, shown: on }): Kept => ({ service_id, option_id, name, reason, shown: on }));
   const before = keptOf(quote.left_out);

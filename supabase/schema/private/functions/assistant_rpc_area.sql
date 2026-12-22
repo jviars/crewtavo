@@ -19,6 +19,7 @@ CREATE OR REPLACE FUNCTION private.assistant_rpc_area(p_function text) RETURNS t
     when 'quote_exact_sent' then 'quotes'
     when 'receive_purchase_order' then 'orders'
     when 'remove_late_fee' then 'invoices'
+    when 'report_visit_miss' then 'schedule'
     when 'restock_order' then 'orders'
     when 'set_checklist_services' then 'checklists'
     when 'set_weather_rules' then 'schedule'

@@ -4,8 +4,11 @@
  * schedule screen does, with times in the company's own time zone.
  */
 import { addDays, crewPeople, daysOff, localDate, localTime, onVisit, peopleAfterCrewChange, zonedTimeToUtc } from "@crewtavo/core";
+import { translator } from "@crewtavo/core/i18n";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { settingsAs } from "../lib/companySettings";
+import { HttpError } from "../lib/http";
 import { bulkVisits, clientNameOf, clientOf, createVisits, findTime, lookAtVisits, placeOf, scheduleRange, shiftDay, updateVisit, visitWarnings, workDates, type LookedVisit, type PlannedVisit } from "../services/schedule";
 import { answerVisitChange, pendingVisitChanges } from "../services/visitChanges";
 import { changed, companyArg, one, rows, scopeOf, tool, type ToolContext } from "./tool";
@@ -111,7 +114,7 @@ async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
 }
 
 /** What a visit's card warns of before it's OKed, in the language of whoever reads it (visitWarnings). Changing nothing, it never stops the card. */
-const warned = async (planned: Promise<string[]>) => {
+const warned = async (planned: Promise<string[]>): Promise<{ warnings?: string[] }> => {
   const warnings = await planned.catch(() => []);
   return warnings.length ? { warnings } : {};
 };
@@ -202,6 +205,26 @@ async function changeWarnings(ctx: ToolContext, visit: LookedVisit, a: VisitChan
     assignees: people.map((user_id) => ({ user_id })), equipment: a.equipment_ids?.map((equipment_id) => ({ equipment_id })) ?? visit.equipment,
   }], [], ctx.locale);
 }
+
+/** A visit's notes with one more under them, as a tool adds it: what's there stays. */
+export function withNote(there: string | null, added: string): string {
+  const notes = [there?.trim(), added].filter(Boolean).join("\n");
+  if (notes.length > 5000) throw new Error("That visit's notes are full. Put this in a note on the job or the client instead.");
+  return notes;
+}
+
+const oneOrOther = (a: { notes?: string | null; add_to_notes?: string }) => {
+  if (a.notes !== undefined && a.add_to_notes) throw new Error("Give add_to_notes (only what's added) or notes (the whole text), not both.");
+};
+
+/** The notes on a visit now, read only for a change to them. */
+const notesOn = async (ctx: ToolContext, id: string): Promise<string | null> =>
+  (await one(ctx.db.from("visits").select("notes").eq("id", id).eq("company_id", ctx.companyId).maybeSingle(), "That visit")).notes?.trim() || null;
+
+/** The notes on a visit that new ones for it leave out: a gate code, say, that the person should see go. */
+const notesLost = (there: string | null, notes: string | null | undefined): string | null => (notes !== undefined && there && !notes?.includes(there) ? there : null);
+/** The notes a card was made from, so ones added while it waits aren't written over unseen. */
+const notesVersion = (there: string | null) => createHash("sha256").update(there ?? "").digest("hex").slice(0, 24);
 
 const visitToChange = async (ctx: ToolContext, id: string): Promise<LookedVisit> => {
   const [visit] = await lookAtVisits(scopeOf(ctx), (q) => q.eq("id", id));
@@ -303,23 +326,46 @@ export const scheduleTools = {
       equipment_ids: z.array(z.uuid()).max(30).optional(),
       status: z.enum(["unscheduled", "scheduled", "en_route", "in_progress", "completed", "cancelled"]).optional().describe("en_route can message the client that the crew is on the way: only when it is."),
       title: z.string().trim().min(1).max(200).optional(),
-      notes: z.string().trim().max(5000).nullable().optional(),
+      add_to_notes: z.string().trim().min(1).max(5000).optional().describe("A note to add under the ones already there, which stay."),
+      notes: z.string().trim().max(5000).nullable().optional().describe("Replaces every note on it: only to rewrite or clear them. To add one, add_to_notes. When the answer has notes_taken_off, tell them what went."),
       property_id: z.uuid().nullable().optional().describe("The client's property it's at. Its map location, route and weather come from it."),
       address: z.string().trim().max(300).nullable().optional().describe("Where it is when it isn't at a client's property, as one line. A property, when it has one, comes first."),
       shift_series: z.boolean().default(true),
+      as_shown: z.array(z.object({ version: z.string() })).optional().describe("Leave out: Crewtavo fills it in."),
       ...companyArg,
     }),
     area: "schedule",
-    pin: (ctx, a) => warned(visitToChange(ctx, a.visit_id).then((visit) => changeWarnings(ctx, visit, a))),
+    pin: async (ctx, a) => {
+      oneOrOther(a);
+      const visit = await visitToChange(ctx, a.visit_id).catch(() => null);
+      if (!visit) return {};
+      const there = a.notes === undefined ? null : await notesOn(ctx, a.visit_id);
+      const lost = notesLost(there, a.notes);
+      const { warnings = [] } = await warned(changeWarnings(ctx, visit, a));
+      const t = translator(ctx.locale);
+      if (lost) warnings.unshift(t("This takes off the notes on the visit now: “{notes}”", { notes: lost }));
+      return { ...(warnings.length && { warnings }), ...(a.notes !== undefined && { as_shown: [{ version: notesVersion(there) }] }) };
+    },
     run: async (ctx, a) => {
+      oneOrOther(a);
       const visit = await visitToChange(ctx, a.visit_id);
       const fields: Record<string, unknown> = { ...newTimes(ctx, visit, a) };
       for (const k of ["crew_id", "assignee_ids", "equipment_ids", "status", "title", "notes", "time_fixed", "property_id"] as const) if (a[k] !== undefined) fields[k] = a[k];
+      const there = a.notes === undefined && !a.add_to_notes ? null : await notesOn(ctx, a.visit_id);
+      const lost = notesLost(there, a.notes);
+      if (lost && a.as_shown?.[0] && a.as_shown[0].version !== notesVersion(there)) throw new Error("Somebody has changed this visit's notes since the card was made, so nothing was saved. Look at them again (get_schedule) and make the change with what's there now.");
+      if (a.add_to_notes) fields.notes = withNote(there, a.add_to_notes);
       if (a.address !== undefined) fields.address = a.address || null;
       // Only with a new date, the one change that moves the days after it: the crew, who may change just
       // a visit's status and notes, are refused anything sent beside them.
-      const saved = await updateVisit(scopeOf(ctx), a.visit_id, { ...fields, ...(a.date && { shift_series: a.shift_series }) });
-      return { ...saved, ...(await warned(changeWarnings(ctx, visit, a))) };
+      const saved = await updateVisit(scopeOf(ctx), a.visit_id, { ...fields, ...(a.date && { shift_series: a.shift_series }) }).catch(async (error: unknown) => {
+        // The people or the later days can be refused once the visit itself is saved: what its notes became is said with that.
+        const now = fields.notes === undefined ? null : await notesOn(ctx, a.visit_id).catch(() => null);
+        if (!(error instanceof Error) || fields.notes === undefined || now === there || now !== (fields.notes || null)) throw error;
+        const words = `${error.message} ${lost ? `The notes were changed already, which took these off: “${lost}”` : "The visit's notes were saved, so don't add them again."}`;
+        throw error instanceof HttpError ? new HttpError(error.status, words) : new Error(words);
+      });
+      return { ...saved, ...(lost && { notes_taken_off: lost }), ...(await warned(changeWarnings(ctx, visit, a))) };
     },
   }),
   delete_visit: tool({

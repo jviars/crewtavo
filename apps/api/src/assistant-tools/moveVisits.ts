@@ -6,7 +6,8 @@ import { msg, translator } from "@crewtavo/core/i18n";
 import { MOST_MOVED, type RainDayMiss, type RainDayWay } from "@crewtavo/core/rainDay";
 import { z } from "zod";
 import { clientNameOf, moveVisits, planMove, updateVisit, type LookedVisit, type MovePlan } from "../services/schedule";
-import { companyArg, one, rows, scopeOf, tool, type AnyTool, type ToolContext } from "./tool";
+import { withNote } from "./schedule";
+import { companyArg, friendly, one, rows, scopeOf, tool, type AnyTool, type ToolContext } from "./tool";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM.");
@@ -60,6 +61,82 @@ function moveFacts(ctx: ToolContext, plan: MovePlan) {
     ...(staying.length && { staying_put: staying }),
     ...(plan.warnings.length && { warnings: plan.warnings }),
   };
+}
+
+/** A visit the person is on: listed on it, on its crew, or that crew's lead. */
+async function myVisit(ctx: ToolContext, id: string) {
+  const [visit, members, leads] = await Promise.all([
+    one(ctx.db.from("visits").select("title, status, notes, scheduled_on, crew_id, job_id, job:jobs(client:clients(display_name)), assignees:visit_assignees(user_id)").eq("id", id).eq("company_id", ctx.companyId).maybeSingle(), "That visit"),
+    rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).limit(1000)),
+    rows(ctx.db.from("crews").select("id").eq("company_id", ctx.companyId).eq("lead_user_id", ctx.userId)),
+  ]);
+  if (!onVisit(visit, ctx.userId, crewPeople(members)) && !leads.some((c) => c.id === visit.crew_id)) throw new Error("They aren't on that visit, so it isn't theirs to mark. Whoever runs the schedule can change it (update_visit).");
+  return visit;
+}
+
+/** Why a visit couldn't be done, as the phone's "Couldn't do it" has it (visit_misses.reason, the web app's visitMiss.ts). */
+const NOT_DONE = ["no_access", "animal", "nobody_there", "client_said_no", "weather", "equipment", "other"] as const;
+/** What report_visit_miss answers when there was nothing to report: the visit had moved on, and stays as it is. */
+const NOT_REPORTED: Record<string, string> = {
+  moved: "The office has moved this visit to another day since, so there was nothing to report.",
+  under_way: "Somebody has set off for this visit or started it since, so it was left as it is and nobody was told. If it still can't be done, report it again.",
+  completed: "This visit is already done, so nothing was reported. The office can reopen it.",
+  cancelled: "This visit was cancelled already, so there was nothing to report.",
+};
+
+/** What stops a report before there's a card for it, as well as when it runs. */
+function checkReport(a: { not_done_because?: string; status?: string; note?: string }) {
+  if (!a.not_done_because) return;
+  if (a.status) throw new Error("Give not_done_because or a status, not both: a visit they couldn't do goes back to scheduled.");
+  if (a.not_done_because === "other" && !a.note) throw new Error("Say what happened in a note, so the office knows.");
+  if (a.note && a.note.length > 1000) throw new Error("Keep the note to the office under 1,000 characters.");
+}
+
+type MyVisit = Awaited<ReturnType<typeof myVisit>>;
+const underWay = (status: string) => status === "en_route" || status === "in_progress";
+
+/** The phone offers "Couldn't do it" on a visit under way, or on its day or after: one still to come is the office's to move. */
+function checkDay(ctx: ToolContext, visit: MyVisit) {
+  if (underWay(visit.status)) return;
+  if (!visit.scheduled_on) throw new Error("That visit has no date yet, so there's nothing to report. Whoever runs the schedule books it.");
+  if (visit.scheduled_on > localDate(new Date(), ctx.timezone)) throw new Error(`That visit is on ${visit.scheduled_on}, which hasn't come yet. Check which one they meant (get_schedule). One they won't be able to do is for whoever runs the schedule to move.`);
+}
+
+/** What a report's card was made from: the visit's day and status then, and when. */
+const cardOf = (visit: MyVisit) => [visit.scheduled_on ?? "", visit.status, new Date().toISOString()].join("|");
+function readCard(version: string | undefined) {
+  const [day, status, at] = version?.split("|") ?? [];
+  return status && at && !Number.isNaN(Date.parse(at)) ? { day: day || null, status, at } : null;
+}
+
+/**
+ * "Couldn't do it", as the phone sends it (report_visit_miss): the people who schedule are told, the
+ * clocks on the visit end, and it goes back to scheduled, so nothing bills. One OK'd on a card goes by
+ * the day and the time it was asked, so a visit moved or started since is left alone. The same report
+ * still open is only said again: the office isn't told twice.
+ */
+async function reportNotDone(ctx: ToolContext, visit: MyVisit, id: string, reason: (typeof NOT_DONE)[number], note: string | null, version: string | undefined) {
+  const card = readCard(version);
+  if (!card) checkDay(ctx, visit);
+  const day = card ? card.day : visit.scheduled_on;
+  // The database looks for a start by someone else since `p_at`, for three days: a card can wait longer, and the start may be their own.
+  const startedSince = card && underWay(visit.status) && visit.status !== card.status;
+  const open = await rows(ctx.db.from("visit_misses").select("reason, note, reported_by").eq("company_id", ctx.companyId).eq("visit_id", id).is("handled_at", null).limit(1));
+  const said = open.some((m) => m.reported_by === ctx.userId && m.reason === reason && (m.note ?? null) === note);
+  const { data: became, error } = startedSince
+    ? { data: "under_way", error: null }
+    : said
+      ? { data: "told", error: null }
+      : await ctx.db.rpc("report_visit_miss", { p_visit: id, p_id: crypto.randomUUID(), p_reason: reason, ...(note && { p_note: note }), ...(day && { p_day: day }), ...(card && { p_at: card.at }) });
+  if (error) throw new Error(friendly(error.message));
+  const name = [visit.job?.client?.display_name, visit.title].filter(Boolean).join(": ");
+  if (became !== "told") {
+    // Only a report ends the clocks on a visit, so theirs may still count on one that was moved or called off.
+    const clock = await rows(ctx.db.from("time_entries").select("id").eq("company_id", ctx.companyId).eq("user_id", ctx.userId).eq("visit_id", id).is("ended_at", null).limit(1));
+    const why = NOT_REPORTED[became ?? ""] ?? "It wasn't reported. Look at the visit again.";
+    return { visit: name, reported: false, note: clock.length ? `${why} Their own clock is still running on it: offer to stop it (clock_out) or put them on driving or other work (clock_in).` : why };
+  }
+  return { visit: name, on: day, reported: true, status: "scheduled", note: `${said ? "The office had this report already. " : ""}The people who schedule know. The visit is back to scheduled and nothing is billed. The client hasn't been told.` };
 }
 
 /** The visit's checklists with something required that nobody has finished: the phone stops a crew over these before it completes a visit. */
@@ -124,27 +201,32 @@ export const visitTools = {
   }),
   mark_my_visit: tool({
     description:
-      "Mark a visit the person is on themselves (get_schedule): on the way, started or done, forward only, and add a note to it. en_route tells the client right away that the crew is coming, if the business has that message on; completed ends the clocks on it and can set off billing and the business's other rules. It doesn't start a clock: clock_in does. There's no status for work they couldn't do: put why in the note, leave the status, and say the office has to move it. Anyone else's visit is update_visit.",
+      "Mark a visit the person is on themselves (get_schedule): on the way, started or done, forward only, and add a note to it. en_route tells the client right away that the crew is coming, if the business has that message on; completed ends the clocks on it and can set off billing and the business's other rules. It doesn't start a clock: clock_in does. For work they couldn't do (a locked gate, a dog, nobody there), on its day or after, give not_done_because and no status: it tells the people who schedule, ends the clocks on it and puts it back to scheduled, so nothing is billed. The client isn't told; the office decides what's next. Anyone else's visit is update_visit.",
     input: z.object({
       visit_id: z.uuid(),
       status: z.enum(["en_route", "in_progress", "completed"]).optional(),
-      note: z.string().trim().min(1).max(2000).optional().describe("Added under the notes already there."),
+      not_done_because: z.enum(NOT_DONE).optional().describe("Why they couldn't do it. other needs a note."),
+      note: z.string().trim().min(1).max(2000).optional().describe("Added under the notes already there. With not_done_because, what the office should know (1,000 characters)."),
+      as_shown: z.array(z.object({ version: z.string() })).optional().describe("Leave out: Crewtavo fills it in."),
       ...companyArg,
     }),
     area: "schedule",
     // Field crew schedule nothing, but move their own visits along (private.visit_field_crew_guard).
     offeredTo: ["field_crew"],
     beta: true,
+    pin: async (ctx, a) => {
+      checkReport(a);
+      if (!a.not_done_because) return {};
+      const visit = await myVisit(ctx, a.visit_id);
+      checkDay(ctx, visit);
+      return { as_shown: [{ version: cardOf(visit) }] };
+    },
     run: async (ctx, a) => {
-      if (!a.status && !a.note) throw new Error("Give a status, a note, or both.");
-      const [visit, members, leads] = await Promise.all([
-        one(ctx.db.from("visits").select("title, status, notes, scheduled_on, crew_id, job_id, job:jobs(client:clients(display_name)), assignees:visit_assignees(user_id)").eq("id", a.visit_id).eq("company_id", ctx.companyId).maybeSingle(), "That visit"),
-        rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).limit(1000)),
-        rows(ctx.db.from("crews").select("id").eq("company_id", ctx.companyId).eq("lead_user_id", ctx.userId)),
-      ]);
-      if (!onVisit(visit, ctx.userId, crewPeople(members)) && !leads.some((c) => c.id === visit.crew_id)) throw new Error("They aren't on that visit, so it isn't theirs to mark. Whoever runs the schedule can change it (update_visit).");
-      const notes = a.note ? [visit.notes?.trim(), a.note].filter(Boolean).join("\n") : undefined;
-      if (notes && notes.length > 5000) throw new Error("That visit's notes are full. Put this in a note on the job or the client instead.");
+      checkReport(a);
+      if (!a.status && !a.note && !a.not_done_because) throw new Error("Give a status, a note, or both, or not_done_because.");
+      const visit = await myVisit(ctx, a.visit_id);
+      if (a.not_done_because) return reportNotDone(ctx, visit, a.visit_id, a.not_done_because, a.note ?? null, a.as_shown?.[0]?.version);
+      const notes = a.note ? withNote(visit.notes, a.note) : undefined;
       const after = await updateVisit(scopeOf(ctx), a.visit_id, { ...(a.status && { status: a.status, forward_only: true }), ...(notes && { notes }) });
       // A visit that's past that step already is left at its own, but the note still goes on.
       const behind = "skipped" in after;

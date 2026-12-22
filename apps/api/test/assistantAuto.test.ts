@@ -39,6 +39,11 @@ describe("what Auto could make without a card", () => {
     }
   });
 
+  it("leaves what a roof estimate is missing to the person, at any level", () => {
+    expect(could("full", "send_quote", { quote_id: "q1", as_shown: [{ version: "v" }], left_off: ["Drip edge: No eaves marked on the roof. Office only."] })).toBe(false);
+    expect(could("full", "send_quote", { quote_id: "q1", warnings: ["Low slope: Porch (3/12)."] })).toBe(false);
+  });
+
   it("is never what the public reads, people's access, rules, settings, a campaign, a post to the team, or its own switch", () => {
     const never = Object.entries(TOOLS).filter(([, t]) => ["team", "automations", "company", "memory", "ongoing"].includes(t.area ?? "")).map(([name]) => name);
     expect(never).toEqual(expect.arrayContaining(["invite_person", "change_role", "save_automation", "watch_for", "update_company_settings", "remember", "save_bot"]));
