@@ -1273,6 +1273,8 @@ export interface Turn {
   webRead?: boolean;
   /** Claude turned down an ask whose tools were held back (claudeAsk): the rest of this answer sends every tool whole, as before. */
   toolsWhole?: boolean;
+  /** OpenAI turned down an ask for the number of tools in it: the rest of this answer looks tools up (lookedUp), which the beta does from the start. */
+  tooManyTools?: boolean;
   /** The chat's saved shortened beginning, read once for this turn; null when read and absent. */
   compaction?: ChatCompaction | null;
   /** The last model step's whole prompt size in tokens (cached tokens included), which starts shortening. */
@@ -2675,7 +2677,7 @@ interface Provider {
   said(text: string): unknown;
 }
 
-const providerOf = (service: ChatModel["service"]): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA, plan: PLAN })[service];
+const providerOf = (service: ChatModel["service"]): Provider => PROVIDERS[service];
 const provider = (turn: Turn): Provider => providerOf(turn.model.service);
 
 // ---------------------------------------------------------------------------------------------
@@ -2979,9 +2981,10 @@ export function promptPrefixChars(turn: Turn): number {
     for (const row of [...turn.history, turn.answer]) for (const part of row.parts ?? []) if (part.type === "tool-call") called.add(part.name);
     return systemFor(turn).length + loaded + defs.reduce((n, d) => n + (called.has(d.name) && !CLAUDE_LOADED_TOOLS.has(d.name) ? JSON.stringify(d).length : 0), 0);
   }
-  let tools = prefixSizes.get(defs);
-  if (tools === undefined) prefixSizes.set(defs, (tools = JSON.stringify(defs).length));
-  return systemFor(turn).length + tools;
+  const kit = lookedUp(turn);
+  let tools = prefixSizes.get(kit.defs);
+  if (tools === undefined) prefixSizes.set(kit.defs, (tools = JSON.stringify(kit.defs).length));
+  return kit.system.length + tools;
 }
 
 /**
@@ -3655,14 +3658,14 @@ function openAiParts(output: OpenAiItem[], service: "chatgpt" | "plan", turn: Tu
 const OPENAI: Provider = {
   async step(turn, input, write, think, closing = false) {
     const { apiKey, settings } = turn.services.chatgpt!;
-    const businessTools = shaped(openaiTools, toolsOffered(turn), openaiTool);
+    const kit = lookedUp(turn);
+    const businessTools = shaped(openaiTools, kit.defs, openaiTool);
     const tools = turn.web ? [...businessTools, { type: "web_search" }] : businessTools;
     const body = (effort: string | null, summary = true) => ({
       model: turn.model.id,
-      instructions: systemFor(turn),
+      instructions: kit.system,
       input,
-      tools,
-      ...(closing ? { tool_choice: "none" } : {}),
+      ...(tools.length ? { tools, ...(closing ? { tool_choice: "none" } : {}) } : {}),
       store: false,
       max_output_tokens: 32_000,
       // A reasoning model's reasoning goes back with the conversation, sealed, since OpenAI keeps none of it.
@@ -3763,7 +3766,8 @@ const PLAN: Provider = {
     // cost is the person's plan's, never the business's). One it turns down is remembered and never
     // offered again — Crewtavo's own search, on the business's key, is the fallback then.
     const native = Boolean(turn.web) && !plan.unsupported.includes("web_search");
-    const businessTools = shaped(openaiTools, toolsOffered(turn), openaiTool);
+    const kit = lookedUp(turn);
+    const businessTools = shaped(openaiTools, kit.defs, openaiTool);
     // While the plan's own search is on, Crewtavo's stays out of the list: one way to search, not two.
     const ownSearchOut = (defs: unknown[]) => defs.filter((d) => (d as { name?: string }).name !== "search_web");
     const toolsForBody = (useNative: boolean) => {
@@ -3772,9 +3776,9 @@ const PLAN: Provider = {
     };
     const body = (effort: string | null, summary = true, useNative = native) => ({
       model: turn.model.id.slice(PLAN_MODEL.length),
-      instructions: systemFor(turn),
+      instructions: kit.system,
       input,
-      ...(closing ? {} : { tools: toolsForBody(useNative) }),
+      ...(closing || !toolsForBody(useNative).length ? {} : { tools: toolsForBody(useNative) }),
       store: false,
       ...(effort
         ? { reasoning: { effort, ...(summary ? { summary: "auto" } : {}) }, include: useNative ? ["reasoning.encrypted_content", "web_search_call.action.sources"] : ["reasoning.encrypted_content"] }
@@ -3819,7 +3823,8 @@ const PLAN: Provider = {
       response = await askWithFallbacks(native);
     } catch (error) {
       // The trial's answer, when the plan turns the search down: remembered, and the answer goes on without it.
-      if (!(native && error instanceof OpenAiProblem && error.kind === "unsupported" && !/^(reasoning|include)/.test(error.param ?? ""))) throw error;
+      // (Too many tools is another matter, which taking the search away wouldn't mend: lookingUp takes it.)
+      if (!(native && error instanceof OpenAiProblem && error.kind === "unsupported" && !/^(reasoning|include)/.test(error.param ?? "")) || tooManyTools(error)) throw error;
       await notePlanUnsupported(turn.admin, plan.person, plan, "web_search");
       response = await askWithFallbacks(false);
     }
@@ -3908,7 +3913,8 @@ const OPENROUTER: Provider = {
   async step(turn, messages, write, think, closing = false) {
     const service = turn.services.openrouter;
     if (!service) throw new HttpError(409, "OpenRouter isn't installed anymore. Pick another model.");
-    const businessTools = shaped(routerTools, toolsOffered(turn), functionTool);
+    const kit = lookedUp(turn);
+    const businessTools = shaped(routerTools, kit.defs, functionTool);
     // OpenRouter's own search, run its end when the model asks for it: Exa's, at the price the handoff
     // expects, never the costlier native engine a model's maker offers there.
     const tools = turn.web ? [...businessTools, { type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5, max_uses: 8 } }] : businessTools;
@@ -3920,9 +3926,9 @@ const OPENROUTER: Provider = {
     const reads = !listed?.files && sent.some((m) => Array.isArray(m.content) && m.content.some((part) => (part as { type?: string }).type === "file"));
     const request = {
       model: turn.model.id,
-      messages: [{ role: "system", content: systemFor(turn) }, ...sent],
-      tools,
-      ...(closing ? { tool_choice: "none" } : {}),
+      messages: [{ role: "system", content: kit.system }, ...sent],
+      // An empty list is refused by some of the models there.
+      ...(tools.length ? { tools, ...(closing ? { tool_choice: "none" } : {}) } : {}),
       ...(effort ? { reasoning: { effort } } : {}),
       ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
     };
@@ -4049,14 +4055,31 @@ function ollamaLocalKit(defs: ToolDef[], base: string) {
   return kit;
 }
 /** tool_help's answer: each named tool's definition, as the model would otherwise have been handed it. */
-function toolHelp(input: unknown): string {
+function toolHelp(input: unknown, defs: ToolDef[] = chatToolDefs()): string {
   const asked = (input as { names?: unknown } | null)?.names;
   const names = (Array.isArray(asked) ? asked : [asked]).filter((n): n is string => typeof n === "string").slice(0, HELP_AT_ONCE);
   if (!names.length) return `Give ${TOOL_HELP} the names of the tools you want, from the list.`;
   return names.map((name) => {
-    const def = chatToolDefs().find((d) => d.name === name);
+    const def = defs.find((d) => d.name === name);
     return def ? JSON.stringify({ name, description: def.description, arguments: def.schema }) : `There's no tool named ${name}. Use a name from the list.`;
   }).join("\n");
+}
+
+/** Whether this turn's model runs on the business's own computer (Ollama, but not its cloud). */
+function onTheirComputer(turn: Turn): boolean {
+  const service = turn.model.service === "ollama" ? turn.services.ollama : null;
+  return Boolean(service) && !isOllamaCloud(service!) && !service!.models.find((m) => m.name === turn.model.id.slice(OLLAMA_MODEL.length))?.remote;
+}
+
+/** A call through use_tool as the tool it names, with that tool's arguments: what runs, and what the conversation keeps. */
+function theToolItself(call: Call): Call {
+  if (call.name !== USE_TOOL) return call;
+  const use = call.input as { name?: unknown; arguments?: unknown } | null;
+  // Most write the arguments out as text, as they're asked to; some give them as they are.
+  const args = typeof use?.arguments === "string" ? toolArguments(use.arguments) : { input: use?.arguments ?? {} };
+  // A name no service would take back in a conversation isn't kept as one.
+  const name = typeof use?.name === "string" && /^[\w-]{1,64}$/.test(use.name) ? use.name : USE_TOOL;
+  return { id: call.id, name, input: args.input, ...(call.malformed || args.malformed ? { malformed: true } : {}) };
 }
 
 const OLLAMA: Provider = {
@@ -4065,9 +4088,10 @@ const OLLAMA: Provider = {
     if (!service) throw new HttpError(409, "Ollama isn't installed anymore. Pick another model.");
     const name = turn.model.id.slice(OLLAMA_MODEL.length);
     const listed = service.models.find((m) => m.name === name);
-    const local = !isOllamaCloud(service) && !listed?.remote;
+    const local = onTheirComputer(turn);
     const base = systemFor(turn);
-    const kit = closing || turn.reviewing ? { system: base, tools: [] as unknown[] } : local ? ollamaLocalKit(toolsOffered(turn), base) : { system: base, tools: shaped(ollamaTools, toolsOffered(turn), functionTool) };
+    const looked = lookedUp(turn);
+    const kit = closing || turn.reviewing ? { system: base, tools: [] as unknown[] } : local ? ollamaLocalKit(toolsOffered(turn), base) : { system: looked.system, tools: shaped(ollamaTools, looked.defs, functionTool) };
     const sent = [{ role: "system", content: kit.system }, ...routerMessages(messages)] as Array<{ images?: unknown[] }>;
     // On their own computer, the model is given room for what's sent and an answer (about three and a half characters a token, a
     // thousand tokens a photo), in a few sizes so it isn't loaded again for every question. A model on Ollama's cloud has its own.
@@ -4118,16 +4142,8 @@ const OLLAMA: Provider = {
       // Ollama's calls have no ids, and a result goes back by the name the model called: the id made here ends with it (results,
       // below). use_tool's call is the tool it names, with that tool's arguments.
       const calls = cutOff ? [] : run.map((c) => {
-        const use = local && c.tool === USE_TOOL ? (c.input as { name?: unknown; arguments?: unknown } | null) : null;
-        let input = use ? (use.arguments ?? {}) : c.input;
-        let malformed = c.malformed;
-        // Some models write the arguments out as text.
-        if (use && typeof input === "string") {
-          const parsed = toolArguments(input);
-          input = parsed.input;
-          malformed ||= parsed.malformed === true;
-        }
-        return { id: `${crypto.randomUUID()}:${c.tool}`, name: use ? String(use.name ?? "") : c.tool, input, ...(malformed ? { malformed: true } : {}) };
+        const call = { id: `${crypto.randomUUID()}:${c.tool}`, name: c.tool, input: c.input, ...(c.malformed ? { malformed: true } : {}) };
+        return local ? theToolItself(call) : call;
       });
       for (const call of calls) parts.push({ type: "tool-call", id: call.id, name: call.name, input: call.input, ...(call.malformed ? { malformed: true } : {}) });
       return { entries, parts, calls, stop: cutOff ? "cut_off" : calls.length ? "tools" : "end" };
@@ -4142,3 +4158,80 @@ const OLLAMA: Provider = {
   note: (text) => ({ role: "user", content: text, [ROUTER_NOTE]: true }),
   said: (text) => ({ role: "assistant", content: text }),
 };
+
+/** Past this many tools an ask to one of OpenAI's models is refused whole, on OpenRouter too ("array too long. Expected an array with maximum length 128"). */
+const MOST_TOOLS_AT_ONCE = 128;
+/** The two tools the rest are reached through (lookedUp). The arguments are asked for as text because an object with no named properties isn't taken by every model on OpenRouter. */
+const LOOK_UP_TOOLS: ToolDef[] = [
+  { name: TOOL_HELP, description: "What tools from your list of other tools do and take: the full description and arguments of each, by name.", schema: { type: "object", properties: { names: { type: "array", items: { type: "string" }, description: `Up to ${HELP_AT_ONCE} tool names from the list.` } }, required: ["names"] } },
+  { name: USE_TOOL, description: `Runs a tool from your list of other tools. Read what it takes with ${TOOL_HELP} first.`, schema: { type: "object", properties: { name: { type: "string", description: "The tool's name, from the list." }, arguments: { type: "string", description: `Its arguments, as a JSON object written as text, the way ${TOOL_HELP} describes them.` } }, required: ["name", "arguments"] } },
+];
+const kits = new WeakMap<ToolDef[], { note: string; defs: ToolDef[] }>();
+
+/** Kept whole for every service: the most-used tools, and the web's own, which a plan's search stands in for (PLAN). */
+const keptWhole = (name: string) => CLAUDE_LOADED_TOOLS.has(name) || Object.hasOwn(webTools, name);
+
+/**
+ * The instructions and tools for an ask to a service other than Claude. An owner's tools are over
+ * two hundred: more than OpenAI's models take at once, and some 65,000 tokens with every step. So,
+ * as Claude is (claudeAsk), it's given the most-used tools whole and the rest by name and a line
+ * each, reached through two more: tool_help, which says what tools take, and use_tool, which runs
+ * one (lookingUp, below). Nothing about who may use what changes: a call through use_tool is the
+ * call it names, held to all the same checks. With the beta off that's only for a list too long to
+ * be taken: on OpenRouter from the start, and with OpenAI once it has said so.
+ */
+function lookedUp(turn: Turn): { system: string; defs: ToolDef[]; looks: boolean } {
+  const defs = toolsOffered(turn);
+  const system = systemFor(turn);
+  const rest = defs.filter((d) => !keptWhole(d.name));
+  const wanted = tavoBeta(turn.env) || turn.tooManyTools || (turn.model.service === "openrouter" && defs.length > MOST_TOOLS_AT_ONCE);
+  if (!wanted || rest.length < FEWEST_HELD_TOOLS || turn.model.service === "claude" || onTheirComputer(turn)) return { system, defs, looks: false };
+  let kit = kits.get(defs);
+  if (!kit) kits.set(defs, (kit = {
+    note: `\n\n## Your other tools\n\nThe tools you use most are given to you directly. You have the ones listed here as well, through two more: ${TOOL_HELP} says what a tool does and takes, and ${USE_TOOL} runs it. Before the first time you use one in a chat, call ${TOOL_HELP} with its name, and with every other name the task needs in the same call, without writing a word about it. Never guess a tool's arguments. Never tell the person something can't be done before you have looked for it in this list.\n\n${rest.map((d) => `- ${d.name}: ${firstLine(d.description)}`).join("\n")}`,
+    defs: [...defs.filter((d) => keptWhole(d.name)), ...LOOK_UP_TOOLS],
+  }));
+  return { system: system + kit.note, defs: kit.defs, looks: true };
+}
+/** What a tool is for, in a line: the start of its first sentence. */
+const firstLine = (description: string): string => {
+  const line = description.split(/(?<=[.:])\s/)[0]!;
+  return line.length <= 100 ? line : `${line.slice(0, 100).replace(/\s+\S*$/, "")}…`;
+};
+
+/** OpenAI's refusal of an ask for how many tools it has. */
+const tooManyTools = (error: unknown): boolean => error instanceof OpenAiProblem && error.code === "array_above_max_length";
+
+/** How many times in one step a model may read about tools before it uses one. */
+const MOST_HELPS = 6;
+
+/** A service whose model looks tools up (lookedUp): what it asks about them is answered here, inside the step, and a call through use_tool goes on as the tool's own. */
+const lookingUp = (service: Provider): Provider => ({
+  ...service,
+  async step(turn, messages, write, think, closing = false) {
+    const entries: unknown[] = [];
+    const parts: ChatPart[] = [];
+    for (let helps = 0; ; ) {
+      let out: StepResult;
+      try {
+        out = await service.step(turn, [...messages, ...entries], write, think, closing);
+      } catch (error) {
+        // Refused before a word was written, so nothing is said twice.
+        if (turn.tooManyTools || !tooManyTools(error) || turn.stopped?.aborted) throw error;
+        turn.tooManyTools = true;
+        continue;
+      }
+      const looks = lookedUp(turn).looks;
+      if (!looks) return out;
+      const about = out.calls.filter((c) => c.name === TOOL_HELP);
+      const calls = out.calls.filter((c) => c.name !== TOOL_HELP).map(theToolItself);
+      entries.push(...out.entries, ...service.results(about.map((c) => ({ id: c.id, ok: true, text: toolHelp(c.input, toolsOffered(turn)) }))));
+      // What's kept for later, and for another service, is the real calls: looking tools up is this step's own business.
+      parts.push(...out.parts.flatMap((part): ChatPart[] => (part.type !== "tool-call" ? [part] : part.name === TOOL_HELP ? [] : [{ type: "tool-call", ...(calls.find((c) => c.id === part.id) ?? part) }])));
+      if (about.length && !calls.length && ++helps < MOST_HELPS && !turn.stopped?.aborted) continue;
+      return { ...out, entries, parts, calls, stop: out.stop === "tools" && !calls.length ? "end" : out.stop };
+    }
+  },
+});
+
+const PROVIDERS: Record<ChatModel["service"], Provider> = { claude: CLAUDE, chatgpt: lookingUp(OPENAI), openrouter: lookingUp(OPENROUTER), ollama: lookingUp(OLLAMA), plan: lookingUp(PLAN) };
