@@ -13,6 +13,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { ShellSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { SetupWait } from "@/features/setup/SetupWait";
+import { sendHeld } from "@/features/field/undoComplete";
 import { registerFieldActions } from "@/features/field/fieldActions";
 import { api, ApiError, companyFeatures, loadConfig, setActiveCompany, supabase, type AppConfig } from "./api";
 import { deferred, loadable } from "./deferred";
@@ -20,6 +21,7 @@ import { spanishLoad } from "./spanish";
 import { readEmailLink, readHashSignIn, redeemEmailLink, type Redeemed, type SwitchQuestion } from "./emailLink";
 import { setCountry, setCurrency } from "./format";
 import { followProfile, forgetLanguageAtSignOut, languageChoice, pickedAtSignIn } from "./i18n";
+import { noteOpened } from "./landing";
 import { forgetOfflineCache, keepQueuedFieldActions, keepsDayOffline, pendingFieldActions, signOutWarning, startOfflineCache } from "./offline";
 import { photosNotSent } from "./offlinePhotos";
 import { stopPushHere } from "./push";
@@ -460,6 +462,8 @@ export function SessionProvider({ children, requireCompany = true }: { children:
    * field actions are still waiting to send.
    */
   const signOut = useCallback(async () => {
+    // A Complete still offering Undo goes now, before what's unsent is counted.
+    sendHeld();
     const warning = signOutWarning(pendingFieldActions(queryClient), userId ? photosNotSent(userId) : 0);
     const ok =
       !warning ||
@@ -475,7 +479,8 @@ export function SessionProvider({ children, requireCompany = true }: { children:
     await supabase().auth.signOut().catch(() => undefined);
     // Still set: no SIGNED_OUT came (the sign-in needed refreshing and that didn't get through).
     const signedOut = !signingOut.current;
-    if (!signedOut) toast.error(t("Couldn't sign out. Try again when you have signal."));
+    if (signedOut) noteOpened(null);
+    else toast.error(t("Couldn't sign out. Try again when you have signal."));
     signingOut.current = false;
     return signedOut;
   }, [queryClient, userId]);

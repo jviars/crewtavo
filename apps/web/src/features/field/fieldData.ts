@@ -89,8 +89,9 @@ export function statusChange(
 export function useStatusTap(send: (change: VisitStatusChange) => void) {
   const session = useSession();
   const [locating, setLocating] = useState<{ id: string; status: string } | null>(null);
-  const tap = async (visit: { id: string; jobId: string | null }, status: string) => {
+  const tap = async (visit: { id: string; jobId: string | null }, status: string, finishes?: VisitStatusChange["finishes"]) => {
     const { change, locate: withPlace } = statusChange(session, visit, status);
+    if (finishes?.length) change.finishes = finishes;
     if (withPlace && !mayUsePlace(session, "clock_location")) {
       // Not told yet what's saved: the tap goes through with no place, and the phone isn't asked for one.
       change.place = NOT_YET;

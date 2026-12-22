@@ -1,5 +1,5 @@
 /** What the crew is doing on a job, from its line items: names, notes and quantities, never prices. */
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Section } from "@/components/ui/Section";
 import { SectionSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { supabase, unwrap } from "@/lib/api";
@@ -10,9 +10,8 @@ const qty = (n: number) => new Intl.NumberFormat("en-US", { maximumFractionDigit
 
 export const scopeKey = (jobId: string | null | undefined) => ["job", jobId, "scope"];
 
-export function useJobScope(jobId: string | null | undefined) {
-  const queryClient = useQueryClient();
-  return useQuery({
+export const jobScopeQuery = (queryClient: QueryClient, jobId: string | null | undefined) =>
+  queryOptions({
     queryKey: scopeKey(jobId),
     enabled: Boolean(jobId),
     meta: { silent: true },
@@ -23,7 +22,8 @@ export function useJobScope(jobId: string | null | undefined) {
       return [...lines, ...waiting.map(waitingScopeLine)];
     },
   });
-}
+
+export const useJobScope = (jobId: string | null | undefined) => useQuery(jobScopeQuery(useQueryClient(), jobId));
 
 export function ScopeOfWork({ jobId, title = t("Scope of work"), bare = false }: { jobId: string; title?: string; bare?: boolean }) {
   const scope = useJobScope(jobId);

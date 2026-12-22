@@ -8,6 +8,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import type { VisitStatusChange } from "./fieldActions";
+import type { VisitMissReport } from "./visitMiss";
 import type { ClockPlace, TimerCategory } from "./fieldData";
 import { msg, t } from "@/lib/i18n";
 import { formatTime } from "@/lib/format";
@@ -63,8 +64,8 @@ export interface ShownClock {
   visit: { id: string; title: string } | null;
 }
 
-/** A tap that changes clocks: one from a clock card, or a visit's On my way, Start or Complete. */
-export type ClockTap = { key: "clock"; change: ClockChange } | { key: "visit-status"; change: VisitStatusChange; title?: string };
+/** A tap that changes clocks: one from a clock card, a visit's On my way, Start or Complete, or one saying it couldn't be done. */
+export type ClockTap = { key: "clock"; change: ClockChange } | { key: "visit-status"; change: VisitStatusChange; title?: string } | { key: "visit-miss"; change: VisitMissReport };
 
 const travel = (at: string): ShownClock => ({ id: `tap:${at}`, category: "drive", started_at: at, visit: null });
 
@@ -87,6 +88,11 @@ export function clockAfter(clock: ShownClock | null, tap: ClockTap, userId: stri
     if (!target) return null;
     if (target.visit && clock?.visit?.id === target.visit.id) return clock;
     return { id: `tap:${at}`, category: target.category, started_at: at, visit: target.visit ? { id: target.visit.id, title: target.visit.title } : null };
+  }
+  if (tap.key === "visit-miss") {
+    // Everyone's clock on it ends, or on the whole-day clock moves to travel. Any other clock stays.
+    const { visitId, at, dayClock, sub } = tap.change;
+    return clock && clock.visit?.id === visitId && startedBefore(clock, at) ? (dayClock && !sub ? travel(at) : null) : clock;
   }
   const v = tap.change;
   const day = v.day === true && !v.sub;
@@ -118,10 +124,11 @@ export function waitingClockTaps(queryClient: QueryClient, companyId: string): C
   const taps: ClockTap[] = [];
   for (const m of queryClient.getMutationCache().getAll()) {
     const key = m.options.mutationKey?.[0];
-    if (m.state.status !== "pending" || (key !== "clock" && key !== "visit-status")) continue;
-    const change = m.state.variables as ClockChange | VisitStatusChange | undefined;
+    if (m.state.status !== "pending" || (key !== "clock" && key !== "visit-status" && key !== "visit-miss")) continue;
+    const change = m.state.variables as ClockChange | VisitStatusChange | VisitMissReport | undefined;
     if (change?.companyId !== companyId) continue;
     if (key === "clock") taps.push({ key, change: change as ClockChange });
+    else if (key === "visit-miss") taps.push({ key, change: change as VisitMissReport });
     else taps.push({ key, change: change as VisitStatusChange, title: visitTitle(queryClient, (change as VisitStatusChange).visitId) });
   }
   return taps;

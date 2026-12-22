@@ -9,7 +9,8 @@ import { api, supabase, unwrap } from "@/lib/api";
 import { addDaysIso, todayIn } from "@/lib/format";
 import { isSub, useSession } from "@/lib/session";
 import type { VisitContact } from "./contact";
-import { pendingVisitStatus } from "./fieldActions";
+import { withWaitingStep } from "./fieldActions";
+import { MISS_FIELDS, type OpenMiss } from "./visitMiss";
 
 export interface MyDayVisit {
   id: string;
@@ -36,6 +37,8 @@ export interface MyDayVisit {
    * listed. A sub is sent only their own visits. Undefined in a copy kept from before this was added.
    */
   mine?: boolean;
+  /** Couldn't be done, and the office hasn't seen to it yet: the report, if any. */
+  misses?: OpenMiss[];
 }
 
 export const myDayKey = (companyId: string, today: string) => ["field", companyId, today];
@@ -52,6 +55,15 @@ export const dayOrder = (a: Pick<MyDayVisit, "route_order" | "starts_at">, b: Pi
           ? 1
           : (a.route_order ?? 999) - (b.route_order ?? 999);
 
+/**
+ * Today's visits still to do, in order, and the one to do now: the one under way, else one on its
+ * way, else the next on the route. One that couldn't be done waits for the office, so it's never next.
+ */
+export function toDo<V extends Pick<MyDayVisit, "status" | "route_order" | "starts_at" | "misses">>(visits: readonly V[]): { open: V[]; now: V | undefined } {
+  const open = visits.filter((v) => v.status !== "completed" && v.status !== "cancelled").sort(dayOrder);
+  return { open, now: open.find((v) => v.status === "in_progress") ?? open.find((v) => v.status === "en_route") ?? open.find((v) => !v.misses?.length) };
+}
+
 /** `enabled` false: nothing is fetched (the clock at the property on a screen whose company has it off). */
 export function useMyDay(enabled = true) {
   const session = useSession();
@@ -62,10 +74,12 @@ export function useMyDay(enabled = true) {
     enabled,
     refetchInterval: 60_000,
     queryFn: async () => {
-      const [schedule, crews] = await Promise.all([
+      const [schedule, crews, misses] = await Promise.all([
         api.get<{ visits: MyDayVisit[] }>(`/schedule?from=${today}&to=${addDaysIso(today, 1)}`),
         supabase().from("crew_members").select("crew_id").eq("user_id", session.userId),
+        supabase().from("visit_misses").select(`visit_id, ${MISS_FIELDS}`).eq("company_id", session.company.id).is("handled_at", null),
       ]);
+      const missed = unwrap(misses);
       // The visits I'm on: the ones I'm listed on, and my crews' visits with nobody listed (visitPeople).
       // A crew's visit with other people listed still shows to whoever can see it (a foreman, the
       // office), as it always has; field crew aren't sent those at all.
@@ -73,7 +87,7 @@ export function useMyDay(enabled = true) {
       const mine = schedule.visits
         .map((v) => ({ ...v, mine: isSub(session) || onVisit(v, session.userId, myCrews) }))
         .filter((v) => v.status !== "cancelled" && (v.mine || Boolean(v.crew_id && myCrews.has(v.crew_id))))
-        .map((v) => ({ ...v, status: pendingVisitStatus(queryClient, v.id) ?? v.status }));
+        .map((v) => withWaitingStep(queryClient, { ...v, misses: missed.filter((m) => m.visit_id === v.id) as OpenMiss[] }));
       return { today: mine.filter((v) => v.scheduled_on === today), tomorrow: mine.filter((v) => v.scheduled_on !== today && !["completed", "cancelled"].includes(v.status)) };
     },
   });

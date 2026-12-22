@@ -111,4 +111,12 @@ export default {
   "Put in whole postal codes, or their first characters for a wider area: a code covers every postal code that starts with it, and a longer one still goes to whoever has it.": "Anota códigos postales completos, o sus primeros caracteres para un área más amplia: un código cubre todo código postal que empiece con él, y uno más largo sigue yendo a quien lo tenga.",
   "Postal codes, or how they start": "Códigos postales, o cómo empiezan",
   "like 1012 for 1012 AB": "como 1012 para 1012 AB",
+  // A visit the crew couldn't do, on the office's side
+  "{name} couldn't do a visit": "{name} no pudo hacer una visita",
+  "The crew couldn't do a visit": "La cuadrilla no pudo hacer una visita",
+  "{count} photos haven't come in from their phone": { one: "{count} foto todavía no llega de su teléfono", other: "{count} fotos todavía no llegan de su teléfono" },
+  "Pick another day or time below and save, or mark it as handled. The client hasn't been told.": "Elige otro día u hora abajo y guarda, o márcala como atendida. Al cliente no se le ha avisado.",
+  "Edit it to pick another day or time, or mark it as handled. The client hasn't been told.": "Edítala para elegir otro día u hora, o márcala como atendida. Al cliente no se le ha avisado.",
+  "Mark as handled": "Marcar como atendida",
+  "Marked as handled": "Marcada como atendida",
 } satisfies Catalog;

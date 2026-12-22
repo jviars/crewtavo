@@ -514,6 +514,20 @@
 .day-visit-where { color: var(--text-2); font-size: var(--fs-15); }
 .day-visit-warn { display: flex; align-items: center; gap: 6px; font-size: var(--fs-13); font-weight: 600; color: var(--warning); }
 .day-visit-warn svg { flex: none; }
+/* "Couldn't do it": the reasons as rows the whole width taps, one under the other in one group (CouldntDoIt.tsx). */
+.miss-reasons { min-width: 0; margin: 0; padding: 0; border: 0; }
+.miss-reasons > legend { margin-bottom: 6px; padding: 0; font-size: var(--fs-13); font-weight: 600; }
+.miss-reason { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; background: var(--fill-2); font-size: var(--fs-15); cursor: pointer; }
+.miss-reason + .miss-reason { border-top: 1px solid var(--border); }
+.miss-reason:first-of-type { border-radius: 12px 12px 0 0; }
+.miss-reason:last-of-type { border-radius: 0 0 12px 12px; }
+.miss-reason:has(input:checked) { font-weight: 600; }
+.miss-reason:has(input:focus-visible) { outline: 2px solid var(--focus-ring, var(--green)); outline-offset: -2px; }
+.miss-reason > input { flex: none; width: 20px; height: 20px; margin: 0; }
+.miss-reasons > .field-error { display: block; margin-top: 6px; }
+/* The photos with a report, on the office's side of it. */
+.miss-photos { display: flex; flex-wrap: wrap; gap: 6px; }
+.miss-photos img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 8px; }
 /* The buttons sit over the card's link. */
 .day-visit-acts { position: relative; z-index: 1; display: grid; gap: 8px; align-content: center; }
 .day-visit-quiet { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
@@ -558,6 +572,11 @@
 .visit-left .progress-ring-done { stroke: var(--warning); }
 .visit-commit { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .visit-commit:has(> :nth-child(2)) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+/* Done here, the bar has the next stop: what and where, over Directions and the way to it. */
+.visit-next { display: grid; min-width: 0; }
+.visit-next > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-next-what { font-size: var(--fs-15); font-weight: 600; }
+.visit-next-where { font-size: var(--fs-13); color: var(--text-3); }
 .visit-quiet { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .visit-quiet .btn { min-width: 0; padding: 0 10px; }
 /* How much of the checklist's required part is in, over Complete visit. */
@@ -703,6 +722,7 @@
   /* Room for it under the last section, and toasts and the task island come up above it. */
   :root:has(.visit-bar[data-rows="2"]) { --visit-bar-h: 72px; }
   :root:has(.visit-bar[data-rows="3"]) { --visit-bar-h: 100px; }
+  :root:has(.visit-bar .visit-next) { --visit-bar-h: 122px; }
   :root:has(.visit-bar[data-rows="4"]) { --visit-bar-h: 66px; }
   :root:has(.visit-bar[data-rows="6"]) { --visit-bar-h: 126px; }
   :root:has(.visit-bar[data-rows="7"]) { --visit-bar-h: 154px; }
@@ -732,7 +752,7 @@
 .check-photo { display: inline-flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 52px; font-size: var(--fs-16); }
 .field-app .check-photo { gap: 14px; }
 .check-mark { display: grid; flex: none; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--fill-2); color: var(--text-3); }
-/* Taking photos: two quiet buttons in the Photos section, round green ones on a checklist item. */
+/* Taking or choosing photos: quiet buttons in the Photos section, round green ones on a checklist item. */
 .photo-pick { display: flex; flex-wrap: wrap; gap: 8px; }
 .photo-pick:not(.photo-pick-compact) > .btn { flex: 1 1 0; min-width: 140px; }
 .photo-pick-compact { flex: none; flex-wrap: nowrap; gap: 0; margin-right: -10px; }

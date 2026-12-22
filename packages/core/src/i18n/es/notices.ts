@@ -44,6 +44,16 @@ const SCHEDULE_LINES: PatternTable = [
   ["{file} added to job #{number} ({title})", "Se agregó {file} al trabajo #{number} ({title})"],
 ];
 
+/** Why a visit couldn't be done, as private.visit_miss_words says it; for "Something else" there are only the crew's own words. */
+const MISS_WORDS: PatternTable = [
+  ["Couldn't get in.", "No se pudo entrar."],
+  ["A dog or other animal was in the way.", "Había un perro u otro animal."],
+  ["Nobody was there.", "No había nadie."],
+  ["The weather stopped them.", "El mal tiempo lo impidió."],
+  ["An equipment problem.", "Hubo un problema con el equipo."],
+  ["The client said not today.", "El cliente dijo que hoy no."],
+];
+
 export const NOTICES: readonly NoticeGroup[] = [
   // A crew member's schedule
   {
@@ -219,6 +229,29 @@ export const NOTICES: readonly NoticeGroup[] = [
       ["Booked {when}. Asked for {when2}.", "Programada el {when}. Pidió el {when2}."],
       ["Booked {when}. {message}", "Programada el {when}. {message}"],
     ],
+  },
+
+  // A visit the crew couldn't do, told to whoever schedules it. What they wrote about it stays as written.
+  {
+    kind: "visit_miss",
+    from: ["public.report_visit_miss", "private.visit_miss_words", "private.visit_when"],
+    titles: [
+      ["A crew member couldn't do {generated} ({client})", "Alguien de la cuadrilla no pudo hacer {generated} ({client})"],
+      ["A crew member couldn't do {generated}", "Alguien de la cuadrilla no pudo hacer {generated}"],
+      ["{name} couldn't do {generated} ({client})", "{name} no pudo hacer {generated} ({client})"],
+      ["{name} couldn't do {generated}", "{name} no pudo hacer {generated}"],
+    ],
+    bodies: [
+      ...MISS_WORDS.flatMap(([en, es]) => [
+        [`Booked {when}. ${en} {note}`, `Programada el {when}. ${es} {note}`] as const,
+        [`Booked {when}. ${en}`, `Programada el {when}. ${es}`] as const,
+        [`${en} {note}`, `${es} {note}`] as const,
+        [en, es] as const,
+      ]),
+      ["Booked {when}. {note}", "Programada el {when}. {note}"],
+    ],
+    // Something else, on a visit with no day: only the crew's words.
+    freeBody: true,
   },
 
   // Chunk 2a: home, requests, clients, pipeline

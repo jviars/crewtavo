@@ -5774,6 +5774,32 @@ isOneToOne: false
       referencedColumns: ["company_id","id"]
     }
                   ]
+                },"visit_misses": {
+                  Row: {
+                    "company_id": string,"created_at": string,"handled_at": string | null,"handled_by": string | null,"id": string,"note": string | null,"photo_ids": (string)[],"reason": string,"reported_at": string,"reported_by": string | null,"visit_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "company_id": string,"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"note"?: string | null,"photo_ids"?: (string)[],"reason": string,"reported_at"?: string,"reported_by"?: string | null,"visit_id": string
+                  }
+                  Update: {
+                    "company_id"?: string,"created_at"?: string,"handled_at"?: string | null,"handled_by"?: string | null,"id"?: string,"note"?: string | null,"photo_ids"?: (string)[],"reason"?: string,"reported_at"?: string,"reported_by"?: string | null,"visit_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "visit_misses_company_id_fkey"
+      columns: ["company_id"]
+isOneToOne: false
+      referencedRelation: "companies"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "visit_misses_company_id_visit_id_fkey"
+      columns: ["company_id","visit_id"]
+isOneToOne: false
+      referencedRelation: "visits"
+      referencedColumns: ["company_id","id"]
+    }
+                  ]
                 },"visits": {
                   Row: {
                     "address": string | null,"company_id": string,"completed_at": string | null,"completed_by": string | null,"created_at": string,"crew_id": string | null,"ends_at": string | null,"eta_at": string | null,"hold_reason": string | null,"id": string,"invoice_id": string | null,"job_id": string | null,"kind": string,"notes": string | null,"price": number | null,"price_note": string | null,"property_id": string | null,"quote_id": string | null,"recurrence_key": string | null,"request_id": string | null,"route_order": number | null,"scheduled_on": string | null,"series_day": number | null,"series_id": string | null,"series_total": number | null,"starts_at": string | null,"status": string,"time_fixed": boolean,"title": string,"updated_at": string
@@ -7615,6 +7641,9 @@ isOneToOne: false
 "renew_postcard_recipient":
 { Args: { "p_id": number,"p_token": string }; Returns: boolean
                            },
+"report_visit_miss":
+{ Args: { "p_at"?: string,"p_day"?: string,"p_id": string,"p_note"?: string,"p_photos"?: (string)[],"p_reason": string,"p_visit": string }; Returns: string
+                           },
 "request_manual_charges":
 { Args: { "p_amounts": (number)[],"p_company": string,"p_invoices": (string)[] }; Returns: {
               "invoice_id": string,"outcome": string,"reason": string
@@ -7973,6 +8002,9 @@ isOneToOne: false
                            },
 "visit_membership":
 { Args: { "p_visit": string }; Returns: (string)[]
+                           },
+"visit_miss_handled":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "visit_notice_is_repeat":
 { Args: { "p_run": number }; Returns: boolean

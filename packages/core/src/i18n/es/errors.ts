@@ -101,6 +101,8 @@ export const ERRORS: PatternTable = [
   ["Pick your crew to move its visits.", "Elige tu cuadrilla para mover sus visitas."],
   ["The visit has to end after it starts.", "La visita tiene que terminar después de empezar."],
   ["That visit wasn't found.", "No se encontró esa visita."],
+  ["That report wasn't found.", "No se encontró ese reporte."],
+  ["Say what happened, so the office knows.", "Di qué pasó, para que la oficina lo sepa."],
   ["Visit not found.", "No se encontró la visita."],
   ["Job not found.", "No se encontró el trabajo."],
   ["This visit isn't for a job.", "Esta visita no es de un trabajo."],

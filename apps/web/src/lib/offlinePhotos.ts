@@ -150,10 +150,11 @@ function askToStay() {
  * Resolves false when the phone wouldn't keep it, so the screen can say so as it's taken. Throws
  * when the photo can't be sent at all (too big). `marked`: the photo drawn on (the photo editor),
  * kept and sent with it, in the visit's folder beside it, with the marks that made it (`marksFor`).
+ * `at.id`: the photo's id, made beforehand, for something that says which photos it's about.
  */
-export async function addVisitPhoto(at: { userId: string; companyId: string; visitId: string }, file: File, marked?: Blob | null, marksFor?: (path: string) => SavedMarks | null): Promise<boolean> {
+export async function addVisitPhoto(at: { userId: string; companyId: string; visitId: string; id?: string }, file: File, marked?: Blob | null, marksFor?: (path: string) => SavedMarks | null): Promise<boolean> {
   const body = await uploadBody(file);
-  const id = crypto.randomUUID();
+  const id = at.id ?? crypto.randomUUID();
   const folder = `${at.companyId}/visit/${at.visitId}/`;
   const path = `${folder}${id}.${storedExtension(file, body)}`;
   const markedPath = `${folder}${crypto.randomUUID()}.jpg`;

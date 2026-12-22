@@ -9,6 +9,7 @@ declare
   steps constant text[] := array['en_route', 'in_progress', 'completed'];
 begin
   if (select auth.uid()) is null or not (old.company_id = any (private.sub_companies())) then return new; end if;
+  if coalesce(current_setting('crewtavo.visit_miss', true), '') = old.id::text then return new; end if;
   if to_jsonb(new) - free is distinct from to_jsonb(old) - free then
     raise exception 'You can change a visit''s status and notes. Ask the office about anything else.' using errcode = '42501';
   end if;

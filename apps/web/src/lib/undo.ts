@@ -88,13 +88,16 @@ export function undoable({ title, description, tone, hide, restore, commit }: Un
     },
   });
   waiting.set(id, save);
-  // The button pressed went with its row: put keyboard focus on Undo rather than leave it on the page.
-  if (trigger instanceof HTMLElement && trigger !== document.body) {
-    requestAnimationFrame(() => {
-      if (trigger.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
-      document.querySelector<HTMLElement>(`.toast-action[data-toast="${id}"]`)?.focus({ preventScroll: true });
-    });
-  }
+  focusUndo(trigger, id);
+}
+
+/** When the button pressed (`trigger`) went with its row, keyboard focus goes on that toast's Undo rather than being left on the page. */
+export function focusUndo(trigger: Element | null, id: number) {
+  if (!(trigger instanceof HTMLElement) || trigger === document.body) return;
+  requestAnimationFrame(() => {
+    if (trigger.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+    document.querySelector<HTMLElement>(`.toast-action[data-toast="${id}"]`)?.focus({ preventScroll: true });
+  });
 }
 
 type Updater = Parameters<typeof queryClient.setQueryData>[1];

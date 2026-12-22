@@ -47,9 +47,8 @@ describe("where the office adds extra work", () => {
     expect(page).toContain("<ExtrasToReview jobId={j.id} extras={extras.data} visits={visits} />");
   });
 
-  it("never keeps them on a phone: they carry prices (lib/offline.ts keeps only a job's list of work)", () => {
+  it("never keeps them on a phone: they carry prices (offline.test.ts checks nothing under this key is saved)", () => {
     expect(extrasKey("j1")).toEqual(["job", "j1", "extras"]);
-    expect(source("../src/lib/offline.ts")).toContain('!(q.queryKey[0] === "job" && q.queryKey[2] !== "scope")');
   });
 
   it("the editor has no form of its own, so adding one never saves the dialog it sits in", () => {

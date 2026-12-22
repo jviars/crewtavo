@@ -237,6 +237,8 @@ const ASSEMBLED: Record<string, string[]> = {
   "It's on autopay, so it wasn't marked complete for you. Pressing Mark work complete on the job charges {wordMethod} ending {last4}.": ["Pressing Mark work complete on the job charges %s.", "' ending '"],
   // Names the database makes up when a name is missing, and a channel with no name
   "A crew member's clock is still running": ["'A crew member'", "%s's clock is still running"],
+  "A crew member couldn't do {generated} ({client})": ["'A crew member'", "%s couldn't do %s"],
+  "A crew member couldn't do {generated}": ["'A crew member'", "%s couldn't do %s"],
   "Your scheduled message to Team chat wasn't sent": ["'Team chat'", "Your scheduled message to ", " wasn't sent"],
   "You can't post in Team chat any more.": ["'Team chat'", "You can't post in ", " any more."],
   "The client hasn't paid the {amount} deposit on quote #{number}": ["'The client'", "hasn't paid the", "deposit on quote #"],

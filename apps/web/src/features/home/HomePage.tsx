@@ -32,7 +32,10 @@ import { groupByEquipment, managesEquipment, nextUp, useEquipmentDue, usePaperwo
 import { seesWebsite } from "../marketing/website";
 import { InstallAppCard } from "../field/InstallAppCard";
 import { TurnOnPushCard } from "../field/TurnOnPushCard";
+import { missReasonText } from "../field/visitMiss";
 import { changeLink, usePendingChanges, type ChangeRequest } from "../schedule/changeRequests";
+import { useSchedulingRights } from "../schedule/myCrews";
+import { missLink, useOpenMisses } from "../schedule/visitMisses";
 import { weatherRiskText } from "../paving/weatherText";
 import { ChangeLine } from "./ChangeLine";
 import { collectedHistory, collectedSince } from "./collected";
@@ -64,19 +67,20 @@ function askedTitle(r: ChangeRequest, timeZone: string, settings: unknown): stri
   return t("{client} asked to move it to {when}", { client, when });
 }
 
-const ATTENTION_ICON: Record<string, IconName> = { quote: "quote", visit: "cloud", invoice: "invoice", equipment: "truck", autopay_failed: "card", autopay_approval: "card", visit_change: "calendar", request: "requests", roof: "roofing" };
+const ATTENTION_ICON: Record<string, IconName> = { quote: "quote", visit: "cloud", invoice: "invoice", equipment: "truck", autopay_failed: "card", autopay_approval: "card", visit_change: "calendar", visit_miss: "alert", request: "requests", roof: "roofing" };
 
 /**
  * What each item's icon says, in its color only (the circle stays quiet): money that didn't come in
  * (a late invoice, an automatic charge that failed) red; things to see to soon (machines coming due, a
- * lead nobody has picked up, a charge waiting for your OK, changes asked for) amber; an approved quote
+ * lead nobody has picked up, a charge waiting for your OK, changes asked for, visits the crew
+ * couldn't do) amber; an approved quote
  * ready to become a job green. The rest, like a weather hold, stay grey.
  */
 export function attentionLook(item: Pick<Attention, "kind" | "title">): { icon: IconName; tone?: "danger" | "warning" | "good" } {
   if (item.kind === "invoice" || item.kind === "autopay_failed") return { icon: ATTENTION_ICON[item.kind]!, tone: "danger" };
   if (item.kind === "quote" && /approved/i.test(item.title)) return { icon: "check", tone: "good" };
   if (item.kind === "quote" && /changes requested|not signed/i.test(item.title)) return { icon: "quote", tone: "warning" };
-  if (["equipment", "request", "roof", "autopay_approval", "visit_change"].includes(item.kind)) return { icon: ATTENTION_ICON[item.kind]!, tone: "warning" };
+  if (["equipment", "request", "roof", "autopay_approval", "visit_change", "visit_miss"].includes(item.kind)) return { icon: ATTENTION_ICON[item.kind]!, tone: "warning" };
   return { icon: ATTENTION_ICON[item.kind] ?? "alert" };
 }
 
@@ -110,7 +114,18 @@ export function HomePage() {
   const gearPapers = usePaperwork(session.company.id, { enabled: managesEquipment(session) });
   // Clients asking to move or cancel a visit, for whoever schedules (the database shows only those).
   const changes = usePendingChanges(hasRole(session, "admin", "office", "estimator", "crew_lead"));
-  const attention = useMemo(() => {
+  // Visits the crew couldn't do, for whoever may move them.
+  const rights = useSchedulingRights();
+  const missed: Dashboard["attention"] = (useOpenMisses(rights.canDispatch).data ?? [])
+    .filter((m) => rights.canChange(m.visit?.crew_id))
+    .slice(0, 5)
+    .map((m) => ({
+      kind: "visit_miss",
+      title: m.by ? t("{name} couldn't do a visit", { name: m.by }) : t("The crew couldn't do a visit"),
+      detail: [m.visit && visitTitleText(m.visit.title), missReasonText(m.reason)].filter(Boolean).join(" · "),
+      link: missLink(m),
+    }));
+  const waitingOnUs = useMemo(() => {
     // Each machine's most urgent maintenance, and every piece of paperwork running out, overdue first.
     const plans = groupByEquipment(gear.data?.filter((r) => r.equipment_status === "active" && r.state !== "ok"));
     const papers = (gearPapers.data ?? []).filter((p) => p.equipment_status === "active" && p.state !== "ok").map((p) => ({ id: p.equipment_id, n: nextUp([], [p])!, machine: p.equipment_name }));
@@ -132,6 +147,7 @@ export function HomePage() {
     }));
     return [...asks, ...(data?.attention ?? []), ...items];
   }, [data?.attention, gear.data, gearPapers.data, changes.data, tz, session.company.settings]);
+  const attention = [...missed, ...waitingOnUs];
   const firstName = session.profile.full_name.split(" ")[0] ?? "";
   const today = new Date().toLocaleDateString(dateLocale(), { weekday: "long", month: "long", day: "numeric", timeZone: tz });
 

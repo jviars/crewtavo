@@ -7,7 +7,7 @@ import { addDays, isTimeZoneName, localDate, localTime, zonedTimeToUtc } from ".
  * shown with t() (Settings → Profile can be in Spanish).
  */
 export const NOTIFICATION_TOPICS = [
-  { key: "schedule", label: msg("My schedule changes"), hint: msg("Added to or taken off a visit, moved or cancelled") },
+  { key: "schedule", label: msg("My schedule changes"), hint: msg("Added to or taken off a visit, moved or cancelled, and visits a crew couldn't do") },
   { key: "client", label: msg("Messages from clients"), hint: msg("Texts and Client Hub messages") },
   { key: "time", label: msg("Clock reminders"), hint: msg("When a clock has been running too long") },
   { key: "equipment", label: msg("Equipment maintenance"), hint: msg("Service coming due or overdue, tags and inspection stickers running out") },
@@ -47,6 +47,8 @@ export const DEFAULT_NOTIFICATION_PREFS: Record<NotificationChannel, Notificatio
 export function notificationTopic(kind: string): NotificationTopic {
   // Snow tomorrow (Apps → Crewtavo - Snow) is schedule news: the crew may be going out.
   if (kind === "snow") return "schedule";
+  // A crew couldn't do a visit: whoever schedules it has to find it another time.
+  if (kind === "visit_miss") return "schedule";
   if (kind === "schedule" || kind === "client" || kind === "equipment" || kind === "time" || kind === "chat" || kind === "hosting" || kind === "subs" || kind === "jobs") return kind;
   // Team chat's reminders, and a scheduled message that couldn't be sent, come as Team chat does.
   if (kind === "chat_reminder" || kind === "chat_scheduled") return "chat";
