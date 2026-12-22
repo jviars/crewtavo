@@ -22,6 +22,7 @@ import {
   DEFAULT_CLAUDE_CHAT_MODEL,
   OLLAMA_MODEL,
   PLAN_MODEL,
+  VERCEL_MODEL,
   chatAlwaysAsks,
   chatFileKind,
   chatFileKindFor,
@@ -33,6 +34,7 @@ import {
   isOllamaModel,
   isPlanModel,
   isRouterModel,
+  isVercelModel,
   MEMORY_AREA,
   MEMORY_NOTE_CHARS,
   MEMORY_TOOLS,
@@ -86,6 +88,7 @@ import { loadPlan, notePlanUnsupported, planAccess, PlanTrouble, USAGE_URL, type
 import { OpenAiProblem, pickModel, respondWithKey, respondWithPlan, type OpenAiModel } from "../integrations/openai";
 import { chatWithOllama, isOllamaCloud, ollamaModels, OllamaProblem, ollamaWords, type OllamaModel, type OllamaServer } from "../integrations/ollama";
 import { completeWithKey, openRouterModels, OpenRouterProblem, type RouterAnswer, type RouterModel } from "../integrations/openrouter";
+import { completeOnGateway, gatewayCharge, gatewayModels, GatewayProblem, gatewaySettings, TOKEN_PASS, type GatewayModel } from "../integrations/vercelGateway";
 import { CATALOG, type AppId } from "../integrations/registry";
 import { loadSecret } from "../integrations/tokens";
 import { ASSISTANT_INSTRUCTIONS, summarizeCall } from "../lib/assistants";
@@ -224,11 +227,13 @@ export interface ChatServices {
   chatgpt: { apiKey: string; settings: OpenAiSettings } | null;
   /** The company's OpenRouter key (Apps → OpenRouter), and the models it reaches, the most used first; empty when the list couldn't be read. */
   openrouter: { apiKey: string; models: RouterModel[] } | null;
+  /** The company's Vercel AI Gateway key (Apps → Vercel AI Gateway), and the models it reaches, Token Pass's first; `passOnly` when it's kept to those, so its credits are never billed. */
+  vercel: { apiKey: string; passOnly: boolean; models: GatewayModel[] } | null;
   /** Ollama (Apps → Ollama): its cloud or a server of the company's own, and the models it lists; empty when it couldn't be reached. */
   ollama: (OllamaServer & { models: OllamaModel[] }) | null;
   /** The service the company's other AI features use (services/ai.ts companyAi): its model is picked first. */
   preferred: "claude" | "chatgpt";
-  /** The models an owner or admin keeps everyone's chats to (Settings → AI assistants); null for every model. OpenRouter's and Ollama's lists above are already kept to them. */
+  /** The models an owner or admin keeps everyone's chats to (Settings → AI assistants); null for every model. OpenRouter's, Vercel's and Ollama's lists above are already kept to them. */
   only: readonly string[] | null;
   /** The company's own names for models; with any, they're all the chat offers, and `only` is the models behind them. */
   aliases: ChatAlias[];
@@ -252,18 +257,27 @@ async function ollamaServer(env: Env, admin: Db, companyId: string): Promise<Oll
   return { url, apiKey: secret?.api_key ?? null };
 }
 
+/** The company's Vercel AI Gateway key and its choice of models; null when the app isn't installed. */
+async function gatewayKey(env: Env, admin: Db, companyId: string): Promise<{ apiKey: string; passOnly: boolean } | null> {
+  const { data } = await admin.from("integrations").select("status, settings").eq("company_id", companyId).eq("provider", "vercel_gateway").maybeSingle();
+  if (!data || data.status === "disconnected") return null;
+  const secret = await loadSecret(env, admin, companyId, "vercel_gateway").catch(() => null);
+  return secret?.api_key ? { apiKey: secret.api_key, passOnly: gatewaySettings(data.settings).pass_only } : null;
+}
+
 /**
  * The services a company's chat can use: its own Claude key or the deployment's, its OpenAI key, its
- * OpenRouter key and its Ollama, and the asker's own ChatGPT plan. `all` leaves out the company's
+ * OpenRouter key, its Vercel AI Gateway key and its Ollama, and the asker's own ChatGPT plan. `all` leaves out the company's
  * own choice of models, for the screen where an owner or admin makes it.
  */
 export async function chatServices(env: Env, admin: Db, companyId: string, all = false, asker?: ChatAsker): Promise<ChatServices> {
   const key = (provider: "chatgpt" | "openrouter") => loadSecret(env, admin, companyId, provider).then((s) => s?.api_key ?? null, () => null);
   const person = asker ? { userId: asker.userId, companyId } : null;
-  const [own, openai, router, ollamaAt, company, planRow] = await Promise.all([
+  const [own, openai, router, gateway, ollamaAt, company, planRow] = await Promise.all([
     companyAnthropicKey(env, admin, companyId),
     key("chatgpt"),
     key("openrouter"),
+    gatewayKey(env, admin, companyId).catch(() => null),
     ollamaServer(env, admin, companyId).catch(() => null),
     admin.from("companies").select("settings").eq("id", companyId).maybeSingle(),
     person ? loadPlan(admin, person).catch(() => null) : null,
@@ -277,11 +291,13 @@ export async function chatServices(env: Env, admin: Db, companyId: string, all =
   const aliases = all ? [] : chatAliases(chosen);
   const only = all ? null : aliases.length ? [...new Set(aliases.map((a) => a.model))] : chatModelsAllowed(chosen);
   const kept = (id: string) => !only || only.includes(id);
-  const [routed, local] = await Promise.all([
+  const [routed, viaVercel, local] = await Promise.all([
     router ? openRouterModels(env).catch(() => []) : [],
+    gateway ? gatewayModels(env).catch(() => []) : [],
     ollamaAt ? ollamaModels(env, ollamaAt).catch(() => []) : [],
   ]);
   const openrouter = router ? { apiKey: router, models: routed.filter((m) => kept(m.id)) } : null;
+  const vercel = gateway ? { ...gateway, models: viaVercel.filter((m) => (m.pass || !gateway.passOnly) && kept(VERCEL_MODEL + m.id)) } : null;
   const ollama = ollamaAt ? { ...ollamaAt, models: local.filter((m) => kept(OLLAMA_MODEL + m.name)) } : null;
   const claudeKey = own ?? env.ANTHROPIC_API_KEY ?? null;
   let chatgpt: ChatServices["chatgpt"] = null;
@@ -292,13 +308,20 @@ export async function chatServices(env: Env, admin: Db, companyId: string, all =
   let preferred: ChatServices["preferred"] = openai && !own ? "chatgpt" : "claude";
   if (own && openai) preferred = aiChoice(company.data?.settings) ?? "claude";
   if (!claudeKey) preferred = "chatgpt";
-  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, ollama, preferred, only, aliases, plan };
+  return { claude: claudeKey ? { apiKey: claudeKey } : null, chatgpt, openrouter, vercel, ollama, preferred, only, aliases, plan };
 }
 
-/** How many of OpenRouter's and of Ollama's models sit in the model menu itself: the first of each list. The rest are a search away (GET /assistant/models). */
+/** How many of OpenRouter's, of Vercel's and of Ollama's models sit in the model menu itself: the first of each list. The rest are a search away (GET /assistant/models). */
 const ROUTER_SHORTLIST = 4;
 const OLLAMA_SHORTLIST = 6;
+/** Token Pass's own are few enough to all show, when they're all there is. */
+const vercelShortlist = (service: { passOnly: boolean }) => (service.passOnly ? 8 : 4);
 export const routerChatModel = (m: RouterModel): ChatModel => ({ id: m.id, service: "openrouter", name: m.name, about: "", maker: m.maker, context: m.context, price: m.price, ...(m.photos ? {} : { cant: ["photos" as const] }) });
+/** One of Vercel AI Gateway's models as the chat offers it. Kept to Token Pass there's no price by the token to show. A PDF goes only to a model that reads them itself. */
+export function vercelChatModel(service: { passOnly: boolean }, m: GatewayModel): ChatModel {
+  const cant = [...(m.photos ? [] : ["photos" as const]), ...(m.files ? [] : ["pdfs" as const])];
+  return { id: VERCEL_MODEL + m.id, service: "vercel", name: m.name, about: "", maker: m.maker, ...(m.context ? { context: m.context } : {}), ...(service.passOnly ? {} : { price: m.price }), ...(m.pass ? { pass: true as const } : {}), ...(cant.length ? { cant } : {}) };
+}
 /** One of Ollama's models as the chat offers it. Ollama reads no PDFs, and photos only with a model that sees. */
 export const ollamaChatModel = (server: Pick<OllamaServer, "url">, m: OllamaModel): ChatModel => ({
   id: OLLAMA_MODEL + m.name,
@@ -312,8 +335,8 @@ export const ollamaChatModel = (server: Pick<OllamaServer, "url">, m: OllamaMode
 export const planChatModel = (m: OpenAiModel): ChatModel => ({ id: PLAN_MODEL + m.slug, service: "plan", name: m.display_name, about: "" });
 
 /**
- * The model asked for, if the company's services offer it: one of the menu's, or any of OpenRouter's
- * or Ollama's. A company name for a model gives the real model (its id is what's recorded and
+ * The model asked for, if the company's services offer it: one of the menu's, or any of OpenRouter's,
+ * Vercel's or Ollama's. A company name for a model gives the real model (its id is what's recorded and
  * asked), under the company's name, so "Tavo can't read PDFs".
  */
 export function chatModelFor(env: Env, services: ChatServices, id: string): ChatModel | null {
@@ -338,6 +361,13 @@ function realModelFor(env: Env, services: ChatServices, id: string): ChatModel |
     // Its list couldn't be read just now: the ask goes on, and Ollama says so if it has no such model.
     return services.ollama.models.length ? null : { id, service: "ollama", name: id.slice(OLLAMA_MODEL.length), about: "", cant: ["photos", "pdfs"] };
   }
+  if (isVercelModel(id)) {
+    if (!services.vercel) return null;
+    const known = services.vercel.models.find((m) => VERCEL_MODEL + m.id === id);
+    if (known) return vercelChatModel(services.vercel, known);
+    // Its list couldn't be read just now: the ask goes on, and Vercel says so if it has no such model.
+    return services.vercel.models.length ? null : { id, service: "vercel", name: id.split("/").pop()!, about: "", cant: ["photos", "pdfs"] };
+  }
   if (!services.openrouter || !isRouterModel(id)) return null;
   const known = services.openrouter.models.find((m) => m.id === id);
   if (known) return routerChatModel(known);
@@ -348,7 +378,7 @@ function realModelFor(env: Env, services: ChatServices, id: string): ChatModel |
 /**
  * The models offered and the one picked to begin with: the company's own names for models, in its
  * order, when it has any (one whose model isn't available just now is left out); else Claude's,
- * ChatGPT's, then the first of OpenRouter's and of Ollama's. Then the person's own plan's, which are
+ * ChatGPT's, then the first of OpenRouter's, of Vercel's and of Ollama's. Then the person's own plan's, which are
  * picked first only when the company offers none.
  */
 export function chatModels(env: Env, services: ChatServices): { models: ChatModel[]; model: string | null } {
@@ -390,6 +420,7 @@ function realModels(env: Env, services: ChatServices): { models: ChatModel[]; mo
     for (const id of ids) models.push({ id, service: "chatgpt", name: listed.find((m) => m.slug === id)?.display_name || id, about: "" });
   }
   models.push(...(services.openrouter?.models ?? []).slice(0, ROUTER_SHORTLIST).map(routerChatModel));
+  if (services.vercel) models.push(...services.vercel.models.slice(0, vercelShortlist(services.vercel)).map((m) => vercelChatModel(services.vercel!, m)));
   if (services.ollama) models.push(...services.ollama.models.slice(0, OLLAMA_SHORTLIST).map((m) => ollamaChatModel(services.ollama!, m)));
   const offered = models.filter(kept);
   // The company's usual service's model, while everyone may pick it; else the first one they may.
@@ -397,11 +428,11 @@ function realModels(env: Env, services: ChatServices): { models: ChatModel[]; mo
   return { models: offered, model: first ?? offered[0]?.id ?? null };
 }
 
-/** Every model OpenRouter and Ollama offer the company, the menu's few included: what the model picker searches. */
+/** Every model OpenRouter, Vercel and Ollama offer the company, the menu's few included: what the model picker searches. */
 export function browsableModels(services: ChatServices): ChatModel[] {
   // With the company's own names, those are the whole menu.
   if (services.aliases.length) return [];
-  return [...(services.ollama ? services.ollama.models.map((m) => ollamaChatModel(services.ollama!, m)) : []), ...(services.openrouter?.models ?? []).map(routerChatModel)];
+  return [...(services.ollama ? services.ollama.models.map((m) => ollamaChatModel(services.ollama!, m)) : []), ...(services.vercel ? services.vercel.models.map((m) => vercelChatModel(services.vercel!, m)) : []), ...(services.openrouter?.models ?? []).map(routerChatModel)];
 }
 
 /** The areas a person may pick for the chat to change without asking: their role's, and no money under Make changes. */
@@ -459,7 +490,9 @@ export function toolsFor(ctx: Pick<ToolContext, "role" | "permissions" | "env">)
  * The web tools this turn is offered, by how its service searches and reads (the handoff's matrix):
  * Claude does both itself, so it's offered neither; ChatGPT, OpenRouter and a plan search themselves
  * and read with Crewtavo's reader; Ollama is offered both — its cloud's own search and read on the
- * business's key, a local model Crewtavo's search where one is connected. A plan's own search can't
+ * business's key, a local model Crewtavo's search where one is connected. Vercel AI Gateway's search is
+ * billed to the team's credits, which a company kept to Token Pass chose not to spend, so it searches
+ * Crewtavo's way too. A plan's own search can't
  * be trialled without someone's real sign-in, so it searches Crewtavo's way until that trial says
  * otherwise.
  */
@@ -468,7 +501,7 @@ function webToolsWanted(turn: Pick<Turn, "model" | "web">): Set<string> {
   if (!turn.web) return names;
   if (turn.model.service === "claude") return names;
   names.add("read_web_page");
-  if (turn.model.service === "ollama" ? Boolean(turn.web.ollamaKey || turn.web.backend) : turn.model.service === "plan" && Boolean(turn.web.backend)) names.add("search_web");
+  if (turn.model.service === "ollama" ? Boolean(turn.web.ollamaKey || turn.web.backend) : (turn.model.service === "plan" || turn.model.service === "vercel") && Boolean(turn.web.backend)) names.add("search_web");
   return names;
 }
 
@@ -1272,7 +1305,7 @@ const STOPPED_AT_MOST = msg("That took more steps than I take in one go, so I st
 const CLOSING_NOTE = "Crewtavo: this answer has reached the most tool steps it may take. Use no more tools. In a short answer, say what is already done and what is still left to do.";
 
 export const serviceOf = (model: string | null): ChatModel["service"] =>
-  isPlanModel(model) ? "plan" : isOllamaModel(model) ? "ollama" : isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude";
+  isPlanModel(model) ? "plan" : isOllamaModel(model) ? "ollama" : isVercelModel(model) ? "vercel" : isRouterModel(model) ? "openrouter" : model && !model.startsWith("claude") ? "chatgpt" : "claude";
 
 export function messageView(row: MessageRow): ChatMessage {
   return {
@@ -2580,6 +2613,20 @@ function problemWords(error: unknown, turn: Turn): string {
     if (error.kind === "timeout") return "The AI took too long to answer. Try again.";
     return HAD_A_PROBLEM;
   }
+  if (error instanceof GatewayProblem) {
+    if (error.kind === "key") return msg("The Vercel AI Gateway key on the Apps page didn't work. Check that it was copied correctly.");
+    if (error.kind === "credit") return msg("Your Vercel team is out of AI Gateway credit, or over its budget there. Add credit in your Vercel dashboard, or pick another model.");
+    if (error.kind === "pass_window") return msg("Your Vercel Token Pass has reached its limit for these five hours. Try again later, or pick another model.");
+    if (error.kind === "pass_month") return msg("Your Vercel Token Pass is used up until its next billing month. Pick another model.");
+    if (error.kind === "no_pass") return msg("Your Vercel team has no active Token Pass. Subscribe in your Vercel dashboard, under AI Gateway, or pick another model.");
+    if (error.kind === "scope") return `Vercel Token Pass doesn't cover ${model.name}. Pick another model.`;
+    if (error.kind === "blocked") return `Vercel turned this ask down for ${model.name}. Pick another model.`;
+    if (error.kind === "model") return `${model.name} couldn't take this ask through Vercel AI Gateway. Pick another model.`;
+    if (error.kind === "busy") return BUSY;
+    if (error.kind === "unavailable") return `${model.name} isn't answering through Vercel AI Gateway right now. Try again, or pick another model.`;
+    if (error.kind === "timeout") return "The AI took too long to answer. Try again.";
+    return HAD_A_PROBLEM;
+  }
   if (error instanceof OllamaProblem) return ollamaWords(error, turn.services.ollama ?? { url: "" }, model.name);
   reportError(error, { feature: "assistant_chat" });
   return HAD_A_PROBLEM;
@@ -2608,7 +2655,7 @@ interface Provider {
   said(text: string): unknown;
 }
 
-const providerOf = (service: ChatModel["service"]): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, ollama: OLLAMA, plan: PLAN })[service];
+const providerOf = (service: ChatModel["service"]): Provider => ({ claude: CLAUDE, chatgpt: OPENAI, openrouter: OPENROUTER, vercel: VERCEL, ollama: OLLAMA, plan: PLAN })[service];
 const provider = (turn: Turn): Provider => providerOf(turn.model.service);
 
 // ---------------------------------------------------------------------------------------------
@@ -2806,7 +2853,7 @@ function doneBeforeFailing(answer: MessageRow): string | null {
 /** An answer as it goes back into the conversation, exactly as the writing service kept it where it can be, or converted from its neutral pieces where it can't. */
 function entriesForAnswer(service: Provider, rows: MessageRow[], answer: MessageRow | undefined, files: Map<string, Sent>, model: ChatModel, key: string): unknown[] {
   const by = answer ? serviceOf(answer.model) : null;
-  const same = answer && ended(answer) && answer.transcript.length && by === model.service && (by !== "openrouter" || answer.model === model.id);
+  const same = answer && ended(answer) && answer.transcript.length && by === model.service && ((by !== "openrouter" && by !== "vercel") || answer.model === model.id);
   if (same) return withSent(service, answer!.model === model.id ? answer!.transcript : withoutOtherThinking(model.service, answer!.transcript), rows, files);
   if (answer && ended(answer) && answer.parts.length) {
     // Converted a stretch at a time, with what was sent between them in its place.
@@ -3837,38 +3884,50 @@ function routerEffort(takes: string[] | null, wanted: "low" | "medium" | "high")
   return nearest.find((effort) => takes.includes(effort)) ?? takes[0]!;
 }
 
-const OPENROUTER: Provider = {
+/** What sets one Chat Completions service apart from another, for one turn. */
+interface Completions {
+  service: "openrouter" | "vercel";
+  /** The model as its list describes it, where the list could be read. */
+  listed: RouterModel | undefined;
+  /** What the request asks for beyond the conversation and Crewtavo's tools: the model by the service's own id, and anything only it takes. */
+  request(sent: Array<{ content?: unknown }>): Record<string, unknown>;
+  /** The service's own tools, run at its end. */
+  tools: unknown[];
+  ask(body: Record<string, unknown>): Promise<RouterAnswer>;
+  /** What the answer cost in US dollars as the service says it; null where it doesn't, for the model's list price. */
+  charged(answer: RouterAnswer): number | null;
+  /** Nothing asked here is ever charged by the token. */
+  flat: boolean;
+  noAnswer(): Error;
+}
+
+/** One ask of a service that takes OpenAI's Chat Completions shape: OpenRouter and Vercel AI Gateway. */
+const completionsProvider = (serving: (turn: Turn) => Completions): Provider => ({
   async step(turn, messages, write, think, closing = false) {
-    const service = turn.services.openrouter;
-    if (!service) throw new HttpError(409, "OpenRouter isn't installed anymore. Pick another model.");
+    const via = serving(turn);
     const businessTools = shaped(routerTools, toolsOffered(turn), functionTool);
-    // OpenRouter's own search, run its end when the model asks for it: Exa's, at the price the handoff
-    // expects, never the costlier native engine a model's maker offers there.
-    const tools = turn.web ? [...businessTools, { type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5, max_uses: 8 } }] : businessTools;
-    const listed = service.models.find((m) => m.id === turn.model.id);
+    const tools = via.tools.length ? [...businessTools, ...via.tools] : businessTools;
+    const { listed } = via;
     const effort = routerEffort(listed?.efforts ?? null, EFFORT[turn.thinking]);
     const began = Date.now();
     const sent = routerMessages(messages) as Array<{ content?: unknown }>;
-    // A PDF for a model that doesn't read them itself is read by OpenRouter's free reader, never its paid one (its default).
-    const reads = !listed?.files && sent.some((m) => Array.isArray(m.content) && m.content.some((part) => (part as { type?: string }).type === "file"));
     const request = {
-      model: turn.model.id,
+      ...via.request(sent),
       messages: [{ role: "system", content: systemFor(turn) }, ...sent],
       tools,
       ...(closing ? { tool_choice: "none" } : {}),
       ...(effort ? { reasoning: { effort } } : {}),
-      ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}),
     };
     let answer: RouterAnswer;
     try {
-      answer = await completeWithKey(turn.env, service.apiKey, request, 180_000, turn.stopped);
+      answer = await via.ask(request);
     } catch (error) {
       // Stopped before it answered, which never says what it used: what it was sent still counts against
       // the person's budget, at the model's list price, as Claude's stopped answers do. Its words only, at
       // about four characters a token (a picture's or a file's base64 isn't what it's charged for).
       if (turn.stopped?.aborted) {
         const read = Math.ceil(JSON.stringify(request, (_key, v: unknown) => (typeof v === "string" && v.startsWith("data:") ? "" : v)).length / 4);
-        await recordUse(turn, turn.model.id, { input: read, cached: 0, cacheWrite: 0, output: 0 }, listed?.price ? (read * listed.price.in) / 1_000_000 : 0);
+        await recordUse(turn, turn.model.id, { input: read, cached: 0, cacheWrite: 0, output: 0 }, listed?.price && !via.flat ? (read * listed.price.in) / 1_000_000 : 0);
       }
       throw error;
     }
@@ -3877,14 +3936,14 @@ const OPENROUTER: Provider = {
     const message = choice?.message ?? {};
     const cached = usage?.prompt_tokens_details?.cached_tokens ?? 0;
     const tokens = { input: Math.max(0, (usage?.prompt_tokens ?? 0) - cached), cached, cacheWrite: 0, output: usage?.completion_tokens ?? 0 };
-    // What OpenRouter says it charged; where it doesn't say, the model's list price for what was read and written.
+    // What the service says it charged; where it doesn't say, the model's list price for what was read and written.
     const priced = listed?.price ? ((tokens.input + tokens.cached) * listed.price.in + tokens.output * listed.price.out) / 1_000_000 : 0;
     const annotations = (message as { annotations?: Array<{ type?: string; url?: string; title?: string }> }).annotations ?? [];
     // Whether the search fee is inside what OpenRouter says it charged isn't documented; one Exa search
     // (about $0.007) is added for an answer that used the web, so it's never missing from the budget.
     const searchCost = annotations.some((a) => a.type === "url_citation") ? 0.007 : 0;
-    await recordUse(turn, turn.model.id, tokens, (typeof usage?.cost === "number" ? usage.cost : priced) + searchCost);
-    if (!choice || choice.finish_reason === "error") throw new OpenRouterProblem("unavailable", 502);
+    await recordUse(turn, turn.model.id, tokens, (via.charged(answer) ?? priced) + searchCost);
+    if (!choice || choice.finish_reason === "error") throw via.noAnswer();
     const text = typeof message.content === "string" ? message.content : "";
     // Not streamed, so how long it thought is the wait, in the share of what it wrote that was reasoning.
     const thought = typeof message.reasoning === "string" ? message.reasoning.trim() : "";
@@ -3922,12 +3981,12 @@ const OPENROUTER: Provider = {
       ],
       parts: [
         ...(thought || (Array.isArray(message.reasoning_details) && message.reasoning_details.length)
-          ? [{ type: "thinking" as const, text: thought, native: { service: "openrouter" as const, model: turn.model.id, key: keyFor(turn), data: Array.isArray(message.reasoning_details) ? message.reasoning_details : [] } }]
+          ? [{ type: "thinking" as const, text: thought, native: { service: via.service, model: turn.model.id, key: keyFor(turn), data: Array.isArray(message.reasoning_details) ? message.reasoning_details : [] } }]
           : []),
         ...(cited.length
           ? [
-              { type: "tool-call" as const, id: `web_search-${turn.answer.id}-openrouter`, name: "web_search", input: {} },
-              { type: "tool-result" as const, id: `web_search-${turn.answer.id}-openrouter`, name: "web_search", ok: true, text: `Searched the web. The pages it used:\n${cited.map((c, i) => `${i + 1}. ${c.title ?? ""} — ${c.url}`).join("\n")}` },
+              { type: "tool-call" as const, id: `web_search-${turn.answer.id}-${via.service}`, name: "web_search", input: {} },
+              { type: "tool-result" as const, id: `web_search-${turn.answer.id}-${via.service}`, name: "web_search", ok: true, text: `Searched the web. The pages it used:\n${cited.map((c, i) => `${i + 1}. ${c.title ?? ""} — ${c.url}`).join("\n")}` },
             ]
           : []),
         ...(text ? [{ type: "text" as const, text }] : []),
@@ -3946,7 +4005,45 @@ const OPENROUTER: Provider = {
   },
   note: (text) => ({ role: "user", content: text, [ROUTER_NOTE]: true }),
   said: (text) => ({ role: "assistant", content: text }),
-};
+});
+
+const OPENROUTER = completionsProvider((turn) => {
+  const service = turn.services.openrouter;
+  if (!service) throw new HttpError(409, "OpenRouter isn't installed anymore. Pick another model.");
+  const listed = service.models.find((m) => m.id === turn.model.id);
+  return {
+    service: "openrouter",
+    listed,
+    request: (sent) => {
+      // A PDF for a model that doesn't read them itself is read by OpenRouter's free reader, never its paid one (its default).
+      const reads = !listed?.files && sent.some((m) => Array.isArray(m.content) && m.content.some((part) => (part as { type?: string }).type === "file"));
+      return { model: turn.model.id, ...(reads ? { plugins: [{ id: "file-parser", pdf: { engine: "cloudflare-ai" } }] } : {}) };
+    },
+    // OpenRouter's own search, run its end when the model asks for it: Exa's, at the price the handoff
+    // expects, never the costlier native engine a model's maker offers there.
+    tools: turn.web ? [{ type: "openrouter:web_search", parameters: { engine: "exa", max_results: 5, max_uses: 8 } }] : [],
+    ask: (body) => completeWithKey(turn.env, service.apiKey, body, 180_000, turn.stopped),
+    charged: (answer) => (typeof answer.usage?.cost === "number" ? answer.usage.cost : null),
+    flat: false,
+    noAnswer: () => new OpenRouterProblem("unavailable", 502),
+  };
+});
+
+const VERCEL = completionsProvider((turn) => {
+  const service = turn.services.vercel;
+  if (!service) throw new HttpError(409, msg("Vercel AI Gateway isn't installed anymore. Pick another model."));
+  return {
+    service: "vercel",
+    listed: service.models.find((m) => VERCEL_MODEL + m.id === turn.model.id),
+    // Kept to Token Pass, Vercel is told to use nothing else: past its limits it refuses, rather than billing the team's credits.
+    request: () => ({ model: turn.model.id.slice(VERCEL_MODEL.length), ...(service.passOnly ? { providerOptions: { gateway: { only: [TOKEN_PASS] } } } : {}) }),
+    tools: [],
+    ask: (body) => completeOnGateway(turn.env, service.apiKey, body, 180_000, turn.stopped),
+    charged: (answer) => (service.passOnly ? 0 : gatewayCharge(answer)),
+    flat: service.passOnly,
+    noAnswer: () => new GatewayProblem("unavailable", 502),
+  };
+});
 
 const ollamaTools = new WeakMap<ToolDef[], unknown[]>();
 

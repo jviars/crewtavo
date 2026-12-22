@@ -172,6 +172,7 @@ export default {
   "No model matches \"{query}\".": "Ningún modelo coincide con \"{query}\".",
   "Your AI apps offer no models just now.": "Tus apps de IA no ofrecen modelos por ahora.",
   "{maker} on OpenRouter": "{maker} en OpenRouter",
+  "{maker} on Vercel AI Gateway": "{maker} en Vercel AI Gateway",
   "{tokens} context": "{tokens} de contexto",
   "{count} chosen": { one: "{count} elegido", other: "{count} elegidos" },
   "Choose at least one": "Elige al menos uno",

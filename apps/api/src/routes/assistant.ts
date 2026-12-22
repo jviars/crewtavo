@@ -47,8 +47,9 @@ export const OFF = "AI assistants are turned off for this company. An owner or a
 export const ROLE_OFF = "Crewtavo's AI isn't turned on for your role. An owner or admin can turn it on under Settings → AI assistants.";
 const BUSY_HERE = msg("It's still answering in this chat. Wait for it to finish, or start a new chat.");
 const NOT_FOUND = msg("That chat isn't there anymore.");
-const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter or Ollama on the Apps page.";
+const NO_CHAT_AI = "There's no AI to answer yet. An owner or admin can add Claude, ChatGPT, OpenRouter, Vercel AI Gateway or Ollama on the Apps page.";
 const ROUTER_DOWN = msg("Couldn't get OpenRouter's models just now. Try again in a moment.");
+const VERCEL_DOWN = msg("Couldn't get Vercel AI Gateway's models just now. Try again in a moment.");
 const OLLAMA_DOWN = msg("Couldn't reach Ollama for its models just now. Try again in a moment.");
 const NONE_ALLOWED = "None of the models chosen for your team is available right now. An owner or admin can choose others under Settings → AI assistants.";
 export const NOTHING_WAITING = "Nothing here is waiting for your OK anymore.";
@@ -256,17 +257,17 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   const browsable = browsableModels(services);
   const limit = company.limitFor(c.var.role);
   const theirs = chatAreasFor(c.var.role, c.var.permissions, limit);
-  const why = !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI;
+  const why = !company.enabled ? OFF : limit === "off" ? ROLE_OFF : models.length ? null : services.only ? NONE_ALLOWED : services.openrouter ? ROUTER_DOWN : services.vercel ? VERCEL_DOWN : services.ollama ? OLLAMA_DOWN : NO_CHAT_AI;
   return c.json({
     on: company.enabled && limit !== "off",
     // An AI the business has, whether or not this person may use it: Team chat offers @Tavo, which says why it can't answer.
-    set_up: Boolean(services.claude || services.chatgpt || services.openrouter || services.ollama || services.plan),
+    set_up: Boolean(services.claude || services.chatgpt || services.openrouter || services.vercel || services.ollama || services.plan),
     off_reason: why && said(c, why),
     read_only: company.readOnly,
     limit,
     models,
     model,
-    // OpenRouter's models, hundreds of them, and Ollama's past the menu's few are a search away (GET /assistant/models).
+    // OpenRouter's and Vercel AI Gateway's models, hundreds of them, and Ollama's past the menu's few are a search away (GET /assistant/models).
     more_models: browsable.some((m) => !models.some((shown) => shown.id === m.id)) ? browsable.length : 0,
     areas: ASSISTANT_AREAS.filter((a) => theirs.includes(a.key)).map((a) => ({ key: a.key, label: a.label, group: a.group, money: a.money })),
     // The web, if the person's role may use it (the owners' setting, decision 8): the pill shows then, while the server's switch is on.
@@ -278,7 +279,7 @@ assistant.get("/assistant/options", requireUser, requireCompany(), async (c) => 
   });
 });
 
-/** Every model of Ollama's and OpenRouter's the person may pick, OpenRouter's most used first: what the model picker searches. */
+/** Every model of Ollama's, Vercel AI Gateway's and OpenRouter's the person may pick, Token Pass's and OpenRouter's most used first: what the model picker searches. */
 assistant.get("/assistant/models", requireUser, requireCompany(), async (c) => {
   const admin = adminClient(c.env);
   const company = await companyOf(admin, c.var.companyId);
@@ -315,7 +316,7 @@ export async function prepare(c: Context<AppEnv>, asked: { model: string | null;
   if (limit === "off") throw new HttpError(403, ROLE_OFF);
   // A bot works on the company's AI, as its checks do with nobody there: never the person's own ChatGPT plan.
   const services = await chatServices(c.env, admin, c.var.companyId, false, asked.ofBot ? undefined : askerOf(c));
-  if (!services.claude && !services.chatgpt && !services.openrouter && !services.ollama && !services.plan) throw new HttpError(501, NO_CHAT_AI);
+  if (!services.claude && !services.chatgpt && !services.openrouter && !services.vercel && !services.ollama && !services.plan) throw new HttpError(501, NO_CHAT_AI);
   const wanted = asked.model ?? chatModels(c.env, services).model;
   if (!wanted) throw new HttpError(501, services.only ? NONE_ALLOWED : NO_CHAT_AI);
   const model = chatModelFor(c.env, services, wanted);

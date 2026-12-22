@@ -168,7 +168,7 @@ vi.mock("../src/services/assistantChat", async (original) => {
   const real = await original<typeof import("../src/services/assistantChat")>();
   return {
     ...real,
-    chatServices: async () => ({ claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }),
+    chatServices: async () => ({ claude: { apiKey: "key" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null }),
     // The AI: keeps what it was given, and answers with the test's script.
     carryOn: async (turn: Turn) => {
       state.turns.push(turn);

@@ -20,6 +20,10 @@ ollama.svg is Ollama's llama, the mark its own site shows (ollama.com/public/oll
 package's title and em sizing taken off, for the Ollama app (open models, on its cloud or your own
 computer).
 
+vercel.svg is Vercel's triangle, the mark its own site's icon shows (vercel.com/favicon.ico), from Simple
+Icons (CC0; icons/vercel.svg, downloaded 2026-12-21), in black, for the Vercel AI Gateway app (many AI
+models on one key, or a few on Vercel's flat monthly Token Pass).
+
 lob.svg is Lob's logo as its own website shows it (lob.com, cdn.prod.website-files.com/
 5e1e5c62fa3d4447af417098/66987feae572745c9116caf3_lob-logo.svg, downloaded 2026-12-03), unchanged,
 in Lob's blue-violet, for the Lob app (postcards by mail). It's a wordmark, so AppIcon.tsx gives it

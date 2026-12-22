@@ -24,6 +24,7 @@ export function keyFingerprint(
     claude?: { apiKey: string } | null;
     chatgpt?: { apiKey: string } | null;
     openrouter?: { apiKey: string } | null;
+    vercel?: { apiKey: string } | null;
     ollama?: { url: string; apiKey?: string | null } | null;
     plan?: { person: { userId: string } } | null;
   },
@@ -35,9 +36,11 @@ export function keyFingerprint(
         ? services.chatgpt?.apiKey
         : service === "openrouter"
           ? services.openrouter?.apiKey
-          : service === "ollama"
-            ? `${services.ollama?.url ?? ""} ${services.ollama?.apiKey ?? ""}`
-            : `plan:${services.plan?.person.userId ?? ""}`;
+          : service === "vercel"
+            ? services.vercel?.apiKey
+            : service === "ollama"
+              ? `${services.ollama?.url ?? ""} ${services.ollama?.apiKey ?? ""}`
+              : `plan:${services.plan?.person.userId ?? ""}`;
   return createHash("sha256").update(secret ?? "").digest("hex").slice(0, 16);
 }
 
@@ -130,7 +133,7 @@ function chatEntries(
   parts: ChatPart[],
   key: string,
   model: string,
-  service: "openrouter" | "ollama",
+  service: "openrouter" | "vercel" | "ollama",
   resultOf: (part: Extract<ChatPart, { type: "tool-result" }>) => Record<string, unknown>,
   callOf: (part: Extract<ChatPart, { type: "tool-call" }>) => unknown,
 ): unknown[] {
@@ -143,8 +146,8 @@ function chatEntries(
     if (texts.length || calls.length) {
       out.push({
         role: "assistant",
-        // OpenRouter writes null where a round is only calls; Ollama's own record is always a string.
-        content: texts.length ? texts.join("\n\n") : service === "openrouter" && calls.length ? null : "",
+        // OpenRouter and Vercel AI Gateway write null where a round is only calls; Ollama's own record is always a string.
+        content: texts.length ? texts.join("\n\n") : service !== "ollama" && calls.length ? null : "",
         ...(thinking.length ? { thinking: thinking.join("\n\n") } : {}),
         ...(details.length ? { reasoning_details: details } : {}),
         ...(calls.length ? { tool_calls: calls } : {}),
@@ -170,7 +173,7 @@ function chatEntries(
       if (part.text) texts.push(part.text);
     } else if (part.type === "tool-call") calls.push(callOf(part));
     else if (part.type === "thinking" && keptNative(part, service, key, model)) {
-      if (service === "openrouter") details.push(...((part.native!.data as unknown[]) ?? []));
+      if (service !== "ollama") details.push(...((part.native!.data as unknown[]) ?? []));
       else if (part.text) thinking.push(part.text);
     }
   }
@@ -178,13 +181,13 @@ function chatEntries(
   return out;
 }
 
-/** The pieces as OpenRouter takes them: reasoning_details back on the round's message for the same model, arguments written out as text. */
-function routerEntries(parts: ChatPart[], key: string, model: string): unknown[] {
+/** The pieces as OpenRouter and Vercel AI Gateway take them: reasoning_details back on the round's message for the same model, arguments written out as text. */
+function routerEntries(parts: ChatPart[], service: "openrouter" | "vercel", key: string, model: string): unknown[] {
   return chatEntries(
     parts,
     key,
     model,
-    "openrouter",
+    service,
     (part) => ({ role: "tool", tool_call_id: part.id, content: part.text }),
     (part) => ({ id: part.id, type: "function", function: { name: part.name, arguments: JSON.stringify(part.input ?? {}) } }),
   );
@@ -211,6 +214,6 @@ function ollamaEntries(parts: ChatPart[], key: string, model: string): unknown[]
 export function serviceEntries(service: ChatService, parts: ChatPart[], key: string, model: ChatModel["id"]): unknown[] {
   if (service === "claude") return claudeEntries(parts, key, model);
   if (service === "chatgpt" || service === "plan") return openAiEntries(parts, service, key, model);
-  if (service === "openrouter") return routerEntries(parts, key, model);
+  if (service === "openrouter" || service === "vercel") return routerEntries(parts, service, key, model);
   return ollamaEntries(parts, key, model);
 }

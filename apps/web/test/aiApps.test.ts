@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { companyFeatures } from "../src/lib/api";
 import { APP_INFO, type AppRow } from "../src/features/apps/catalog";
 import { ChatGptPlanCard, planKey, type PlanData } from "../src/features/apps/ChatGptPlan";
+import { looksTechnical } from "../src/lib/errors";
 import { isInstalled } from "../src/features/apps/installed";
 import { parts } from "@crewtavo/core/i18n/es";
 
@@ -45,6 +46,20 @@ describe("the Claude and ChatGPT apps", () => {
     expect(info.access[0]).toMatch(/^Send OpenRouter, and through it the maker of the model picked/);
     expect(info.about).toContain("It powers the Assistant chat only");
     expect(info.open).toBe("/assistant");
+  });
+
+  it("Vercel AI Gateway says where what the Assistant looks up goes, and what each choice may bill", () => {
+    const info = APP_INFO.vercel_gateway!;
+    expect(info.access[0]).toMatch(/^Send Vercel, and through it whoever runs the model picked/);
+    expect(info.about).toContain("Token Pass models only, which never touches your credits");
+    expect(info.about).toContain("It powers the Assistant chat only");
+    expect(info.open).toBe("/assistant");
+  });
+
+  it("a Token Pass limit is shown as it's said, not taken for developers' words about a token", () => {
+    expect(looksTechnical("Your Vercel Token Pass has reached its limit for these five hours. Try again later, or pick another model.")).toBe(false);
+    expect(looksTechnical("Tu Token Pass de Vercel se agotó hasta su próximo mes de facturación.")).toBe(false);
+    expect(looksTechnical("invalid token")).toBe(true);
   });
 
   it("Ollama says where what the Assistant looks up goes, both ways it runs, and what it can't do", () => {

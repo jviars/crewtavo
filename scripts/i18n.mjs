@@ -42,7 +42,7 @@ const TEXT_KEYS = new Set(["success", "error", "title", "body", "message", "labe
 /** Calls whose string arguments people read. */
 const TEXT_CALLS = /^(toast(\.\w+)?|alert|window\.alert|window\.confirm|window\.prompt|new Error|set(Problem|Error|Note|Message|Failed|Warning)|useDocumentTitle|done)$/;
 /** Text that reads the same in every language. */
-const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "ChatGPT", "OpenAI", "OpenRouter", "Ollama", "Codex", "Tavo", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
+const SAME_EVERYWHERE = new Set(["Crewtavo", "Google", "Apple", "Android", "iPhone", "iPad", "Stripe", "Railway", "Claude", "ChatGPT", "OpenAI", "OpenRouter", "Vercel AI Gateway", "Token Pass", "Vercel Token Pass", "Vercel", "Ollama", "Codex", "Tavo", "PDF", "PNG", "SMS", "GPS", "OK", "Windows", "Mac", "Edge", "Chrome", "Firefox", "Safari"]);
 
 // The translator's names: t in the app, currentText where t is taken (core's marketing), tr where
 // the caller passes one in. msg marks a constant for t() where it's shown.
@@ -439,7 +439,7 @@ function looseStrings(sf, found, add) {
       const text = wordsOf(node);
       const shown = ts.isTemplateExpression(node) ? node.getText(sf) : node.text;
       const key = `${lineOf(sf, node)}:${shown}`;
-      const reads = /[A-Za-z]{2,}/.test(text) && !SAME_EVERYWHERE.has(text.replace(/[^A-Za-z-]/g, "")) && !isCode(text) && !/^(https?:|\/|\.\/|#[0-9a-f]{3,8}$|[a-z]+\/[a-z+.-]+$)/i.test(text.trim());
+      const reads = /[A-Za-z]{2,}/.test(text) && !SAME_EVERYWHERE.has(text.trim()) && !SAME_EVERYWHERE.has(text.replace(/[^A-Za-z-]/g, "")) && !isCode(text) && !/^(https?:|\/|\.\/|#[0-9a-f]{3,8}$|[a-z]+\/[a-z+.-]+$)/i.test(text.trim());
       const asWords = wordy(node) || ((oneCapitalised(text) || lowerWords(text)) && isChosen(node));
       if (reads && !seen.has(key) && !insideTranslate(node) && asWords && !standsInCode(node)) {
         seen.add(key);

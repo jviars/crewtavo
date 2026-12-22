@@ -29,10 +29,10 @@ export interface AssistantOptions {
   read_only: boolean;
   /** How far the person's role may take it, set by an owner or admin. */
   limit: AiLimit;
-  /** The models in the menu itself. With OpenRouter or Ollama installed that's a few of theirs. */
+  /** The models in the menu itself. With OpenRouter, Vercel AI Gateway or Ollama installed that's a few of theirs. */
   models: ChatModel[];
   model: string | null;
-  /** How many models OpenRouter and Ollama offer in all (useRouterModels), a search away; 0 when the menu has them all. */
+  /** How many models OpenRouter, Vercel AI Gateway and Ollama offer in all (useRouterModels), a search away; 0 when the menu has them all. */
   more_models?: number;
   areas: AssistantArea[];
   /** The person's role may search the web in the chat (the owners' setting, decision 8). */
@@ -63,7 +63,7 @@ export function useAssistantOptions(enabled = true) {
   return useQuery({ queryKey: assistantKeys.options(company.id), queryFn: () => api.get<AssistantOptions>("/assistant/options"), enabled, staleTime: 5 * 60_000 });
 }
 
-/** Every model of Ollama's and OpenRouter's this person may pick, OpenRouter's most used first: read when the picker opens, hundreds of them. */
+/** Every model of Ollama's, Vercel AI Gateway's and OpenRouter's this person may pick, OpenRouter's most used first: read when the picker opens, hundreds of them. */
 export function useRouterModels(enabled: boolean) {
   const { company } = useSession();
   return useQuery({ queryKey: [...assistantKeys.all(company.id), "models"], queryFn: async () => (await api.get<{ models: ChatModel[] }>("/assistant/models")).models, enabled, staleTime: 30 * 60_000 });
@@ -306,7 +306,7 @@ export interface ChatPrefs {
   model: string | null;
   thinking: ChatThinking;
   access: ChatAccess;
-  /** The OpenRouter and Ollama models this person picked from the full list, newest first: they join the menu's few. */
+  /** The OpenRouter, Vercel AI Gateway and Ollama models this person picked from the full list, newest first: they join the menu's few. */
   recent: ChatModel[];
 }
 const RECENT_MODELS = 5;
@@ -323,7 +323,7 @@ function storedPrefs(user: string): ChatPrefs {
       model: typeof saved.model === "string" ? saved.model : null,
       thinking: CHAT_THINKING.includes(saved.thinking!) ? saved.thinking! : "standard",
       access: saved.access && CHAT_LEVELS.includes(saved.access.level) ? { level: saved.access.level, areas: Array.isArray(saved.access.areas) ? saved.access.areas : [] } : DEFAULT_CHAT_ACCESS,
-      recent: (Array.isArray(saved.recent) ? saved.recent : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && (m.service === "openrouter" || m.service === "ollama")).slice(0, RECENT_MODELS),
+      recent: (Array.isArray(saved.recent) ? saved.recent : []).filter((m) => m && typeof m.id === "string" && typeof m.name === "string" && (m.service === "openrouter" || m.service === "vercel" || m.service === "ollama")).slice(0, RECENT_MODELS),
     };
   } catch {
     return { model: null, thinking: "standard", access: DEFAULT_CHAT_ACCESS, recent: [] };

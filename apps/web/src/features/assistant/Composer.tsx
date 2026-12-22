@@ -842,7 +842,7 @@ function AccessPicker({ options, prefs, setPrefs }: { options: AssistantOptions;
   );
 }
 
-/** How many of OpenRouter's and of Ollama's models the menu itself shows: the ones this person picked, then the server's few. The rest are in All models. */
+/** How many of OpenRouter's, of Vercel's and of Ollama's models the menu itself shows: the ones this person picked, then the server's few. The rest are in All models. */
 const ROUTED_IN_MENU = 4;
 const OLLAMA_IN_MENU = 6;
 
@@ -860,6 +860,8 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
   const few = (service: ChatModel["service"], most: number) =>
     [...(more ? prefs.recent : []), ...options.models].filter((m) => m.service === service).filter((m, i, all) => all.findIndex((o) => o.id === m.id) === i).slice(0, most);
   const routed = few("openrouter", ROUTED_IN_MENU);
+  // All the server sent: kept to Token Pass, that's every one it covers.
+  const viaVercel = few("vercel", Math.max(ROUTED_IN_MENU, options.models.filter((m) => m.service === "vercel").length));
   const pick = (m: ChatModel, description: string) => ({ label: m.name, description: description || undefined, checked: m.id === model?.id, onSelect: () => setPrefs({ model: m.id }) });
   // The company's own names for models are the whole list, shown as models are: no apps to group them by, nothing of what's behind them.
   const named = options.models.some((m) => m.target);
@@ -873,6 +875,9 @@ function ModelPicker({ options, prefs, setPrefs, model }: { options: AssistantOp
     { separator: true },
     { heading: "OpenRouter" },
     ...routed.map((m) => pick(m, [m.maker, modelPrice(m)].filter(Boolean).join(" · "))),
+    { separator: true },
+    { heading: "Vercel AI Gateway" },
+    ...viaVercel.map((m) => pick(m, [m.maker, m.pass && "Token Pass", modelPrice(m)].filter(Boolean).join(" · "))),
   ];
   // The person's own ChatGPT plan: theirs, so after the company's, under its own heading.
   const plan = group("plan", t("Your ChatGPT plan"));

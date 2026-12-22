@@ -137,7 +137,7 @@ function turn(level: Turn["access"]["level"], options: { role?: string; memory?:
     readOnly: false,
     model: { id: "claude-sonnet-5-5", service: "claude", name: "Sonnet 5.5", about: "" },
     thinking: "standard",
-    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
+    services: { claude: { apiKey: "key" }, chatgpt: null, openrouter: null, vercel: null, preferred: "claude", ollama: null, only: null, aliases: [], plan: null },
     history: [row({ id: "q1", role: "user", reply_to: null, text: "Remember that I like 24-hour times", note: "It's Monday." })],
     answer: row({}),
     emit: (_event: ChatEvent) => undefined,

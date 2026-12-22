@@ -37,6 +37,7 @@ import { useSession } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { assistantKeys } from "../assistant/data";
 import { OllamaPanel } from "./OllamaPanel";
+import { VercelGatewayPanel } from "./VercelGatewayPanel";
 import { useDriveSwitch } from "../drive/useDriveSwitch";
 import { useMarketingSwitch } from "../marketing/useMarketingSwitch";
 import { CalendarFeedCard } from "../settings/CalendarFeedCard";
@@ -466,6 +467,8 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
               <QuoPanel app={app} onChanged={refresh} />
             ) : app.id === "lob" ? (
               <LobPanel app={app} onChanged={refresh} />
+            ) : app.id === "vercel_gateway" ? (
+              <VercelGatewayPanel app={app} onSaved={refresh} />
             ) : app.id === "ollama" ? (
               <OllamaPanel app={app} onSaved={refresh} />
             ) : app.id === "chatgpt" ? (
@@ -494,8 +497,9 @@ function AppListing({ app, all, ai }: { app: AppRow; all: AppRow[]; ai: AiState 
             {app.auth === "link" && <LinkCalendarsPanel app={app.id} appName={app.name} steps={info.steps?.map((s) => t(s))} />}
             {(app.id === "anthropic" || app.id === "chatgpt") && <AiServiceChoice ai={ai} onChanged={refresh} />}
             {app.id === "stripe" && app.stripe && <StripePanel app={app} onChanged={refresh} />}
+            {app.id === "vercel_gateway" && <VercelGatewayPanel app={app} onSaved={refresh} />}
             {app.id === "ollama" && <OllamaPanel app={app} onSaved={refresh} />}
-            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && app.id !== "searxng" && <KeyCard app={app} onSaved={refresh} />}
+            {app.auth === "api_key" && app.id !== "abc_supply" && app.id !== "twilio" && app.id !== "quo" && app.id !== "lob" && app.id !== "ollama" && app.id !== "vercel_gateway" && app.id !== "searxng" && <KeyCard app={app} onSaved={refresh} />}
             {app.id === "searxng" && <SearxngPanel app={app} onSaved={refresh} />}
             {app.id === "chatgpt" && app.status !== "disconnected" && <OpenAiModelCard app={app} onChanged={refresh} />}
             {app.id === "chatgpt" && <ChatGptPlanCard where="app" />}
@@ -664,7 +668,7 @@ function uninstallBody(app: AppRow, counts: { calendars: number; teamPlans?: boo
   if (app.id === "fal") return `${t("Find everything in view stops working, and your fal.ai key is removed from Crewtavo. Shapes it already found stay on your drawings.")} ${again}`;
   if (app.category === "AI") {
     const parts = [];
-    if (hasAccount(app)) parts.push(app.id === "ollama" ? t("The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay.") : app.id === "openrouter" ? t("Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay.") : t("Your {company} key is removed, so Crewtavo's AI stops using it.", { company: app.id === "chatgpt" ? "OpenAI" : "Anthropic" }));
+    if (hasAccount(app)) parts.push(app.id === "ollama" ? t("The Assistant stops offering Ollama's models, and its key, if you gave one, is removed from Crewtavo. Chats already had stay.") : app.id === "vercel_gateway" ? t("Your Vercel AI Gateway key is removed, so the Assistant stops offering its models. Chats already had stay. A Token Pass you pay Vercel for goes on until you cancel it there.") : app.id === "openrouter" ? t("Your OpenRouter key is removed, so the Assistant stops offering its models. Chats already had stay.") : t("Your {company} key is removed, so Crewtavo's AI stops using it.", { company: app.id === "chatgpt" ? "OpenAI" : "Anthropic" }));
     if (app.my_plan) parts.push(t("Your own ChatGPT plan is signed out."));
     if (counts.teamPlans) parts.push(t("Everyone else's ChatGPT plan is disconnected too."));
     // The connector is a different thing, and stays.

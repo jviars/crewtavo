@@ -25,6 +25,15 @@ describe("the model picker's list", () => {
     expect(modelPrice(local)).toBe("");
   });
 
+  it("puts what Token Pass covers together, and keeps Vercel's models out of OpenRouter's most used", () => {
+    const covered: ChatModel = { ...model("vercel:zai/glm-5.3", "GLM 5.3", "Z.ai"), service: "vercel", pass: true };
+    const paid: ChatModel = { ...model("vercel:acme/a", "Alpha", "Acme"), service: "vercel" };
+    const groups = modelGroups([covered, paid, ...all], [], "");
+    expect(groups.slice(0, 2).map((g) => [g.title, g.models.map((m) => m.service)])).toEqual([["Covered by Token Pass", ["vercel"]], ["Most used this week", Array(8).fill("openrouter")]]);
+    // The same model on both stays two rows, one for each app.
+    expect(groups.find((g) => g.title === "Acme")!.models.map((m) => m.id)).toEqual(["vercel:acme/a", "acme/a", "acme/c"]);
+  });
+
   it("narrows by every word typed, in the name, the maker or the id", () => {
     expect(modelGroups(all, [], "acme free").flatMap((g) => g.models.map((m) => m.id))).toEqual(["acme/c"]);
     expect(modelGroups(all, [], "CORD m3")[0]).toMatchObject({ title: "1 model", mixed: true });

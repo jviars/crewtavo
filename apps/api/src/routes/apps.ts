@@ -28,6 +28,7 @@ import { AbcProblem, chooseAbcAccount, connectAbc, settingsOf as abcSettingsOf }
 import { describeAccount, retryAccounting } from "../integrations/accounting";
 import { deleteVisitsCalendar, describeGoogleAccount, pushUpcomingVisits } from "../integrations/calendars";
 import { loadPlan } from "../integrations/chatgptPlan";
+import { checkGatewayKey, gatewaySettings } from "../integrations/vercelGateway";
 import { checkOllama, forgetOllamaModels, isOllamaCloud, ollamaAddress, OLLAMA_CLOUD, ollamaHost, OllamaProblem, ollamaWords, type OllamaServer } from "../integrations/ollama";
 import { checkSearchKey, checkSearxng } from "../integrations/websearch";
 import { checkOpenRouterKey } from "../integrations/openrouter";
@@ -143,6 +144,9 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
   // Ollama: its cloud, or the company's own server and its address (the key is never returned).
   const ollamaUrl = (integrations.find((r) => r.provider === "ollama" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
   const ollama = typeof ollamaUrl === "string" ? { cloud: ollamaUrl === OLLAMA_CLOUD, address: ollamaUrl === OLLAMA_CLOUD ? null : ollamaUrl } : null;
+  // Vercel AI Gateway: whether it's kept to Token Pass, and whether that's the key's doing.
+  const gatewayRow = integrations.find((r) => r.provider === "vercel_gateway" && r.status !== "disconnected");
+  const vercelGateway = gatewayRow ? gatewaySettings(gatewayRow.settings) : null;
   // SearXNG: the address of the business's own server.
   const searxngUrl = (integrations.find((r) => r.provider === "searxng" && r.status !== "disconnected")?.settings as { url?: unknown } | null)?.url;
   const searxng = typeof searxngUrl === "string" ? { address: searxngUrl } : null;
@@ -189,6 +193,7 @@ apps.get("/apps", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
         ...(entry.id === "quo" ? { quo } : {}),
         ...(entry.id === "lob" ? { lob } : {}),
         ...(entry.id === "ollama" && ollama ? { ollama } : {}),
+        ...(entry.id === "vercel_gateway" && vercelGateway ? { vercel_gateway: vercelGateway } : {}),
         ...(entry.id === "searxng" && searxng ? { searxng } : {}),
         ...(entry.id === "google_business" ? { google_business: business } : {}),
         ...(entry.id === "meta" ? { meta } : {}),
@@ -713,6 +718,49 @@ apps.put("/apps/twilio/account", requireUser, requireCompany(ADMINS, "apps"), as
 });
 
 /**
+ * Vercel AI Gateway: a key from the business's Vercel team, and which models it's for: all of them
+ * (Token Pass first where the team has it, then its credits), or Token Pass's only, which never bills
+ * the credits. The key is checked with Vercel before it's saved, kept encrypted and never returned;
+ * the choice alone can be changed later without it. A key made for Token Pass only can do nothing
+ * else, so it decides.
+ */
+apps.put("/apps/vercel_gateway/setup", requireUser, requireCompany(ADMINS, "apps"), async (c) => {
+  const body = await readJson(
+    c,
+    z.object({
+      pass_only: z.boolean(),
+      api_key: z.string().trim().min(10, msg("That looks too short. Copy the whole key.")).max(500).regex(/^\S*$/, msg("Paste the key without spaces.")).optional(),
+    }),
+  );
+  const admin = adminClient(c.env);
+  const where = { company_id: c.var.companyId, provider: "vercel_gateway" };
+  if (!body.api_key) {
+    const { data: was, error } = await admin.from("integrations").select("status, settings").match(where).maybeSingle();
+    if (error) throw dbError(error);
+    if (!was || was.status === "disconnected") throw new HttpError(400, msg("Paste your Vercel AI Gateway key first."));
+    const { scoped } = gatewaySettings(was.settings);
+    if (scoped && !body.pass_only) throw new HttpError(400, msg("This key was made for Token Pass only. To use every model, paste a key without that limit."));
+    await mustWrite(admin.from("integrations").update({ settings: asJson({ pass_only: body.pass_only, scoped }) }).match(where));
+    return c.json({ provider: "vercel_gateway", status: "connected", vercel_gateway: { pass_only: body.pass_only, scoped } });
+  }
+  const checked = await checkGatewayKey(c.env, body.api_key);
+  if ("problem" in checked) throw new HttpError(400, checked.problem);
+  const settings = { pass_only: body.pass_only || checked.scoped, scoped: checked.scoped };
+  const { error } = await admin.from("integrations").upsert({
+    ...where,
+    status: "connected",
+    account_label: `Key ending ${body.api_key.slice(-4)}`,
+    settings: asJson(settings),
+    connected_by: c.var.userId,
+    connected_at: new Date().toISOString(),
+    last_error: null,
+  });
+  if (error) throw dbError(error);
+  await saveSecret(c.env, admin, c.var.companyId, "vercel_gateway", { api_key: body.api_key });
+  return c.json({ provider: "vercel_gateway", status: "connected", vercel_gateway: settings });
+});
+
+/**
  * Ollama: its cloud with a key from ollama.com/settings/keys, or a server of the company's own at
  * the address given (with a key only if something in front of it asks for one). Checked before it's
  * saved: the key with Ollama, a server by listing its models (integrations/ollama.ts, which also
@@ -931,6 +979,7 @@ apps.put("/apps/:provider/key", requireUser, requireCompany(ADMINS, "apps"), asy
   if (provider === "twilio") throw new HttpError(400, msg("Twilio takes your Account SID, Auth Token and number."));
   if (provider === "quo") throw new HttpError(400, msg("Quo takes your API key and the number to text from, on its page."));
   if (provider === "ollama") throw new HttpError(400, msg("Ollama takes its cloud key or your own server's address, on its page."));
+  if (provider === "vercel_gateway") throw new HttpError(400, msg("Vercel AI Gateway takes its key on its page, with which models to use."));
   if (provider === "searxng") throw new HttpError(400, msg("SearXNG takes your server's address, on its page."));
   const body = await readJson(c, z.object({ api_key: z.string().trim().min(10).max(500) }));
   const admin = adminClient(c.env);

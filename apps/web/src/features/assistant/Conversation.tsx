@@ -99,7 +99,7 @@ export function Conversation({
     if (gone) onGone?.();
   }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it's found gone
 
-  // The names to say under answers: the menu's models, and OpenRouter's that this person picked from the full list.
+  // The names to say under answers: the menu's models, and any this person picked from the full list.
   const named = useMemo(() => [...options.models, ...prefs.recent], [options.models, prefs.recent]);
   const settings = () => ({ model: model!.id, thinking: prefs.thinking, access: prefs.access, web: webOn });
   // Kept at the newest words while they come in, unless the person scrolled up to read.

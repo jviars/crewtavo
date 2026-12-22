@@ -144,7 +144,7 @@ function turn(model: ChatModel, history: Row[], answerId: string, access: Turn["
     services: {
       claude: { apiKey: "claude-key" },
       chatgpt: { apiKey: "openai-key", settings: {} },
-      openrouter: { apiKey: "or-key", models: [QUICK] },
+      openrouter: { apiKey: "or-key", models: [QUICK] }, vercel: null,
       ollama: { url: OLLAMA_CLOUD, apiKey: "ol-key", models: [SEES] },
       preferred: "claude",
       only: null,

@@ -22,7 +22,7 @@ import { dotted, kit, Row } from "./PanelKit";
 import { msg, t } from "@/lib/i18n";
 
 /** Whose app a model comes through, for a row found by searching. */
-const THROUGH: Record<ChatModel["service"], string> = { claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "OpenRouter", plan: msg("Your ChatGPT plan") };
+const THROUGH: Record<ChatModel["service"], string> = { claude: "Claude", chatgpt: "ChatGPT", ollama: "Ollama", openrouter: "OpenRouter", vercel: "Vercel AI Gateway", plan: msg("Your ChatGPT plan") };
 
 export function TeamAiModels() {
   const session = useSession();
@@ -176,7 +176,7 @@ export function TeamAiModels() {
                           <input type="checkbox" checked={chosen.has(m.id)} onChange={() => toggle(m.id)} />
                           <span className={styles.modelName}>
                             <strong>{m.name}</strong>
-                            <span>{dotted(m.service === "openrouter" ? t("{maker} on OpenRouter", { maker: m.maker ?? t("Other") }) : m.about || t(THROUGH[m.service]), modelContext(m.context) && t("{tokens} context", { tokens: modelContext(m.context) }))}</span>
+                            <span>{dotted(m.service === "openrouter" ? t("{maker} on OpenRouter", { maker: m.maker ?? t("Other") }) : m.service === "vercel" ? dotted(t("{maker} on Vercel AI Gateway", { maker: m.maker ?? t("Other") }), m.pass && "Token Pass") : m.about || t(THROUGH[m.service]), modelContext(m.context) && t("{tokens} context", { tokens: modelContext(m.context) }))}</span>
                           </span>
                           <span className={styles.modelPrice} data-free={Boolean(m.price && !m.price.in && !m.price.out) || undefined}>{modelPrice(m)}</span>
                         </label>
