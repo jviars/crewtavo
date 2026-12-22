@@ -310,8 +310,8 @@ rollback;
 -- Every function an assistant's tools call with the person's token (apps/api/test/assistants.test.ts
 -- reads these two lists and checks them against the tools). One that writes must be listed for its
 -- area, or it runs in a request that can't write and always fails. The rest only answer.
-\set writes '{apply_price_change,change_stock,convert_quote_to_job,count_stock,create_invoice_for_job,duplicate_quote,edit_invoice,merge_clients,merge_company_settings,move_stock,quote_exact_sent,receive_purchase_order,remove_late_fee,restock_order,set_checklist_services,set_weather_rules,undo_price_change}'
-\set reads '{campaign_audience,campaign_results,client_duplicates,client_merge_preview,dashboard,job_pay_costs,marketing_summary,material_choices,my_stock_location,price_change_history,price_change_preview,promo_code_usage,quote_send_problem,review_stats,search_files,search_sops,social_photos}'
+\set writes '{apply_price_change,change_stock,convert_quote_to_job,count_stock,create_invoice_for_job,duplicate_quote,edit_invoice,invoice_installment,merge_clients,merge_company_settings,move_stock,quote_exact_sent,receive_purchase_order,remove_late_fee,restock_order,set_checklist_services,set_weather_rules,undo_price_change}'
+\set reads '{campaign_audience,campaign_results,client_duplicates,client_merge_preview,collected_by_day,conversations_waiting_since,dashboard,global_search,job_checklists,job_pay_costs,job_scope,jobs_with_visits_to_invoice,marketing_summary,material_choices,my_stock_location,price_change_history,price_change_preview,promo_code_usage,quote_send_problem,record_photos,review_stats,search_files,search_sops,social_photos,visit_prices,waiting_conversation_messages}'
 select t530.check((select bool_and(exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = f)) from unnest((:'writes'::text[]) || (:'reads'::text[])) f),
   'every function the tools call is there');
 select t530.check((select coalesce(string_agg(f, ', '), '') from unnest(:'writes'::text[]) f where private.assistant_rpc_area(f) is null) = '',

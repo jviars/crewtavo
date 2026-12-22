@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { assistantKeys, contextWords, type AssistantOptions, type ChatPrefs } from "../src/features/assistant/data";
+import { assistantKeys, contextWords, streamFrom, type AssistantOptions, type ChatPrefs } from "../src/features/assistant/data";
 import { greetingFor } from "../src/features/assistant/AssistantPage";
 import { Composer, LEVELS } from "../src/features/assistant/Composer";
 import { ModelBrowser, modelGroups } from "../src/features/assistant/ModelBrowser";
@@ -20,6 +20,8 @@ import { chatKeys } from "../src/features/chat/data";
 
 const session = { company: { id: "co", settings: { team_chat: { enabled: true } } }, role: "owner", userId: "u1", permissions: [], profile: { full_name: "Dana Lee" } };
 vi.mock("../src/lib/session", async (original) => ({ ...(await original<typeof import("../src/lib/session")>()), useSession: () => session }));
+
+vi.mock("../src/lib/api", async (original) => ({ ...(await original<typeof import("../src/lib/api")>()), supabase: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 
 beforeAll(() => installSpanish());
 afterEach(() => {
@@ -36,6 +38,21 @@ const options: AssistantOptions = { on: true, off_reason: null, read_only: false
 const prefs: ChatPrefs = { model: claude.id, thinking: "standard", access: { level: "ask", areas: [] }, recent: [] };
 
 const page = (client: QueryClient, ui: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(StaticRouter, { location: "/" }, ui)));
+
+describe("a question to Tavo", () => {
+  it("says which language its person uses, as every other request does, so the answer and its cards are in it", async () => {
+    const asked: Array<string | null> = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { headers: Record<string, string> }) => (asked.push(new Headers(init.headers).get("x-crewtavo-locale")), new Response("event: done\ndata: {}\n\n", { headers: { "content-type": "text/event-stream" } })));
+    try {
+      await streamFrom("/assistant/ask", {}, () => undefined).catch(() => undefined);
+      spanish();
+      await streamFrom("/assistant/ask", {}, () => undefined).catch(() => undefined);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(asked).toEqual(["en", "es"]);
+  });
+});
 
 describe("the composer", () => {
   const html = () => page(new QueryClient(), createElement(Composer, { options, prefs, setPrefs: () => undefined, model: claude, busy: false, onSend: async () => true }));

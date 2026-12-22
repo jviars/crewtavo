@@ -46,6 +46,7 @@ CREATE OR REPLACE FUNCTION private.assistant_table_area(p_table text) RETURNS te
     when 'stock_locations' then 'stock'
     when 'stock_targets' then 'stock'
     when 'stock_moves' then 'stock'
+    when 'job_materials' then 'stock'
     when 'suppliers' then 'orders'
     when 'purchase_orders' then 'orders'
     when 'purchase_order_lines' then 'orders'

@@ -120,6 +120,12 @@ export const CRON_TASKS: Record<string, TaskName[]> = {
 export async function runTask(name: TaskName, env: Env): Promise<Record<string, unknown>> {
   switch (name) {
     case "automations":
+      // What hasn't happened (a visit nobody started, a client nobody answered) is looked for first, so
+      // its rules run this same minute. Part of Tavo's beta: with it off, nothing starts them.
+      if (tavoBeta(env)) {
+        const { error } = await adminClient(env).rpc("emit_watch_events");
+        if (error) reportError(new Error(`emit_watch_events failed: ${error.message}`), { task: "automations", step: "emit_watch_events" });
+      }
       return processAutomations(env, { limit: 50 });
     case "campaigns":
       return processCampaigns(env);

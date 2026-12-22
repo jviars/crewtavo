@@ -12,6 +12,7 @@ CREATE OR REPLACE FUNCTION private.assistant_rpc_area(p_function text) RETURNS t
     when 'create_invoice_for_job' then 'invoices'
     when 'duplicate_quote' then 'quotes'
     when 'edit_invoice' then 'invoices'
+    when 'invoice_installment' then 'invoices'
     when 'merge_clients' then 'invoices'
     when 'merge_company_settings' then 'company'
     when 'move_stock' then 'stock'

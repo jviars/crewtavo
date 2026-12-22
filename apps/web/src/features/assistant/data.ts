@@ -3,7 +3,7 @@
  * from the database (each person sees only their own); an answer streams from the API as it's
  * written, into the same cache the thread reads, so a page or panel that opens mid-answer shows it.
  */
-import { msg, t } from "@/lib/i18n";
+import { getLocale, languageChoice, msg, t } from "@/lib/i18n";
 import type { AiLimit } from "@crewtavo/core/assistants";
 import { CHAT_FILE_BYTES, CHAT_LEVELS, CHAT_THINKING, chatFileKind, DEFAULT_CHAT_ACCESS, newestRunState, pickedModel, runEnded, type ChatAccess, type ChatContext, type ChatEvent, type ChatFile, type ChatMention, type ChatMessage, type ChatModel, type ChatRun, type ChatThinking } from "@crewtavo/core/assistantChat";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -413,7 +413,7 @@ const QUIET_MS = 50_000;
 const DROPPED = msg("The connection dropped. If it was still answering, the answer shows here when it's done.");
 
 /** POSTs to the API and hands each server-sent event to `handle` until the answer is done. */
-async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void, method: "POST" | "GET" = "POST") {
+export async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent) => void, method: "POST" | "GET" = "POST") {
   const gone = new AbortController();
   const post = async () => {
     const { data } = await supabase().auth.getSession();
@@ -421,6 +421,8 @@ async function streamFrom(path: string, body: unknown, handle: (event: ChatEvent
     if (data.session) headers.Authorization = `Bearer ${data.session.access_token}`;
     const company = activeCompany();
     if (company) headers["X-Company-Id"] = company;
+    // As lib/api.ts sends it: Tavo answers in it, and the cards and receipts are written in it.
+    if (languageChoice()) headers["X-Crewtavo-Locale"] = getLocale();
     return fetch(`/api${path}`, { method, headers, ...(method === "POST" ? { body: JSON.stringify(body) } : {}), cache: "no-store", signal: gone.signal });
   };
   let res = await post().catch(() => null);

@@ -675,7 +675,7 @@ export const TOO_MANY_JOBS = `Invoice at most ${BATCH_JOBS} jobs at a time: send
  * on its own. A job whose autopay charge is waiting is left to it: autopay bills and charges those
  * visits (or that month) itself (services/autopay.ts), and billing them here first would leave it
  * nothing to charge. With `work`, each invoice also gets its job's logged work (addLoggedWork)
- * before it's sent.
+ * before it's sent; an assistant is told what stayed off for want of a price (`not_billed`).
  */
 export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send: boolean, work?: { rateId?: string }) {
   const jobs = must(await s.db.from("jobs").select("id, number, title, kind, billing_mode, pricing").eq("company_id", s.companyId).in("id", [...jobIds]));
@@ -687,7 +687,7 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
     s.db.from("due_invoices").select("job_id, month").eq("company_id", s.companyId).in("job_id", ids).order("month"),
   ]);
   const autopay = new Set((waiting ?? []).map((row) => row.job_id));
-  const results: Array<{ job_id: string; number: number | null; month?: string; ok: boolean; invoice_id?: string; sent?: boolean; error?: string }> = [];
+  const results: Array<{ job_id: string; number: number | null; month?: string; ok: boolean; invoice_id?: string; sent?: boolean; error?: string; not_billed?: string[] }> = [];
   for (const job of jobs) {
     if (autopay.has(job.id)) {
       results.push({ job_id: job.id, number: job.number, ok: false, error: "This job is charged automatically tonight." });
@@ -702,9 +702,10 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
         continue;
       }
       const invoiceId = created.data as string;
+      let notBilled: string[] = [];
       if (work) {
         try {
-          await addLoggedWork(s, invoiceId, job.id, work.rateId, timeZone, clock?.country);
+          notBilled = await addLoggedWork(s, invoiceId, job.id, work.rateId, timeZone, clock?.country);
         } catch (e) {
           // Not sent without it: the draft is there to finish by hand.
           results.push({ job_id: job.id, number: job.number, ...(month && { month }), ok: false, invoice_id: invoiceId, error: `Its logged work couldn't be added (${e instanceof Error ? e.message : "try again"}). The invoice is in Drafts.` });
@@ -725,7 +726,7 @@ export async function invoiceJobs(s: SalesScope, jobIds: readonly string[], send
           error = e instanceof HttpError ? e.message : "Couldn't send it";
         }
       }
-      results.push({ job_id: job.id, number: job.number, ...(month && { month }), ok: true, invoice_id: invoiceId, sent, error });
+      results.push({ job_id: job.id, number: job.number, ...(month && { month }), ok: true, invoice_id: invoiceId, sent, error, ...(s.assistant && notBilled.length && { not_billed: notBilled }) });
     }
   }
   return { results };
@@ -749,15 +750,18 @@ export async function loggedWork(db: Db, companyId: string, jobId: string) {
 /**
  * Batch invoicing's "Add logged hours and materials": a job's logged work on its new invoice, as Add
  * logged work starts out ticked (core workLines): the hours at `rateId` (else the first item sold by
- * the hour; none without one), and the materials that have a price.
+ * the hour; none without one), and the materials that have a price. Returns what stayed off for want
+ * of a price, by name.
  */
-async function addLoggedWork(s: SalesScope, invoiceId: string, jobId: string, rateId: string | undefined, timeZone: string, country?: string | null) {
+export async function addLoggedWork(s: Pick<SalesScope, "db" | "companyId">, invoiceId: string, jobId: string, rateId: string | undefined, timeZone: string, country?: string | null): Promise<string[]> {
   const work = await loggedWork(s.db, s.companyId, jobId);
   const rate = work.rates.find((r) => r.id === rateId) ?? work.rates[0] ?? null;
+  const leftOff = [...(work.hours.length && !rate ? ["Logged hours"] : []), ...work.materials.filter((m) => m.unit_price === null).map((m) => m.name)];
   const lines = workLines({ hours: rate ? work.hours : [], rate, materials: work.materials.filter((m) => m.unit_price !== null), timeZone, country });
-  if (!lines.length) return;
+  if (!lines.length) return leftOff;
   const sort = Math.max(0, ...must(await s.db.from("invoice_line_items").select("sort").eq("invoice_id", invoiceId)).map((l) => l.sort));
   must(await s.db.from("invoice_line_items").insert(lines.map((l, i) => ({ ...l, company_id: s.companyId, invoice_id: invoiceId, sort: sort + i + 1 }))).select("id"));
+  return leftOff;
 }
 
 /** An assistant doesn't remind a client about an invoice they heard about within this many days, unless it's told to. */
@@ -766,9 +770,10 @@ export const REMINDER_GAP_DAYS = 3;
 /**
  * When each invoice's client was last emailed or texted about it, by invoice id: it going out, a
  * reminder and an automation's message alike, from the client's timeline. Not the office's own notes,
- * nor a text that failed. With `days`, only what went out within that many days.
+ * nor a text that failed. With `days`, only what went out within that many days. `about` quotes, the
+ * ids are quotes'.
  */
-export async function lastContacted(db: Db, companyId: string, invoiceIds: readonly string[], days?: number): Promise<Map<string, string>> {
+export async function lastContacted(db: Db, companyId: string, invoiceIds: readonly string[], days?: number, about: "invoice" | "quote" = "invoice"): Promise<Map<string, string>> {
   const last = new Map<string, string>();
   // 100 at a time: the ids go in the address, which only takes so many.
   for (let k = 0; k < invoiceIds.length; k += 100) {
@@ -776,7 +781,7 @@ export async function lastContacted(db: Db, companyId: string, invoiceIds: reado
       .from("messages")
       .select("related_id, created_at")
       .eq("company_id", companyId)
-      .eq("related_type", "invoice")
+      .eq("related_type", about)
       .eq("direction", "out")
       .in("channel", ["email", "sms"])
       .neq("status", "failed")

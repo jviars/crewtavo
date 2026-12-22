@@ -176,7 +176,7 @@ function RulePageScreen() {
   const emailsClient = draft.actions.some((a) => a.type === "send_email");
   // Rules about subs' offers (their prices) are for people with the Subcontractors area, and rules
   // about autopay (clients' cards) for people with the invoices area.
-  const triggers = TRIGGERS.filter((t) => t.verb === draft.trigger || triggerAllowed(t.verb, (area) => can(session, area)));
+  const triggers = TRIGGERS.filter((t) => t.verb === draft.trigger || ((!t.beta || beta) && triggerAllowed(t.verb, (area) => can(session, area))));
   const errors = useMemo(() => validateRule(draft), [draft]);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -345,6 +345,7 @@ function RulePageScreen() {
               {draft.trigger === "client.inactive" && (
                 <p className={styles.note}>{t("Checked each morning at 10. Set the number of days under Only if.")}</p>
               )}
+              {trigger?.hint && <p className={styles.note}>{t(trigger.hint)}</p>}
               {isVisitNotice(draft.trigger) && (
                 <p className={styles.note}>
                   {t("Runs {minutes} minutes after the change, with the visit as it is then: a visit changed twice is one message, and one put back is none. Not for the visits a recurring job's schedule makes or changes, or a change the client asked for in the Client Hub.", { minutes: VISIT_NOTICE_SETTLE_MIN })}{draft.trigger === "visit.rescheduled" ? ` ${t(VISIT_MOVED_WORDS)}` : ""}

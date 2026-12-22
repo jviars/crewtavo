@@ -437,7 +437,10 @@ function Typing({ answer, paused }: { answer: ChatMessage; paused: boolean }) {
   );
 }
 
+/** The first four a person's role covers are offered. */
 const STARTERS: Array<{ text: string; icon: IconName } & Pick<NavItem, "roles" | "perm">> = [
+  { text: msg("Look for where we're losing time or money, and tell me what to fix first"), icon: "metrics", roles: ["admin"] },
+  { text: msg("Every Friday, look over next week's routes and show me how to drive less"), icon: "truck", roles: ["admin", "office"], perm: "schedule" },
   { text: msg("Every Monday morning, tell me which invoices are late and get a reminder ready for each"), icon: "invoice", roles: ["admin", "office"], perm: "invoices" },
   { text: msg("Watch for quotes nobody has answered after a week"), icon: "quote", roles: ["admin", "office", "estimator"], perm: "sales" },
   { text: msg("Every workday at 7, send me the day's schedule and anything that looks off"), icon: "calendar" },
@@ -447,7 +450,7 @@ const STARTERS: Array<{ text: string; icon: IconName } & Pick<NavItem, "roles" |
 /** A conversation nobody has started: the bot says hello, with a few things to hand it. Nothing here is from an AI. */
 function Hello({ bot, send }: { bot: BotRow; send: (text: string) => void }): ReactNode {
   const session = useSession();
-  const starters = STARTERS.filter((s) => navVisible(session, { to: "", label: "", icon: s.icon, roles: s.roles, perm: s.perm }));
+  const starters = STARTERS.filter((s) => navVisible(session, { to: "", label: "", icon: s.icon, roles: s.roles, perm: s.perm })).slice(0, 4);
   return (
     <div className={styles.hello}>
       <BotFace look={bot.look} size={84} />

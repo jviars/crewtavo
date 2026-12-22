@@ -11,9 +11,10 @@ import { installSpanish } from "@crewtavo/core/i18n/es";
 import { translateError } from "@crewtavo/core/i18n/patterns";
 import { TOOLS as SHARED_TOOLS } from "../src/assistant-tools";
 import { chatFileTools } from "../src/assistant-tools/chatFiles";
+import { workTools } from "../src/assistant-tools/chatWork";
 import { changeLabel } from "../src/services/assistantChat";
 
-const TOOLS: Record<string, { area?: string }> = { ...SHARED_TOOLS, ...chatFileTools };
+const TOOLS: Record<string, { area?: string }> = { ...SHARED_TOOLS, ...chatFileTools, ...workTools };
 
 installSpanish();
 afterEach(() => setLanguageChoice(false));

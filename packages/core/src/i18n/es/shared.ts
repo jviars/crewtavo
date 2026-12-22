@@ -240,6 +240,8 @@ export default {
   // packages/core/src/automations.ts: a rule read as a sentence
   "A client is added": "Se agrega un cliente",
   "A client hasn't had a visit in a while": "Un cliente lleva tiempo sin una visita",
+  "A client's message isn't answered": "Nadie responde el mensaje de un cliente",
+  "The wait is counted from a client's first text or email that nobody has answered. You're told once, until someone answers them or marks the conversation done. A wait that ends between 9pm and 8am is told at 8am. Nothing goes to the client.": "La espera se cuenta desde el primer mensaje de texto o correo de un cliente que nadie ha respondido. Se te avisa una sola vez, hasta que alguien le responda o marque la conversación como terminada. Si la espera termina entre las 9 p. m. y las 8 a. m., se te avisa a las 8 a. m. Al cliente no se le envía nada.",
   "A client earns a referral credit": "Un cliente gana un crédito por referidos",
   "A request comes in": "Llega una solicitud",
   "A quote is sent": "Se envía una cotización",
@@ -255,6 +257,8 @@ export default {
   "A visit is moved": "Se mueve una visita",
   "A visit is cancelled": "Se cancela una visita",
   "A visit is tomorrow": "Una visita es mañana",
+  "A visit isn't marked started on time": "Una visita no se marca como empezada a tiempo",
+  "For visits with a set time. The wait is counted from that time, or from the end of the arrival window you give clients. A visit has started once someone taps Start visit or clocks in on it, so a crew that forgets to counts as late. You're told once a day for each visit. Nothing goes to the client.": "Para visitas con hora fija. La espera se cuenta desde esa hora, o desde que termina el horario de llegada que les das a los clientes. Una visita ha empezado cuando alguien toca Empezar visita o marca entrada en ella, así que una cuadrilla que lo olvida cuenta como retrasada. Se te avisa una vez al día por cada visita. Al cliente no se le envía nada.",
   "A crew is on the way": "Una cuadrilla va en camino",
   "A visit starts": "Empieza una visita",
   "A visit is completed": "Se completa una visita",

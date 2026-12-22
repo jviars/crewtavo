@@ -19,6 +19,8 @@ export interface ToolContext {
   timezone: string;
   /** Where the business is (companies.country): words the tools write for people (an invoice line's days) follow it. */
   country?: string | null;
+  /** In Tavo, while a change's card is being written (a tool's `pin`): the language the person reads, for the words it adds to the card. Not set when a tool runs, whose answer the AI reads. */
+  locale?: string | null;
   /** The person's level and the areas their role gives them, as requireCompany works them out. */
   role: Role;
   permissions: Permission[];

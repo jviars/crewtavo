@@ -85,7 +85,9 @@ export function AssistantPage() {
 
 const HISTORY_SHOWN = "crewtavo.assistant.history-shown";
 
-const STARTERS: Array<{ text: string; area: string; icon: IconName; } & Pick<NavItem, "roles" | "perm">> = [
+/** The first four a person's role covers are offered. */
+const STARTERS: Array<{ text: string; area: string; icon: IconName; } & Pick<NavItem, "roles" | "perm" | "beta">> = [
+  { text: msg("Look for where we're losing time or money"), area: msg("Business"), icon: "metrics", roles: ["admin"], beta: true },
   { text: msg("Who's on tomorrow's schedule, and who still has room?"), area: msg("Schedule"), icon: "calendar" },
   { text: msg("Which invoices are more than 30 days late?"), area: msg("Invoices"), icon: "invoice", roles: ["admin", "office"], perm: "invoices" },
   { text: msg("Which quotes went out over a week ago with no answer yet?"), area: msg("Quotes"), icon: "quote", roles: ["admin", "office", "estimator"], perm: "sales" },
@@ -121,7 +123,7 @@ function Hello({ options, composer, send }: { options: AssistantOptions; compose
   const session = useSession();
   const first = (options.name ?? session.profile.full_name ?? "").trim().split(/\s+/)[0] ?? "";
   const [pick] = useState(Math.random);
-  const starters = STARTERS.filter((s) => navVisible(session, { to: "", label: "", icon: s.icon, roles: s.roles, perm: s.perm }));
+  const starters = STARTERS.filter((s) => navVisible(session, { to: "", label: "", icon: s.icon, roles: s.roles, perm: s.perm, beta: s.beta })).slice(0, 4);
   return (
     <div className={styles.hello}>
       <div className={styles.glow} aria-hidden="true" />

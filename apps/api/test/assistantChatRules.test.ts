@@ -15,6 +15,7 @@ import { storedFileTools } from "../src/assistant-tools/storedFiles";
 import { memoryTools } from "../src/assistant-tools/memory";
 import { ongoingTools } from "../src/assistant-tools/ongoing";
 import { watchTools } from "../src/assistant-tools/automations";
+import { workTools } from "../src/assistant-tools/chatWork";
 import { emailTools } from "../src/assistant-tools/emailMe";
 import { forecastTools } from "../src/assistant-tools/weather";
 import { agentTools, appsOn, campaignWords, CHANGE_SUMMARY, changeDetails, changeLabel, chatAccessFor, chatModels, chatToolDefs, namesFor, offeredInTeamChat, questionNote, resultTools, systemFor, toolsFor, withoutFormatPatterns } from "../src/services/assistantChat";
@@ -60,7 +61,17 @@ describe("what the AI chat may do without asking", () => {
     ] as const) expect(scheduleTells(tool, input), `${tool} ${JSON.stringify(input)}`).toEqual({ verbs: [verb], asks: true });
     expect(scheduleTells("update_visit", { date: "2026-12-23" }).asks).toBe(false);
     // Looking at a route, a visit's notes and any other tool tell nobody.
-    for (const [tool, input] of [["organize_route", { date: "2026-12-22", save: false }], ["update_visit", { notes: "Gate" }], ["update_visit", { status: "completed" }], ["update_job", {}], ["update_visit", null]] as const) expect(scheduleTells(tool, input).verbs, tool).toEqual([]);
+    for (const [tool, input] of [["organize_route", { date: "2026-12-22", save: false }], ["update_visit", { notes: "Gate" }], ["mark_my_visit", { note: "Gate" }], ["move_visits", { to_date: "2026-12-23", save: false }], ["update_job", {}], ["update_visit", null]] as const) expect(scheduleTells(tool, input).verbs, tool).toEqual([]);
+    // Marking one started or done is the crew's own tap: it's said on the card, and doesn't ask by itself.
+    expect(scheduleTells("mark_my_visit", { status: "completed" })).toEqual({ verbs: ["visit.completed"], asks: false });
+    expect(scheduleTells("update_visit", { status: "in_progress" })).toEqual({ verbs: ["visit.started"], asks: false });
+    expect(scheduleTells("move_visits", { to_date: "2026-12-23" })).toEqual({ verbs: ["visit.rescheduled"], asks: true });
+    // Finishing a job may ask its client for a review.
+    for (const status of ["completed", "requires_invoicing"]) expect(scheduleTells("update_job", { status })).toEqual({ verbs: ["job.completed"], asks: false });
+    expect(scheduleTells("update_job", { status: "active" }).verbs).toEqual([]);
+    // An invoice marked sent sets off the rules on one that's sent.
+    expect(chatAlwaysAsks("changes", "update_invoice", { status: "sent" })).toBe(true);
+    expect(chatAlwaysAsks("changes", "update_invoice", { status: "draft" })).toBe(false);
     // Billing many jobs makes drafts, unless it's told to send them.
     expect(chatAlwaysAsks("changes", "invoice_jobs", { job_ids: [id], send: true })).toBe(true);
     expect(chatAlwaysAsks("changes", "invoice_jobs", { job_ids: [id] })).toBe(false);
@@ -122,7 +133,7 @@ describe("what the AI chat may do without asking", () => {
 });
 
 // The chat's tools: an outside assistant's (mcp.ts), and the one only the chat has.
-const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools };
+const TOOLS: Record<string, AnyTool> = { ...SHARED_TOOLS, ...chatFileTools, ...webTools, ...resultTools, ...agentTools, ...sheetTools, ...pictureTools, ...slideTools, ...projectFileTools, ...boardTools, ...websiteTools, ...campaignTools, ...storedFileTools, ...memoryTools, ...ongoingTools, ...watchTools, ...forecastTools, ...emailTools, ...workTools };
 
 describe("the tools the chat offers", () => {
   const defs = chatToolDefs();
@@ -233,6 +244,15 @@ describe("the tools the chat offers", () => {
     expect(TOOLS.read_stored_file!.input.safeParse({ id: "11111111-1111-4111-8111-111111111111" }).success).toBe(true);
   });
 
+  it("is told where to start across the business only by tools there are, and only with the beta on", () => {
+    const words = systemFor({ env: { CREWTAVO_TAVO_BETA: "1" } as Env });
+    for (const name of ["business_review", "schedule_overview", "organize_route", "move_visits", "read_messages"]) {
+      expect(words, name).toContain(name);
+      expect(TOOLS[name], name).toBeTruthy();
+    }
+    expect(systemFor({ env: {} as Env })).not.toContain("business_review");
+  });
+
   it("tells Team chat's @Tavo nothing of charts, diagrams or boards, which a channel message can't show", () => {
     const beta = { CREWTAVO_TAVO_BETA: "1" } as Env;
     const own = systemFor({ env: beta });
@@ -279,6 +299,10 @@ describe("the tools the chat offers", () => {
     ]);
     // A record nobody could name still shows that the change points at one.
     expect(changeDetails({ client_id: job })).toEqual([["Client", "Not found (id ending 5e6f)"]]);
+    // What a route checks before it saves says nothing to a person.
+    expect(changeDetails({ plan: [{ date: "2026-12-23", crew_id: job, miles_before: 41.2, miles_after: 30, version: "3fa9c1d2" }] }, new Map([[job, "North crew"]]))).toEqual([["Plan", "Date: 2026-12-23 · Crew: North crew · Miles before: 41.2 · Miles after: 30"]]);
+    // A field told to be empty is said, not left out.
+    expect(changeDetails({ due_on: null })).toEqual([["Due on", "(none)"]]);
   });
 
   it("keeps long text whole for the card to fold, and says what it left out", () => {

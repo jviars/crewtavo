@@ -20,6 +20,7 @@ import { propertyEquipmentTools } from "./propertyEquipment";
 import { quoteTools } from "./quotes";
 import { recordTools } from "./records";
 import { reportTools } from "./reports";
+import { routeTools } from "./routes";
 import { scheduleTools } from "./schedule";
 import { templateTools } from "./templates";
 import { teamTools } from "./team";
@@ -34,6 +35,7 @@ export const TOOLS: Record<string, SharedTool> = {
   ...propertyEquipmentTools,
   ...jobTools,
   ...scheduleTools,
+  ...routeTools,
   ...reportTools,
   ...quoteTools,
   ...measurementTools,

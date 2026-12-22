@@ -600,7 +600,7 @@ export function reminderSkip(ctx: Pick<RunContext, "visit">, day: string | null)
  * balance of $0.00" is worse than nothing. The record is read again each time the run is taken up,
  * so this goes by what's true now.
  */
-export function settledSkip(ctx: Pick<RunContext, "subject" | "facts" | "invoice">, trigger: string): string | null {
+export function settledSkip(ctx: Pick<RunContext, "subject" | "facts" | "invoice" | "visit">, trigger: string): string | null {
   if (ctx.subject === "invoice" && ctx.invoice && (trigger === "invoice.sent" || trigger === "invoice.overdue" || trigger === "autopay.failed")) {
     const { status, balance_due } = ctx.invoice;
     if (status === "void") return "The invoice was voided";
@@ -620,6 +620,8 @@ export function settledSkip(ctx: Pick<RunContext, "subject" | "facts" | "invoice
     if (status === "archived") return "The quote was archived";
     if (status === "draft") return "The quote is back in drafts";
   }
+  // The run was held up after it was queued: they got there, or it came off the schedule.
+  if (trigger === "visit.not_started" && ctx.visit && !["scheduled", "en_route"].includes(ctx.visit.status)) return "The visit has started or is off the schedule";
   return null;
 }
 
@@ -862,9 +864,11 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
       const people = await mayHear(admin, ctx, named);
       if (!people.length) {
         throw new Error(
-          ctx.trigger && triggerDef(ctx.trigger)?.area === "invoices"
-            ? "Only the office with the Invoices and payments area hears about autopay, and nobody this rule notifies has it."
-            : "Only the office with the Subcontractors area hears about subs' offers, and nobody this rule notifies has it.",
+          ctx.trigger === "message.unanswered"
+            ? "Only owners, admins, the office and estimators hear about clients' messages, and nobody this rule notifies is one."
+            : ctx.trigger && triggerDef(ctx.trigger)?.area === "invoices"
+              ? "Only the office with the Invoices and payments area hears about autopay, and nobody this rule notifies has it."
+              : "Only the office with the Subcontractors area hears about subs' offers, and nobody this rule notifies has it.",
         );
       }
       const office = { ...ctx, vars: teamVars(ctx) };
@@ -1050,6 +1054,10 @@ export async function performAction(env: Env, admin: Db, ctx: RunContext, action
     case "ask_tavo": {
       // Only from a run of a rule: a preview never gets here.
       if (!ctx.run) throw new Error("Unknown action.");
+      // Whoever set it up may since have lost what it tells them about.
+      const { data: asker, error } = await admin.from("memberships").select("user_id, role, role_id").eq("company_id", ctx.company.id).eq("user_id", action.user_id).eq("active", true).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (asker && !(await mayHear(admin, ctx, [asker])).length) return new Skip(msg("Not asked: the person who set this up can no longer see what it's about"));
       // Loaded here, not at the top: Tavo's tools send invoices and quotes, whose services load this file.
       const { askFromRule } = await import("./assistantPrompts");
       const result = await askFromRule(env, {

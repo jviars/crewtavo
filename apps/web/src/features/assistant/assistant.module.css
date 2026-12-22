@@ -225,7 +225,7 @@
 .more { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .lines { display: grid; gap: 5px; margin: 10px 0 2px; font-size: var(--fs-13); color: var(--text-2); }
 .line { display: flex; gap: 12px; }
-.line dt { flex: none; }
+.line dt { flex: none; max-width: 55%; }
 /* A sentence or more (a message's text): under its name, read left to right. */
 .line[data-long] { display: block; }
 .line[data-long] dd { margin: 2px 0 0; text-align: left; }

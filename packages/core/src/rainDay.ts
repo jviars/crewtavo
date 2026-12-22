@@ -17,6 +17,13 @@
 import { evaluateConditions, type Condition, type Facts } from "./automations";
 import { clientRecipients, type RecipientClient, type RecipientContact } from "./recipients";
 
+/**
+ * As many visits as one picked move takes (Tavo's move_visits; a whole day is a rain day). It's here
+ * and not beside the move in the API because the tool's description is written as the files load, and
+ * from services/schedule.ts it wasn't set yet.
+ */
+export const MOST_MOVED = 100;
+
 /** How a client hears their visit moved. */
 export type RainDayWay = "email" | "text";
 

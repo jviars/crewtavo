@@ -82,6 +82,9 @@ export function detailValue(key: string, value: string): string {
 /** Fields whose value is one of a tool's own words ("one_off"), not something somebody typed. */
 const CHOICES = /^(Kind|Type|Status|State|Job state|Billing mode|Pricing|Invoice schedule|Channel|Audience|Repeats|Priority)$/;
 
+/** Fields whose lines Crewtavo writes itself, days included, and nobody typed. */
+const WITH_DAYS = new Set(["Visit", "Plan", "Left alone", "Late for", "Expense", "Paid back"]);
+
 /** One value as a person would write it: a date as a day, a time by the business's clock, a tool's own word as words. */
 function plainly(key: string, value: string): string {
   const day = /^(\d{4})-(\d\d)-(\d\d)$/.exec(value);
@@ -104,8 +107,8 @@ export function detailLine(key: string, value: string): [name: string, value: st
   if (key === "Duration min" && /^\d+$/.test(value)) return [t("Duration", { context: "tavo" }), t("{count} min", { count: value })];
   // Later days of a job that takes several, which move along when one of them does (update_visit).
   if (key === "Shift series") return [t("Days after it", { context: "tavo" }), value === "No" ? t("Stay where they are", { context: "tavo" }) : t("Move along with it", { context: "tavo" })];
-  // A visit is named by its title and its day.
-  if (key === "Visit") return [detailName(key), value.split("\n").map((line) => line.replace(/(^| · )(\d{4}-\d\d-\d\d)$/, (_, before: string, day: string) => before + plainly(key, day))).join("\n")];
+  // Lines Crewtavo writes with a day in them: a visit named by its title and its day, a route's days.
+  if (WITH_DAYS.has(key)) return [detailName(key), detailValue(key, value).replace(/(^|\n| · |: )(\d{4}-\d\d-\d\d)(?= · |\n|$)/g, (_, before: string, day: string) => before + plainly(key, day))];
   const plain = plainly(key, value);
   return [detailName(key), plain === value ? detailValue(key, value) : plain];
 }

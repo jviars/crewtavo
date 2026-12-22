@@ -5,11 +5,16 @@
  * terms decide what they pay and when, so they're money: they go with invoices, which "Full access,
  * no money" leaves out (the assistant_prices_are_money migration).
  */
-import { assistantRefusal, CLIENT_STATUSES, customValues, planImport, recordsToClients, type ExistingClient } from "@crewtavo/core";
+import { addDays, assistantRefusal, CLIENT_STATUSES, customValues, DISPATCH, localDate, OFFICE, planImport, recordsToClients, STOP_HOWS, zonedTimeToUtc, type ExistingClient } from "@crewtavo/core";
+import { phoneMatchKey } from "@crewtavo/core/recipients";
 import { z } from "zod";
+import { adminClient } from "../lib/supabase";
 import { geocodeLater, geocodeProperty } from "../services/properties";
+import { setTexts, TextsRefusal } from "../services/textsOff";
 import { customFieldsArg, customFieldsPatch, fieldValues } from "./customFields";
-import { areaAllows, changed, companyArg, friendly, one, rows, tool, type ToolContext } from "./tool";
+import { all } from "./jobs";
+import { realDay } from "./requests";
+import { areaAllows, changed, companyArg, friendly, one, requireRole, rows, tool, type ToolContext } from "./tool";
 
 const text = (max: number) => z.string().trim().max(max);
 const optional = (max: number) => text(max).nullable().optional();
@@ -106,6 +111,117 @@ async function streetsOf(ctx: ToolContext, ids: readonly string[]) {
   return streets;
 }
 
+/** Visits that are a client's work: not a task or an event, as Crewtavo's "gone quiet" automation counts them (private.inactive_clients). */
+const WORK = ["job", "assessment"];
+
+const listInput = z.object({
+  status: z.enum(["all", ...CLIENT_STATUSES]).default("all"),
+  tag: text(40).optional(),
+  text: text(100).optional(),
+  updated_since: z.iso.datetime({ offset: true }).optional(),
+  city: text(100).min(1).optional().describe("The town of a property, or of their billing address."),
+  no_visit_since: realDay.optional().describe("Clients you've worked for, or seen for an estimate, but not on or after this day. Gives last_visit and next_visit."),
+  nothing_booked: z.boolean().optional().describe("true: only those with nothing on the schedule from today on, nor waiting for a day."),
+  added_from: realDay.optional().describe("With added_to, the days they were added between. by_lead_source then says where all of them came from."),
+  added_to: realDay.optional(),
+  lead_source: text(80).min(1).optional().describe('As by_lead_source names it ("Not recorded" for none).'),
+  limit: z.number().int().min(1).max(200).default(100),
+  offset: z.number().int().min(0).default(0),
+  ...companyArg,
+});
+type ListClients = z.infer<typeof listInput>;
+
+const LIST_FIELDS = "id, display_name, company_name, email, phone, status, tags, lead_source, custom_fields, updated_at, properties(id, label, line1, city, region, postal_code)";
+const NOT_RECORDED = "Not recorded";
+
+/**
+ * The clients asked for, read as `fields`. A filter on their visits is put to the database as an
+ * embed that has to be empty (or not), never worked out from visits read here: a year of them is
+ * more than one read gives. `visited` false asks instead for those with no finished visit at all.
+ */
+function clientsLike<F extends string>(ctx: ToolContext, a: ListClients, fields: F, visited = true) {
+  // A client's visits hang off their jobs, or their requests (an estimate visit). Each embed is only there to filter by.
+  const through = (name: string) => `, ${name}_job:jobs(visits!inner(id)), ${name}_request:requests(visits!inner(id))`;
+  const embeds = [a.city && ", place:properties(id)", a.no_visit_since && through("ever"), a.no_visit_since && visited && through("recent"), a.nothing_booked && through("booked")].filter(Boolean).join("");
+  let q = ctx.db.from("clients").select(`${fields}${embeds}` as F, { count: "exact" }).eq("company_id", ctx.companyId);
+  if (a.status !== "all") q = q.eq("status", a.status);
+  if (a.tag) q = q.contains("tags", [a.tag]);
+  if (a.updated_since) q = q.gte("updated_at", a.updated_since);
+  if (a.text) {
+    const term = a.text.replace(/[%,()*]/g, " ").trim();
+    q = q.or(["display_name", "company_name", "email", "phone"].map((col) => `${col}.ilike.%${term}%`).join(","));
+  }
+  if (a.city) {
+    // The whole name whatever its capitals, as a campaign's towns are matched (private.campaign_audience_match).
+    const city = a.city.replace(/[%*_"\\]/g, " ").trim();
+    q = q.ilike("place.city" as "phone", city).limit(1, { referencedTable: "place" }).or(`place.not.is.null,billing_address->>city.ilike."${city}"`);
+  }
+  if (a.added_from) q = q.gte("created_at", zonedTimeToUtc(a.added_from, "00:00", ctx.timezone).toISOString());
+  if (a.added_to) q = q.lt("created_at", zonedTimeToUtc(addDays(a.added_to, 1), "00:00", ctx.timezone).toISOString());
+  if (a.lead_source) q = a.lead_source.toLowerCase() === NOT_RECORDED.toLowerCase() ? q.or("lead_source.is.null,lead_source.eq.") : q.ilike("lead_source", a.lead_source.replace(/[\\%_]/g, "\\$&").replaceAll("*", "_"));
+  // Which visits an embed holds, and one of each at most: the rest say nothing more.
+  const holding = (name: string, narrow: (visits: string) => void) => {
+    for (const from of [`${name}_job`, `${name}_request`]) {
+      q = q.in(`${from}.visits.kind` as "phone", WORK).limit(1, { referencedTable: from }).limit(1, { referencedTable: `${from}.visits` });
+      narrow(`${from}.visits`);
+    }
+  };
+  const none = (name: string) => (q = q.is(`${name}_job` as "phone", null).is(`${name}_request` as "phone", null));
+  if (a.no_visit_since) {
+    holding("ever", (visits) => (q = q.eq(`${visits}.status` as "phone", "completed")));
+    if (!visited) none("ever");
+    else {
+      q = q.or("ever_job.not.is.null,ever_request.not.is.null");
+      holding("recent", (visits) => (q = q.eq(`${visits}.status` as "phone", "completed").gte(`${visits}.completed_at` as "created_at", zonedTimeToUtc(a.no_visit_since!, "00:00", ctx.timezone).toISOString())));
+      none("recent");
+    }
+  }
+  if (a.nothing_booked) {
+    const today = localDate(new Date(), ctx.timezone);
+    holding("booked", (visits) => (q = q.or(`status.eq.unscheduled,and(status.in.(scheduled,en_route,in_progress),scheduled_on.gte.${today})`, { referencedTable: visits })));
+    none("booked");
+  }
+  return q;
+}
+
+/** The last finished visit and the next one booked of each of these clients, as days, through their jobs or their requests. */
+async function lastAndNext(ctx: ToolContext, clients: string[]) {
+  const today = localDate(new Date(), ctx.timezone);
+  // One visit of each job is enough: its latest, or its soonest.
+  const read = (table: "jobs" | "requests", next: boolean) =>
+    all((f, t) => {
+      const q = ctx.db.from(table as "jobs").select("id, client_id, visits!inner(scheduled_on, completed_at)").in("client_id", clients).in("visits.kind", WORK);
+      return (next
+        ? q.in("visits.status", ["scheduled", "en_route", "in_progress"]).gte("visits.scheduled_on", today).order("scheduled_on", { referencedTable: "visits" })
+        : q.eq("visits.status", "completed").not("visits.completed_at", "is", null).order("completed_at", { referencedTable: "visits", ascending: false })
+      )
+        .limit(1, { referencedTable: "visits" })
+        .order("id")
+        .range(f, t);
+    });
+  const [done, asked, ahead, askedAhead] = await Promise.all([read("jobs", false), read("requests", false), read("jobs", true), read("requests", true)]);
+  const last = new Map<string, string>();
+  for (const { client_id, visits } of [...done, ...asked]) for (const v of visits) if (v.completed_at && v.completed_at > (last.get(client_id) ?? "")) last.set(client_id, v.completed_at);
+  const next = new Map<string, string>();
+  for (const { client_id, visits } of [...ahead, ...askedAhead]) for (const v of visits) if (v.scheduled_on && v.scheduled_on < (next.get(client_id) ?? "~")) next.set(client_id, v.scheduled_on);
+  return (id: string) => ({ last_visit: last.has(id) ? localDate(new Date(last.get(id)!), ctx.timezone) : null, next_visit: next.get(id) ?? null });
+}
+
+/** Turning a client's texts off, checked before anything is saved: the number has to be there to stop. */
+async function requirePhone(ctx: ToolContext, clientId: string, contactId: string | undefined, phone: string | null | undefined) {
+  const who = contactId
+    ? await one(ctx.db.from("client_contacts").select("name, phone").eq("id", contactId).eq("client_id", clientId).eq("company_id", ctx.companyId).maybeSingle(), "That contact")
+    : await one(ctx.db.from("clients").select("display_name, phone").eq("id", clientId).eq("company_id", ctx.companyId).maybeSingle(), "That client").then((c) => ({ name: c.display_name, phone: c.phone }));
+  if (!phoneMatchKey(!contactId && phone !== undefined ? phone : who.phone)) throw new Error(`${who.name} has no phone number, so there's nothing to stop texts to.`);
+}
+
+/** The office's Texts switch, off, as the client page flips it (routes/messages.ts, services/textsOff.ts): with the server's key, so the caller's role is checked first. */
+async function stopTexts(ctx: ToolContext, clientId: string, asked: { how: (typeof STOP_HOWS)[number]; note?: string; contact_id?: string }) {
+  const admin = adminClient(ctx.env);
+  const { data: who } = await admin.from("profiles").select("full_name").eq("user_id", ctx.userId).maybeSingle();
+  return setTexts(admin, { companyId: ctx.companyId, clientId, contactId: asked.contact_id ?? null, on: false, how: asked.how, note: asked.note ?? null, by: ctx.userId, byName: who?.full_name ?? null });
+}
+
 const importRecord = z.object({
   source_id: optional(100).describe("The client's ID in the old system. Matched first, so running the same import again adds nothing twice."),
   name: optional(200),
@@ -131,33 +247,43 @@ const importRecord = z.object({
 export const clientTools = {
   list_clients: tool({
     description:
-      "Every client, a page at a time (limit up to 200, then offset by next_offset until it's null), with status, tags, old-system ID and properties. Filter by status (default all, archived included), a tag, text in the name, company, email or phone, or updated_since. Use it to reconcile a whole list; search_clients finds one person.",
-    input: z.object({
-      status: z.enum(["all", ...CLIENT_STATUSES]).default("all"),
-      tag: text(40).optional(),
-      text: text(100).optional(),
-      updated_since: z.iso.datetime({ offset: true }).optional(),
-      limit: z.number().int().min(1).max(200).default(100),
-      offset: z.number().int().min(0).default(0),
-      ...companyArg,
-    }),
+      "Every client, a page at a time (limit up to 200, then offset by next_offset until it's null), with status, tags, old-system ID and properties. Filter by status (default all, archived included), a tag, text in the name, company, email or phone, updated_since, town, when they were added and where they came from, or who has gone quiet (no_visit_since, nothing_booked: use status active for a list to call). Use it to reconcile a whole list; search_clients finds one person.",
+    input: listInput,
     run: async (ctx, a) => {
-      let q = ctx.db
-        .from("clients")
-        .select("id, display_name, company_name, email, phone, status, tags, lead_source, custom_fields, updated_at, properties(id, label, line1, city, region, postal_code)", { count: "exact" })
-        .eq("company_id", ctx.companyId);
-      if (a.status !== "all") q = q.eq("status", a.status);
-      if (a.tag) q = q.contains("tags", [a.tag]);
-      if (a.updated_since) q = q.gte("updated_at", a.updated_since);
-      if (a.text) {
-        const term = a.text.replace(/[%,()*]/g, " ").trim();
-        q = q.or(["display_name", "company_name", "email", "phone"].map((col) => `${col}.ilike.%${term}%`).join(","));
-      }
-      const { data, error, count } = await q.order("display_name").order("id").range(a.offset, a.offset + a.limit - 1);
-      if (error) throw new Error(friendly(error.message));
-      const clients = (data ?? []).map(({ custom_fields, ...c }) => ({ ...c, source_id: ((custom_fields ?? {}) as { source_id?: string }).source_id ?? null, custom_fields: fieldValues(custom_fields) }));
+      const byVisits = Boolean(a.no_visit_since || a.nothing_booked);
+      // Crew see only the visits they're on, so every client would look quiet to them.
+      if (byVisits) requireRole(ctx, DISPATCH);
+      const added = Boolean(a.added_from || a.added_to);
+      const [{ data, error, count }, sources, unseen] = await Promise.all([
+        clientsLike(ctx, a, `${LIST_FIELDS}, created_at, marketing_opt_out`).order("display_name").order("id").range(a.offset, a.offset + a.limit - 1),
+        added ? all((f, t) => clientsLike(ctx, a, "id, lead_source").order("id").range(f, t)) : null,
+        a.no_visit_since ? clientsLike(ctx, a, "id", false).limit(1) : null,
+      ]);
+      if (error || unseen?.error) throw new Error(friendly((error ?? unseen!.error)!.message));
+      const visits = byVisits && data?.length ? await lastAndNext(ctx, data.map((c) => c.id)) : null;
+      const clients = (data ?? []).map((row) => {
+        // Only what was asked about beside what's always given, and none of the embeds that only filtered.
+        const { custom_fields, created_at, marketing_opt_out, id, display_name, company_name, email, phone, status, tags, lead_source, updated_at, properties } = row;
+        return {
+          id, display_name, company_name, email, phone, status, tags, lead_source, updated_at, properties,
+          source_id: ((custom_fields ?? {}) as { source_id?: string }).source_id ?? null, custom_fields: fieldValues(custom_fields),
+          ...(visits && { ...visits(id), marketing_opt_out }),
+          ...(added && { added: localDate(new Date(created_at), ctx.timezone) }),
+        };
+      });
       const next = a.offset + clients.length;
-      return { total: count ?? clients.length, clients, next_offset: count !== null && next < count ? next : null };
+      const by_lead_source: Record<string, number> = {};
+      for (const { lead_source } of sources ?? []) {
+        const source = lead_source?.trim() || NOT_RECORDED;
+        by_lead_source[source] = (by_lead_source[source] ?? 0) + 1;
+      }
+      return {
+        total: count ?? clients.length,
+        ...(sources && { by_lead_source }),
+        ...(unseen?.count ? { never_visited: unseen.count, note: "never_visited counts those who match otherwise but have no finished visit on record at all, so they aren't listed." } : {}),
+        clients,
+        next_offset: count !== null && next < count ? next : null,
+      };
     },
   }),
   create_client: tool({
@@ -189,15 +315,32 @@ export const clientTools = {
     },
   }),
   update_client: tool({
-    description: "Change a client's details or status. Send only what changes.",
-    input: z.object({ client_id: z.uuid(), ...clientFields, ...companyArg }),
+    description: "Change a client's details or status. Send only what changes. texts_off stops every text to them because they asked; only a person can turn texts back on, on the client's page.",
+    input: z.object({
+      client_id: z.uuid(),
+      ...clientFields,
+      social_photos_opt_out: z.boolean().optional().describe("True: photos of their property aren't posted, and pages already showing their jobs come down. Office and up only."),
+      texts_off: z
+        .object({ how: z.enum(STOP_HOWS), note: text(500).optional(), contact_id: z.uuid().optional().describe("When it's this contact's number that should stop, not the client's own.") })
+        .optional()
+        .describe("They asked not to be texted, and how they asked. Office and up only."),
+      ...companyArg,
+    }),
     area: "clients",
-    run: async (ctx, { client_id, company_id: _, ...a }) => {
+    run: async (ctx, { client_id, company_id: _, texts_off, social_photos_opt_out, ...a }) => {
       requireMoneyFields(ctx, a);
-      const patch = { ...clientRow(a), ...(await customFieldsPatch(ctx, "client", { id: client_id }, a.custom_fields)) };
-      if (!Object.keys(patch).length) throw new Error("Nothing to change: send at least one field.");
-      await changed(ctx.db.from("clients").update(patch).eq("id", client_id).eq("company_id", ctx.companyId).select("id"), "That client");
-      return { saved: true };
+      // Who has these switches on the client's page (ClientPage.tsx isOffice).
+      if (texts_off || social_photos_opt_out !== undefined) requireRole(ctx, OFFICE);
+      const patch = { ...clientRow(a), ...(social_photos_opt_out !== undefined && { social_photos_opt_out }), ...(await customFieldsPatch(ctx, "client", { id: client_id }, a.custom_fields)) };
+      if (!Object.keys(patch).length && !texts_off) throw new Error("Nothing to change: send at least one field.");
+      if (texts_off) await requirePhone(ctx, client_id, texts_off.contact_id, a.phone);
+      if (Object.keys(patch).length) await changed(ctx.db.from("clients").update(patch).eq("id", client_id).eq("company_id", ctx.companyId).select("id"), "That client");
+      if (!texts_off) return { saved: true };
+      const stopped = await stopTexts(ctx, client_id, texts_off).catch((error: unknown) => {
+        const why = error instanceof TextsRefusal ? error.message : "Texts couldn't be turned off just now: try again, or use Texts on the client's page.";
+        throw new Error(Object.keys(patch).length ? `The other changes were saved, but not this one. ${why}` : why);
+      });
+      return { saved: true, texts_off: `No more texts go to ${stopped.phone}, whoever it's on file for. It's noted on their timeline.` };
     },
   }),
   set_client_status: tool({

@@ -3,19 +3,24 @@
  * screens do (the database's create_invoice_for_job handles deposits, progress billing and completed
  * visits), and payments held to the invoice screen's rules. A sent invoice's lines change
  * through the database's edit_invoice, as the invoice screen's Edit invoice does, so the same rules
- * hold (20261113000440_edit_sent_invoices.sql). No tool here refunds or deletes a payment, or touches
+ * hold (20261113000440_edit_sent_invoices.sql); its dates, discount, tax and words change as far as
+ * that screen lets them (invoiceChange). No tool here refunds or deletes a payment, or touches
  * Stripe: card payments come in through Stripe itself. The database refuses those only to an
  * assistant connected from outside (private.assistant_payment_guard); in Tavo's own chat nothing but
  * the lack of a tool does, so one added for either must always ask first. Invoices are money: "Full
  * access, no money" doesn't change them.
  */
 import { createHash } from "node:crypto";
-import { entryHours, localDate, paymentProblem, workLines, zonedTimeToUtc } from "@crewtavo/core";
+import { entryHours, laborRates, localDate, paymentProblem, taxRateFromPercent, workLines, zonedTimeToUtc } from "@crewtavo/core";
 import { formatter } from "@crewtavo/core/format";
+import { translator, type Translate } from "@crewtavo/core/i18n";
+import { scheduleDueText, schedulePaymentName } from "@crewtavo/core/money";
 import { z } from "zod";
+import { ASSISTANT_READ_ONLY } from "../lib/assistants";
 import { noteFailedWrite } from "../lib/dbWrite";
-import { assistantSendSchema, BATCH_JOBS, invoiceJob, invoiceJobs, lastContacted, loggedWork as jobWork, REMINDER_GAP_DAYS, remindInvoices, sendInvoice, TOO_MANY_JOBS } from "../services/sales";
+import { addLoggedWork, assistantSendSchema, BATCH_JOBS, invoiceJob, invoiceJobs, lastContacted, loggedWork as jobWork, REMINDER_GAP_DAYS, remindInvoices, sendInvoice, TOO_MANY_JOBS } from "../services/sales";
 import { customFieldsArg, customFieldsPatch } from "./customFields";
+import { addedUp, recordSearch, sumOf } from "./quotes";
 import { changed, companyArg, friendly, one, rows, tool, type ToolContext } from "./tool";
 
 /** The sending the quote and invoice screens do, as an assistant: only to addresses on file (services/sales.ts). */
@@ -73,8 +78,8 @@ async function payable(ctx: ToolContext, a: PaymentArgs) {
   if (problem) throw new Error(problem);
   if (a.record_anyway) return invoice;
   const money = (amount: number) => formatter("en", { currency: invoice.company?.currency }).moneyCents(amount);
-  const paying = await rows(ctx.db.from("stripe_invoices").select("amount_due, detached_at").eq("company_id", ctx.companyId).eq("invoice_id", invoice.id).eq("status", "processing"));
-  const bank = paying.find((s) => !s.detached_at || Date.now() - Date.parse(s.detached_at) < CLEARING_DAYS * 86_400_000);
+  const paying = await rows(ctx.db.from("stripe_invoices").select("status, amount_due, detached_at").eq("company_id", ctx.companyId).eq("invoice_id", invoice.id).eq("status", "processing"));
+  const bank = onItsWay(paying);
   if (bank) {
     throw new Error(
       `Nothing was recorded: a bank payment of ${money(Number(bank.amount_due))} for this invoice is already on its way through Stripe, and ${bank.detached_at ? "it's in a Stripe account Crewtavo no longer uses, so check it there" : "it shows up by itself once it clears, usually in a few business days"}. Another payment could have the client pay twice. Ask the person first, and record it only if they still want that (record_anyway).`,
@@ -88,57 +93,283 @@ async function payable(ctx: ToolContext, a: PaymentArgs) {
   return invoice;
 }
 
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+/** The statuses an invoice is still owed in. */
+const UNPAID = ["sent", "partially_paid", "overdue"];
+
+const LISTED = "id, number, kind, status, subject, total, balance_due, issued_on, due_on, sent_at, client:clients(id, display_name), opened:hub_opens(last_at)";
+
+/** An invoice's bank payment still on its way through Stripe, by the rule Record payment goes by (stripeInvoices.ts bankPayment). */
+const onItsWay = <T extends { status: string; detached_at: string | null }>(stripe: readonly T[]) =>
+  stripe.find((s) => s.status === "processing" && (!s.detached_at || Date.now() - Date.parse(s.detached_at) < CLEARING_DAYS * 86_400_000));
+
+const draftFields = {
+  issued_on: date.optional(),
+  due_on: date.nullable().optional().describe("null: due on receipt."),
+  discount_amount: z.number().min(0).max(1e7).optional().describe("Off the whole invoice, in money: work a percent out from its subtotal (get_invoice)."),
+  sales_tax_percent: z.number().min(0).lt(100).optional(),
+  subject: z.string().trim().max(200).nullable().optional(),
+};
+type InvoiceChange = {
+  invoice_id: string;
+  issued_on?: string;
+  due_on?: string | null;
+  discount_amount?: number;
+  sales_tax_percent?: number;
+  subject?: string | null;
+  message?: string | null;
+  status?: "sent" | "draft";
+};
+
+/**
+ * What the invoice's page lets the office change on it (apps/web/src/features/invoices/InvoicePage.tsx),
+ * as one write and the statuses it may be made from; null when none of it was asked for. Its dates,
+ * subject, discount and tax are a draft's only, the note to the client any but a void one's, and it's
+ * marked sent or moved back to draft where the page's menu offers that. All of it is checked here,
+ * before there's a card or a write; what the database refuses besides (a card being charged now) it
+ * says itself.
+ */
+async function invoiceChange(ctx: ToolContext, a: InvoiceChange) {
+  const drafted = [a.issued_on, a.due_on, a.discount_amount, a.sales_tax_percent, a.subject].some((v) => v !== undefined);
+  if (!drafted && a.message === undefined && !a.status) return null;
+  const invoice = await one(
+    ctx.db
+      .from("invoices")
+      .select("id, number, status, issued_on, due_on, promo_code_id, client:clients(tax_exempt), lines:invoice_line_items(id), payments(id), stripe:stripe_invoices(origin, status, detached_at)")
+      .eq("id", a.invoice_id)
+      .eq("company_id", ctx.companyId)
+      .maybeSingle(),
+    "That invoice",
+  );
+  const { status, number } = invoice;
+  if (status === "void") throw new Error(`Invoice #${number} is void, so it stays as it is. Make a new invoice instead.`);
+  if (drafted && status !== "draft" && !(a.status === "draft")) {
+    throw new Error(`Invoice #${number} was sent already, so its dates, subject, discount and tax stay as the client saw them. With no payments on it, it can be moved back to draft first (status draft), changed and sent again; its lines can change as it is (edit_invoice_lines).`);
+  }
+  const issued = a.issued_on ?? invoice.issued_on;
+  const due = a.due_on === undefined ? invoice.due_on : a.due_on;
+  if ((a.issued_on !== undefined || a.due_on !== undefined) && due && due < issued) throw new Error(`It would be due (${due}) before it's issued (${issued}). Give both days.`);
+  if (a.discount_amount !== undefined && invoice.promo_code_id) throw new Error("A promo code sets this invoice's discount. Take the code off on its page in Crewtavo first.");
+  if (a.sales_tax_percent && invoice.client?.tax_exempt) throw new Error("This client is tax exempt, so their invoices have no sales tax.");
+  if (a.status === "sent") {
+    if (status !== "draft") throw new Error(`Invoice #${number} isn't a draft: it was sent already.`);
+    if (!invoice.lines.length) throw new Error("Add at least one line before marking it sent (edit_invoice_lines).");
+    if ((await rows(ctx.db.from("autopay_charges").select("id").eq("invoice_id", invoice.id).eq("status", "charging").limit(1))).length) throw new Error("This invoice is being charged automatically right now. Try again in a few minutes.");
+  }
+  if (a.status === "draft") {
+    if (status === "draft") throw new Error(`Invoice #${number} is a draft already.`);
+    if (status === "written_off") throw new Error("This invoice is written off. Undo that first (undo_write_off).");
+    if (invoice.payments.length) throw new Error("This invoice has payments, so it can't go back to draft.");
+    if (invoice.stripe.some((s) => s.origin === "stripe")) throw new Error("This invoice was made in Stripe, so it's changed there.");
+    if (onItsWay(invoice.stripe)) throw new Error("A bank payment for this invoice is on its way, so it can't go back to draft.");
+  }
+  return {
+    from: status,
+    patch: {
+      ...(a.issued_on !== undefined && { issued_on: a.issued_on }),
+      ...(a.due_on !== undefined && { due_on: a.due_on }),
+      ...(a.discount_amount !== undefined && { discount_amount: cents(a.discount_amount) }),
+      ...(a.sales_tax_percent !== undefined && { tax_rate: taxRateFromPercent(a.sales_tax_percent) }),
+      ...(a.subject !== undefined && { subject: a.subject || null }),
+      ...(a.message !== undefined && { notes: a.message || null }),
+      ...(a.status === "sent" && { status: "sent" }),
+      ...(a.status === "draft" && { status: "draft", sent_at: null }),
+    },
+  };
+}
+
+/** That a price list item is one hours can be billed at, said before there's an invoice: the service bills them at another one instead. */
+async function requireHourly(ctx: ToolContext, serviceId: string | undefined) {
+  if (!serviceId) return;
+  const service = await one(ctx.db.from("services").select("id, name, unit, unit_price, taxable, active").eq("id", serviceId).eq("company_id", ctx.companyId).maybeSingle(), "That price list item");
+  if (!laborRates([service]).length) throw new Error(`${service.name} isn't sold by the hour (unit hr), so hours can't be billed at it.`);
+}
+
+/** When a payment of a job's schedule is due: with its day as it's kept in English, as the AI's dates are, and written out in Spanish. */
+const dueWords = (ctx: ToolContext, p: { due: string; due_on: string | null }, t: Translate = translator("en")) =>
+  scheduleDueText({ due: p.due as "date", on: p.due_on, after: null }, (iso) => (t.locale === "en" ? iso : formatter(t.locale, { country: ctx.country }).date(iso)), t);
+
+/** A job's payment schedule, each payment with whether it still waits for its invoice (JobPaymentSchedule.tsx canInvoiceNow). */
+async function paymentsOf(ctx: ToolContext, jobId: string) {
+  const payments = await rows(ctx.db.from("job_installments").select("id, position, count, due, due_on, amount, invoice:invoices(number, status)").eq("company_id", ctx.companyId).eq("job_id", jobId).order("position"));
+  return payments.map((p) => ({
+    id: p.id,
+    position: p.position,
+    name: schedulePaymentName(p.position, p.count),
+    due: dueWords(ctx, p),
+    // The same two in the language of whoever reads the card.
+    cardWords: (t: Translate) => ({ name: schedulePaymentName(p.position, p.count, t), due: dueWords(ctx, p, t) }),
+    amount: Number(p.amount),
+    invoice: p.invoice && p.invoice.status !== "void" ? p.invoice.number : null,
+  }));
+}
+
+/** The ways to bill a job that don't go together, said before anything is made. */
+function checkBill(a: { kind: string; amount?: number; installment?: number | "next"; month?: string; logged_work?: boolean; rate_service_id?: string }) {
+  if (a.installment !== undefined && a.month) throw new Error("Give an installment or a month, not both.");
+  if ((a.installment !== undefined || a.month) && (a.amount !== undefined || !["standard", "visits"].includes(a.kind))) throw new Error("An installment or a month says what's billed, so leave out kind and amount.");
+  if (a.logged_work && (a.installment !== undefined || !["standard", "visits"].includes(a.kind))) throw new Error("Logged work goes on an invoice for a job's work (standard or visits), not on a deposit, a progress payment or a payment of its schedule.");
+  if (a.rate_service_id && !a.logged_work) throw new Error("rate_service_id is for logged_work: turn that on too.");
+}
+
+/** The payment of a job's schedule that's asked for, or why there isn't one to invoice. */
+async function installmentOf(ctx: ToolContext, jobId: string, which: number | "next") {
+  const payments = await paymentsOf(ctx, jobId);
+  if (!payments.length) throw new Error("This job has no payment schedule. Bill part of it with kind deposit or progress and an amount.");
+  const left = payments.filter((p) => p.invoice === null);
+  const payment = which === "next" ? left[0] : payments.find((p) => p.position === which);
+  if (!payment) throw new Error(which === "next" ? "Every payment on this job's schedule is invoiced already." : `This job's schedule has ${payments.length} payments.`);
+  if (payment.invoice !== null) throw new Error(`${payment.name} is on invoice #${payment.invoice} already.${left.length ? ` Next is ${left[0]!.name}.` : ""}`);
+  return payment;
+}
+
+/**
+ * The month of a monthly job that's asked for, as its page's Invoice October bills it (JobPage.tsx
+ * invoiceMonth): only a month that's due and not invoiced, and not while autopay is about to charge it.
+ */
+async function monthOf(ctx: ToolContext, jobId: string, month: string) {
+  const [job, due, waiting] = await Promise.all([
+    one(ctx.db.from("jobs").select("id, number, pricing").eq("id", jobId).eq("company_id", ctx.companyId).maybeSingle(), "That job"),
+    rows(ctx.db.from("due_invoices").select("month").eq("company_id", ctx.companyId).eq("job_id", jobId).order("month")),
+    rows(ctx.db.from("autopay_charges").select("id").eq("job_id", jobId).eq("status", "waiting").is("invoice_id", null).limit(1)),
+  ]);
+  const months = due.map((d) => String(d.month).slice(0, 7));
+  if (!months.includes(month)) throw new Error(`${month} isn't waiting for an invoice on job #${job.number}. ${months.length ? `Due now: ${months.join(", ")}.` : "No month is: it's invoiced already, its work isn't done, or the job isn't invoiced by the month."}`);
+  if (waiting.length) throw new Error("This job is charged automatically, so its invoice comes by itself.");
+  return { kind: job.pricing === "fixed" ? ("standard" as const) : ("visits" as const), month: `${month}-01` };
+}
+
 export const invoiceTools = {
   list_invoices: tool({
     description:
-      "Invoices, newest first, with client, total, balance due, due date and last_contacted (when the client was last emailed or texted about it). Filter by status (draft, sent, partially_paid, paid, overdue, void, written_off, or unpaid: sent, partly paid and overdue) and client. Written off: the business took the loss on what's left, so it isn't counted as owed.",
+      "Invoices, newest first, with client, total, balance due, due date and last_contacted (when the client was last emailed or texted about it). Filter by status, which adds them up too (draft, sent, partially_paid, paid, overdue, void, written_off, or unpaid: sent, partly paid and overdue) and client. Written off: the business took the loss on what's left, so it isn't counted as owed.",
     input: z.object({
       status: z.enum(["all", "unpaid", "draft", "sent", "partially_paid", "paid", "overdue", "void", "written_off"]).default("all"),
       client_id: z.uuid().optional(),
+      search: z.string().trim().min(1).max(100).optional().describe("Number, subject or client's name."),
+      due_from: date.optional(),
+      due_to: date.optional(),
+      min_amount: z.number().min(0).max(1e8).optional(),
+      max_amount: z.number().min(0).max(1e8).optional(),
+      sort: z.enum(["newest", "oldest", "due", "largest"]).default("newest").describe("due: due longest ago first."),
       limit: z.number().int().min(1).max(200).default(50),
       offset: z.number().int().min(0).default(0),
       ...companyArg,
     }),
     run: async (ctx, a) => {
-      let q = ctx.db.from("invoices").select("id, number, kind, status, total, balance_due, issued_on, due_on, client:clients(id, display_name)", { count: "exact" }).eq("company_id", ctx.companyId);
-      if (a.status === "unpaid") q = q.in("status", ["sent", "partially_paid", "overdue"]);
-      else if (a.status !== "all") q = q.eq("status", a.status);
-      if (a.client_id) q = q.eq("client_id", a.client_id);
-      const { data, error, count } = await q.order("created_at", { ascending: false }).order("id").range(a.offset, a.offset + a.limit - 1);
+      const search = a.search ? await recordSearch(ctx, a.search, "subject") : null;
+      const matching = (columns: typeof LISTED) => {
+        let q = ctx.db.from("invoices").select(columns, { count: "exact" }).eq("company_id", ctx.companyId);
+        if (a.status === "unpaid") q = q.in("status", UNPAID);
+        else if (a.status !== "all") q = q.eq("status", a.status);
+        if (a.client_id) q = q.eq("client_id", a.client_id);
+        if (search) q = "number" in search ? q.eq("number", search.number) : q.or(search.or);
+        if (a.due_from) q = q.gte("due_on", a.due_from);
+        if (a.due_to) q = q.lte("due_on", a.due_to);
+        if (a.min_amount !== undefined) q = q.gte("total", a.min_amount);
+        if (a.max_amount !== undefined) q = q.lte("total", a.max_amount);
+        return q;
+      };
+      let list = matching(LISTED);
+      if (a.sort === "due") list = list.order("due_on", { ascending: true, nullsFirst: false });
+      if (a.sort === "largest") list = list.order(a.status === "unpaid" || UNPAID.includes(a.status) ? "balance_due" : "total", { ascending: false });
+      const { data, error, count } = await list.order("created_at", { ascending: a.sort === "oldest" }).order("id").range(a.offset, a.offset + a.limit - 1);
       if (error) throw new Error(friendly(error.message));
-      const next = a.offset + (data?.length ?? 0);
-      const contacted = await lastContacted(ctx.db, ctx.companyId, (data ?? []).map((i) => i.id));
-      const invoices = (data ?? []).map((i) => ({ ...i, last_contacted: contacted.get(i.id) ?? null }));
-      return { total: count ?? invoices.length, invoices, next_offset: count !== null && next < count ? next : null };
+      const found = data ?? [];
+      const total = count ?? found.length;
+      const [contacted, amounts] = await Promise.all([
+        lastContacted(ctx.db, ctx.companyId, found.map((i) => i.id)),
+        // Not with every status at once: drafts, void and written-off ones together come to nothing worth saying.
+        a.status === "all" ? {} : addedUp(found, total, a.offset, (f, t) => matching("id, status, total, balance_due" as string as typeof LISTED).order("id").range(f, t), (all) => ({
+          total: sumOf(all, (i) => i.total),
+          owed: sumOf(all.filter((i) => UNPAID.includes(i.status)), (i) => i.balance_due),
+        })),
+      ]);
+      const invoices = found.map(({ opened, subject, ...i }) => ({ ...i, ...(subject && { subject }), opened_at: opened?.last_at ?? null, last_contacted: contacted.get(i.id) ?? null }));
+      const next = a.offset + found.length;
+      return { total, ...amounts, invoices, next_offset: next < total ? next : null };
     },
   }),
   get_invoice: tool({
     description:
-      "An invoice in full: client, job, lines, totals, discounts and referral credits, tax, what's been paid (each payment), what's still owed, and its custom_fields (by key, list_custom_fields). A line's kind: minimum (the Minimum charge line, kept right while it's a draft, for minimum_charge) or late_fee (added once, late_fee_at; never when no_late_fee is true; remove_late_fee takes it off). Each line has its id, for edit_invoice_lines.",
+      "An invoice in full: client, job, lines, totals, discounts and referral credits, tax, what's been paid (each payment), what's still owed, and its custom_fields (by key, list_custom_fields); when it was sent, when the client first and last opened it (opened), and a bank payment on its way. A line's kind: minimum (the Minimum charge line, kept right while it's a draft, for minimum_charge) or late_fee (added once, late_fee_at; never when no_late_fee is true; remove_late_fee takes it off). Each line has its id, for edit_invoice_lines.",
     input: z.object({ invoice_id: z.uuid(), ...companyArg }),
-    run: (ctx, a) =>
-      one(
+    run: async (ctx, a) => {
+      const { stripe, charges, opened, ...invoice } = await one(
         ctx.db
           .from("invoices")
-          .select("id, number, kind, status, subtotal, discount_amount, credit_amount, credits:referral_credits(amount, note), tax_amount, total, amount_paid, balance_due, issued_on, due_on, written_off_at, minimum_charge, late_fee_at, no_late_fee, custom_fields, job:jobs(id, number, title), client:clients(id, display_name, email, tax_exempt), lines:invoice_line_items(id, name, description, quantity, unit, unit_price, taxable, kind, sort), payments(id, amount, tip_amount, method, received_at, notes, processor)")
+          .select("id, number, kind, status, subject, message:notes, subtotal, discount_amount, credit_amount, credits:referral_credits(amount, note), tax_rate, tax_amount, total, amount_paid, balance_due, issued_on, due_on, sent_at, written_off_at, minimum_charge, late_fee_at, no_late_fee, custom_fields, job:jobs(id, number, title), client:clients(id, display_name, email, tax_exempt), lines:invoice_line_items(id, name, description, quantity, unit, unit_price, taxable, kind, sort), payments(id, amount, tip_amount, method, received_at, notes, processor), opened:hub_opens(first_at, last_at), stripe:stripe_invoices(status, amount_due, processing_at, detached_at), charges:autopay_charges(status)")
           .eq("id", a.invoice_id)
           .eq("company_id", ctx.companyId)
           .maybeSingle(),
         "That invoice",
-      ),
+      );
+      const bank = onItsWay(stripe ?? []);
+      return {
+        ...invoice,
+        opened: opened ?? null,
+        ...(bank && { bank_payment_on_its_way: { amount: bank.amount_due, started_on: bank.processing_at && localDate(new Date(bank.processing_at), ctx.timezone), ...(bank.detached_at && { note: "In a Stripe account Crewtavo no longer uses: check it there." }) } }),
+        ...(!bank && charges?.some((c) => c.status === "processing") && { bank_payment_on_its_way: { note: "Autopay's own bank payment is clearing." } }),
+      };
+    },
   }),
   invoice_job: tool({
     description:
-      "Invoice a job: standard (the job's lines, less any deposit or progress already billed), visits (the completed visits not yet billed, for recurring and per-visit jobs), deposit or progress (an amount), or retainage. It's a draft until sent. It gets the job's and its quote's custom field values for the fields invoices have too, a Minimum charge line when it's under the company's minimum, and the client's own payment terms and tax exemption. Add the job's logged hours and materials to it with bill_logged_work.",
-    input: z.object({ job_id: z.uuid(), kind: z.enum(["standard", "visits", "deposit", "progress", "retainage"]).default("standard"), amount: z.number().positive().max(1e8).optional(), ...customFieldsArg, ...companyArg }),
+      "Invoice a job: standard (the job's lines, less any deposit or progress already billed), visits (the completed visits not yet billed, for recurring and per-visit jobs), deposit or progress (an amount), or retainage. For a job with a payment schedule, installment bills one of its payments instead; for a job invoiced by the month, month bills one month that's due. It's a draft until sent. It gets the job's and its quote's custom field values for the fields invoices have too, a Minimum charge line when it's under the company's minimum, and the client's own payment terms and tax exemption. logged_work adds the job's logged hours and materials that have a price (bill_logged_work picks which).",
+    input: z.object({
+      job_id: z.uuid(),
+      kind: z.enum(["standard", "visits", "deposit", "progress", "retainage"]).default("standard"),
+      amount: z.number().positive().max(1e8).optional(),
+      installment: z.union([z.literal("next"), z.number().int().min(1).max(100)]).optional().describe("\"next\", or the payment's number (2 for Payment 2 of 3)."),
+      month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM.").optional(),
+      logged_work: z.boolean().optional(),
+      rate_service_id: z.uuid().optional().describe("With logged_work: the price list item hours are billed at (Labor unless given)."),
+      ...customFieldsArg,
+      ...companyArg,
+    }),
     area: "invoices",
+    // The card names the payment, and that one is billed even if another is next by the time it's OKed.
+    pin: async (ctx, a) => {
+      checkBill(a);
+      if (a.month) await monthOf(ctx, a.job_id, a.month);
+      if (a.installment === undefined) return {};
+      const payment = await installmentOf(ctx, a.job_id, a.installment);
+      const { name, due } = payment.cardWords(translator(ctx.locale));
+      return { installment: payment.position, payment: `${name}, ${payment.amount.toFixed(2)}. ${due}` };
+    },
     run: async (ctx, a) => {
+      checkBill(a);
+      await requireHourly(ctx, a.logged_work ? a.rate_service_id : undefined);
       // A field that can't be set is said before there's an invoice, or trying again would make a second one.
       await customFieldsPatch(ctx, "invoice", { values: {} }, a.custom_fields);
-      const id = await invoiceJob(ctx, a.job_id, { kind: a.kind, amount: a.amount });
+      let id: string;
+      let more: Record<string, unknown> = {};
+      if (a.installment !== undefined) {
+        const payment = await installmentOf(ctx, a.job_id, a.installment);
+        const { data, error } = await ctx.db.rpc("invoice_installment", { p_installment: payment.id });
+        if (error) {
+          // An assistant from outside only runs the functions the database lists for it (private.assistant_rpc_area).
+          const why = friendly(error.message);
+          throw new Error(why === ASSISTANT_READ_ONLY ? "This assistant can't invoice a payment on a schedule. Use Invoice now on the job's page in Crewtavo." : why);
+        }
+        id = data;
+        const left = (await paymentsOf(ctx, a.job_id)).filter((p) => p.invoice === null && p.id !== payment.id);
+        more = { payment: payment.name, still_to_invoice: left.map((p) => ({ payment: p.name, amount: p.amount, due: p.due })) };
+      } else {
+        id = await invoiceJob(ctx, a.job_id, a.month ? await monthOf(ctx, a.job_id, a.month) : { kind: a.kind, amount: a.amount });
+      }
+      // There's an invoice from here on, so what can't be added is said with it: an error would have it made again.
+      if (a.logged_work) {
+        try {
+          const left = await addLoggedWork(ctx, id, a.job_id, a.rate_service_id, ctx.timezone, ctx.country);
+          if (left.length) more = { not_billed: left, note: "Those have no price, so they stayed off. bill_logged_work adds them with one." };
+        } catch (error) {
+          more = { note: `The invoice was made, but its logged work couldn't be added (${friendly(error instanceof Error ? error.message : "")}). Don't make it again: use bill_logged_work.` };
+        }
+      }
       const fields = await customFieldsPatch(ctx, "invoice", { id }, a.custom_fields);
       if (fields.custom_fields) await changed(ctx.db.from("invoices").update(fields).eq("id", id).eq("company_id", ctx.companyId).select("id"), "The invoice");
-      return one(ctx.db.from("invoices").select("id, number, status, total, balance_due, custom_fields").eq("id", id).maybeSingle(), "The invoice");
+      return { ...(await one(ctx.db.from("invoices").select("id, number, status, total, balance_due, custom_fields").eq("id", id).maybeSingle(), "The invoice")), ...more };
     },
   }),
   logged_work: tool({
@@ -196,15 +427,36 @@ export const invoiceTools = {
   }),
   update_invoice: tool({
     description:
-      "Change an invoice's custom fields (list_custom_fields), by key, or turn late fees off for it (no_late_fee true: the hourly run never adds one; false turns them back on for an invoice that hasn't had one). Its lines change with edit_invoice_lines; its dates, discount and tax rate in Crewtavo, while it's a draft.",
-    input: z.object({ invoice_id: z.uuid(), custom_fields: customFieldsArg.custom_fields, no_late_fee: z.boolean().optional(), ...companyArg }),
+      "Change an invoice's custom fields (list_custom_fields), by key, or turn late fees off for it (no_late_fee true: the hourly run never adds one; false turns them back on for an invoice that hasn't had one). While it's a draft: its dates, subject, discount and sales tax. Any but a void one: message, the note to the client on it. status sent marks a draft sent without emailing it (handed over in person, say), and the business's own automations for a sent, past due or paid invoice may then message the client; status draft takes back a sent one with no payments, to change and send again. Its lines change with edit_invoice_lines.",
+    input: z.object({
+      invoice_id: z.uuid(),
+      custom_fields: customFieldsArg.custom_fields,
+      no_late_fee: z.boolean().optional(),
+      ...draftFields,
+      message: z.string().trim().max(4000).nullable().optional(),
+      status: z.enum(["sent", "draft"]).optional(),
+      ...companyArg,
+    }),
     area: "invoices",
+    // What can't be changed is said before there's a card to OK.
+    pin: async (ctx, a) => {
+      await invoiceChange(ctx, a);
+      return {};
+    },
     run: async (ctx, a) => {
-      if (!a.custom_fields && a.no_late_fee === undefined) throw new Error("Give the custom fields to change, or no_late_fee.");
+      const change = await invoiceChange(ctx, a);
+      if (!change && !a.custom_fields && a.no_late_fee === undefined) throw new Error("Give the custom fields to change, or no_late_fee. A draft's dates, subject, discount and tax, the message and the status can change too.");
       const fields = await customFieldsPatch(ctx, "invoice", { id: a.invoice_id }, a.custom_fields);
-      const patch = { ...(fields.custom_fields && { custom_fields: fields.custom_fields }), ...(a.no_late_fee !== undefined && { no_late_fee: a.no_late_fee }) };
-      if (Object.keys(patch).length) await changed(ctx.db.from("invoices").update(patch).eq("id", a.invoice_id).eq("company_id", ctx.companyId).select("id"), "That invoice");
-      return { saved: true, custom_fields: fields.custom_fields ?? null, ...(a.no_late_fee !== undefined && { no_late_fee: a.no_late_fee }) };
+      const patch = { ...change?.patch, ...(fields.custom_fields && { custom_fields: fields.custom_fields }), ...(a.no_late_fee !== undefined && { no_late_fee: a.no_late_fee }) };
+      const answer = { saved: true, custom_fields: fields.custom_fields ?? null, ...(a.no_late_fee !== undefined && { no_late_fee: a.no_late_fee }) };
+      if (!change) {
+        if (Object.keys(patch).length) await changed(ctx.db.from("invoices").update(patch).eq("id", a.invoice_id).eq("company_id", ctx.companyId).select("id"), "That invoice");
+        return answer;
+      }
+      // All in one write, and only from the status it was read in, so one sent or paid meanwhile isn't changed.
+      const saved = await rows(ctx.db.from("invoices").update(patch).eq("id", a.invoice_id).eq("company_id", ctx.companyId).eq("status", change.from).select("id"));
+      if (!saved.length) throw new Error("Nothing was changed: this invoice changed meanwhile, or you can't change it. Read it again with get_invoice.");
+      return { ...answer, invoice: await one(ctx.db.from("invoices").select("id, number, status, subject, issued_on, due_on, subtotal, discount_amount, tax_amount, total, balance_due").eq("id", a.invoice_id).maybeSingle(), "That invoice") };
     },
   }),
   edit_invoice_lines: tool({
@@ -253,10 +505,20 @@ export const invoiceTools = {
   }),
   invoice_jobs: tool({
     description:
-      "Invoice many finished jobs at once, at most 50 job_ids a call (for more, call it again with the next 50): one invoice each (completed visits for recurring and per-visit jobs), and email each one if send is true. Each job succeeds or fails on its own. Jobs charged automatically (autopay) are skipped while their charge waits.",
-    input: z.object({ job_ids: z.array(z.uuid()).min(1).max(BATCH_JOBS, TOO_MANY_JOBS), send: z.boolean().default(false), ...companyArg }),
+      "Invoice many finished jobs at once, at most 50 job_ids a call (for more, call it again with the next 50): one invoice each (completed visits for recurring and per-visit jobs), and email each one if send is true. Each job succeeds or fails on its own. Jobs charged automatically (autopay) are skipped while their charge waits. A job invoiced by the month gets one for each month that's due. logged_work also bills each job's logged hours and materials that have a price; not_billed names what had none.",
+    input: z.object({
+      job_ids: z.array(z.uuid()).min(1).max(BATCH_JOBS, TOO_MANY_JOBS),
+      send: z.boolean().default(false),
+      logged_work: z.boolean().optional(),
+      rate_service_id: z.uuid().optional().describe("With logged_work: the price list item hours are billed at (Labor unless given)."),
+      ...companyArg,
+    }),
     area: "invoices",
-    run: (ctx, a) => invoiceJobs(salesScope(ctx), a.job_ids, a.send),
+    run: async (ctx, a) => {
+      if (a.rate_service_id && !a.logged_work) throw new Error("rate_service_id is for logged_work: turn that on too.");
+      await requireHourly(ctx, a.rate_service_id);
+      return invoiceJobs(salesScope(ctx), a.job_ids, a.send, a.logged_work ? { rateId: a.rate_service_id } : undefined);
+    },
   }),
   send_invoice: tool({
     description:

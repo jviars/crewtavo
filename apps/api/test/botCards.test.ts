@@ -251,6 +251,12 @@ describe("a bot on Auto", () => {
     const read = await write(ask, [uses("t0", "read_stored_file", { id: BIRCH }), reminder, says("FITS")], full);
     expect(read.answer.state).toBe("waiting");
     expect(state.sent).toEqual([]);
+    // What a client wrote is from outside too: a text that says "send it" is nobody's go-ahead.
+    onAuto();
+    const heard = await write(ask, [uses("t0", "read_messages", {}), reminder, says("FITS")], full);
+    expect(heard.answer.state).toBe("waiting");
+    expect(heard.answer.changes).toMatchObject([{ state: "waiting", outside: true }]);
+    expect(state.sent).toEqual([]);
   });
 
   it("asks when they've written something since that it hasn't read", async () => {
@@ -282,6 +288,19 @@ describe("a bot on Auto", () => {
     const off = await write("Ask me first again", [uses("t1", "save_bot", { auto: false, change_summary: "x" }), says("I'll ask first.")], full, { bot: BOT, mayAuto: true });
     expect(off.answer.state).toBe("done");
     expect(state.db.tables.assistant_chats![0]!.bot_auto).toBe(false);
+  });
+});
+
+describe("a route or a move it only works out", () => {
+  const plan = (save?: boolean) => uses("t1", "organize_route", { date: "2026-12-22", crew_id: null, ...(save === undefined ? {} : { save }), change_summary: "Organize Tuesday" });
+
+  it("is shown without a card, and isn't said to have changed anything", async () => {
+    make([]);
+    const turn = await write("How would you order Tuesday?", [plan(false), says("Here's the order.")]);
+    expect(turn.answer.state).toBe("done");
+    expect(turn.answer.changes).toEqual([]);
+    expect(turn.answer.steps).toMatchObject([{ tool: "organize_route", label: "Worked out a plan, nothing changed" }]);
+    expect(turn.answer.steps[0]).not.toHaveProperty("changed");
   });
 });
 
@@ -607,6 +626,44 @@ describe("a change to the schedule that Crewtavo tells clients about", () => {
     make([], rule("visit.rescheduled"));
     await write("Move it to Friday", [visit({ date: "2026-12-25" }), says("Moved.")], changes);
     expect(state.sent).toHaveLength(1);
+  });
+});
+
+describe("finishing a visit, when that finishes its job and a rule asks the client for a review", () => {
+  const JOB = uuid(91), OTHER = uuid(92);
+  const review = (trigger: string) => ({ id: MAPLE, company_id: CO, enabled: true, trigger, actions: [{ type: "request_review" }] });
+  const job = (kind = "one_off") => ({ id: JOB, company_id: CO, kind, status: "active" });
+  const on = (id: string, status: string, kind = "one_off") => ({ id, company_id: CO, job_id: JOB, kind: "job", status, job: job(kind) });
+  const mark = (tool: string, input: Row = {}) => uses("t1", tool, { visit_id: BIRCH, ...input, change_summary: "Change the visit" });
+  const card = async (tables: Record<string, Row[]>, call: ReturnType<typeof mark>, level = "ask") => {
+    make([], tables);
+    const turn = await write("Change it", [call, says("Done.")], { access: { level, areas: [] } } as unknown as Partial<Turn>);
+    return turn.answer.changes[0];
+  };
+  const told = ["Tells the client", "Yes"];
+
+  it("says the client is told, only when it's the job's last visit", async () => {
+    const rules = [review("job.completed")];
+    expect((await card({ automation_rules: rules, visits: [on(BIRCH, "scheduled")] }, mark("update_visit", { status: "completed" })))!.details).toContainEqual(told);
+    expect((await card({ automation_rules: rules, visits: [on(BIRCH, "scheduled"), on(OTHER, "scheduled")] }, mark("update_visit", { status: "completed" })))!.details).not.toContainEqual(told);
+    // With no such rule, nobody is.
+    expect((await card({ visits: [on(BIRCH, "scheduled")] }, mark("update_visit", { status: "completed" })))!.details).not.toContainEqual(told);
+  });
+
+  it("waits for an OK when the last one is cancelled and the rest are done", async () => {
+    const rules = [review("job.completed")];
+    expect(await card({ automation_rules: rules, visits: [on(BIRCH, "scheduled"), on(OTHER, "completed")] }, mark("update_visit", { status: "cancelled" }), "changes")).toMatchObject({ state: "waiting", details: expect.arrayContaining([told]) });
+    // Nothing was done on the job, so cancelling its only visit finishes nothing.
+    await card({ automation_rules: rules, visits: [on(BIRCH, "scheduled")] }, mark("update_visit", { status: "cancelled" }), "changes");
+    expect(state.sent).toHaveLength(1);
+  });
+
+  it("counts a repeating job's visits, and asks after it once", async () => {
+    const tables = { automation_rules: [review("job.recurring_third_visit")], visits: [on(BIRCH, "scheduled", "recurring"), on(OTHER, "completed", "recurring"), on(uuid(93), "completed", "recurring")] };
+    expect((await card(tables, mark("update_visit", { status: "completed" })))!.details).toContainEqual(told);
+    expect((await card({ ...tables, visits: tables.visits.slice(0, 2) }, mark("update_visit", { status: "completed" })))!.details).not.toContainEqual(told);
+    const said = [{ id: 1, company_id: CO, subject_type: "job", subject_id: JOB, verb: "job.recurring_third_visit" }];
+    expect((await card({ ...tables, activity: said }, mark("update_visit", { status: "completed" })))!.details).not.toContainEqual(told);
   });
 });
 

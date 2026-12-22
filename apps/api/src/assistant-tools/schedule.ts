@@ -3,24 +3,218 @@
  * route, open time, and on-demand visits for many jobs. All through services/schedule.ts, as the
  * schedule screen does, with times in the company's own time zone.
  */
-import { crewPeople, localDate, localTime, onVisit, zonedTimeToUtc } from "@crewtavo/core";
+import { addDays, crewPeople, daysOff, localDate, localTime, onVisit, peopleAfterCrewChange, zonedTimeToUtc } from "@crewtavo/core";
 import { z } from "zod";
 import { settingsAs } from "../lib/companySettings";
-import { bulkVisits, createVisits, findTime, previewRoute, saveRoute, scheduleRange, shiftDay, updateVisit } from "../services/schedule";
+import { bulkVisits, clientNameOf, clientOf, createVisits, findTime, lookAtVisits, placeOf, scheduleRange, shiftDay, updateVisit, visitWarnings, workDates, type LookedVisit, type PlannedVisit } from "../services/schedule";
 import { answerVisitChange, pendingVisitChanges } from "../services/visitChanges";
-import { changed, companyArg, one, rows, scopeOf, tool } from "./tool";
+import { changed, companyArg, one, rows, scopeOf, tool, type ToolContext } from "./tool";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM.");
 
+/** Past this many days or visits, get_schedule gives each visit's basics, this many of them at a time: what's asked for has to fit in one answer (assistantChat.ts MOST_RESULT_CHARS). */
+const DAYS_IN_FULL = 3;
+const VISITS_IN_FULL = 50;
+const BASICS_A_PAGE = 150;
+/** Not finished: a visit in one of these on a day gone by was missed, or never marked done. */
+const OPEN = ["scheduled", "en_route", "in_progress"];
+
+interface ScheduleLook {
+  from: string;
+  to: string;
+  crew_id?: string;
+  user_id?: string;
+  client_id?: string;
+  job_id?: string;
+  status?: string;
+  offset?: number;
+}
+
+/** Many visits, or some picked by client, job or status: when, what, who and where of each, with each day's count, and the rest left out. */
+async function scheduleBasics(ctx: ToolContext, a: ScheduleLook) {
+  const scope = scopeOf(ctx);
+  if (a.to < a.from || addDays(a.from, 62) < a.to) throw new Error("Ask for at most two months at a time.");
+  const waiting = a.status === "unscheduled";
+  const offset = a.offset ?? 0;
+  // The waiting list's own count, where nothing but a crew narrows the look.
+  const queued = () => {
+    const q = ctx.db.from("visits").select("id", { count: "exact" }).eq("company_id", ctx.companyId).eq("status", "unscheduled");
+    return (a.crew_id ? q.eq("crew_id", a.crew_id) : q).limit(1);
+  };
+  const [found, crewRows, members, queue] = await Promise.all([
+    lookAtVisits(scope, (query) => {
+      let q = waiting ? query.eq("status", "unscheduled") : query.gte("scheduled_on", a.from).lte("scheduled_on", a.to);
+      if (a.status === "missed") q = q.in("status", OPEN);
+      else if (a.status) q = q.eq("status", a.status as "scheduled");
+      if (a.crew_id) q = q.eq("crew_id", a.crew_id);
+      return a.job_id ? q.eq("job_id", a.job_id) : q;
+    }),
+    rows(ctx.db.from("crews").select("id, name").eq("company_id", ctx.companyId)),
+    rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).order("crew_id").order("user_id").limit(1000)),
+    a.status || a.client_id || a.job_id || a.user_id ? null : queued(),
+  ]);
+  const crews = crewPeople(members);
+  const visits = found.filter((v) => (!a.user_id || onVisit(v, a.user_id, crews)) && (!a.client_id || clientOf(v) === a.client_id));
+  const page = visits.slice(offset, offset + BASICS_A_PAGE);
+  const next = offset + page.length;
+  const inCrews = [...new Set(page.map((v) => v.crew_id))].filter((id): id is string => Boolean(id));
+  const people = [...new Set([...page.flatMap((v) => v.assignees.map((x) => x.user_id)), ...inCrews.flatMap((id) => crews.get(id) ?? [])])];
+  const names = new Map((people.length ? await rows(ctx.db.from("profiles").select("user_id, full_name").in("user_id", people)) : []).map((p) => [p.user_id, p.full_name]));
+  const nameOf = (id: string) => names.get(id) ?? "Former team member";
+  const crewName = (id: string | null) => (id ? crewRows.find((c) => c.id === id)?.name ?? "Former crew" : "No crew");
+  const at = (iso: string) => localTime(new Date(iso), ctx.timezone);
+  const byDay = new Map<string, Map<string, number>>();
+  for (const v of offset || waiting ? [] : visits) {
+    const day = byDay.get(v.scheduled_on!) ?? new Map<string, number>();
+    byDay.set(v.scheduled_on!, day.set(crewName(v.crew_id), (day.get(crewName(v.crew_id)) ?? 0) + 1));
+  }
+  return {
+    timezone: ctx.timezone,
+    ...(!waiting && { from: a.from, to: a.to }),
+    note: "Each visit's basics only. Its notes, equipment and map spot, other calendars' events and the list of visits waiting for a date come with a look at a day or two alone (one crew's, when it's a full one).",
+    total: visits.length,
+    next_offset: next < visits.length ? next : null,
+    ...(queue && { unscheduled_total: queue.count ?? 0 }),
+    // As words, a day a line: a list of objects here would be taken for the visits by a spreadsheet of this look (files.ts rowsIn).
+    ...(byDay.size && { days: Object.fromEntries([...byDay].map(([day, count]) => [day, [...count].map(([crew, n]) => `${crew}: ${n}`).join(", ")])) }),
+    ...(inCrews.length && { crew_people: Object.fromEntries(inCrews.map((id) => [crewName(id), (crews.get(id) ?? []).map(nameOf).join(", ")])) }),
+    visits: page.map((v) => ({
+      visit_id: v.id,
+      date: v.scheduled_on,
+      time: v.starts_at ? `${at(v.starts_at)}${v.ends_at ? `-${at(v.ends_at)}` : ""}` : "anytime",
+      title: v.title,
+      client: clientNameOf(v),
+      address: placeOf(v) ?? v.address,
+      crew: crewName(v.crew_id),
+      // Only when they're picked by name: with nobody listed, it's the crew's people (crew_people).
+      ...(v.assignees.length && { people: v.assignees.map((x) => nameOf(x.user_id)).join(", ") }),
+      status: v.status,
+      ...(v.hold_reason && { hold: v.hold_reason }),
+    })),
+  };
+}
+
+/** What a visit's card warns of before it's OKed, in the language of whoever reads it (visitWarnings). Changing nothing, it never stops the card. */
+const warned = async (planned: Promise<string[]>) => {
+  const warnings = await planned.catch(() => []);
+  return warnings.length ? { warnings } : {};
+};
+
+/** Where a new visit is and how long its job's usually take: what its job, or the request it's for, says. */
+async function newVisitFrom(ctx: ToolContext, a: { job_id?: string; request_id?: string; property_id?: string }) {
+  const job = a.job_id ? await one(ctx.db.from("jobs").select("property_id, visit_duration_min").eq("id", a.job_id).eq("company_id", ctx.companyId).maybeSingle(), "That job") : null;
+  // An estimate visit is at the request's property, as when it's booked from the request's page.
+  const request = a.request_id && !a.property_id && !job?.property_id
+    ? await one(ctx.db.from("requests").select("property_id").eq("id", a.request_id).eq("company_id", ctx.companyId).maybeSingle(), "That request")
+    : null;
+  return { job, property_id: a.property_id ?? job?.property_id ?? request?.property_id ?? null };
+}
+
+interface NewVisit {
+  title: string;
+  date?: string;
+  start_time?: string;
+  duration_min: number;
+  days: number;
+  skip_weekends: boolean;
+  status: string;
+  crew_id?: string;
+  job_id?: string;
+  assignee_ids: string[];
+  equipment_ids: string[];
+}
+
+/** What to watch out for with a new visit, on each of its days. `ids` are the visits made for it, once they are. */
+async function newVisitWarnings(ctx: ToolContext, a: NewVisit, from: Awaited<ReturnType<typeof newVisitFrom>>, ids: readonly string[] = []): Promise<string[]> {
+  if (!a.date || a.status === "unscheduled") return [];
+  const dates = workDates(a.date, a.days, a.skip_weekends && a.days > 1 ? daysOff(await settingsAs(ctx.db, ctx.companyId)) : []);
+  return visitWarnings(scopeOf(ctx), dates.map((day, i): PlannedVisit => {
+    const start = a.start_time ? zonedTimeToUtc(day, a.start_time, ctx.timezone) : null;
+    return {
+      id: ids[i] ?? `new-${i}`, title: a.title, client: null, status: "scheduled", scheduled_on: day,
+      starts_at: start?.toISOString() ?? null, ends_at: start ? new Date(start.getTime() + a.duration_min * 60_000).toISOString() : null,
+      crew_id: a.crew_id ?? null, job_id: a.job_id ?? null, property_id: from.property_id, job: from.job,
+      assignees: a.assignee_ids.map((user_id) => ({ user_id })), equipment: a.equipment_ids.map((equipment_id) => ({ equipment_id })),
+    };
+  }), [], ctx.locale);
+}
+
+interface VisitChange {
+  visit_id: string;
+  date?: string | null;
+  start_time?: string | null;
+  duration_min?: number;
+  crew_id?: string | null;
+  property_id?: string | null;
+  assignee_ids?: string[];
+  equipment_ids?: string[];
+  status?: string;
+}
+
+/** The new times of a visit whose date, start or length changes; empty when none of them does. */
+function newTimes(ctx: ToolContext, visit: Pick<LookedVisit, "scheduled_on" | "starts_at" | "ends_at">, a: VisitChange): { status?: string; scheduled_on?: string | null; starts_at?: string | null; ends_at?: string | null } {
+  if (a.date === undefined && a.start_time === undefined && a.duration_min === undefined) return {};
+  if (a.date === null) return { status: "unscheduled", scheduled_on: null, starts_at: null, ends_at: null };
+  const day = a.date ?? visit.scheduled_on;
+  if (!day) throw new Error("This visit has no date yet: give one.");
+  const booked = visit.scheduled_on === null && { status: "scheduled" };
+  const startTime = a.start_time === undefined ? (visit.starts_at ? localTime(new Date(visit.starts_at), ctx.timezone) : null) : a.start_time;
+  if (!startTime) return { scheduled_on: day, starts_at: null, ends_at: null, ...booked };
+  const length = a.duration_min ?? (visit.starts_at && visit.ends_at ? (Date.parse(visit.ends_at) - Date.parse(visit.starts_at)) / 60_000 : 60);
+  const start = zonedTimeToUtc(day, startTime, ctx.timezone);
+  return { starts_at: start.toISOString(), ends_at: new Date(start.getTime() + length * 60_000).toISOString(), ...booked };
+}
+
+/** What to watch out for with a visit whose time, crew, people, place or equipment changes. Nothing for one that's done, or coming off the schedule. */
+async function changeWarnings(ctx: ToolContext, visit: LookedVisit, a: VisitChange): Promise<string[]> {
+  if (!["date", "start_time", "duration_min", "crew_id", "property_id", "assignee_ids", "equipment_ids"].some((k) => a[k as keyof VisitChange] !== undefined)) return [];
+  const times = newTimes(ctx, visit, a);
+  const status = a.status ?? times.status ?? visit.status;
+  const day = times.starts_at ? a.date ?? visit.scheduled_on : times.scheduled_on === undefined ? visit.scheduled_on : times.scheduled_on;
+  if (!day || !OPEN.includes(status)) return [];
+  const listed = visit.assignees.map((x) => x.user_id);
+  const crew_id = a.crew_id === undefined ? visit.crew_id : a.crew_id;
+  let people = a.assignee_ids ?? listed;
+  // As the database does it when a crew changes and nobody's picked: the old crew's people off, the new one's on.
+  if (!a.assignee_ids && listed.length && crew_id !== visit.crew_id) {
+    const members = await rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).limit(1000));
+    people = peopleAfterCrewChange(listed, visit.crew_id, crew_id, crewPeople(members));
+  }
+  return visitWarnings(scopeOf(ctx), [{
+    ...visit, ...times, client: clientNameOf(visit), scheduled_on: day, status, crew_id,
+    property_id: a.property_id === undefined ? visit.property_id : a.property_id,
+    assignees: people.map((user_id) => ({ user_id })), equipment: a.equipment_ids?.map((equipment_id) => ({ equipment_id })) ?? visit.equipment,
+  }], [], ctx.locale);
+}
+
+const visitToChange = async (ctx: ToolContext, id: string): Promise<LookedVisit> => {
+  const [visit] = await lookAtVisits(scopeOf(ctx), (q) => q.eq("id", id));
+  if (!visit) throw new Error("That visit not found (or you can't see it).");
+  return visit;
+};
+
 export const scheduleTools = {
   get_schedule: tool({
     description:
-      "What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the visits waiting for a date (unscheduled: the longest waiting first, up to 200 of unscheduled_total), the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. Filter by crew, or by person (user_id from list_team) for the visits they're on.",
-    input: z.object({ from: date.optional(), to: date.optional(), crew_id: z.uuid().optional(), user_id: z.uuid().optional().describe("Only the visits this person is on."), ...companyArg }),
+      `What's on the schedule from one date to another (default just today; at most two months), in the company's time zone: visits with client, address, crew, people and status, plus the visits waiting for a date (unscheduled: the longest waiting first, up to 200 of unscheduled_total), the crews with who's on them (crew_members), and other calendars' events. The people on a visit are its assignees, or with none its crew's members. Filter by crew, or by person (user_id from list_team) for the visits they're on. Over ${DAYS_IN_FULL} days, or by client, job or status, each visit comes as its basics, a page at a time (offset by next_offset).`,
+    input: z.object({
+      from: date.optional(), to: date.optional(), crew_id: z.uuid().optional(), user_id: z.uuid().optional().describe("Only the visits this person is on."),
+      client_id: z.uuid().optional(), job_id: z.uuid().optional(),
+      status: z.enum(["unscheduled", "scheduled", "en_route", "in_progress", "completed", "cancelled", "missed"]).optional().describe("missed: from a day gone by and never finished."),
+      offset: z.number().int().min(0).optional(),
+      ...companyArg,
+    }),
     run: async (ctx, a) => {
-      const from = a.from ?? localDate(new Date(), ctx.timezone);
-      const { unscheduled_total: waiting, ...result } = await scheduleRange(scopeOf(ctx), from, a.to ?? from, a.crew_id, a.crew_id);
+      const today = localDate(new Date(), ctx.timezone);
+      // What was missed is behind them: the last two months, unless they say when, and never today or later.
+      const missed = a.status === "missed";
+      const from = a.from ?? (missed ? addDays(a.to ?? today, -62) : today);
+      const to = missed && (!a.to || a.to >= today) ? addDays(today, -1) : a.to ?? from;
+      if (missed && from > to) throw new Error("Nothing can be missed yet: give a day gone by.");
+      if (a.client_id || a.job_id || a.status || a.offset || addDays(from, DAYS_IN_FULL - 1) < to) return scheduleBasics(ctx, { ...a, from, to });
+      const { unscheduled_total: waiting, ...result } = await scheduleRange(scopeOf(ctx), from, to, a.crew_id, a.crew_id);
+      if (result.visits.length > VISITS_IN_FULL) return scheduleBasics(ctx, { ...a, from, to });
       const local = (iso: string | null) => (iso ? localTime(new Date(iso), ctx.timezone) : null);
       // Who's on a visit is the people listed on it, or with nobody listed its crew's members, as on the schedule's People view.
       const crews = crewPeople(result.crew_members);
@@ -62,21 +256,22 @@ export const scheduleTools = {
       ...companyArg,
     }),
     area: "schedule",
+    pin: (ctx, a) => warned(newVisitFrom(ctx, a).then((from) => newVisitWarnings(ctx, a, from))),
     run: async (ctx, a) => {
-      const job = a.job_id ? await one(ctx.db.from("jobs").select("property_id").eq("id", a.job_id).eq("company_id", ctx.companyId).maybeSingle(), "That job") : null;
-      // An estimate visit is at the request's property, as when it's booked from the request's page.
-      const request = a.request_id && !a.property_id && !job?.property_id
-        ? await one(ctx.db.from("requests").select("property_id").eq("id", a.request_id).eq("company_id", ctx.companyId).maybeSingle(), "That request")
-        : null;
+      const from = await newVisitFrom(ctx, a);
       const start = a.date && a.start_time ? zonedTimeToUtc(a.date, a.start_time, ctx.timezone) : null;
       const { request_still_new, ...made } = await createVisits(scopeOf(ctx), {
-        title: a.title, kind: a.kind, job_id: a.job_id ?? null, request_id: a.request_id ?? null, property_id: a.property_id ?? job?.property_id ?? request?.property_id ?? null, address: a.address || null,
+        title: a.title, kind: a.kind, job_id: a.job_id ?? null, request_id: a.request_id ?? null, property_id: from.property_id, address: a.address || null,
         crew_id: a.crew_id ?? null, status: a.date ? a.status : "unscheduled", notes: a.notes ?? null,
         scheduled_on: a.date ?? null, starts_at: start?.toISOString() ?? null, ends_at: start ? new Date(start.getTime() + a.duration_min * 60_000).toISOString() : null,
         time_fixed: Boolean(start) && a.time_fixed,
         days: a.days, skip_weekends: a.skip_weekends, assignee_ids: a.assignee_ids, equipment_ids: a.equipment_ids,
       });
-      return request_still_new ? { ...made, note: "The visit was made, but the request still says New: someone in the office can change that." } : made;
+      return {
+        ...made,
+        ...(request_still_new && { note: "The visit was made, but the request still says New: someone in the office can change that." }),
+        ...(await warned(newVisitWarnings(ctx, a, from, made.ids))),
+      };
     },
   }),
   update_visit: tool({
@@ -100,29 +295,16 @@ export const scheduleTools = {
       ...companyArg,
     }),
     area: "schedule",
+    pin: (ctx, a) => warned(visitToChange(ctx, a.visit_id).then((visit) => changeWarnings(ctx, visit, a))),
     run: async (ctx, a) => {
-      const visit = await one(ctx.db.from("visits").select("scheduled_on, starts_at, ends_at").eq("id", a.visit_id).eq("company_id", ctx.companyId).maybeSingle(), "That visit");
-      const fields: Record<string, unknown> = {};
-      const timed = a.date !== undefined || a.start_time !== undefined || a.duration_min !== undefined;
-      if (timed) {
-        if (a.date === null) Object.assign(fields, { status: "unscheduled", scheduled_on: null, starts_at: null, ends_at: null });
-        else {
-          const day = a.date ?? visit.scheduled_on;
-          if (!day) throw new Error("This visit has no date yet: give one.");
-          const startTime = a.start_time === undefined ? (visit.starts_at ? localTime(new Date(visit.starts_at), ctx.timezone) : null) : a.start_time;
-          const length = a.duration_min ?? (visit.starts_at && visit.ends_at ? (Date.parse(visit.ends_at) - Date.parse(visit.starts_at)) / 60_000 : 60);
-          if (startTime) {
-            const start = zonedTimeToUtc(day, startTime, ctx.timezone);
-            Object.assign(fields, { starts_at: start.toISOString(), ends_at: new Date(start.getTime() + length * 60_000).toISOString() });
-          } else Object.assign(fields, { scheduled_on: day, starts_at: null, ends_at: null });
-          if (visit.scheduled_on === null) fields.status = "scheduled";
-        }
-      }
+      const visit = await visitToChange(ctx, a.visit_id);
+      const fields: Record<string, unknown> = { ...newTimes(ctx, visit, a) };
       for (const k of ["crew_id", "assignee_ids", "equipment_ids", "status", "title", "notes", "time_fixed", "property_id"] as const) if (a[k] !== undefined) fields[k] = a[k];
       if (a.address !== undefined) fields.address = a.address || null;
       // Only with a new date, the one change that moves the days after it: the crew, who may change just
       // a visit's status and notes, are refused anything sent beside them.
-      return updateVisit(scopeOf(ctx), a.visit_id, { ...fields, ...(a.date && { shift_series: a.shift_series }) });
+      const saved = await updateVisit(scopeOf(ctx), a.visit_id, { ...fields, ...(a.date && { shift_series: a.shift_series }) });
+      return { ...saved, ...(await warned(changeWarnings(ctx, visit, a))) };
     },
   }),
   delete_visit: tool({
@@ -141,32 +323,8 @@ export const scheduleTools = {
     area: "schedule",
     run: (ctx, a) => shiftDay(scopeOf(ctx), a),
   }),
-  organize_route: tool({
-    description:
-      "Organize a crew's route for a date (crew_id null: the visits with no crew): the shortest driving order from the shop, each stop's time from the visit's length plus the drive, fixed-time visits kept where they are. Up to 100 stops. With save false, only shows the plan (miles before and after, finish time, warnings). order sets the order by hand (visit ids); that day is then never reordered automatically. Visits already started stay put. Saving one that moves a client's set time by an hour or more tells that client ten minutes later, if the business has that message on (Settings → Client notifications).",
-    input: z.object({
-      date,
-      crew_id: z.uuid().nullable().default(null),
-      order: z.array(z.uuid()).max(100).optional().describe("The open stops' visit ids in the order wanted. Leave out for the shortest route."),
-      save: z.boolean().default(true),
-      ...companyArg,
-    }),
-    area: "schedule",
-    run: async (ctx, a) => {
-      const plan = await previewRoute(scopeOf(ctx), ctx.env, a);
-      const local = (iso: string | null) => (iso ? localTime(new Date(iso), ctx.timezone) : null);
-      const summary = {
-        ...plan,
-        stops: plan.stops.map((s) => ({ order: s.order, visit_id: s.id, title: s.title, client: s.client, address: s.address, start_time: local(s.starts_at), end_time: local(s.ends_at), drive_min: s.drive_min, drive_miles: s.drive_miles, fixed: s.fixed, late: s.late, located: s.located })),
-        started: plan.started.map((s) => ({ visit_id: s.id, title: s.title, status: s.status })),
-      };
-      if (!a.save) return { saved: false, ...summary };
-      const saved = await saveRoute(scopeOf(ctx), { date: a.date, crew_id: a.crew_id, order: plan.stops.map((s) => s.id), by_hand: Boolean(a.order) });
-      return { saved: true, changed: saved.saved, ...summary };
-    },
-  }),
   find_time: tool({
-    description: "Open slots of a given length in working hours over the next days (up to 14), for the whole team or one crew, around visits and busy calendar events. Up to 10 slots.",
+    description: "Gaps of a given length between visits with a set time, in working hours over the next days (up to 14), for the whole team or one crew, around busy calendar events: the first start in each gap, up to 10. Anytime visits, driving and a crew's daily limit aren't counted, and with no crew_id every crew's visits block the time.",
     input: z.object({ date_from: date.optional(), days: z.number().int().min(1).max(14).default(7), duration_min: z.number().int().min(1).max(720), crew_id: z.uuid().optional(), ...companyArg }),
     run: async (ctx, a) => {
       const found = await findTime(scopeOf(ctx), { ...a, date_from: a.date_from ?? localDate(new Date(), ctx.timezone) });

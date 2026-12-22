@@ -8,7 +8,7 @@
 import { addDays, breakPay, entrySpan, localDate, localTime, mondayOf, teamHours, timeEntryProblem, zonedTimeToUtc } from "@crewtavo/core";
 import { z } from "zod";
 import { settingsAs } from "../lib/companySettings";
-import { changed, companyArg, friendly, one, rows, tool, type ToolContext } from "./tool";
+import { changed, companyArg, friendly, one, roleAllows, rows, tool, type ToolContext } from "./tool";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use 24-hour HH:MM.");
@@ -32,6 +32,40 @@ async function stopClocks(ctx: ToolContext, userId: string, at: Date) {
   }
   return stopped;
 }
+
+const together = {
+  crew_id: z.uuid().optional().describe("Everyone on this crew at once, its lead too."),
+  user_ids: z.array(z.uuid()).min(1).max(50).optional().describe("These people at once."),
+};
+
+/**
+ * Who a clock for several people is for, once it's sure the person may clock every one of them: the
+ * office anyone, a crew lead their own crew, as on the phone's crew clock (apps/web
+ * features/field/CrewClockCard.tsx) and in the database's policies. Someone turned off is left out.
+ */
+async function peopleToClock(ctx: ToolContext, a: { user_id?: string; crew_id?: string; user_ids?: string[] }): Promise<Array<{ id: string; name: string }>> {
+  if (a.user_id) throw new Error("Give user_id for one person, or crew_id or user_ids for several, not both.");
+  const office = roleAllows(ctx, ["owner", "admin", "office"]);
+  if (!office && ctx.role !== "crew_lead") throw new Error("Your role clocks only yourself in and out. A crew lead or the office can do the whole crew.");
+  const [members, crews, team] = await Promise.all([
+    rows(ctx.db.from("crew_members").select("crew_id, user_id").eq("company_id", ctx.companyId).limit(1000)),
+    rows(ctx.db.from("crews").select("id, lead_user_id").eq("company_id", ctx.companyId)),
+    rows(ctx.db.from("memberships").select("user_id").eq("company_id", ctx.companyId).eq("active", true)),
+  ]);
+  // The crews they lead or are on, as the database counts a crew lead's own (private.my_crews).
+  const mine = crews.filter((c) => c.lead_user_id === ctx.userId || members.some((m) => m.crew_id === c.id && m.user_id === ctx.userId)).map((c) => c.id);
+  const onCrews = (ids: readonly string[]) => [...members.filter((m) => ids.includes(m.crew_id)).map((m) => m.user_id), ...crews.filter((c) => ids.includes(c.id)).map((c) => c.lead_user_id)];
+  const wanted = new Set([...(a.user_ids ?? []), ...(a.crew_id ? onCrews([a.crew_id]) : [])]);
+  const ids = team.map((m) => m.user_id).filter((id) => wanted.has(id));
+  if (!ids.length) throw new Error(a.crew_id ? "Nobody's on that crew. list_crews has who's on each." : "Those people aren't on the team.");
+  if (!office && !ids.every((id) => id === ctx.userId || onCrews(mine).includes(id))) throw new Error("A crew lead can clock their own crew in and out. Ask the office for anyone else.");
+  const names = new Map((await rows(ctx.db.from("profiles").select("user_id, full_name").in("user_id", ids))).map((p) => [p.user_id, p.full_name]));
+  return ids.map((id) => ({ id, name: names.get(id) || "Someone" }));
+}
+
+/** The people pinned on the card, by name, so who's clocked is who it said. */
+const pinPeople = async (ctx: ToolContext, a: { user_id?: string; crew_id?: string; user_ids?: string[] }) =>
+  a.crew_id || a.user_ids ? { crew_id: undefined, user_ids: (await peopleToClock(ctx, a)).map((p) => p.id) } : {};
 
 /** The most entries one look adds up. Past it, it's refused: hours from only some of them would look as right as the whole. */
 const ENTRIES_MOST = 25_000;
@@ -119,9 +153,10 @@ export const timeTools = {
     },
   }),
   clock_in: tool({
-    description: "Start someone's clock (default yours) for a visit, an estimate visit, driving, shop time, a break or other work, now or at a time today. Whatever clock they had running stops then: only one runs at a time.",
+    description: "Start someone's clock (default yours) for a visit, an estimate visit, driving, shop time, a break or other work, now or at a time today. Whatever clock they had running stops then: only one runs at a time. A whole crew goes in one call (crew_id or user_ids), by the office or the crew's lead.",
     input: z.object({
       user_id: z.uuid().optional(),
+      ...together,
       category: z.enum(CATEGORIES).default("visit"),
       visit_id: z.uuid().optional(),
       job_id: z.uuid().optional(),
@@ -130,11 +165,30 @@ export const timeTools = {
       ...companyArg,
     }),
     area: "time",
+    pin: pinPeople,
     run: async (ctx, a) => {
       const userId = a.user_id ?? ctx.userId;
       const at = momentOf(ctx, { time: a.at });
       if (at.getTime() > Date.now() + 60_000) throw new Error("You can't clock in for later. Add the time once it's worked.");
       const visit = a.visit_id ? await one(ctx.db.from("visits").select("id, job_id").eq("id", a.visit_id).eq("company_id", ctx.companyId).maybeSingle(), "That visit") : null;
+      if (a.crew_id || a.user_ids) {
+        const people = await peopleToClock(ctx, a);
+        const running = await rows(ctx.db.from("time_entries").select("user_id, visit_id, category, started_at").eq("company_id", ctx.companyId).in("user_id", people.map((p) => p.id)).is("ended_at", null));
+        // As the phone's crew clock does it (field/fieldActions.ts setClock): someone already on it is left alone, and a newer clock wins.
+        const already = (id: string) => running.some((e) => e.user_id === id && (visit ? e.visit_id === visit.id : !e.visit_id && e.category === a.category));
+        const newer = (id: string) => running.some((e) => e.user_id === id && Date.parse(e.started_at) >= at.getTime());
+        const left = people.filter((p) => already(p.id) || newer(p.id));
+        const starting = people.filter((p) => !left.includes(p));
+        // One insert: with it, the database stops whatever clock each of them had running (private.one_running_clock).
+        if (starting.length) {
+          await rows(ctx.db.from("time_entries").insert(starting.map((p) => ({ company_id: ctx.companyId, user_id: p.id, category: a.category, visit_id: visit?.id ?? null, job_id: visit?.job_id ?? a.job_id ?? null, started_at: at.toISOString(), notes: a.notes ?? null }))).select("id"));
+        }
+        return {
+          clocked_in: starting.map((p) => p.name),
+          started_at: localTime(at, ctx.timezone),
+          ...(left.length && { left_as_they_were: left.map((p) => `${p.name}: ${already(p.id) ? "already on that clock" : "a clock that started after then is running"}`) }),
+        };
+      }
       const stopped = await stopClocks(ctx, userId, at);
       const made = await one(
         ctx.db
@@ -148,10 +202,20 @@ export const timeTools = {
     },
   }),
   clock_out: tool({
-    description: "Stop someone's running clock (default yours), now or at a time today.",
-    input: z.object({ user_id: z.uuid().optional(), at: time.optional().describe("When they stopped, today (default now)."), ...companyArg }),
+    description: "Stop someone's running clock (default yours), or a whole crew's (crew_id or user_ids), now or at a time today.",
+    input: z.object({ user_id: z.uuid().optional(), ...together, at: time.optional().describe("When they stopped, today (default now)."), ...companyArg }),
     area: "time",
+    pin: pinPeople,
     run: async (ctx, a) => {
+      if (a.crew_id || a.user_ids) {
+        const people = await peopleToClock(ctx, a);
+        const at = momentOf(ctx, { time: a.at });
+        if (at.getTime() > Date.now() + 60_000) throw new Error("You can't clock out for later. Do it once they've stopped.");
+        const stopped = await rows(ctx.db.from("time_entries").update({ ended_at: at.toISOString() }).eq("company_id", ctx.companyId).in("user_id", people.map((p) => p.id)).is("ended_at", null).lt("started_at", at.toISOString()).select("user_id"));
+        const out = people.filter((p) => stopped.some((e) => e.user_id === p.id));
+        const none = people.filter((p) => !out.includes(p)).map((p) => p.name);
+        return { clocked_out: out.map((p) => p.name), stopped_at: localTime(at, ctx.timezone), ...(none.length && { had_no_clock_running_then: none }) };
+      }
       const stopped = await stopClocks(ctx, a.user_id ?? ctx.userId, momentOf(ctx, { time: a.at }));
       return stopped ? { stopped_clocks: stopped } : { stopped_clocks: 0, note: "No clock was running." };
     },

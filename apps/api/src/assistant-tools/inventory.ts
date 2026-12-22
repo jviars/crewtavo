@@ -1,16 +1,19 @@
 /**
  * Inventory (Apps → Inventory): the parts on each truck and in the shop, moved between them, added,
- * taken off and counted, and parts ordered from suppliers and received into stock. What a place has
- * is the sum of its moves (stock_on_hand); each change goes through the database's own function for
- * it (supabase/migrations/20261210100000_inventory.sql), which holds it to its rules.
+ * taken off, used on a job and counted, and parts ordered from suppliers and received into stock.
+ * What a place has is the sum of its moves (stock_on_hand); each change goes through the database's
+ * own function for it (supabase/migrations/20261210100000_inventory.sql), which holds it to its
+ * rules. What a job used is logged on the job, and that takes it off the truck.
  *
  * The whole team moves, adds and counts parts (Truck stock); suppliers and orders carry costs, so
  * they're the office's with Job costs and profit (Suppliers and parts orders). A part is named as
  * the price list names it, or by its id; a truck or the shop by its name or id.
  */
-import { OFFICE, ORDER_STATUSES, orderTotal, roundQuantity, stillToCome } from "@crewtavo/core";
+import { OFFICE, ORDER_STATUSES, orderTotal, roundQuantity, stillToCome, unitKey } from "@crewtavo/core";
 import { z } from "zod";
 import { noteFailedWrite } from "../lib/dbWrite";
+import { every } from "../services/scorecards";
+import { callsOwnId } from "./expenses";
 import { companyArg, friendly, one, requireRole, rows, tool, type ToolContext } from "./tool";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -146,17 +149,103 @@ async function findOrder(ctx: ToolContext, a: { order_id?: string; order_number?
   return orderById(ctx, found.id);
 }
 
+/** The job, by the person's own view of it (a crew sees the jobs they're on). */
+const jobOf = (ctx: ToolContext, id: string) => one(ctx.db.from("jobs").select("id, number, title").eq("company_id", ctx.companyId).eq("id", id).maybeSingle(), "That job");
+
+/** What a job has used so far, each material added up, as its Materials card lists them (jobs/JobMaterials.tsx). No costs: those are only for who sees job costs. */
+async function usedOn(ctx: ToolContext, jobId: string) {
+  const logged = await every((from, to) => ctx.db.from("job_materials").select("name, quantity, unit").eq("company_id", ctx.companyId).eq("job_id", jobId).order("name").order("id").range(from, to).then(({ data, error }) => ({ data, error: error && { message: friendly(error.message) } })));
+  const used = new Map<string, { name: string; quantity: number; unit: string; times_logged: number }>();
+  for (const m of logged) {
+    const key = `${m.name.trim().toLowerCase()}|${unitKey(m.unit)}`;
+    const was = used.get(key) ?? { name: m.name, quantity: 0, unit: m.unit, times_logged: 0 };
+    used.set(key, { ...was, quantity: roundQuantity(was.quantity + Number(m.quantity)), times_logged: was.times_logged + 1 });
+  }
+  return used;
+}
+
+type StockChange = { location?: string; job_id?: string; parts: ReadonlyArray<{ part: string; quantity: number; unit?: string }>; note?: string };
+
+/**
+ * Parts used on a job as they'll be logged, with everything checked: as Log material does it
+ * (jobs/JobMaterials.tsx), a price list part comes off a truck or the shop (the person's own truck
+ * unless told otherwise, and none where the business has none), and anything else is logged by name.
+ */
+async function usedParts(ctx: ToolContext, a: StockChange) {
+  if (!a.job_id) throw new Error("Say which job the parts were used on (job_id).");
+  const [job, all, list] = await Promise.all([jobOf(ctx, a.job_id), places(ctx), parts(ctx)]);
+  const lines = a.parts.map((w) => {
+    const key = w.part.trim().toLowerCase();
+    const known = UUID.test(w.part.trim()) || list.some((p) => p.name.toLowerCase().includes(key));
+    if (!known && w.unit) return { part: null, name: w.part.trim(), quantity: roundQuantity(w.quantity), unit: w.unit };
+    const part = pick(list, w.part, "part on the price list", "Give its unit too, to log it on the job by name.");
+    if (w.unit && unitKey(w.unit) !== unitKey(part.unit)) throw new Error(`${part.name} is counted in ${part.unit}, not ${w.unit}. Say how many ${part.unit} were used.`);
+    return { part, name: part.name, quantity: roundQuantity(w.quantity), unit: part.unit || "ea" };
+  });
+  if (lines.some((l) => l.quantity <= 0)) throw new Error("Say how much was used: more than zero.");
+  const stocked = lines.some((l) => l.part) && all.length > 0;
+  const mine = stocked && !a.location ? await answer<string | null>(ctx.db.rpc("my_stock_location", { p_company: ctx.companyId })) : null;
+  const place = a.location ? pick(all, a.location, "truck or shop", PLACES) : (all.find((p) => p.id === mine) ?? null);
+  return { job, lines, place: stocked ? place : null, stocked };
+}
+
+/**
+ * Logs them on the job in one go. Each comes off the truck by itself as it's logged (the database's
+ * stock_used trigger), so it's never moved here as well, or it would be counted twice.
+ */
+async function logUsed(ctx: ToolContext, a: StockChange) {
+  const { job, lines, place, stocked } = await usedParts(ctx, a);
+  const ids = lines.map((l, i) => callsOwnId(ctx, [job.id, i, l.name, l.quantity, l.unit]));
+  const already = ids[0] ? (await rows(ctx.db.from("job_materials").select("id").eq("company_id", ctx.companyId).eq("id", ids[0]))).length > 0 : false;
+  if (!already) {
+    const { error } = await ctx.db.from("job_materials").insert(
+      lines.map((l, i) => ({
+        ...(ids[i] && { id: ids[i]! }),
+        company_id: ctx.companyId,
+        job_id: job.id,
+        service_id: l.part?.id ?? null,
+        from_location_id: l.part ? (place?.id ?? null) : null,
+        name: l.name,
+        quantity: l.quantity,
+        unit: l.unit,
+        notes: a.note?.trim() || null,
+        logged_by: ctx.userId,
+      })),
+    );
+    if (error) throw new Error(friendly(error.message));
+  }
+  const used = await usedOn(ctx, job.id);
+  return {
+    logged_on_job: { id: job.id, number: job.number, title: job.title },
+    taken_off: place?.name ?? null,
+    parts: lines.map((l) => ({
+      name: l.name,
+      quantity: l.quantity,
+      unit: l.unit,
+      from_stock: Boolean(l.part && place),
+      used_on_job_so_far: used.get(`${l.name.trim().toLowerCase()}|${unitKey(l.unit)}`)?.quantity ?? l.quantity,
+    })),
+    ...(stocked && !place && { note: "They're on the job but came off no truck: this person's crew has none. If they came from one, that truck's count is now too high; count_stock puts it right." }),
+  };
+}
+
 export const inventoryTools = {
   list_stock: tool({
     description:
-      "The parts on each truck and in the shop (Inventory): how many of each, each one's restock level (min, and max to fill up to) and whether it's low, below its min. A count below zero means more was used than the moves say was there: a count (count_stock) puts it right. my_truck: the truck of the crew this person is on. Places are added in Inventory, from the business's trucks in Equipment and its shop.",
+      "The parts on each truck and in the shop (Inventory): how many of each, each one's restock level (min, and max to fill up to) and whether it's low, below its min. A count below zero means more was used than the moves say was there: a count (count_stock) puts it right. my_truck: the truck of the crew this person is on. With job_id, what that job has used instead. Places are added in Inventory, from the business's trucks in Equipment and its shop.",
     input: z.object({
       location: z.string().max(200).optional().describe("Only this truck or the shop: its name or id. Left out, every place."),
       part: z.string().max(200).optional().describe("Only parts whose name has these words."),
       low_only: z.boolean().optional().describe("Only parts below their restock level."),
+      job_id: z.uuid().optional().describe("Instead of what's on the trucks: the materials logged on this job so far, added up."),
       ...companyArg,
     }),
     run: async (ctx, a) => {
+      if (a.job_id) {
+        const job = await jobOf(ctx, a.job_id);
+        const words = a.part?.trim().toLowerCase();
+        return { job, used: [...(await usedOn(ctx, job.id)).values()].filter((m) => !words || m.name.toLowerCase().includes(words)) };
+      }
       const [all, list, mine] = await Promise.all([places(ctx), parts(ctx), answer<string | null>(ctx.db.rpc("my_stock_location", { p_company: ctx.companyId }))]);
       const chosen = a.location ? [pick(all, a.location, "truck or shop", PLACES)] : all;
       const ids = chosen.map((p) => p.id);
@@ -203,10 +292,36 @@ export const inventoryTools = {
 
   change_stock: tool({
     description:
-      "Add parts to a truck or the shop that didn't come on a parts order (received: bought at the counter, brought back from a job), or take them off for good (removed: returned to the supplier, damaged, lost). Parts used on a job come off by themselves when they're logged on the job from that truck; parts from an order come in with receive_purchase_order.",
-    input: z.object({ location: placeArg("The truck or shop"), kind: z.enum(["received", "removed"]), parts: partsArg("The parts and how many of each."), note, ...companyArg }),
+      "Add parts to a truck or the shop that didn't come on a parts order (received: bought at the counter, brought back from a job), take them off for good (removed: returned to the supplier, damaged, lost), or log parts and materials used on a job (used, with job_id): they go on the job's materials and come off the truck by themselves, so never remove them as well. Parts from an order come in with receive_purchase_order.",
+    input: z.object({
+      location: placeArg("The truck or shop. Needed unless kind is used, where it's the person's own truck when left out").optional(),
+      kind: z.enum(["received", "removed", "used"]),
+      job_id: z.uuid().optional().describe("With used: the job they were used on."),
+      parts: z
+        .array(
+          z.object({
+            part: z.string().min(1).max(200).describe("The part's name on the price list, or its id."),
+            quantity,
+            unit: z.string().trim().min(1).max(20).optional().describe("With used, for something not on the price list, logged by its name: ton, yd³, bag, gal, ea."),
+          }),
+        )
+        .min(1)
+        .max(200)
+        .describe("The parts and how many of each."),
+      note,
+      ...companyArg,
+    }),
     area: "stock",
+    // Which truck, said on the card when nobody named one.
+    pin: async (ctx, a) => {
+      if (a.kind !== "used") return {};
+      const { place } = await usedParts(ctx, a);
+      return place && !a.location ? { location: place.name } : {};
+    },
     run: async (ctx, a) => {
+      if (a.kind === "used") return logUsed(ctx, a);
+      if (a.job_id) throw new Error("job_id is for parts used on a job: give kind used with it.");
+      if (!a.location) throw new Error("Say which truck or the shop (location). See them with list_stock.");
       const place = pick(await places(ctx), a.location, "truck or shop", PLACES);
       const changing = await items(ctx, a.parts);
       const count = await answer<number>(ctx.db.rpc("change_stock", { p_location: place.id, p_kind: a.kind, p_items: changing.map((m) => ({ service_id: m.part.id, quantity: m.quantity })), p_note: a.note }));

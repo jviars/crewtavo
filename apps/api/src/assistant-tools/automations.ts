@@ -22,6 +22,7 @@ import {
   type Action,
   type Condition,
 } from "@crewtavo/core";
+import { tavoBeta } from "../env";
 import { dbError } from "../lib/http";
 import type { Db } from "../lib/supabase";
 import { z } from "zod";
@@ -34,6 +35,9 @@ const COLUMNS = "id, name, description, trigger, delay_minutes, conditions, acti
  * autopay (clients' cards) for people with the invoices area, as on the rule screen.
  */
 const mayUse = (ctx: ToolContext, verb: string) => triggerAllowed(verb, (area) => roleAllows(ctx, undefined, area));
+
+/** Whether anything starts a rule on it here: some only happen while Tavo's beta is on (a visit nobody started). */
+const happens = (ctx: ToolContext, verb: string) => !triggerDef(verb)?.beta || tavoBeta(ctx.env);
 
 const condition = z.object({
   field: z.string().max(60),
@@ -79,6 +83,10 @@ function checkedRule(ctx: ToolContext, a: RuleToSave) {
         : "Rules about subs' job offers need the Subcontractors area. Ask an owner or admin.",
     );
   }
+  // One already there can still be paused.
+  if (!happens(ctx, trigger.verb) && a.enabled !== false) throw new Error("Nothing starts a rule on that here: it needs Tavo's beta, which is off. Use another trigger from automation_options.");
+  // Tavo tells only the person who asked, so they have to be someone this trigger may tell.
+  if (trigger.notifyRoles && !trigger.notifyRoles.includes(ctx.role) && a.actions.some((x) => x.type === "ask_tavo")) throw new Error("Only the people who answer clients can be told about that: owners, admins, the office and estimators.");
   const rule = { name: a.name.trim(), trigger: a.trigger, delay_minutes: trigger.delayable ? a.delay_minutes : 0, conditions: a.conditions, actions: a.actions };
   const fields = new Set(fieldsFor(trigger.subject).map((f) => f.field));
   const types = new Set(actionsForTrigger(trigger.verb).map((t) => t.type));
@@ -156,10 +164,11 @@ export const automationTools = {
       "What automations can be built from: triggers (what starts a rule, and whether it can wait first), the conditions each kind of record has, the actions, and the {{tokens}} messages can use. Read this before save_automation.",
     input: z.object({}),
     run: async (ctx) => ({
-      triggers: TRIGGERS.filter((t) => mayUse(ctx, t.verb)).map(({ verb, label, subject, delayable, actions, variables, hides, notifyRoles }) => ({
+      triggers: TRIGGERS.filter((t) => mayUse(ctx, t.verb) && happens(ctx, t.verb)).map(({ verb, label, subject, delayable, actions, variables, hides, notifyRoles, hint }) => ({
         trigger: verb, label, record: subject, can_wait: delayable,
         // Some triggers take fewer actions than their record (a sub's offer has no client), or carry tokens of their own.
-        ...(actions ? { only_actions: actions } : {}),
+        ...(hint ? { note: hint } : {}),
+        ...(actions ? { only_actions: actions.filter((x) => x !== "ask_tavo") } : {}),
         ...(variables ? { extra_tokens: variables.map((v) => ({ token: `{{${v.token}}}`, label: v.label, ...(v.officeOnly ? { not_in_tasks: true } : {}) })) } : {}),
         ...(hides ? { not_tokens: hides.map((t) => `{{${t}}}`) } : {}),
         // Who can be told about it: a sub's offer or autopay, only the office.
@@ -269,7 +278,7 @@ export async function watchesOf(admin: Db, whose: { companyId: string; userId: s
 export const watchTools = {
   [WATCH_TOOL]: tool({
     description:
-      "Tells the person here when something happens in Crewtavo, as it happens: a request coming in, a quote approved, an invoice paid. Use it when they say \"when ...\" or \"as soon as ...\" about a record; for something looked at regularly, save_ongoing_work. Read automation_options for the triggers and conditions first. Each time, you're asked to do `what`, alone and with every change held for their OK, and what you say arrives as a message in Tavo Bot. It's saved as a rule under Automations, on from the start, and can be paused or changed here with its rule_id, or removed with delete_automation. When they want it to stop, pause it: give rule_id and on: false and nothing else, which is done at once. Each time is a full answer on the company's AI.",
+      "Tells the person here when something happens in Crewtavo, as it happens: a request coming in, an invoice paid, a visit nobody has started, a client nobody has answered. Use it when they say \"when ...\" or \"as soon as ...\" about a record; for something looked at regularly, save_ongoing_work. Read automation_options for the triggers and conditions first. Each time, you're asked to do `what`, alone and with every change held for their OK, and what you say arrives as a message in Tavo Bot. It's saved as a rule under Automations, on from the start, and can be paused or changed here with its rule_id, or removed with delete_automation. When they want it to stop, pause it: give rule_id and on: false and nothing else, which is done at once. Each time is a full answer on the company's AI.",
     input: watchInput,
     area: "automations",
     beta: true,

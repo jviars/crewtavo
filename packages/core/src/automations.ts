@@ -29,6 +29,10 @@ export interface TriggerDef {
   area?: "subs" | "invoices";
   /** Only these levels can be notified (no crew, nobody "on the visit"); the engine holds to it too. */
   notifyRoles?: string[];
+  /** Offered only while Tavo's beta is on: nothing starts these rules with it off (WATCHED below). */
+  beta?: boolean;
+  /** What the rule screen, and Tavo, should know about when it fires: shown with t(). */
+  hint?: string;
 }
 
 /**
@@ -71,6 +75,18 @@ const MEMBERSHIP: Pick<TriggerDef, "group" | "subject"> = { group: "Memberships"
 const PLAN_NAME = { token: "plan.name", label: msg("Plan") };
 const planDate = (label: string) => [PLAN_NAME, { token: "plan.date", label }];
 
+/**
+ * Something that hasn't happened (supabase/migrations/20261224110000_watch_visits_and_messages.sql):
+ * a visit nobody has started, a client nobody has answered. The server looks each minute, once the
+ * rule's own wait is up, and only while Tavo's beta is on. These tell the team, never the client: a
+ * text that went back by itself would answer an out-of-office with every reply to it, and would count
+ * as the answer, taking the conversation off the list of who's waiting with nobody having read it. A
+ * note on the client would do the same, so that isn't offered either.
+ */
+const WATCHED: Pick<TriggerDef, "actions" | "delayable" | "beta"> = {
+  actions: ["notify", "add_tag", "remove_tag", "create_task", "ask_tavo"], delayable: true, beta: true,
+};
+
 /** The groups triggers are listed under in the builder, translated where they're shown. */
 export const TRIGGER_GROUP_LABELS: Record<TriggerDef["group"], string> = {
   Clients: msg("Clients"), Requests: msg("Requests"), Quotes: msg("Quotes"), Jobs: msg("Jobs"), Visits: msg("Visits"), Invoices: msg("Invoices"),
@@ -84,6 +100,12 @@ export const TRIGGERS: TriggerDef[] = [
   // How many days is the rule's own days_since_visit condition.
   // Its {{title}} is only the client's name again, so the token isn't offered.
   { verb: "client.inactive", label: msg("A client hasn't had a visit in a while"), group: "Clients", subject: "client", delayable: false, hides: ["title"] },
+  // Told of whoever waits in Messages, so only to those who answer there (messagesData.answersMessages).
+  {
+    ...WATCHED, verb: "message.unanswered", label: msg("A client's message isn't answered"), group: "Clients", subject: "client", hides: ["title"],
+    notifyRoles: ["owner", "admin", "office", "estimator"],
+    hint: msg("The wait is counted from a client's first text or email that nobody has answered. You're told once, until someone answers them or marks the conversation done. A wait that ends between 9pm and 8am is told at 8am. Nothing goes to the client."),
+  },
   // On the client who referred a friend, once the friend pays their first invoice (Marketing → Referrals).
   {
     verb: "referral.earned", label: msg("A client earns a referral credit"), group: "Clients", subject: "client", delayable: true,
@@ -120,6 +142,10 @@ export const TRIGGERS: TriggerDef[] = [
   // {{date}} and {{time}} are when it was to be: by now the visit has no day, or is gone.
   { verb: "visit.cancelled", label: msg("A visit is cancelled"), group: "Visits", subject: "visit", delayable: false },
   { verb: "visit.reminder", label: msg("A visit is tomorrow"), group: "Visits", subject: "visit", delayable: false },
+  {
+    ...WATCHED, verb: "visit.not_started", label: msg("A visit isn't marked started on time"), group: "Visits", subject: "visit",
+    hint: msg("For visits with a set time. The wait is counted from that time, or from the end of the arrival window you give clients. A visit has started once someone taps Start visit or clocks in on it, so a crew that forgets to counts as late. You're told once a day for each visit. Nothing goes to the client."),
+  },
   { verb: "visit.en_route", label: msg("A crew is on the way"), group: "Visits", subject: "visit", delayable: false },
   { verb: "visit.started", label: msg("A visit starts"), group: "Visits", subject: "visit", delayable: false },
   { verb: "visit.completed", label: msg("A visit is completed"), group: "Visits", subject: "visit", delayable: true },

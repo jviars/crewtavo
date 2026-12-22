@@ -497,7 +497,7 @@ function Activity({ answer, working, notes, run, worked }: { answer: ChatMessage
 }
 
 const changeIcon = (tool: string): IconName =>
-  /^(delete|remove|archive|cancel)_/.test(tool) || tool === "forget" ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /schedule|visit/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
+  /^(delete|remove|archive|cancel)_/.test(tool) || tool === "forget" ? "trash" : /^(send|text|email)_/.test(tool) ? "send" : /route/.test(tool) ? "truck" : tool === "watch_for" ? "bell" : /schedule|visit|rain_day/.test(tool) ? "calendar" : /^(create|add)_/.test(tool) ? "plus" : "edit";
 
 /** Changes waiting for the person's OK: the one boxed thing in a conversation. */
 export function Approval({ changes, busy, onDecide }: { changes: ChatChange[]; busy: boolean; onDecide: (approve: string[]) => void }) {
@@ -548,7 +548,7 @@ function Lines({ details, beta }: { details: ChatChange["details"]; beta: boolea
       {details.map(([key, value]) => {
         const [name, words] = beta ? detailLine(key, value) : [detailName(key), detailValue(key, value)];
         return (
-          <div key={key} className={styles.line} data-long={value.length > 80 || undefined}>
+          <div key={key} className={styles.line} data-long={value.length > 80 || value.includes("\n") || undefined}>
             <dt>{name}</dt>
             <dd><Long text={words} /></dd>
           </div>

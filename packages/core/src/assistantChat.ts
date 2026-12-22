@@ -113,6 +113,8 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
     (tool === "save_automation" && given.enabled === true) ||
     // Billing many jobs only makes drafts, unless it's told to send them too.
     (tool === "invoice_jobs" && given.send === true) ||
+    // Nothing is emailed by it, but the business's own rules can answer an invoice that's marked sent.
+    (tool === "update_invoice" && given.status === "sent") ||
     (tool === "update_company_settings" && CLIENT_FACING_DETAILS.some((field) => Object.hasOwn(given, field)))
   );
 }
@@ -122,7 +124,10 @@ export function chatAlwaysAsks(level: ChatLevel, tool: string, input: unknown): 
  * automations.ts) a rule of the business's can answer with an email or a text. `asks` is whether, with
  * such a rule on, the change waits for an OK below Full access: when it goes to many clients, or says
  * a crew is on its way or a visit is off. One visit booked or moved to the day they said doesn't: that
- * is what they asked for, and the message says no more than that. Its card still says the client is told.
+ * is what they asked for, and the message says no more than that. Nor does a visit marked started or
+ * done, or a job marked complete, which is their own tap in the app. Their cards still say the client
+ * is told. What a visit's end sets off besides, by finishing its job, is the server's to look up
+ * (finishesVisit).
  */
 export function scheduleTells(tool: string, input: unknown): { verbs: readonly string[]; asks: boolean } {
   const given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -134,9 +139,25 @@ export function scheduleTells(tool: string, input: unknown): { verbs: readonly s
   if (tool === "update_visit" || tool === "mark_my_visit") {
     if (given.status === "en_route") return { verbs: ["visit.en_route"], asks: true };
     if (given.status === "cancelled" || given.status === "unscheduled" || given.date === null) return { verbs: ["visit.cancelled"], asks: true };
+    if (given.status === "in_progress") return { verbs: ["visit.started"], asks: false };
+    if (given.status === "completed") return { verbs: ["visit.completed"], asks: false };
     if (given.date !== undefined || given.start_time !== undefined) return { verbs: ["visit.scheduled", "visit.rescheduled"], asks: false };
   }
+  if (tool === "update_job" && (given.status === "completed" || given.status === "requires_invoicing")) return { verbs: ["job.completed"], asks: false };
   return { verbs: [], asks: false };
+}
+
+/** How a change ends a visit, if it does: done, or off. Either can finish the visit's job, and a business may ask for a review then. */
+export function finishesVisit(tool: string, input: unknown): "done" | "off" | null {
+  const { status } = (input && typeof input === "object" ? input : {}) as { status?: unknown };
+  if (tool === "delete_visit") return "off";
+  if (tool !== "update_visit" && tool !== "mark_my_visit") return null;
+  return status === "completed" ? "done" : status === "cancelled" ? "off" : null;
+}
+
+/** A change told to work out its plan and save nothing: it only looks, so it needs no OK. */
+export function onlyShows(tool: string, input: unknown): boolean {
+  return (tool === "move_visits" || tool === "organize_route") && Boolean(input) && typeof input === "object" && (input as { save?: unknown }).save === false;
 }
 
 /**
@@ -408,7 +429,7 @@ export interface ChatChange {
   settled_at?: string;
   /** Made without a card, on a bot its person has on Auto: what they wrote asked for just this. */
   auto?: true;
-  /** Asked for once something from the web or a stored file was in the conversation: only its button can OK it, never a written yes. */
+  /** Asked for once something from the web, a stored file or clients' messages were in the conversation: only its button can OK it, never a written yes. */
   outside?: true;
   /** How much of the answer was written when it was asked for, as a step's (ChatStep.at): a skipped one leaves no step. */
   at?: number;

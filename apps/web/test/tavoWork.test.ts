@@ -216,6 +216,9 @@ describe("the words around an answer", () => {
     expect(detailLine("Date", "2026-12-22")[1]).toBe("Tue, Dec 22, 2026");
     expect(detailLine("Title", "Look at the lot")).toEqual(["Title", "Look at the lot"]);
     expect(detailLine("Visit", "Lot sweeping · 2026-12-23\nPatch · 2026-12-24")).toEqual(["Visit", "Lot sweeping · Wed, Dec 23, 2026\nPatch · Thu, Dec 24, 2026"]);
+    // A route's plan, day by day; what someone typed with a day in it stays as they typed it.
+    expect(detailLine("Plan", "Date: 2026-12-23 · Crew: Alpha · Miles before: 12\nDate: 2026-12-24 · Crew: Alpha")[1]).toBe("Date: Wed, Dec 23, 2026 · Crew: Alpha · Miles before: 12\nDate: Thu, Dec 24, 2026 · Crew: Alpha");
+    expect(detailLine("Title", "Mow · 2026-12-23")[1]).toBe("Mow · 2026-12-23");
     expect(detailLine("Shift series", "Yes")).toEqual(["Days after it", "Move along with it"]);
     expect(detailLine("Shift series", "No")).toEqual(["Days after it", "Stay where they are"]);
   });

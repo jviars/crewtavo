@@ -6881,6 +6881,11 @@ isOneToOne: false
 "confirm_form_booking":
 { Args: { "p_booking": string,"p_payment"?: Json }; Returns: Json
                            },
+"conversations_waiting_since":
+{ Args: { "p_company": string }; Returns: {
+              "client_id": string,"messages": number,"since": string,"written_since": string
+            }[]
+                           },
 "convert_quote_to_job":
 { Args: { "p_quote": string }; Returns: string
                            },
@@ -6982,6 +6987,9 @@ isOneToOne: false
                            },
 "emit_visit_reminders":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"emit_watch_events":
+{ Args: { "p_now"?: string }; Returns: number
                            },
 "end_assistant_connection":
 { Args: { "p_client": string,"p_company": string,"p_user": string }; Returns: boolean
