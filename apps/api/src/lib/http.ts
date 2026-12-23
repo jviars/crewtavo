@@ -44,9 +44,13 @@ export class HttpError extends HTTPException {
   }
 }
 
+const ASSISTANT_REFUSALS = ["assistant_read_only", "assistants_read_only", "assistants_off", "assistant_not_allowed"];
+
 /** Map Postgres/PostgREST errors to a status and a message people can act on. */
 export function dbError(error: PostgrestError | { message: string; code?: string }): HttpError {
   const code = error.code ?? "";
+  // The gateway turning an AI assistant's change away on purpose (assistants.ts): an answer to pass on, not a fault.
+  if (ASSISTANT_REFUSALS.includes(code)) return new HttpError(403, error.message);
   if (code === "42501" || code === "PGRST301") return new HttpError(403, msg("You don't have permission to do that."));
   if (code === "23505") return new HttpError(409, msg("That already exists."));
   if (code === "P0002" || code === "PGRST116") return new HttpError(404, error.message || msg("Not found."));
