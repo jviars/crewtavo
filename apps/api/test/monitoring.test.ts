@@ -149,6 +149,10 @@ describe("the database out of reach", () => {
     expect(answer.status).toBe(503);
     expect(answer.message).toBe("Something went wrong on our end. Try again in a moment.");
     expect(dbError({ code: "XX000", message: "internal" }).status).toBe(500);
+    // An assistant's change the gateway turned away is a 403 with its words, and not reported.
+    const refused = dbError({ code: "assistant_read_only", message: "This assistant can only read." });
+    expect(refused.status).toBe(403);
+    expect(refused.message).toBe("This assistant can only read.");
   });
 
   it("is one issue, reported once in ten minutes with how many were held back", async () => {
